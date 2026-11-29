@@ -6,6 +6,15 @@
 // $99/mo, DOJ Standard $24.50/mo, DOJ Full $49.50/mo, law student
 // $35/mo — migration 0001/0003 subscription_plan enum).
 //
+// MESSAGING (Nov 29, 2026): the four messaging providers — Twilio,
+// SMSGate, TextBee, WhatsApp (Meta Cloud API) — live in
+// src/lib/byoMessaging.ts + migration 0038
+// (messaging_provider_connections, AES-256-GCM encrypted blobs).
+// This file keeps the generic BYO provider list (Resend, SES,
+// Twilio-via-env, video, calendar, e-sign, storage, translate,
+// Stripe); the messaging sends go through byoMessaging.ts, never
+// through the env-var stubs below.
+//
 // STORAGE RULES (enforced by migration 0014 provider_settings):
 //  * Keys are stored ONLY as an encrypted key reference
 //    (provider_settings.encrypted_key_reference) — NO plaintext key

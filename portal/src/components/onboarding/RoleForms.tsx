@@ -135,7 +135,12 @@ export default function RoleForms({
   // /api/register-role. Role selection is still required upstream and
   // nothing is pre-selected here.
   googleMode?: boolean;
-  onComplete: (status: OnboardingStatus, note: string) => void;
+  // accountId (3rd arg, optional) is the new accounts.id returned by
+  // the register route — the register page uses it to activate the
+  // BYO messaging connect panel (src/components/comms/
+  // ByoMessagingSettings) once the account exists. Callers that do
+  // not need it ignore it.
+  onComplete: (status: OnboardingStatus, note: string, accountId?: string) => void;
 }) {
   // ---- Client: two-phase (profile, then email verification) ----
   const [clientName, setClientName] = useState("");
@@ -224,7 +229,7 @@ export default function RoleForms({
   // nothing.
   const postRegister = async (
     payload: Record<string, unknown>
-  ): Promise<{ ok: boolean; message: string; nextType?: string }> => {
+  ): Promise<{ ok: boolean; message: string; nextType?: string; accountId?: string }> => {
     setSubmitting(true);
     setApiError(null);
     try {
@@ -279,7 +284,7 @@ export default function RoleForms({
         } else if (next?.type === "pending_verification") {
           message = `Account created — onboarding: pending verification. ${next.note ?? "Nothing is listed and nothing is verified until an admin approves you."}`;
         }
-        return { ok: true, message, nextType: next?.type };
+        return { ok: true, message, nextType: next?.type, accountId: data.accountId };
       }
       const res = await fetch("/api/register-role", {
         method: "POST",
@@ -317,7 +322,7 @@ export default function RoleForms({
         message +=
           " Supervisor confirmation email: QUEUED, NOT SENT (email sending is not connected) — your status stays pending until your supervisor / clinic director confirms.";
       }
-      return { ok: true, message, nextType: next?.type };
+      return { ok: true, message, nextType: next?.type, accountId: data.accountId };
     } catch {
       setApiError("Could not reach the registration route (network error). No account was created.");
       return { ok: false, message: "Network error." };
@@ -486,7 +491,7 @@ export default function RoleForms({
               slug: prepSlug,
               uplAgreed,
             });
-            if (result.ok) onComplete("profile_completed", result.message);
+            if (result.ok) onComplete("profile_completed", result.message, result.accountId);
           })();
         })}
       >
@@ -565,7 +570,7 @@ export default function RoleForms({
               barNumber,
               barStates,
             });
-            if (result.ok) onComplete("pending_verification", result.message);
+            if (result.ok) onComplete("pending_verification", result.message, result.accountId);
           })();
         })}
       >
@@ -644,7 +649,7 @@ export default function RoleForms({
               accreditationExpiry: accExpiry,
               nonprofitPlan: npPlan,
             });
-            if (result.ok) onComplete("pending_verification", result.message);
+            if (result.ok) onComplete("pending_verification", result.message, result.accountId);
           })();
         })}
       >
@@ -916,7 +921,7 @@ export default function RoleForms({
               schoolName: schoolClinic,
               title: teachTitle,
             });
-            if (result.ok) onComplete("pending_verification", result.message);
+            if (result.ok) onComplete("pending_verification", result.message, result.accountId);
           })();
         })}
       >

@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
+import {
+  getServiceSupabase,
+  resolveSenderMessagingProvider,
+  sendByoMessage,
+} from "@/lib/byoMessaging";
 import { insertCaseThreadMessage, UUID_RE } from "@/lib/caseStatusSync";
 
 // POST /api/messages/send — Unified Thread send endpoint.
@@ -17,10 +22,15 @@ import { insertCaseThreadMessage, UUID_RE } from "@/lib/caseStatusSync";
 //  * Portal Chat needs Supabase (messages table) — not configured in
 //    this build, so it returns 501 when Supabase is absent, or when no
 //    senderId (accounts.id UUID) is given.
-//  * SMS / WhatsApp need the professional's OWN Twilio account
-//    (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER /
-//    TWILIO_WHATSAPP_NUMBER) — not connected, so they return 501 with
-//    delivery_status "not_configured".
+//  * SMS — the professional's OWN connected messaging provider
+//    (Twilio / SMSGate / TextBee, migration 0038). The route
+//    resolves the sender's connected provider and sends through
+//    it; with none connected it returns 501 / not_configured.
+//  * WhatsApp — the professional's OWN WhatsApp Business account
+//    (Meta Cloud API, migration 0038). Business-initiated
+//    messages REQUIRE an approved Meta template — the request
+//    must name templateName (or the stored template is used);
+//    without one it returns 501 and sends nothing.
 //  * Email sends through the platform AWS SES sender (src/lib/email.ts)
 //    — not connected until AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
 //    are set, so it returns 501 "not_configured".
@@ -31,12 +41,8 @@ const A_NUMBER_PATTERN = /\bA-?\d{8,9}\b/;
 
 type Channel = "portal_chat" | "sms" | "whatsapp" | "email";
 
-function missingEnvs(names: string[]): string[] {
-  return names.filter((n) => !process.env[n]);
-}
-
 export async function POST(req: Request) {
-  let body: { caseId?: unknown; channel?: unknown; body?: unknown; phone?: unknown; email?: unknown; senderRole?: unknown; senderId?: unknown } = {};
+  let body: { caseId?: unknown; channel?: unknown; body?: unknown; phone?: unknown; email?: unknown; senderRole?: unknown; senderId?: unknown; provider?: unknown; templateName?: unknown } = {};
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -122,18 +128,56 @@ export async function POST(req: Request) {
       { status: 200 }
     );
   }
-  if (channel === "sms") {
-    const missing = missingEnvs(["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_PHONE_NUMBER"]);
-    return NextResponse.json(
-      { error: `SMS not configured — your own Twilio account is not connected (missing: ${missing.join(", ") || "none — SDK not installed"}). Message queued only, not sent.`, deliveryStatus: "not_configured", caseId, channel, missing },
-      { status: 501 }
+  if (channel === "sms" || channel === "whatsapp") {
+    const senderId = typeof body.senderId === "string" ? body.senderId : "";
+    if (!senderId || !UUID_RE.test(senderId)) {
+      return NextResponse.json(
+        { error: `${channel === "sms" ? "SMS" : "WhatsApp"} needs a sender account id (senderId, an accounts.id UUID) so the sender's own connected provider can be resolved. Nothing was sent.`, deliveryStatus: "not_configured", caseId, channel },
+        { status: 501 }
+      );
+    }
+    const requestedProvider =
+      typeof body.provider === "string" ? body.provider : undefined;
+    const resolved = await resolveSenderMessagingProvider(
+      getServiceSupabase(),
+      senderId,
+      channel,
+      requestedProvider as "twilio" | "smsgate" | "textbee" | "whatsapp" | undefined
     );
-  }
-  if (channel === "whatsapp") {
-    const missing = missingEnvs(["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_WHATSAPP_NUMBER"]);
+    if (!resolved.ok) {
+      return NextResponse.json(
+        { error: resolved.error, deliveryStatus: "not_configured", caseId, channel },
+        { status: 501 }
+      );
+    }
+    if (channel === "whatsapp") {
+      const templateName =
+        (typeof body.templateName === "string" && body.templateName.trim()) ||
+        (typeof resolved.config.template_name === "string" ? resolved.config.template_name : "") ||
+        "";
+      if (!templateName) {
+        return NextResponse.json(
+          { error: "WhatsApp needs an approved template name — Meta only allows business-initiated messages on approved templates. Save a template name on your WhatsApp connection first, or pass templateName. Nothing was sent.", deliveryStatus: "not_configured", caseId, channel },
+          { status: 501 }
+        );
+      }
+      resolved.creds.templateName = templateName;
+    }
+    const result = await sendByoMessage(
+      resolved.provider,
+      phone as string,
+      text,
+      resolved.creds
+    );
+    if (!result.ok) {
+      return NextResponse.json(
+        { error: `${channel === "sms" ? "SMS" : "WhatsApp"} could not be sent. ${result.error}`, deliveryStatus: "failed", caseId, channel, provider: resolved.provider },
+        { status: 502 }
+      );
+    }
     return NextResponse.json(
-      { error: `WhatsApp not configured — your own Twilio / WhatsApp Business account is not connected (missing: ${missing.join(", ") || "none — SDK not installed; WhatsApp Business approval is also a separate step"}). Message queued only, not sent.`, deliveryStatus: "not_configured", caseId, channel, missing },
-      { status: 501 }
+      { ok: true, deliveryStatus: "sent", caseId, channel, provider: resolved.provider, providerMessageId: result.providerMessageId ?? null, messageStatus: result.status },
+      { status: 200 }
     );
   }
   // Email channel: platform AWS SES sender (src/lib/email.ts).

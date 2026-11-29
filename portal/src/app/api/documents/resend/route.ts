@@ -24,6 +24,11 @@
 import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
+import {
+  getServiceSupabase,
+  resolveSenderMessagingProvider,
+  sendByoMessage,
+} from "@/lib/byoMessaging";
 import { insertCaseThreadMessage } from "@/lib/caseStatusSync";
 import { safeDbError } from "@/lib/apiErrors";
 import { writeAuditLog } from "@/lib/auditLog";
@@ -145,29 +150,97 @@ export async function POST(req: Request) {
     void errorMessage;
   };
 
-  // --- SMS: the professional's own Twilio is NOT connected. --------
+  // --- SMS: the sender's OWN connected messaging provider -------
+  // (Twilio / SMSGate / TextBee, migration 0038). The request may
+  // name a provider; otherwise the most recently verified connected
+  // SMS provider wins. With none connected this is an honest 501.
   if (channel === "sms") {
-    const availability = resendChannelAvailability("sms", {
-      emailConfigured: isEmailConfigured(),
-      supabaseConfigured: true,
-    });
-    const logError = await logResend(
+    const requestedProvider =
+      typeof (body as { provider?: unknown }).provider === "string"
+        ? ((body as { provider?: string }).provider as "twilio" | "smsgate" | "textbee")
+        : undefined;
+    const resolved = await resolveSenderMessagingProvider(
+      getServiceSupabase(),
+      input.senderId,
+      "sms",
+      requestedProvider
+    );
+    if (!resolved.ok) {
+      const availability = resendChannelAvailability("sms", {
+        emailConfigured: isEmailConfigured(),
+        supabaseConfigured: true,
+      });
+      const logError = await logResend(
+        buildResendLogRow({
+          input,
+          status: "not_configured",
+          provider: "byo_messaging",
+          errorMessage: resolved.error || availability.detail,
+        })
+      );
+      await logNotification("not_configured", resolved.error);
+      return NextResponse.json(
+        {
+          error: resolved.error,
+          deliveryStatus: "not_configured",
+          channel,
+          logWarning: logError,
+        },
+        { status: 501 }
+      );
+    }
+    const smsResult = await sendByoMessage(
+      resolved.provider,
+      input.recipientPhone as string,
+      buildResendThreadBody({
+        fileName: doc.file_name,
+        formLabel,
+        vaultUrl: vaultDocumentLink(doc.id),
+      }),
+      resolved.creds
+    );
+    if (!smsResult.ok) {
+      await logResend(
+        buildResendLogRow({
+          input,
+          status: "failed",
+          provider: `${resolved.provider}_byo`,
+          errorMessage: smsResult.error,
+        })
+      );
+      await logNotification("failed", smsResult.error);
+      return NextResponse.json(
+        { error: `SMS could not be sent. ${smsResult.error}`, deliveryStatus: "failed", channel },
+        { status: 502 }
+      );
+    }
+    await logResend(
       buildResendLogRow({
         input,
-        status: "not_configured",
-        provider: "twilio_byo",
-        errorMessage: availability.detail,
+        status: "sent",
+        provider: `${resolved.provider}_byo`,
+        providerMessageId: smsResult.providerMessageId ?? null,
       })
     );
-    await logNotification("not_configured", availability.detail);
+    await logNotification("sent", null);
+    await writeAuditLog(supabase, {
+      actorId: input.senderId,
+      action: "document_resent",
+      entityType: "documents",
+      entityId: doc.id,
+      caseId: input.caseId,
+      detail: { channel, status: "sent", provider: resolved.provider },
+    });
     return NextResponse.json(
       {
-        error: availability.detail,
-        deliveryStatus: "not_configured",
+        ok: true,
+        deliveryStatus: "sent",
         channel,
-        logWarning: logError,
+        provider: resolved.provider,
+        providerMessageId: smsResult.providerMessageId ?? null,
+        fileName: doc.file_name,
       },
-      { status: 501 }
+      { status: 200 }
     );
   }
 

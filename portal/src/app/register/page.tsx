@@ -7,6 +7,7 @@ import { getSupabase } from "@/lib/supabase";
 import RoleForms, { type RoleId } from "@/components/onboarding/RoleForms";
 import CheckoutSummary from "@/components/onboarding/CheckoutSummary";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import ByoMessagingSettings from "@/components/comms/ByoMessagingSettings";
 import type { OnboardingStatus } from "@/components/onboarding/OnboardingProgress";
 
 // Step 1 Register — exactly 6 locked roles. No role is pre-selected and
@@ -55,16 +56,21 @@ export default function RegisterPage() {
   const [role, setRole] = useState<RoleId | null>(null);
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // The new accounts.id, filled in when registration succeeds — it
+  // activates the BYO messaging panel below (migration 0038).
+  const [registeredAccountId, setRegisteredAccountId] = useState<string | null>(null);
 
   const selectRole = (id: RoleId) => {
     setRole(id);
     setFormSubmitted(false);
     setNote(null);
+    setRegisteredAccountId(null);
   };
 
-  const handleComplete = (_status: OnboardingStatus, message: string) => {
+  const handleComplete = (_status: OnboardingStatus, message: string, accountId?: string) => {
     setFormSubmitted(true);
     setNote(message);
+    if (accountId) setRegisteredAccountId(accountId);
   };
 
   const selected = ROLES.find((r) => r.id === role);
@@ -213,6 +219,13 @@ export default function RegisterPage() {
           </div>
 
           <CheckoutSummary role={selected.id} formSubmitted={formSubmitted} />
+
+          {(selected.id === "preparer" || selected.id === "attorney" || selected.id === "nonprofit") && (
+            <ByoMessagingSettings
+              accountId={registeredAccountId}
+              profileLabel={`${selected.title} — your own messaging accounts (BYO). Connect Twilio, SMSGate, TextBee, or WhatsApp at registration, or later in your back office.`}
+            />
+          )}
 
           {selected.id === "client" && (
             <p className="text-sm text-slate-600">

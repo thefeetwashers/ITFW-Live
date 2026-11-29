@@ -1,0 +1,129 @@
+// POST /api/byo/messaging/connect — connect one BYO messaging
+// provider (Twilio / SMSGate / TextBee / WhatsApp) for one account.
+//
+// The credentials are encrypted server-side with AES-256-GCM
+// (MSG_ENCRYPTION_KEY) and stored as an opaque blob in
+// messaging_provider_connections.enc_credentials (migration 0038).
+// Plaintext is NEVER written to the database, NEVER logged, NEVER
+// returned in a response. The response carries only the display
+// label and the last 4 of the primary secret.
+// If MSG_ENCRYPTION_KEY is missing, this fails honestly with 501
+// msg_encryption_key_missing — nothing is stored in plaintext.
+import { NextResponse } from "next/server";
+import {
+  MESSAGING_PROVIDER_DEFS,
+  encryptCredentials,
+  getServiceSupabase,
+  isMsgEncryptionConfigured,
+  last4,
+  splitConnectValues,
+  validateConnectFields,
+  type MessagingProvider,
+} from "@/lib/byoMessaging";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function POST(req: Request) {
+  let body: { accountId?: unknown; provider?: unknown; values?: unknown } = {};
+  try {
+    body = (await req.json()) as typeof body;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+  const accountId = typeof body.accountId === "string" ? body.accountId : "";
+  const provider = typeof body.provider === "string" ? body.provider : "";
+  const values =
+    body.values && typeof body.values === "object" && !Array.isArray(body.values)
+      ? (body.values as Record<string, unknown>)
+      : null;
+  if (!accountId || !UUID_RE.test(accountId)) {
+    return NextResponse.json({ error: "accountId must be an accounts.id UUID." }, { status: 400 });
+  }
+  if (!provider || !(provider in MESSAGING_PROVIDER_DEFS)) {
+    return NextResponse.json(
+      { error: "provider must be one of: twilio, smsgate, textbee, whatsapp." },
+      { status: 400 }
+    );
+  }
+  if (!values) {
+    return NextResponse.json({ error: "values (connect-form fields) are required." }, { status: 400 });
+  }
+  const def = MESSAGING_PROVIDER_DEFS[provider as MessagingProvider];
+  const problem = validateConnectFields(provider as MessagingProvider, values);
+  if (problem) {
+    return NextResponse.json({ error: problem }, { status: 400 });
+  }
+  if (!isMsgEncryptionConfigured()) {
+    return NextResponse.json(
+      {
+        error:
+          "Messaging is not configured — the server encryption key (MSG_ENCRYPTION_KEY) is not set in Vercel, so provider credentials cannot be stored safely. Nothing was saved.",
+        code: "msg_encryption_key_missing",
+      },
+      { status: 501 }
+    );
+  }
+  const supabase = getServiceSupabase();
+  if (!supabase) {
+    return NextResponse.json(
+      { error: "Messaging not configured — Supabase is not connected, so the connection cannot be stored. Nothing was saved." },
+      { status: 501 }
+    );
+  }
+  const { secrets, config, label } = splitConnectValues(
+    provider as MessagingProvider,
+    values
+  );
+  let packed: string;
+  try {
+    packed = encryptCredentials(secrets);
+  } catch {
+    return NextResponse.json(
+      { error: "Messaging is not configured — the server encryption key could not be used. Nothing was saved.", code: "msg_encryption_key_missing" },
+      { status: 501 }
+    );
+  }
+  const primarySecret = values[def.primarySecretFieldId];
+  const keyLast4 =
+    typeof primarySecret === "string" && primarySecret.trim()
+      ? last4(primarySecret).replace(/^•+/, "")
+      : null;
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("messaging_provider_connections")
+    .upsert(
+      {
+        account_id: accountId,
+        provider,
+        enc_credentials: packed,
+        label,
+        key_last4: keyLast4 && keyLast4.length === 4 ? keyLast4 : null,
+        config,
+        status: "connected",
+        test_status: "not_tested",
+        connected_at: now,
+        last_verified_at: now,
+      },
+      { onConflict: "account_id,provider" }
+    );
+  if (error) {
+    return NextResponse.json(
+      { error: `Connection could not be saved: ${error.message}` },
+      { status: 502 }
+    );
+  }
+  return NextResponse.json(
+    {
+      ok: true,
+      provider,
+      status: "connected",
+      testStatus: "not_tested",
+      label,
+      keyLast4: keyLast4 && keyLast4.length === 4 ? `••••${keyLast4}` : null,
+      connectedAt: now,
+      note: "Connected. Test-send to your own phone next — never to a client until connected + tested.",
+    },
+    { status: 200 }
+  );
+}

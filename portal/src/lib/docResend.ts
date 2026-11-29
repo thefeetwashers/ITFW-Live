@@ -6,10 +6,13 @@
 //     goes through sendEmail() with a vault signed URL in the body.
 //     NEVER a raw file attachment, NEVER a claim of "sent" when SES
 //     is not configured (email_not_configured → honest 501).
-//   * SMS — the professional's OWN Twilio (BYO, src/lib/byo.ts +
-//     provider_settings 0014). Twilio is NOT connected, so SMS
-//     resend ALWAYS returns 501 / not_configured in this build.
-//     /api/messages/send already does exactly this for SMS.
+//   * SMS — the professional's OWN connected messaging provider
+//     (Twilio / SMSGate / TextBee, migration 0038, src/lib/
+//     byoMessaging.ts). The resend route resolves the sender's
+//     connected provider and sends through it; with none connected
+//     it returns 501 / not_configured. /api/messages/send does
+//     exactly the same for SMS, and for WhatsApp (Meta Cloud API,
+//     approved template required).
 //   * In-app copy — messages + message_sends (0001/0014) via
 //     insertCaseThreadMessage() in src/lib/caseStatusSync.ts.
 //     The resend route reuses it; the thread copy is the same
@@ -64,14 +67,16 @@ export interface ResendAvailability {
  * Decide, per channel, whether a resend can be attempted right now —
  * pure function, no I/O, so the smoke test can prove it.
  *   email: needs SES configured (isEmailConfigured()).
- *   sms: needs the professional's OWN Twilio connected — NOT
- *     connected in this build, so ALWAYS not_configured.
+ *   sms: needs the professional's OWN connected messaging provider
+ *     (Twilio / SMSGate / TextBee, migration 0038). Pass
+ *     smsProvider when the sender has one connected; otherwise the
+ *     channel is always not_configured — never a fake "sent".
  *   portal_chat: needs Supabase (messages table).
  *   vault_link: needs Supabase (document_resends table).
  */
 export function resendChannelAvailability(
   channel: ResendChannel,
-  deps: { emailConfigured: boolean; supabaseConfigured: boolean }
+  deps: { emailConfigured: boolean; supabaseConfigured: boolean; smsProvider?: string | null }
 ): ResendAvailability {
   switch (channel) {
     case "email":
@@ -85,13 +90,20 @@ export function resendChannelAvailability(
               "Email not configured — the platform AWS SES sender is not connected (missing AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY). No email was sent.",
           };
     case "sms":
-      return {
-        channel,
-        httpStatus: 501,
-        status: "not_configured",
-        detail:
-          "SMS not configured — the professional's own Twilio account is not connected (missing TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER). No text was sent.",
-      };
+      return deps.smsProvider
+        ? {
+            channel,
+            httpStatus: 200,
+            status: "sent",
+            detail: `SMS will be sent through the sender's own ${deps.smsProvider} account.`,
+          }
+        : {
+            channel,
+            httpStatus: 501,
+            status: "not_configured",
+            detail:
+              "SMS not configured — connect your own Twilio, SMSGate, or TextBee account in your back office first (migration 0038). No text was sent.",
+          };
     case "portal_chat":
       return deps.supabaseConfigured
         ? { channel, httpStatus: 200, status: "sent", detail: "The in-app copy will be stored in the case message thread." }

@@ -899,3 +899,46 @@ run live (with 0001–0037) before the webhook fix takes effect —
 until then the paywall still denies a paying member/student.
 Migrations 0021–0037 are written, not run live. The public v33 site
 (`immigration.niptei.com`) is unchanged and frozen.
+
+## 13. BYO messaging — Twilio / SMSGate / TextBee / WhatsApp (Nov 29, 2026)
+
+Founder request: companies, firms, agencies, document preparers and
+other professionals connect their OWN messaging accounts when they
+register, so they can serve their own clients with their own
+accounts — same BYOK model as WholesalingOS Slice 134 and the
+Florida Property Compliance OS BYOK messaging.
+
+- Migration `0038_itfw_byo_messaging.sql`: new table
+  `messaging_provider_connections` (one row per account + provider;
+  twilio / smsgate / textbee / whatsapp). `enc_credentials` holds
+  AES-256-GCM ciphertext ONLY — never a plaintext key. RLS:
+  owner-only on every operation; founder/admin read only.
+  **Migration 0038 still needs running live in Supabase before
+  the feature works.**
+- Server lib `portal/src/lib/byoMessaging.ts` (server-only):
+  AES-256-GCM under `MSG_ENCRYPTION_KEY`; send functions per
+  provider (Twilio SMS, SMSGate SMS via the company's own phone +
+  SIM, TextBee SMS via the company's own device, WhatsApp via Meta
+  Cloud API — business-initiated messages REQUIRE an approved
+  template, no template = no send). No platform SMS fallback.
+- API: `POST /api/byo/messaging/connect`, `GET /api/byo/messaging/status`,
+  `POST /api/byo/messaging/disconnect`, `POST /api/byo/messaging/test-send`
+  (own phone only). Wired into `POST /api/documents/resend` (sms
+  channel) and `POST /api/messages/send` (sms + whatsapp channels):
+  with no provider connected they return honest 501 not_configured.
+- UI: `portal/src/components/comms/ByoMessagingSettings.tsx` —
+  mounted on the register page for professional roles (activates
+  with the new accounts.id once registration succeeds) and in all
+  three back offices (back-office, company-back-office,
+  legal-back-office).
+- **FOUNDER ACTION REQUIRED: set `MSG_ENCRYPTION_KEY` in Vercel
+  project immigration-niptei (Production + Preview) before any real
+  credential can be stored** — a 32-byte key as base64 (44 chars)
+  or hex (64 chars). Generate with e.g. `openssl rand -base64 32`.
+  Without it, connect fails honestly with
+  `msg_encryption_key_missing` and nothing is stored in plaintext.
+  Rotating the key later orphans every stored credential (each
+  company must reconnect) — do not rotate silently.
+- Verified Nov 29, 2026: `npx tsc --noEmit` exit 0; clean
+  `npm run build` exit 0; `npx -y tsx scripts/smoke-byo-messaging.ts`
+  40/40 checks passed (fake credentials only, no real message sent).
