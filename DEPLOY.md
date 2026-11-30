@@ -1040,3 +1040,65 @@ exit 0 (new route /api/me listed in the build output); `scripts/smoke-byo-messag
 `scripts/smoke-daily-home.ts` 15/15; `scripts/smoke-dashboard-embedded.ts`
 6/6; `scripts/smoke-fullstack-sweep.ts` 28/28; `scripts/smoke-diy-flow.ts`
 201/201. No migration was run live and no dashboard setting was changed.
+
+## 15. BYO Stripe Connect (Express) — Nov 30, 2026
+
+Built the same day Stripe Connect was enabled in live mode on the
+Immigration Stripe account (acct_1UVh7DPfd9SRUcvh, Express,
+business model "Customers pay your merchants, and your merchants
+pay fees to you"). Founder instruction: "build it now".
+
+A preparer, attorney or DOJ-accredited nonprofit connects their OWN
+Stripe account from their back office and their clients pay them
+directly through it. The platform NEVER holds client money and
+NEVER takes a cut of professional fees.
+
+New code (full report: `portal/docs/stripe-connect-2026-11-30.md`):
+- `portal/src/lib/stripeConnect.ts` (+ client-safe
+  `portal/src/lib/stripeConnectDefs.ts`) — Express account creation
+  via the Stripe API (no OAuth client ID), onboarding Account
+  Links, live account retrieve, Bearer-token caller verification
+  (the /api/me pattern — the account id is derived from the token,
+  never trusted from the request).
+- `portal/src/app/api/stripe/connect/create|status|disconnect/route.ts`
+  — status is checked LIVE against Stripe on every call; no
+  webhook events were added. Disconnect clears the stored link
+  only — it NEVER deletes the Stripe account.
+- `portal/src/components/comms/StripeConnectSettings.tsx` — the
+  "Connect Stripe" panel, mounted in all three professional back
+  offices next to the BYO settings (clients/students never see it).
+- `portal/src/app/stripe/connect/return|refresh/page.tsx` —
+  return/refresh landing pages; ?account= is validated against the
+  signed-in caller (400 malformed, 403 another account's link).
+- `supabase/migrations/0039_itfw_stripe_connect.sql` — three new
+  columns on public.professional_profiles:
+  stripe_connect_account_id (unique), stripe_connect_status
+  (not_connected / onboarding_incomplete / connected),
+  stripe_connect_onboarded_at. No new RLS policies: the columns
+  inherit the existing table-level policies (owner-only write,
+  owner + admin read).
+
+**TO RUN LIVE (parent / browser task, NOT done by this build):**
+run migration 0039 once in the Supabase SQL Editor (project
+"Immigration", after 0038), then redeploy the portal and verify
+with a test professional: panel shows NOT CONNECTED -> onboarding
+opens on Stripe -> return page shows the live status -> "Check
+status" shows CONNECTED only when Stripe reports charges_enabled
+AND payouts_enabled.
+
+**OPEN ITEM — restricted key permission:** this build was verified
+with a fake Stripe client only. The live portal key is the
+restricted key "itfw-live-portal" (STRIPE_SECRET_KEY in Vercel).
+If it lacks Connect write permission, POST
+/api/stripe/connect/create answers 502 `stripe_permission`
+honestly and creates nothing. The fix is a credential step for the
+founder in Stripe (grant the restricted key Connect permission,
+or replace it with the full secret key).
+
+Verified Nov 30, 2026: `npx tsc --noEmit` exit 0; clean `npm run build`
+exit 0 (new routes /api/stripe/connect/create, /api/stripe/connect/status,
+/api/stripe/connect/disconnect and pages /stripe/connect/return +
+/stripe/connect/refresh listed); `scripts/smoke-stripe-connect.ts` 37/37 (NEW);
+`scripts/smoke-byo-messaging.ts` 46/46; `scripts/smoke-fullstack-sweep.ts`
+28/28; `scripts/smoke-stripe.ts` 22/22 (locked prices still 132). No migration
+was run live and no dashboard setting was changed.

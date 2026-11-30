@@ -2,7 +2,11 @@
 // Env vars (set in Vercel / .env.local, never in code):
 //   STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, STRIPE_WEBHOOK_SECRET
 // Professionals also connect their OWN Stripe (BYO) — the platform
-// never holds money or splits legal fees.
+// never holds money or splits legal fees. That wiring is built now:
+// src/lib/stripeConnect.ts (Express account creation + onboarding
+// links + live status) and /api/stripe/connect/* — see
+// portal/docs/stripe-connect-2026-11-30.md. This file keeps only
+// the split-invoice plan below.
 export const STRIPE_ENV_VARS = [
   "STRIPE_SECRET_KEY",
   "STRIPE_PUBLISHABLE_KEY",

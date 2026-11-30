@@ -11,6 +11,7 @@ import UnifiedThread from "@/components/comms/UnifiedThread";
 import PermissionsPanel from "@/components/comms/PermissionsPanel";
 import ByoSettings from "@/components/comms/ByoSettings";
 import ByoMessagingSettings from "@/components/comms/ByoMessagingSettings";
+import StripeConnectSettings from "@/components/comms/StripeConnectSettings";
 import AskNipteiByoSettings from "@/components/copilot/AskNipteiByoSettings";
 import AskNipteiChat from "@/components/copilot/AskNipteiChat";
 import RoleCheatsheet from "@/components/cheatsheets/RoleCheatsheet";
@@ -395,6 +396,7 @@ export default function LegalBackOfficePage() {
                   <>
                     <ByoSettings profileLabel={`${ROLE_LABELS[role]} — your own accounts (BYO). Example profile only.`} />
                     <ByoMessagingSettings accountId={null} profileLabel={`${ROLE_LABELS[role]} — your own messaging accounts (BYO). Example profile only.`} />
+                    <StripeConnectSettings profileLabel={`${ROLE_LABELS[role]} — your own Stripe account (BYO). Example profile only.`} />
                     <AskNipteiByoSettings profileLabel={`${ROLE_LABELS[role]} — your own chat AI for Ask NIPTEI (BYO). Example profile only.`} />
                     <AskNipteiChat context="professional" caseId="example-case-1" />
                   </>

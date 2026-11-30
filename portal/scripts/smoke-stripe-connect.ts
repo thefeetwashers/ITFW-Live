@@ -1,0 +1,252 @@
+// Smoke test for BYO Stripe Connect (Express) —
+// src/lib/stripeConnect.ts + migration 0039 + the three
+// /api/stripe/connect/* routes + return/refresh link validation.
+//
+// Code-level only, FAKE credentials only — no real Express account
+// is ever created, no real Stripe key is ever used, no network call
+// to live Stripe or live Supabase is ever made. Stripe calls are
+// made against an injected FAKE client object (the same injection
+// point applyMonthlyStop uses in lib/stripeClient.ts). Run with:
+//   npx -y tsx scripts/smoke-stripe-connect.ts
+//
+// Asserts:
+//   1. No STRIPE_SECRET_KEY -> createExpressAccount /
+//      createOnboardingLink / retrieveConnectAccount all return
+//      501 stripe_not_configured (fail closed, nothing created).
+//   2. Fake client happy path: create returns a fake acct_ id;
+//      onboarding link returns a fake URL containing the return +
+//      refresh paths; retrieve returns charges/payouts flags.
+//   3. deriveConnectStatus: charges+payouts -> connected;
+//      anything less -> onboarding_incomplete.
+//   4. Stripe 403 (restricted key without Connect permission) ->
+//      502 stripe_permission with the key-permission explanation.
+//      Stripe 401 -> 502 stripe_auth. Stripe 404 on retrieve ->
+//      502 stripe_account_not_found.
+//   5. Masking: full acct_ id is never returned — masked form is
+//      acct_•••• + last 4 only.
+//   6. Return-link validation: missing ?account= -> ok; not a UUID
+//      -> 400; another account's id -> 403; own id -> ok.
+//   7. Route auth: POST create / GET status / POST disconnect with
+//      no Authorization header -> 401 (before any Stripe or
+//      Supabase network call).
+//   8. Route auth: invalid token with fake Supabase env -> 401.
+//   9. Migration 0039 text: three new columns on
+//      professional_profiles, stripe_connect_account_id unique,
+//      status check with the three values, no new RLS policy using
+//      a 'founder' enum literal (account_role has no 'founder'
+//      value), no seed rows, public_profiles view untouched.
+//  10. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
+//  11. The new routes + pages are registered in the build (checked
+//      by the build step, not here).
+//
+// This script is excluded from tsc (see tsconfig.json "exclude").
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  createExpressAccount,
+  createOnboardingLink,
+  deriveConnectStatus,
+  mapStripeError,
+  maskStripeAccountId,
+  retrieveConnectAccount,
+  validateReturnAccount,
+} from "../src/lib/stripeConnect";
+import { LOCKED_STRIPE_PRICE_COUNT } from "../src/lib/stripePrices";
+import { POST as connectCreatePost } from "../src/app/api/stripe/connect/create/route";
+import { GET as connectStatusGet } from "../src/app/api/stripe/connect/status/route";
+import { POST as connectDisconnectPost } from "../src/app/api/stripe/connect/disconnect/route";
+
+process.env.STRIPE_SECRET_KEY = "";
+process.env.NEXT_PUBLIC_SUPABASE_URL = "";
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "";
+
+// Fake Stripe client: same method shapes the lib calls, no network.
+function fakeStripeClient(overrides: Record<string, unknown> = {}) {
+  const accounts = {
+    create: async () => ({
+      id: "acct_fake1234567890abcd",
+      type: "express",
+      country: "US",
+      email: "pro@example.test",
+      charges_enabled: false,
+      payouts_enabled: false,
+      details_submitted: false,
+      ...(overrides.createResult as Record<string, unknown> | undefined),
+    }),
+    retrieve: async () => ({
+      id: "acct_fake1234567890abcd",
+      charges_enabled: true,
+      payouts_enabled: true,
+      details_submitted: true,
+      email: "pro@example.test",
+      ...(overrides.retrieveResult as Record<string, unknown> | undefined),
+    }),
+  };
+  if (overrides.createError) {
+    accounts.create = async () => {
+      throw overrides.createError as Error;
+    };
+  }
+  if (overrides.retrieveError) {
+    accounts.retrieve = async () => {
+      throw overrides.retrieveError as Error;
+    };
+  }
+  return {
+    accounts,
+    accountLinks: {
+      create: async () => ({
+        url: "https://connect.stripe.com/setup/s/fake-link",
+      }),
+    },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any;
+}
+
+function stripeError(statusCode: number, code: string): Error {
+  const err = new Error(`Stripe fake ${statusCode}`) as Error & {
+    statusCode: number;
+    code: string;
+  };
+  err.statusCode = statusCode;
+  err.code = code;
+  return err;
+}
+
+async function main() {
+  let passed = 0;
+  function check(name: string, cond: boolean) {
+    assert.ok(cond, name);
+    passed += 1;
+    console.log(`PASS ${name}`);
+  }
+
+  // 1) No key -> 501, fail closed.
+  console.log("missing Stripe key");
+  const noKeyCreate = await createExpressAccount("pro@example.test", "00000000-0000-0000-0000-000000000001");
+  check("no key -> create 501 stripe_not_configured", !noKeyCreate.ok && noKeyCreate.status === 501 && noKeyCreate.code === "stripe_not_configured");
+  const noKeyLink = await createOnboardingLink("acct_fake1234567890abcd", "00000000-0000-0000-0000-000000000001");
+  check("no key -> link 501 stripe_not_configured", !noKeyLink.ok && noKeyLink.status === 501 && noKeyLink.code === "stripe_not_configured");
+  const noKeyRetrieve = await retrieveConnectAccount("acct_fake1234567890abcd");
+  check("no key -> retrieve 501 stripe_not_configured", !noKeyRetrieve.ok && noKeyRetrieve.status === 501 && noKeyRetrieve.code === "stripe_not_configured");
+
+  // 2) Fake client happy path.
+  console.log("fake client happy path");
+  const fake = fakeStripeClient();
+  const created = await createExpressAccount("pro@example.test", "00000000-0000-0000-0000-000000000001", fake);
+  check("fake create returns fake acct_ id", created.ok && created.accountId === "acct_fake1234567890abcd");
+  const link = await createOnboardingLink("acct_fake1234567890abcd", "00000000-0000-0000-0000-000000000001", fake);
+  check("fake link returns an onboarding URL", link.ok && link.url.startsWith("https://connect.stripe.com/"));
+  const retrieved = await retrieveConnectAccount("acct_fake1234567890abcd", fake);
+  check(
+    "fake retrieve returns live flags",
+    retrieved.ok && retrieved.account.chargesEnabled && retrieved.account.payoutsEnabled && retrieved.account.detailsSubmitted
+  );
+
+  // 3) Status derivation.
+  console.log("status derivation");
+  check(
+    "charges+payouts -> connected",
+    deriveConnectStatus({ accountId: "acct_x", chargesEnabled: true, payoutsEnabled: true, detailsSubmitted: true, email: null }) === "connected"
+  );
+  check(
+    "details only -> onboarding_incomplete",
+    deriveConnectStatus({ accountId: "acct_x", chargesEnabled: false, payoutsEnabled: false, detailsSubmitted: true, email: null }) === "onboarding_incomplete"
+  );
+  check(
+    "charges only -> onboarding_incomplete",
+    deriveConnectStatus({ accountId: "acct_x", chargesEnabled: true, payoutsEnabled: false, detailsSubmitted: true, email: null }) === "onboarding_incomplete"
+  );
+  check(
+    "nothing submitted -> onboarding_incomplete",
+    deriveConnectStatus({ accountId: "acct_x", chargesEnabled: false, payoutsEnabled: false, detailsSubmitted: false, email: null }) === "onboarding_incomplete"
+  );
+
+  // 4) Stripe error mapping.
+  console.log("Stripe error mapping");
+  const perm = mapStripeError(stripeError(403, "permission_denied"));
+  check("403 -> 502 stripe_permission", perm.status === 502 && perm.code === "stripe_permission");
+  check("403 message names the key permission", perm.error.includes("Connect permission"));
+  const auth = mapStripeError(stripeError(401, "authentication_required"));
+  check("401 -> 502 stripe_auth", auth.status === 502 && auth.code === "stripe_auth");
+  const notFound = mapStripeError(stripeError(404, "resource_missing"));
+  check("404 -> 502 stripe_account_not_found", notFound.status === 502 && notFound.code === "stripe_account_not_found");
+  const fakePerm = fakeStripeClient({ createError: stripeError(403, "permission_denied") });
+  const permCreate = await createExpressAccount("pro@example.test", "00000000-0000-0000-0000-000000000001", fakePerm);
+  check("create with 403 key -> 502 stripe_permission, nothing created", !permCreate.ok && permCreate.code === "stripe_permission" && permCreate.status === 502);
+  const fakeAuth = fakeStripeClient({ retrieveError: stripeError(401, "authentication_required") });
+  const authRetrieve = await retrieveConnectAccount("acct_fake1234567890abcd", fakeAuth);
+  check("retrieve with 401 key -> 502 stripe_auth", !authRetrieve.ok && authRetrieve.code === "stripe_auth");
+
+  // 5) Masking.
+  console.log("masking");
+  check("masked id never contains the full id", maskStripeAccountId("acct_1UVh7DPfd9SRUcvh") === "acct_••••Ucvh");
+  check("masked id keeps last 4 only", !maskStripeAccountId("acct_1UVh7DPfd9SRUcvh").includes("1UVh7DPfd9SR"));
+
+  // 6) Return-link validation.
+  console.log("return-link validation");
+  const own = "11111111-2222-3333-4444-555555555555";
+  const other = "99999999-8888-7777-6666-555555555555";
+  check("missing ?account= -> ok", validateReturnAccount(own, null).ok === true);
+  const badUuid = validateReturnAccount(own, "not-a-uuid");
+  check("not a UUID -> 400", !badUuid.ok && badUuid.status === 400);
+  const wrongOwner = validateReturnAccount(own, other);
+  check("another account's id -> 403", !wrongOwner.ok && wrongOwner.status === 403);
+  check("own id -> ok", validateReturnAccount(own, own).ok === true);
+  check("own id case-insensitive -> ok", validateReturnAccount(own, own.toUpperCase()).ok === true);
+
+  // 7) Route auth: no token -> 401 before any network. (Fake
+  // Supabase env vars are set so the token check runs at all —
+  // with no env at all the route correctly fails closed 501
+  // first, which section 1 already covers for Stripe.)
+  console.log("route auth — no token");
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://fake-project.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "fake-anon-key";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "fake-service-key";
+  const noAuthCreate = await connectCreatePost(new Request("http://localhost/api/stripe/connect/create", { method: "POST" }));
+  check("create without token -> 401", noAuthCreate.status === 401);
+  const noAuthStatus = await connectStatusGet(new Request("http://localhost/api/stripe/connect/status"));
+  check("status without token -> 401", noAuthStatus.status === 401);
+  const noAuthDisconnect = await connectDisconnectPost(new Request("http://localhost/api/stripe/connect/disconnect", { method: "POST" }));
+  check("disconnect without token -> 401", noAuthDisconnect.status === 401);
+
+  // 8) Route auth: invalid token with fake Supabase env -> 401.
+  console.log("route auth — invalid token");
+  const badTokenCreate = await connectCreatePost(
+    new Request("http://localhost/api/stripe/connect/create", {
+      method: "POST",
+      headers: { Authorization: "Bearer fake.invalid.token" },
+    })
+  );
+  check("create with invalid token -> 401", badTokenCreate.status === 401);
+  const badTokenStatus = await connectStatusGet(
+    new Request("http://localhost/api/stripe/connect/status", {
+      headers: { Authorization: "Bearer fake.invalid.token" },
+    })
+  );
+  check("status with invalid token -> 401", badTokenStatus.status === 401);
+
+  // 9) Migration 0039 text.
+  console.log("migration 0039");
+  const migration = readFileSync(new URL("../../supabase/migrations/0039_itfw_stripe_connect.sql", import.meta.url), "utf8");
+  check("migration adds stripe_connect_account_id", migration.includes("stripe_connect_account_id"));
+  check("migration adds stripe_connect_status", migration.includes("stripe_connect_status"));
+  check("migration adds stripe_connect_onboarded_at", migration.includes("stripe_connect_onboarded_at"));
+  check("account id is unique", /stripe_connect_account_id text unique/.test(migration));
+  check("status check lists all three values", migration.includes("'not_connected', 'onboarding_incomplete', 'connected'"));
+  check("no 'founder' enum literal in any policy", !/current_account_role\(\)[^;]*'founder'/.test(migration));
+  check("no seed rows", !/insert into/i.test(migration));
+  check("no combined schema", !/create table public\.professional_profiles/.test(migration));
+
+  // 10) Locked prices untouched.
+  console.log("locked prices");
+  check("LOCKED_STRIPE_PRICE_COUNT is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
+
+  console.log(`\nAll ${passed} checks passed.`);
+}
+
+main().catch((err) => {
+  console.error("SMOKE FAILED:", err);
+  process.exit(1);
+});

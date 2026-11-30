@@ -14,6 +14,7 @@ import type { LifecycleStageId } from "@/lib/lifecycle";
 import PermissionsPanel from "@/components/comms/PermissionsPanel";
 import ByoSettings from "@/components/comms/ByoSettings";
 import ByoMessagingSettings from "@/components/comms/ByoMessagingSettings";
+import StripeConnectSettings from "@/components/comms/StripeConnectSettings";
 import AskNipteiByoSettings from "@/components/copilot/AskNipteiByoSettings";
 import AskNipteiChat from "@/components/copilot/AskNipteiChat";
 import CaseCommandPanel from "@/components/nextstep/CaseCommandPanel";
@@ -809,6 +810,7 @@ export default function CompanyBackOfficePage() {
         <PermissionsPanel role="preparer" />
         <ByoSettings profileLabel="Company back-office — your own accounts (BYO). Example profile only." />
         <ByoMessagingSettings accountId={null} profileLabel="Company back-office — your own messaging accounts (BYO). Example profile only." />
+        <StripeConnectSettings profileLabel="Company back-office — your own Stripe account (BYO). Example profile only." />
         <AskNipteiByoSettings profileLabel="Company back-office — your own chat AI for Ask NIPTEI (BYO). Example profile only." />
         <AskNipteiChat context="professional" caseId="example-case-1" />
       </div>

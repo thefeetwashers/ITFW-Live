@@ -46,6 +46,9 @@ Env vars (`.env.local` / Vercel, never in code): `NEXT_PUBLIC_SUPABASE_URL`,
 | `/api/translate` | 501 / "translation not configured" until `GOOGLE_TRANSLATE_API_KEY` is set (and a Google Cloud client is installed); never returns a fake translation |
 | `/api/messages/send` | Unified Thread send — email sends via platform AWS SES when configured; 501 / `not_configured` until Supabase (Portal Chat) or Twilio is connected; never claims a message was sent |
 | `/api/byo/test-send` | BYO test-send to the professional's OWN email/phone only — 501 until that provider is connected; never to a client |
+| `/api/stripe/connect/create` | BYO Stripe Connect (Express) — creates the signed-in professional's own Stripe Express account (no OAuth client ID) and returns a Stripe-hosted onboarding link; 501 until STRIPE_SECRET_KEY is set, 502 `stripe_permission` if the portal key lacks Connect write permission; never a fake success |
+| `/api/stripe/connect/status` | BYO Stripe Connect — live status checked against Stripe on every call (charges_enabled / payouts_enabled / details_submitted); "connected" only when Stripe reports charges AND payouts enabled; no webhook events |
+| `/api/stripe/connect/disconnect` | BYO Stripe Connect — clears the stored link on the caller's profile only; NEVER deletes the Stripe account itself |
 
 ## Shared logic (`src/lib/`)
 
@@ -60,7 +63,10 @@ Pay in Full / Pay in 3 / Monthly 6/12; missed-payment rule),
 policy), `shipments.ts` (carrier link-outs, countdowns),
 `activity.ts` (activity log + attorney escalation),
 `agency.ts` (USCIS/NVC numbers, A-Number masking, CEAC link-out),
-`stripe.ts` (split-invoice math).
+`stripe.ts` (split-invoice math), `stripeConnect.ts` (BYO Stripe
+Connect Express: account creation, onboarding links, live status;
+`stripeConnectDefs.ts` is the client-safe half — masking and
+return-link validation).
 `translate.ts` (7-language rules: original always shown, numbers/dates/
 prices never altered, human confirmation for quotes/contracts/prices/
 deadlines; Google Cloud Translation NOT connected), `messageTemplates.ts`
