@@ -45,11 +45,15 @@ export default function TodayHome({
   onCheckin,
   checkinBusy,
   checkinNote,
+  /** True when the viewer holds a Supabase session (Nov 30, 2026 fix):
+   *  the "Sign in…" lock note must never show to someone who IS signed in. */
+  signedIn,
 }: {
   payload: DailyHomePayload;
   onCheckin: () => void;
   checkinBusy: boolean;
   checkinNote: string | null;
+  signedIn?: boolean;
 }) {
   const today = new Date(`${payload.todayIso}T12:00:00Z`).toLocaleDateString(
     "en-US",
@@ -229,8 +233,18 @@ export default function TodayHome({
           </div>
         ) : (
           <EmptyNote>
-            {payload.questionLockNote ??
-              "Sign in to see today's interview question."}{" "}
+            {(() => {
+              // FIX (Nov 30, 2026): a signed-in client used to see
+              // "Sign in to see today's interview question" — the
+              // empty-payload default — even though they were signed
+              // in. When signed in, the lock is the Interview
+              // Preparation paywall, never a missing sign-in.
+              const note = payload.questionLockNote;
+              if (signedIn && (!note || note.startsWith("Sign in"))) {
+                return "Today's interview question is part of Interview Preparation — unlock it to practice one question a day.";
+              }
+              return note ?? "Sign in to see today's interview question.";
+            })()}{" "}
             <Link href="/interview-prep" className="font-semibold text-blue-700 underline">
               Interview Preparation →
             </Link>

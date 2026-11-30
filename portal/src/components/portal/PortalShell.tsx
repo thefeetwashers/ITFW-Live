@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import LanguagePicker from "@/components/LanguagePicker";
+import { getSupabase } from "@/lib/supabase";
 
 export type PortalViewAs = "preparer" | "attorney";
 
@@ -33,6 +36,22 @@ export default function PortalShell({
   isLive: boolean;
   children: ReactNode;
 }) {
+  const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  // Sign out (Nov 30, 2026 fix): the user menu used to be a dead
+  // button with no sign-out option. It now opens a menu with Sign
+  // out, which clears the Supabase session and returns to /login.
+  const signOut = async () => {
+    setSigningOut(true);
+    const sb = getSupabase();
+    if (sb) {
+      await sb.auth.signOut();
+    }
+    router.replace("/login");
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Top bar — wraps cleanly at phone width (320px): the brand block
@@ -78,14 +97,44 @@ export default function PortalShell({
           >
             🔔 <span className="absolute -right-1 -top-1 rounded-full bg-red-600 px-1 text-[10px] text-white">3</span>
           </button>
-          <button
-            type="button"
-            aria-label="User menu"
-            className="shrink-0 rounded-full border border-slate-300 bg-slate-100 px-2 py-1 text-sm sm:px-3"
-          >
-            👤 <span className="hidden min-[400px]:inline">Client ▾</span>
-            <span className="min-[400px]:hidden">▾</span>
-          </button>
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              aria-label="User menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((open) => !open)}
+              className="rounded-full border border-slate-300 bg-slate-100 px-2 py-1 text-sm sm:px-3"
+            >
+              👤 <span className="hidden min-[400px]:inline">Client ▾</span>
+              <span className="min-[400px]:hidden">▾</span>
+            </button>
+            {menuOpen && (
+              <div className="absolute right-0 z-10 mt-1 w-44 rounded border border-slate-300 bg-white py-1 text-sm shadow">
+                <Link
+                  href="/portal"
+                  onClick={() => setMenuOpen(false)}
+                  className="block px-3 py-2 hover:bg-slate-100"
+                >
+                  My portal
+                </Link>
+                <Link
+                  href="/today"
+                  onClick={() => setMenuOpen(false)}
+                  className="block px-3 py-2 hover:bg-slate-100"
+                >
+                  Today — daily home
+                </Link>
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={() => void signOut()}
+                  className="block w-full px-3 py-2 text-left hover:bg-slate-100 disabled:opacity-50"
+                >
+                  {signingOut ? "Signing out…" : "Sign out"}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 

@@ -12,9 +12,13 @@
 //     for roles 2/3/4, public.student_profiles for role 5, and
 //     public.teacher_profiles for role 6 (Teacher / Clinic Director —
 //     free, no fee, pending founder approval before confirming students).
-//   * email_confirm is NEVER set to true: the normal Supabase Auth
-//     email-confirmation flow applies (user confirms via the email Supabase
-//     sends). Do not bypass it.
+//   * email_confirm is NEVER set to true, and admin.createUser()
+//     does NOT send a confirmation email on its own (Nov 30, 2026
+//     fix — three registrations left email_confirmed_at NULL with no
+//     email sent). This route generates the signup confirmation link
+//     itself (admin.generateLink, type "signup") and sends it with
+//     the platform SES sender; the response reports honestly whether
+//     the email went out. Never set email_confirm: true here.
 //   * is_verified is ALWAYS false at registration, for every role.
 //     Preparers sign the UPL agreement but are NOT "verified" like
 //     attorneys / DOJ representatives. (accounts has a CHECK: is_verified
@@ -259,6 +263,76 @@ export async function POST(req: Request) {
   }
   const accountId = (account as { id: string }).id;
 
+  // CONFIRMATION EMAIL (Nov 30, 2026 fix): admin.createUser() does
+  // NOT send a confirmation email — three registrations in a row left
+  // email_confirmed_at NULL and confirmation_sent_at NULL, no email
+  // arrived, and each account had to be admin-confirmed by SQL before
+  // login worked. So this route now generates the signup confirmation
+  // link itself (admin.generateLink, type "signup") and sends it with
+  // the platform SES sender (src/lib/email.ts — proven live). If SES
+  // is not configured or the link cannot be made, the response says so
+  // honestly and NEVER claims an email was sent.
+  const appUrl = (
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    "https://immigration-niptei.vercel.app"
+  ).replace(/\/$/, "");
+  let confirmationEmail: {
+    sent: boolean;
+    status: "sent" | "queued_not_sent" | "failed";
+    detail: string;
+  } = {
+    sent: false,
+    status: "queued_not_sent",
+    detail:
+      "Email sending is not connected, so no confirmation email was sent. Your account exists — contact nipteiapp@gmail.com and an admin will confirm your email, or wait for admin confirmation before signing in.",
+  };
+  if (isEmailConfigured()) {
+    const { data: linkData, error: linkError } =
+      await admin.auth.admin.generateLink({
+        type: "signup",
+        email,
+        password,
+        options: { redirectTo: `${appUrl}/login?email_confirmed=1` },
+      });
+    const linkProps = linkData as unknown as {
+      properties?: { action_link?: string };
+      action_link?: string;
+    } | null;
+    const actionLink =
+      linkProps?.properties?.action_link ?? linkProps?.action_link;
+    if (linkError || !actionLink) {
+      confirmationEmail = {
+        sent: false,
+        status: "failed",
+        detail:
+          "The confirmation link could not be created, so no confirmation email was sent. Your account exists — contact nipteiapp@gmail.com and an admin will confirm your email.",
+      };
+    } else {
+      const sent = await sendEmail({
+        to: email,
+        subject: "Confirm your email — Immigration with NIPTEI",
+        text:
+          `Hello ${fullName},\n\n` +
+          `You registered on Immigration with NIPTEI. Please confirm your email by clicking this link:\n\n${actionLink}\n\n` +
+          `After confirming, sign in at ${appUrl}/login with your email and password. A 6-digit code is required on every login.\n\n` +
+          `If you did not register, ignore this email — no one can sign in without confirming.\n\n` +
+          `Immigration with NIPTEI — https://immigration.niptei.com`,
+      });
+      confirmationEmail = sent.ok
+        ? {
+            sent: true,
+            status: "sent",
+            detail:
+              "A confirmation email was sent — click the link in that email to confirm, then sign in.",
+          }
+        : {
+            sent: false,
+            status: "failed",
+            detail: `The confirmation email could not be sent (${sent.error}). Your account exists — contact nipteiapp@gmail.com and an admin will confirm your email.`,
+          };
+    }
+  }
+
   // Role profile rows. is_published stays false for every role here —
   // listing flips only via the Stripe webhook (see header).
   if (role === "preparer" || role === "attorney" || role === "nonprofit") {
@@ -353,10 +427,13 @@ export async function POST(req: Request) {
         verificationStatus,
         isVerified: false,
         isListed: false,
+        confirmationEmail,
         next: {
           type: "portal",
           url: "/portal",
-          note: "Free — $0. Confirm your email via the Supabase Auth confirmation link, then go to the Client Portal.",
+          note: confirmationEmail.sent
+            ? "Free — $0. A confirmation email was sent — click the link in it to confirm, then go to the Client Portal."
+            : `Free — $0. ${confirmationEmail.detail}`,
         },
       },
       { status: 201 }
@@ -374,6 +451,7 @@ export async function POST(req: Request) {
         verificationStatus,
         isVerified: false,
         isListed: false,
+        confirmationEmail,
         next: {
           type: "pending_verification",
           note: "Teacher account created — pending founder approval. You cannot confirm students until a founder approves your account. Free — no fee.",
@@ -452,6 +530,7 @@ export async function POST(req: Request) {
       verificationStatus,
       isVerified: false,
       isListed: false,
+      confirmationEmail,
       plan: `${plan} (${PLAN_PRICE[plan] ?? "price not locked"})`,
       publicProfile: `https://immigration.niptei.com/p/${slug ?? ""}`,
       next: {

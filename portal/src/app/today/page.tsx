@@ -30,6 +30,10 @@ export default function TodayPage() {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // True when the browser holds a Supabase session (Nov 30, 2026 fix):
+  // the interview-question lock note must not say "sign in" to a
+  // viewer who IS signed in.
+  const [signedIn, setSignedIn] = useState(false);
   const [checkinBusy, setCheckinBusy] = useState(false);
   const [checkinNote, setCheckinNote] = useState<string | null>(null);
 
@@ -44,6 +48,7 @@ export default function TodayPage() {
     }
     const { data } = await sb.auth.getSession();
     const token = data.session?.access_token;
+    setSignedIn(Boolean(token));
     if (!token) {
       setError(
         "Sign in to see your cases, your next step, and what changed today. The news below is built-in and sourced — the rest of this page is an honest empty state until you sign in."
@@ -159,6 +164,7 @@ export default function TodayPage() {
             onCheckin={() => void checkin()}
             checkinBusy={checkinBusy}
             checkinNote={checkinNote}
+            signedIn={signedIn}
           />
         </>
       )}

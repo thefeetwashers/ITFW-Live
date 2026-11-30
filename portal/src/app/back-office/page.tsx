@@ -17,6 +17,7 @@ import ReportingDashboard from "@/components/admin/ReportingDashboard";
 import TemplateVerification from "@/components/admin/TemplateVerification";
 import UnifiedThread from "@/components/comms/UnifiedThread";
 import DailyCommand from "@/components/comms/DailyCommand";
+import RoleNotice from "@/components/RoleNotice";
 import CaseToolsPanel from "@/components/comms/CaseTools";
 import CaseCommandPanel from "@/components/nextstep/CaseCommandPanel";
 import PermissionsPanel from "@/components/comms/PermissionsPanel";
@@ -158,6 +159,7 @@ export default function BackOfficePage() {
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 text-slate-900">
+      <RoleNotice />
       {/* ---- Top bar ---- */}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
         <div>

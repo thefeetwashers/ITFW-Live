@@ -37,6 +37,7 @@ import Link from "next/link";
 import LanguagePicker from "@/components/LanguagePicker";
 import { getSupabase } from "@/lib/supabase";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
+import RoleNotice from "@/components/RoleNotice";
 
 const inputCls =
   "w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm";
@@ -60,8 +61,13 @@ export default function LoginPage() {
 
   // Arriving from Google: ?step=code&email=...&oauth=1 — the code was
   // already issued by /auth/callback, so go straight to step 2.
+  // Arriving from the registration confirmation link:
+  // ?email_confirmed=1 — the email is confirmed, sign in below.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.get("email_confirmed") === "1") {
+      setNote("Your email is confirmed — sign in below.");
+    }
     if (params.get("step") === "code" && params.get("email")) {
       setEmail(params.get("email") ?? "");
       setOauthMode(params.get("oauth") === "1");
@@ -223,6 +229,7 @@ export default function LoginPage() {
 
   return (
     <main className="mx-auto max-w-xl px-4 py-8">
+      <RoleNotice />
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">

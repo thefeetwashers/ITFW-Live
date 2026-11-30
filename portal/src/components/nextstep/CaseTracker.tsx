@@ -92,6 +92,15 @@ export default function CaseTracker(props: {
   caseLabel?: string;
   /** NVC case number for the consular panel (EXAMPLE unless real). */
   nvcCaseNumber?: string | null;
+  /**
+   * Canonical packet-audit score (computePacketReadiness, lib/audit.ts).
+   * When provided, the "Packet audit score" line shows this ONE number
+   * for the case — the same score shown everywhere else on the page
+   * (Nov 30, 2026 fix: the tracker used to show its own completeness
+   * score, 0% for the example case, while the portal showed 88%).
+   * When omitted, the completeness view's own score is shown.
+   */
+  auditScore?: number;
 }) {
   const formCode = props.formCode ?? "I-130";
   const templateId = props.templateId ?? "i130-nvc";
@@ -285,10 +294,13 @@ export default function CaseTracker(props: {
       </h3>
       <p className="mt-1 text-sm text-slate-600">{COMPLETENESS_SOURCE_LABEL}</p>
       <p className="mt-1 text-sm text-slate-700">
-        Packet audit score: <strong>{completeness.readinessScore}%</strong>{" "}
-        {completeness.readyToFile
-          ? "— ready to file (100% and every blocking item cleared)."
-          : "— not ready to file yet. Filing needs 100% with every blocking item cleared."}
+        Packet audit score:{" "}
+        <strong>{props.auditScore ?? completeness.readinessScore}%</strong>{" "}
+        {props.auditScore !== undefined
+          ? "(computed from the packet audit — the same score shown everywhere on this page)"
+          : completeness.readyToFile
+            ? "— ready to file (100% and every blocking item cleared)."
+            : "— not ready to file yet. Filing needs 100% with every blocking item cleared."}
       </p>
       <ul className="mt-2 space-y-1">
         {completeness.rows.map((row) => (

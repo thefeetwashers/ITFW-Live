@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import LanguagePicker from "@/components/LanguagePicker";
+import { setRoleNotice } from "@/components/RoleNotice";
 import { getSupabase } from "@/lib/supabase";
 import EoirRosterLinks from "@/components/EoirRosterLinks";
 import UnifiedThread from "@/components/comms/UnifiedThread";
@@ -20,11 +22,18 @@ import CaseCommandPanel from "@/components/nextstep/CaseCommandPanel";
 //   Role 4 — DOJ-Accredited Nonprofit (Standard $24.50/mo / Full $49.50/mo)
 //   Role 5 — Law Student — Supervised Only ($35/mo)
 // SEPARATE from the preparer back-office (/back-office): preparers never
-// see G-28 and must not use this page. Real role comes from Supabase Auth /
-// public.accounts — never from a client-side switch. The "Preview As Role"
-// switch below is DEMO-only and labelled as such; the "Simulate Verified
-// Credential" checkbox was REMOVED (Nov 19–20 consolidation) — nothing
-// on this page may pretend an account is verified.
+// see G-28 and must not use this page.
+//
+// SERVER-SIDE ROLE GATE (Nov 30, 2026 fix): the role comes from
+// GET /api/me, which verifies the Supabase Auth token server-side
+// and reads public.accounts — never from a client-side switch. The
+// "Preview As Role (DEMO only)" switcher that used to sit on this
+// page was REMOVED: it let any signed-in preparer flip into the
+// attorney view and read G-28 / EOIR-28 content. Until the gate
+// confirms a legal role, NOTHING on this page renders — only a
+// "Checking your role…" message. A preparer is redirected to
+// /back-office, anyone else who is not roles 3/4/5 to /portal, and
+// a signed-out visitor to /login — each with an honest message.
 // EXAMPLE DATA ONLY. All actions are local state only: nothing is written
 // to Supabase, nothing is charged, nothing is filed, no credential is
 // really verified. No real person, bar number, school, or client appears
@@ -32,6 +41,19 @@ import CaseCommandPanel from "@/components/nextstep/CaseCommandPanel";
 // ---------------------------------------------------------------------------
 
 type LegalRole = "attorney" | "nonprofit" | "student";
+
+/** accounts.role value -> LegalRole. Anything else is not a legal role. */
+function toLegalRole(accountRole: string): LegalRole | null {
+  if (accountRole === "attorney") return "attorney";
+  if (accountRole === "nonprofit") return "nonprofit";
+  if (accountRole === "law_student") return "student";
+  return null;
+}
+
+type GateState =
+  | { kind: "checking" }
+  | { kind: "allowed"; role: LegalRole; verified: boolean }
+  | { kind: "denied"; message: string };
 
 const ROLE_LABELS: Record<LegalRole, string> = {
   attorney: "Licensed Immigration Attorney (Role 3)",
@@ -57,17 +79,127 @@ interface AuditEntry {
 }
 
 export default function LegalBackOfficePage() {
-  const [role, setRole] = useState<LegalRole>("attorney");
+  const router = useRouter();
+  const [gate, setGate] = useState<GateState>({ kind: "checking" });
   const [section, setSection] = useState<Section>("overview");
-  // Verification is NEVER simulated on this page. It is an admin check
-  // (bar / EOIR roster / supervisor confirmation) recorded in
-  // public.accounts.verification_status. Until the portal is wired to
-  // Supabase Auth, every verified-only tool on this page stays locked
-  // and the status below always reads "Pending verification". The
-  // "Simulate Verified Credential" checkbox that used to sit here was
-  // removed (Nov 19–20 consolidation): nothing on this page may
-  // pretend an account is verified.
-  const verified = false;
+
+  // SERVER-SIDE ROLE GATE: nothing on this page renders until
+  // GET /api/me confirms the signed-in account is roles 3, 4 or 5.
+  // The role (and the real verification status) come from the server;
+  // verification is an admin check (bar / EOIR roster / supervisor
+  // confirmation) recorded in public.accounts.verification_status.
+  // Nothing here simulates it and nothing pretends an account is
+  // verified.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const sb = getSupabase();
+      if (!sb) {
+        if (!cancelled) {
+          setGate({
+            kind: "denied",
+            message:
+              "The Legal Back Office cannot check your role — Supabase is not connected in this build. Sign in once the portal is connected, or contact nipteiapp@gmail.com.",
+          });
+        }
+        return;
+      }
+      const { data } = await sb.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        setRoleNotice("Sign in to open the Legal Back Office — it is for attorneys, DOJ-accredited representatives and supervised law students only.");
+        router.replace("/login");
+        return;
+      }
+      let res: Response;
+      try {
+        res = await fetch("/api/me", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch {
+        if (!cancelled) {
+          setGate({
+            kind: "denied",
+            message:
+              "Your role could not be checked — the request failed. Try again, or contact nipteiapp@gmail.com.",
+          });
+        }
+        return;
+      }
+      const body = (await res.json()) as {
+        ok?: boolean;
+        role?: string;
+        verificationStatus?: string | null;
+        error?: string;
+      };
+      if (cancelled) return;
+      if (!res.ok || !body.ok || typeof body.role !== "string") {
+        setGate({
+          kind: "denied",
+          message:
+            body.error ??
+            "Your role could not be checked. Try again, or contact nipteiapp@gmail.com.",
+        });
+        return;
+      }
+      const legalRole = toLegalRole(body.role);
+      if (!legalRole) {
+        if (body.role === "preparer") {
+          setRoleNotice(
+            "The Legal Back Office is for attorneys, DOJ-accredited representatives and supervised law students only. Document Preparers use /back-office and never see G-28."
+          );
+          router.replace("/back-office");
+        } else {
+          setRoleNotice(
+            "The Legal Back Office is for attorneys, DOJ-accredited representatives and supervised law students only."
+          );
+          router.replace("/portal");
+        }
+        return;
+      }
+      setGate({
+        kind: "allowed",
+        role: legalRole,
+        verified: body.verificationStatus === "verified",
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  // Gate states render BEFORE any legal content. While checking, and
+  // when the gate fails, no G-28, supervision, billing or case content
+  // is rendered at all.
+  if (gate.kind === "checking") {
+    return (
+      <main className="mx-auto max-w-6xl px-4 py-8 text-slate-900">
+        <p className="text-sm text-slate-600">Checking your role…</p>
+      </main>
+    );
+  }
+  if (gate.kind === "denied") {
+    return (
+      <main className="mx-auto max-w-6xl px-4 py-8 text-slate-900">
+        <h1 className="text-2xl font-bold">Legal Back Office — Immigration with NIPTEI</h1>
+        <p className="mt-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" role="status">
+          {gate.message}
+        </p>
+        <p className="mt-4 text-sm">
+          <Link href="/back-office" className="font-semibold text-blue-700 underline">
+            Go to your back office →
+          </Link>
+        </p>
+        <p className="mt-2 text-sm">
+          <Link href="/login" className="font-semibold text-blue-700 underline">
+            Sign in →
+          </Link>
+        </p>
+      </main>
+    );
+  }
+  const role = gate.role;
+  const verified = gate.verified;
   const [nonprofitTier, setNonprofitTier] = useState<"partial" | "full">("partial");
   const isLive = useMemo(() => getSupabase() !== null, []);
 
@@ -167,51 +299,6 @@ export default function LegalBackOfficePage() {
         login, verification, charge, or filing happens here. All names below are generic examples;
         no bar number shown here is verified.
       </p>
-
-      {/* ---- DEMO-only role preview (never the real gate) ---- */}
-      <section className="mt-4 rounded border border-slate-300 bg-slate-50 px-4 py-3" aria-label="Preview as role">
-        <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
-          <span>Preview As Role (DEMO only):</span>
-          <select
-            value={role}
-            onChange={(e) => {
-              setRole(e.target.value as LegalRole);
-              setSection("overview");
-            }}
-            className="rounded border border-slate-300 bg-white px-2 py-1 text-sm"
-          >
-            {(Object.keys(ROLE_LABELS) as LegalRole[]).map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABELS[r]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="mt-2 text-sm font-bold">
-          DEMO switcher only — the real role always comes from the logged-in account&apos;s role in
-          Supabase Auth / public.accounts, never from a client-side dropdown in production.
-        </p>
-        <p className="mt-3 text-sm text-slate-700">
-          <strong>Verification cannot be previewed here.</strong> It is an
-          admin check (bar / EOIR roster / supervisor confirmation)
-          recorded in public.accounts.verification_status. Until then
-          every verified-only tool stays locked — nothing on this page
-          may pretend an account is verified.
-        </p>
-        <p className="mt-1 text-sm text-slate-600">
-          Viewing as: <strong>{ROLE_LABELS[role]}</strong> (example preview).
-        </p>
-        <p className="mt-2 text-sm text-slate-600">
-          <strong>Role isolation:</strong> you only ever see the cases,
-          documents, and tools for your own role. If you open a page, case,
-          or tool that is not for your role — or you can see another
-          client&apos;s information — stop, do not use it, and email{" "}
-          <a href="mailto:nipteiapp@gmail.com" className="font-semibold text-blue-700 underline">
-            nipteiapp@gmail.com
-          </a>{" "}
-          (do not use thefeetwashers@gmail.com for portal access issues).
-        </p>
-      </section>
 
       {/* ---- Verification banners (verbatim) ---- */}
       {!verified ? (

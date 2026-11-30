@@ -942,3 +942,101 @@ Florida Property Compliance OS BYOK messaging.
 - Verified Nov 29, 2026: `npx tsc --noEmit` exit 0; clean
   `npm run build` exit 0; `npx -y tsx scripts/smoke-byo-messaging.ts`
   40/40 checks passed (fake credentials only, no real message sent).
+
+## 14. Nov 30, 2026 live-test fixes — BYO validation, legal role gate, portal empty state, registration confirmation email
+
+Four problems proven live by browser tests on Nov 30, 2026, all fixed
+in the portal code (no migration, no dashboard change by the agent):
+
+1. **BYO connect validates credentials first** (`portal/src/lib/byoMessaging.ts`
+   `validateProviderCredentials`, `portal/src/app/api/byo/messaging/connect/route.ts`).
+   A clearly fake Twilio account was stored as CONNECTED with no check.
+   Connect now calls the provider's own read-only verification endpoint
+   before writing any row — Twilio GET Accounts/{SID}.json, SMSGate GET
+   /devices, TextBee GET /gateway/devices, WhatsApp GET
+   graph.facebook.com/v26.0/{phone_number_id}. On ANY failure (bad
+   credentials, account not found, provider unreachable) the route returns
+   an honest error (400 credentials_invalid / 502 provider_unreachable)
+   and stores nothing. Error text is fixed and generic — provider error
+   bodies are never echoed (they can contain the account id). test_status
+   stays not_tested until a real test-send succeeds. Smoke:
+   `scripts/smoke-byo-messaging.ts` 46/46 (was 40/40) — the new checks
+   call the real verification endpoints with fake credentials and assert
+   refusal.
+2. **Legal Back Office is role-gated server-side**
+   (`portal/src/app/api/me/route.ts` NEW, `portal/src/app/legal-back-office/page.tsx`,
+   `portal/src/components/RoleNotice.tsx` NEW). A signed-in Preparer used
+   to load /legal-back-office as a demo preview and read G-28 / EOIR-28
+   content. The "Preview As Role (DEMO only)" switcher is REMOVED. The
+   page now fetches GET /api/me (Bearer token verified server-side,
+   role + verification_status read from public.accounts) and renders
+   NOTHING legal until the gate confirms roles 3, 4 or 5 — only a
+   "Checking your role…" message. Preparers are redirected to
+   /back-office, other non-legal roles to /portal, signed-out visitors
+   to /login, each with an honest one-shot message (RoleNotice, via
+   sessionStorage, rendered on /back-office, /portal and /login).
+   Verification now comes from the server (verification_status ===
+   'verified'), never a hardcoded false. /company-back-office was
+   REVIEWED, not changed: it shows only example/local state, no G-28
+   content (only text saying preparers never see G-28), and its
+   PermissionsPanel is scoped to the preparer role with LOCKED items.
+3. **/portal empty state + ONE readiness number**
+   (`portal/src/app/portal/page.tsx`, `portal/src/components/nextstep/CaseCommandPanel.tsx`,
+   `ColourChecklist.tsx`, `CaseTracker.tsx`). A brand-new client with
+   zero cases used to see the shared EXAMPLE I-130 case on /portal while
+   /today correctly showed "No cases on file yet". A signed-in client
+   with zero cases (role from /api/me, cases from /api/today) now sees
+   the honest empty state first; the example case is available ONLY
+   behind an explicit, clearly labelled "See an example case (example
+   data — not your case)" action. The portal also showed three
+   disagreeing readiness figures for the same case (64% colour score,
+   88% audit score, 0% completeness score). The canonical score is now
+   computePacketReadiness (lib/audit.ts) — the same score
+   /api/generate-packet enforces at 100% — computed once in
+   CaseCommandPanel and passed to both the colour checklist and the
+   case tracker, so all three show 88% for the example case. Without
+   an audit score, the colour checklist labels its own number
+   "Document score (from document colours)", never "Packet Readiness".
+   KNOWN LIMIT: a client WITH cases still sees the example case on
+   /portal — real-case wiring into /portal is a separate job.
+4. **Registration actually sends the confirmation email**
+   (`portal/src/app/api/register-role/route.ts`,
+   `portal/src/components/onboarding/RoleForms.tsx`,
+   `portal/src/app/login/page.tsx`). Root cause: `admin.auth.admin.createUser()`
+   does NOT send a confirmation email — three registrations left
+   email_confirmed_at NULL with no email arriving, and each account had
+   to be admin-confirmed by SQL. The route now generates the signup
+   confirmation link itself (`admin.generateLink`, type "signup",
+   redirectTo `{NEXT_PUBLIC_APP_URL}/login?email_confirmed=1`) and
+   sends it with the platform SES sender. Every response carries
+   `confirmationEmail: {sent, status, detail}` and the register form
+   reports what the API actually did — it never claims an email was
+   sent when it was not. /login shows "Your email is confirmed — sign
+   in below." for ?email_confirmed=1.
+   **FOUNDER ACTION TO VERIFY (browser, Supabase dashboard, project
+   "Immigration"): Auth > URL Configuration > Redirect URLs must
+   include `https://immigration-niptei.vercel.app/login` (and Site URL
+   should be `https://immigration-niptei.vercel.app`). If the login URL
+   is not allow-listed, Supabase ignores the redirectTo and lands the
+   user on the Site URL instead — the email still confirms, but the
+   user does not land on /login. No other dashboard setting needs to
+   change: Auth > Email "Confirm email" is already ON (unconfirmed
+   users were created), and no SMTP change is needed because the email
+   goes out via the platform SES sender, not Supabase's mailer.**
+   Verify with a dummy registration: the confirmation email must
+   arrive from updates@niptei.com and clicking its link must set
+   email_confirmed_at without any admin SQL.
+
+Minors in the same pass: the portal user menu (PortalShell) now has a
+working Sign out (clears the Supabase session, returns to /login); the
+/today "Interview question of the day" lock note no longer says
+"Sign in…" to a viewer who IS signed in (the page now passes the
+signed-in state; a signed-in locked viewer sees the Interview
+Preparation unlock note instead).
+
+Verified Nov 30, 2026: `npx tsc --noEmit` exit 0; clean `npm run build`
+exit 0 (new route /api/me listed in the build output); `scripts/smoke-byo-messaging.ts` 46/46;
+`scripts/smoke-role-gate-portal-fix.ts` 38/38 (NEW);
+`scripts/smoke-daily-home.ts` 15/15; `scripts/smoke-dashboard-embedded.ts`
+6/6; `scripts/smoke-fullstack-sweep.ts` 28/28; `scripts/smoke-diy-flow.ts`
+201/201. No migration was run live and no dashboard setting was changed.

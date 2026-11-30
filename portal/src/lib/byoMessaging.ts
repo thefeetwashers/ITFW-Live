@@ -466,6 +466,110 @@ export async function sendByoMessage(
 }
 
 // ---------------------------------------------------------------------------
+// Validating credentials BEFORE a connect is stored (Nov 30, 2026 fix).
+//
+// A clearly fake Twilio account was stored as CONNECTED with no check
+// at all (test, Nov 30, 2026: Account SID AC0000… / token
+// "fake-test-token" showed "● CONNECTED", a row was written with
+// status connected / test_status not_tested, and only the later
+// test-send failed). A connect must now prove the credentials work
+// against the provider's own API — with a READ-ONLY call that sends
+// no message — before ANY row is written. On any failure the route
+// returns an honest error and stores nothing. Error text is fixed
+// and generic: provider error bodies are NEVER echoed, because they
+// can contain the account id (Twilio error 20003 names the SID).
+// ---------------------------------------------------------------------------
+
+export type ByoValidationResult =
+  | { ok: true }
+  | { ok: false; error: string; unreachable?: boolean };
+
+/** GET with a short timeout so a hung provider cannot hang a connect. */
+async function validationGet(url: string, headers: Record<string, string>): Promise<Response> {
+  return fetch(url, { method: "GET", headers, signal: AbortSignal.timeout(15000) });
+}
+
+/**
+ * Validate one provider's credentials against the provider's own API
+ * (read-only — sends nothing, charges nothing). Returns ok only on a
+ * 2xx answer that proves the credentials are accepted.
+ */
+export async function validateProviderCredentials(
+  provider: MessagingProvider,
+  creds: MessagingCreds
+): Promise<ByoValidationResult> {
+  const badCreds = (name: string): ByoValidationResult => ({
+    ok: false,
+    error: `${name} could not verify these credentials — check the account details and try again. Nothing was saved.`,
+  });
+  const unreachable = (name: string): ByoValidationResult => ({
+    ok: false,
+    unreachable: true,
+    error: `Could not reach ${name} to verify these credentials. Nothing was saved — try again when the provider is reachable.`,
+  });
+
+  try {
+    switch (provider) {
+      case "twilio": {
+        const sid = creds.accountSid?.trim() || "";
+        const token = creds.authToken?.trim() || "";
+        if (!sid || !token) return badCreds("Twilio");
+        const res = await validationGet(
+          `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}.json`,
+          { Authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}` }
+        );
+        if (res.ok) return { ok: true };
+        return badCreds("Twilio");
+      }
+      case "smsgate": {
+        const username = creds.username?.trim() || "";
+        const password = creds.password?.trim() || "";
+        if (!username || !password) return badCreds("SMSGate");
+        const base = (creds.apiUrl?.trim().replace(/\/$/, "") || SMSGATE_DEFAULT_API_URL);
+        const res = await validationGet(`${base}/devices`, {
+          Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`,
+        });
+        if (res.ok) return { ok: true };
+        return badCreds("SMSGate");
+      }
+      case "textbee": {
+        const apiKey = creds.apiKey?.trim() || "";
+        if (!apiKey) return badCreds("TextBee");
+        const base = (creds.apiUrl?.trim().replace(/\/$/, "") || TEXTBEE_DEFAULT_API_URL);
+        const res = await validationGet(`${base}/gateway/devices`, {
+          "x-api-key": apiKey,
+        });
+        if (res.ok) return { ok: true };
+        return badCreds("TextBee");
+      }
+      case "whatsapp": {
+        const phoneNumberId = creds.phoneNumberId?.trim() || "";
+        const accessToken = creds.accessToken?.trim() || "";
+        if (!phoneNumberId || !accessToken) return badCreds("WhatsApp");
+        const res = await validationGet(
+          `https://graph.facebook.com/${WHATSAPP_GRAPH_VERSION}/${encodeURIComponent(phoneNumberId)}`,
+          { Authorization: `Bearer ${accessToken}` }
+        );
+        if (res.ok) return { ok: true };
+        return badCreds("WhatsApp");
+      }
+      default:
+        return { ok: false, error: "Unknown messaging provider. Nothing was saved." };
+    }
+  } catch {
+    const name =
+      provider === "twilio"
+        ? "Twilio"
+        : provider === "smsgate"
+          ? "SMSGate"
+          : provider === "textbee"
+            ? "TextBee"
+            : "WhatsApp";
+    return unreachable(name);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Resolving a sender's connected provider (service-role read — the
 // service role bypasses RLS, so the caller must already know the
 // sender's account id from the request, exactly like the resend and
@@ -515,7 +619,7 @@ export type ResolveProviderResult =
       error: string;
     };
 
-function credsFromRow(
+export function credsFromRow(
   provider: MessagingProvider,
   raw: Record<string, unknown>,
   config: Record<string, unknown>

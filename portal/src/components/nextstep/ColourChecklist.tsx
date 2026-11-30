@@ -3,9 +3,18 @@
 //   green  Approved · amber Pending Review / In Progress ·
 //   red    Missing / Rejected / Overdue · blue Uploaded — Awaiting Review ·
 //   grey   Not Started.
-// Packet readiness % is derived from these colours (colourReadiness in
-// lib/nextStepEngine.ts) — NOT from the audit-weight score in lib/audit.ts,
-// and the label says which one it is.
+// ONE packet-readiness number (Nov 30, 2026 fix): the page used to show
+// THREE different "readiness" figures for the same case — the colour
+// score here (64%), the audit-weight score in the portal (88%), and a
+// completeness score in the case tracker (0%). The canonical score is
+// the packet-audit score from lib/audit.ts computePacketReadiness — the
+// same score /api/generate-packet enforces at 100% before filing. When
+// the caller passes packetAuditScore, this component shows THAT number
+// (labelled as computed from the packet audit) and the colour counts
+// stay as supporting detail. Without it, the colour-derived score is
+// shown under its own honest label ("Document score"), never as
+// "Packet Readiness" — so two different numbers are never shown for
+// the same thing.
 "use client";
 
 import {
@@ -40,29 +49,45 @@ export function ColourLegend() {
 export default function ColourChecklist(props: {
   items: ColourItem[];
   title?: string;
+  /**
+   * Canonical packet-readiness score (computePacketReadiness, lib/audit.ts).
+   * When provided, the heading shows this ONE number for the case; the
+   * colour counts below stay as supporting detail. When omitted, the
+   * colour-derived score is shown under its own label.
+   */
+  packetAuditScore?: number;
 }) {
   const readiness = colourReadiness(props.items);
+  const shownScore = props.packetAuditScore ?? readiness.score;
+  const scoreLabel =
+    props.packetAuditScore !== undefined
+      ? "Packet Readiness"
+      : "Document score";
+  const scoreNote =
+    props.packetAuditScore !== undefined
+      ? "(computed from the packet audit)"
+      : "(from document colours)";
   return (
     <section
       aria-labelledby="colour-checklist-heading"
       className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
     >
       <h2 id="colour-checklist-heading" className="text-base font-semibold">
-        {props.title ?? "Document Checklist"} — Packet Readiness:{" "}
-        {readiness.score}% (from document colours)
+        {props.title ?? "Document Checklist"} — {scoreLabel}:{" "}
+        {shownScore}% {scoreNote}
       </h2>
       <ColourLegend />
       <div className="mt-2 h-3 w-full overflow-hidden rounded-full bg-slate-200">
         <div
           className="h-full bg-green-600"
-          style={{ width: `${readiness.score}%` }}
+          style={{ width: `${shownScore}%` }}
         />
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        {readiness.approved} of {readiness.total} Approved. Readiness is
-        counted from the colours above: Approved counts fully, Uploaded —
-        Awaiting Review / Pending Review counts half, In Progress counts a
-        quarter, Missing / Rejected / Overdue / Not Started counts zero.
+        {readiness.approved} of {readiness.total} Approved.{" "}
+        {props.packetAuditScore !== undefined
+          ? "The score above is the packet-audit score (computed from the packet audit, the same score shown everywhere on this page). "
+          : "Readiness is counted from the colours above: Approved counts fully, Uploaded — Awaiting Review / Pending Review counts half, In Progress counts a quarter, Missing / Rejected / Overdue / Not Started counts zero. "}
         Filing is not ready until 100% and every blocking item is cleared.{" "}
         {readiness.blockingOpen.length > 0 && (
           <span className="font-semibold text-red-700">

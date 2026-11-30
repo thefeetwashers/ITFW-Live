@@ -53,6 +53,7 @@ import { NUDGE_INTERVAL_HOURS, EXAMPLE_NUDGE, shouldNudge } from "@/lib/nudges";
 import VisaBulletinMatcher from "@/components/portal/VisaBulletinMatcher";
 import SmartIntakeCalculator from "@/components/SmartIntakeCalculator";
 import { getSupabase } from "@/lib/supabase";
+import RoleNotice from "@/components/RoleNotice";
 
 const STEPS = ["Intake", "Docs", "Drafting", "E-Sign", "USCIS Filed"] as const;
 
@@ -96,6 +97,47 @@ export default function PortalPage() {
     nextDueAt: EXAMPLE_NUDGE.nextDueAt,
   });
 
+  // EMPTY-STATE GATE (Nov 30, 2026 fix): a signed-in CLIENT with zero
+  // cases used to see the shared EXAMPLE I-130 case here as if it were
+  // theirs, while /today correctly showed them "No cases on file yet".
+  // Now such a client sees the honest empty state first; the example
+  // case is available ONLY behind an explicit, clearly labelled
+  // "See an example case" action. Signed-out visitors and other roles
+  // (preparers / attorneys / nonprofits / students) keep the current
+  // example view — their real-case wiring is a separate job.
+  const [clientHasNoCases, setClientHasNoCases] = useState<boolean | null>(null);
+  const [showExample, setShowExample] = useState(false);
+  useEffect(() => {
+    void (async () => {
+      const sb = getSupabase();
+      if (!sb) return;
+      const { data } = await sb.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      try {
+        const [meRes, todayRes] = await Promise.all([
+          fetch("/api/me", { headers: { Authorization: `Bearer ${token}` } }),
+          fetch("/api/today", { headers: { Authorization: `Bearer ${token}` } }),
+        ]);
+        const me = (await meRes.json()) as { ok?: boolean; role?: string };
+        const today = (await todayRes.json()) as {
+          payload?: { cases?: unknown[] };
+        };
+        const cases = today.payload?.cases;
+        setClientHasNoCases(
+          me.ok === true &&
+            me.role === "client" &&
+            Array.isArray(cases) &&
+            cases.length === 0
+        );
+      } catch {
+        // Role or cases could not be checked — keep the current view
+        // (example case, labelled as such) rather than guessing.
+        setClientHasNoCases(false);
+      }
+    })();
+  }, []);
+
   return (
     <PortalShell
       active="nav-home"
@@ -103,6 +145,54 @@ export default function PortalPage() {
       onViewAsChange={setViewAs}
       isLive={isLive}
     >
+      <RoleNotice />
+      {clientHasNoCases === true && !showExample ? (
+        <div className="space-y-4">
+          <h1 className="text-xl font-bold">Client Portal</h1>
+          <p className="text-sm text-slate-600">
+            No cases on file yet. Nothing has been filed with USCIS and no
+            case status exists — because there is no case yet.
+          </p>
+          <p className="text-sm">
+            <Link href="/intake" className="font-semibold text-blue-700 underline">
+              Start the questionnaire →
+            </Link>{" "}
+            or{" "}
+            <Link href="/today" className="font-semibold text-blue-700 underline">
+              open your daily home →
+            </Link>
+          </p>
+          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="text-base font-semibold">Want to see what a case looks like?</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              The example below is NOT your case — it is a labelled example
+              (Example Client A, I-130) so you can see how the portal works
+              before you have a case of your own.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowExample(true)}
+              className="mt-3 rounded bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
+            >
+              See an example case (example data — not your case)
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {clientHasNoCases === true && showExample && (
+            <p className="mb-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+              You are looking at an EXAMPLE case (Example Client A — I-130).
+              It is not your case — you have no cases on file yet.{" "}
+              <button
+                type="button"
+                onClick={() => setShowExample(false)}
+                className="underline"
+              >
+                Hide the example
+              </button>
+            </p>
+          )}
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Main column — 68% */}
         <div className="space-y-4 lg:col-span-2">
@@ -674,6 +764,8 @@ export default function PortalPage() {
           </section>
         </aside>
       </div>
+        </>
+      )}
     </PortalShell>
   );
 }

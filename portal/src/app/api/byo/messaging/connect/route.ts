@@ -1,9 +1,13 @@
 // POST /api/byo/messaging/connect — connect one BYO messaging
 // provider (Twilio / SMSGate / TextBee / WhatsApp) for one account.
 //
-// The credentials are encrypted server-side with AES-256-GCM
-// (MSG_ENCRYPTION_KEY) and stored as an opaque blob in
-// messaging_provider_connections.enc_credentials (migration 0038).
+// The credentials are first VALIDATED against the provider's own API
+// (read-only verification call — sends nothing) and only then
+// encrypted server-side with AES-256-GCM (MSG_ENCRYPTION_KEY) and
+// stored as an opaque blob in messaging_provider_connections.
+// enc_credentials (migration 0038). Fake or wrong credentials are
+// refused with an honest error and NOTHING is stored (Nov 30, 2026
+// fix — fake Twilio credentials used to be stored as CONNECTED).
 // Plaintext is NEVER written to the database, NEVER logged, NEVER
 // returned in a response. The response carries only the display
 // label and the last 4 of the primary secret.
@@ -12,12 +16,14 @@
 import { NextResponse } from "next/server";
 import {
   MESSAGING_PROVIDER_DEFS,
+  credsFromRow,
   encryptCredentials,
   getServiceSupabase,
   isMsgEncryptionConfigured,
   last4,
   splitConnectValues,
   validateConnectFields,
+  validateProviderCredentials,
   type MessagingProvider,
 } from "@/lib/byoMessaging";
 
@@ -75,6 +81,23 @@ export async function POST(req: Request) {
     provider as MessagingProvider,
     values
   );
+  // FIX (Nov 30, 2026): validate the credentials against the provider's
+  // own API BEFORE writing any row. Fake credentials used to be stored
+  // as CONNECTED with no check at all. On any failure return an honest
+  // error and store nothing.
+  const validation = await validateProviderCredentials(
+    provider as MessagingProvider,
+    credsFromRow(provider as MessagingProvider, secrets, config)
+  );
+  if (!validation.ok) {
+    return NextResponse.json(
+      {
+        error: validation.error,
+        code: validation.unreachable ? "provider_unreachable" : "credentials_invalid",
+      },
+      { status: validation.unreachable ? 502 : 400 }
+    );
+  }
   let packed: string;
   try {
     packed = encryptCredentials(secrets);
@@ -122,7 +145,7 @@ export async function POST(req: Request) {
       label,
       keyLast4: keyLast4 && keyLast4.length === 4 ? `••••${keyLast4}` : null,
       connectedAt: now,
-      note: "Connected. Test-send to your own phone next — never to a client until connected + tested.",
+      note: "Connected — credentials verified with the provider. Test-send to your own phone next — never to a client until connected + tested.",
     },
     { status: 200 }
   );

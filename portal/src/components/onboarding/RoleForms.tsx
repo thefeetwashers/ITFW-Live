@@ -152,6 +152,10 @@ export default function RoleForms({
   );
   // Result of the last "Check — have I verified?" attempt (verify phase).
   const [verifyNote, setVerifyNote] = useState<string | null>(null);
+  // What /api/register-role actually did about the confirmation email
+  // (Nov 30, 2026 fix — never claim an email was sent when it was not).
+  const [clientConfirmSent, setClientConfirmSent] = useState<boolean | null>(null);
+  const [clientConfirmDetail, setClientConfirmDetail] = useState<string | null>(null);
 
   // ---- Document Preparer ----
   const [prepName, setPrepName] = useState("");
@@ -229,7 +233,7 @@ export default function RoleForms({
   // nothing.
   const postRegister = async (
     payload: Record<string, unknown>
-  ): Promise<{ ok: boolean; message: string; nextType?: string; accountId?: string }> => {
+  ): Promise<{ ok: boolean; message: string; nextType?: string; accountId?: string; confirmationSent?: boolean; confirmationDetail?: string }> => {
     setSubmitting(true);
     setApiError(null);
     try {
@@ -296,6 +300,7 @@ export default function RoleForms({
         error?: string;
         errors?: string[];
         accountId?: string;
+        confirmationEmail?: { sent?: boolean; status?: string; detail?: string };
         next?: { type?: string; url?: string; priceId?: string; priceKey?: string; status?: string; note?: string };
         supervisorConfirmationEmail?: { status?: string; detail?: string };
       };
@@ -310,8 +315,12 @@ export default function RoleForms({
       const next = data.next;
       let message = "Account created.";
       if (next?.type === "portal") {
-        message =
-          "Account created — check your email for the Supabase Auth confirmation link, then go to the Client Portal (/portal). Free — $0.";
+        // The confirmation email is sent by /api/register-role via SES
+        // (Nov 30, 2026 fix) — report what the API actually did, never
+        // claim an email was sent when it was not.
+        message = data.confirmationEmail?.sent
+          ? "Account created — a confirmation email was sent to your email. Click the link in that email to confirm, then go to the Client Portal (/portal). Free — $0."
+          : `Account created — ${data.confirmationEmail?.detail ?? "no confirmation email could be sent. Contact nipteiapp@gmail.com and an admin will confirm your email."} Then go to the Client Portal (/portal). Free — $0.`;
       } else if (next?.type === "pending_verification") {
         message = `Account created — onboarding: pending verification. ${next.note ?? "Nothing is listed and nothing is verified until an admin approves you."}`;
       } else if (next?.type === "stripe_checkout") {
@@ -322,7 +331,14 @@ export default function RoleForms({
         message +=
           " Supervisor confirmation email: QUEUED, NOT SENT (email sending is not connected) — your status stays pending until your supervisor / clinic director confirms.";
       }
-      return { ok: true, message, nextType: next?.type, accountId: data.accountId };
+      return {
+        ok: true,
+        message,
+        nextType: next?.type,
+        accountId: data.accountId,
+        confirmationSent: data.confirmationEmail?.sent,
+        confirmationDetail: data.confirmationEmail?.detail,
+      };
     } catch {
       setApiError("Could not reach the registration route (network error). No account was created.");
       return { ok: false, message: "Network error." };
@@ -351,10 +367,11 @@ export default function RoleForms({
       return (
         <div className="space-y-3">
           <p className={noteCls}>
-            Account created via /api/register-role. Supabase Auth sent a
-            confirmation email to {clientEmail || "your email"} — click the
-            link in that email to confirm. (If Supabase is not connected, no
-            email was sent and no account exists yet — the error above says so.)
+            Account created via /api/register-role.{" "}
+            {clientConfirmSent === true
+              ? `A confirmation email was sent to ${clientEmail || "your email"} — click the link in that email to confirm.`
+              : clientConfirmDetail ??
+                "No confirmation email could be sent. Contact nipteiapp@gmail.com and an admin will confirm your email."}
           </p>
           <p className="text-sm text-slate-700">
             After clicking the confirmation link, come back here and check
@@ -388,7 +405,7 @@ export default function RoleForms({
                   );
                 } else {
                   setVerifyNote(
-                    "Not confirmed yet — click the confirmation link in the email Supabase sent, then come back and check again. If you already clicked it, sign in at /login instead."
+                    "Not confirmed yet — click the confirmation link in the email we sent, then come back and check again. If you already clicked it, sign in at /login instead."
                   );
                 }
               })();
@@ -426,6 +443,8 @@ export default function RoleForms({
                 setClientPhase("done");
               } else {
                 onComplete("profile_completed", result.message);
+                setClientConfirmSent(result.confirmationSent ?? null);
+                setClientConfirmDetail(result.confirmationDetail ?? null);
                 setClientPhase("verify");
               }
             }

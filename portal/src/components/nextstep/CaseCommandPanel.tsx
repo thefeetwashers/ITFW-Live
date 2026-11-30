@@ -18,6 +18,7 @@ import {
   EXAMPLE_CHECKLIST,
   EXAMPLE_USCIS,
 } from "@/lib/example-data";
+import { computePacketReadiness, EXAMPLE_AUDIT_ITEMS } from "@/lib/audit";
 import {
   EXAMPLE_INTERVIEW_READINESS,
   EXAMPLE_VAC,
@@ -128,6 +129,12 @@ export default function CaseCommandPanel(props: {
   const showPayment = props.showPayment ?? true;
   const guide = props.guide ?? (props.role === "client" || props.role === "family" ? "client" : "professional");
   const blockingItems = EXAMPLE_COLOUR_ITEMS.filter((i) => i.blocking);
+  // ONE packet-readiness number for the whole panel (Nov 30, 2026 fix):
+  // the audit-weight score from lib/audit.ts — the same score the portal
+  // page shows and /api/generate-packet enforces at 100%. The colour
+  // checklist and the case tracker both display this number instead of
+  // computing their own (they used to show 64% and 0% for the same case).
+  const auditScore = computePacketReadiness(EXAMPLE_AUDIT_ITEMS).score;
 
   return (
     <div className="space-y-4" aria-label="Case command panel — next step, stage, payment, communication">
@@ -148,7 +155,7 @@ export default function CaseCommandPanel(props: {
         </>
       )}
 
-      <ColourChecklist items={EXAMPLE_COLOUR_ITEMS} />
+      <ColourChecklist items={EXAMPLE_COLOUR_ITEMS} packetAuditScore={auditScore} />
 
       {showPayment && (
         <PaymentCentre clientLanguage={lang} canEdit={canEditPayment} />
@@ -177,6 +184,7 @@ export default function CaseCommandPanel(props: {
         templateId="i130-nvc"
         caseLabel="Form I-130 — Family Petition (EXAMPLE)"
         nvcCaseNumber="PHP2026144009"
+        auditScore={auditScore}
       />
 
       {showComms && (

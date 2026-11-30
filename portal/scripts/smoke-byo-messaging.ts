@@ -2,8 +2,11 @@
 // migration 0038 + src/lib/docResend.ts SMS availability).
 //
 // Code-level only, FAKE credentials only — no real message is ever
-// sent, no real provider is ever contacted, no real key is ever
-// used. Run with:
+// sent, no real key is ever used. The credential-validation checks
+// (12) DO contact each provider's read-only verification endpoint
+// with the fake credentials (a GET that sends nothing and charges
+// nothing) — that contact is the point of the check: a fake Twilio
+// SID must come back refused. Run with:
 //   npx -y tsx scripts/smoke-byo-messaging.ts
 //
 // Asserts:
@@ -133,6 +136,40 @@ async function main() {
   check("whatsapp label is the business number", waSplit.label === "+15550001111");
   check("validateConnectFields flags a missing secret", byo.validateConnectFields("twilio", { account_sid: "ACx" }) !== null);
   check("validateConnectFields passes a complete set", byo.validateConnectFields("twilio", { account_sid: "ACx", auth_token: "tok", phone_number: "+15551234567" }) === null);
+
+// 12. FIX (Nov 30, 2026): fake credentials are REJECTED by the
+//    provider check and would store nothing. Validation calls the
+//    provider's read-only verification endpoint with the supplied
+//    credentials (sends nothing, charges nothing) — a fake Twilio
+//    SID gets a 401 from Twilio, or "unreachable" if the network is
+//    down; either way the result is a refusal, and the error text
+//    never contains the secret.
+const fakeTwilio = await byo.validateProviderCredentials("twilio", {
+  accountSid: "AC00000000000000000000000000000000",
+  authToken: "fake-test-token",
+  fromNumber: "+10000000000",
+});
+check("fake twilio credentials -> rejected by validation", !fakeTwilio.ok);
+check(
+  "fake twilio error never echoes the secret",
+  !fakeTwilio.ok && !fakeTwilio.error.includes("fake-test-token") && !fakeTwilio.error.includes("AC0000")
+);
+const fakeSmsgate = await byo.validateProviderCredentials("smsgate", {
+  username: "fake-user",
+  password: "fake-test-password",
+});
+check("fake smsgate credentials -> rejected by validation", !fakeSmsgate.ok);
+const fakeTextbee = await byo.validateProviderCredentials("textbee", {
+  apiKey: "fake-test-api-key",
+});
+check("fake textbee credentials -> rejected by validation", !fakeTextbee.ok);
+const fakeWa = await byo.validateProviderCredentials("whatsapp", {
+  phoneNumberId: "000000000000000",
+  accessToken: "fake-test-token",
+});
+check("fake whatsapp credentials -> rejected by validation", !fakeWa.ok);
+const emptyTwilio = await byo.validateProviderCredentials("twilio", {});
+check("empty twilio credentials -> rejected without a network call", !emptyTwilio.ok);
 
   console.log(`\nBYO MESSAGING SMOKE: ${passed} checks passed.`);
 }
