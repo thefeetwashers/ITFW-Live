@@ -33,6 +33,15 @@
 //      a phone field for client + preparer + attorney + nonprofit;
 //      the three back offices mount AssignedCasesSection and no
 //      longer pass accountId={null} to ByoMessagingSettings.
+//   5b. Role-dashboard fix (Dec 1, 2026): /preparer-dashboard,
+//      /attorney-dashboard, /doj-dashboard and /client-dashboard
+//      all mount AssignedCasesSection (or fetch /api/my-cases);
+//      /preparer-dashboard no longer says Supabase is not connected
+//      and its live banner says assigned cases are real; the
+//      attorney / DOJ "no case-list API yet" copy is gone;
+//      AssignedCasesSection has a client empty state and a title
+//      prop; the student dashboard keeps its own /api/student/cases
+//      wiring and is untouched.
 //   6. No migration 0040 was needed: accounts.phone already exists
 //      in migration 0001, and both register routes already store it.
 //   7. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
@@ -195,6 +204,72 @@ async function main() {
     "my-cases select lists only safe columns (no DOB/SSN/passport/A-number)",
     !!casesSelect && !/date_of_birth|ssn|passport_number|a_number/i.test(casesSelect[1])
   );
+
+  // 5b) Role-dashboard fix (Dec 1, 2026) — the live dummy-case
+  // test found a preparer assigned to a real case never saw it on
+  // /preparer-dashboard, which never called /api/my-cases.
+  console.log("role-dashboard fix");
+  const assignedSection = file("../src/components/comms/AssignedCasesSection.tsx");
+  check(
+    "AssignedCasesSection has a client empty state (not 'matched to you')",
+    assignedSection.includes("No cases on file yet. Nothing has been filed with USCIS")
+  );
+  check("AssignedCasesSection takes an optional title prop", assignedSection.includes('title = "Your assigned cases"'));
+  check("AssignedCasesSection renders the title in its headings", assignedSection.includes("<h2 className=\"text-base font-semibold\">{title}</h2>"));
+  const prepDash = file("../src/app/preparer-dashboard/page.tsx");
+  check("/preparer-dashboard mounts AssignedCasesSection", prepDash.includes("<AssignedCasesSection"));
+  check(
+    "/preparer-dashboard live banner says assigned cases are real",
+    prepDash.includes("Your assigned cases below are real")
+  );
+  check(
+    "/preparer-dashboard no longer says live case data is 'wired in' later",
+    !prepDash.includes("until live case data is wired in")
+  );
+  check(
+    "/preparer-dashboard keeps the not-connected banner only for the unset-env case",
+    prepDash.includes("Supabase is not connected, so no live")
+  );
+  const attyDash = file("../src/app/attorney-dashboard/page.tsx");
+  check("/attorney-dashboard mounts AssignedCasesSection", attyDash.includes("<AssignedCasesSection"));
+  check(
+    "/attorney-dashboard no longer says no attorney case-list API exists",
+    !attyDash.includes("no attorney case-list API yet")
+  );
+  const dojDash = file("../src/app/doj-dashboard/page.tsx");
+  check("/doj-dashboard mounts AssignedCasesSection", dojDash.includes("<AssignedCasesSection"));
+  check(
+    "/doj-dashboard no longer says no nonprofit case-list API exists",
+    !dojDash.includes("no nonprofit case-list API yet")
+  );
+  const clientDash = file("../src/app/client-dashboard/page.tsx");
+  check("/client-dashboard mounts AssignedCasesSection", clientDash.includes("<AssignedCasesSection"));
+  check(
+    "/client-dashboard passes title='Your cases'",
+    clientDash.includes('title="Your cases"')
+  );
+  check(
+    "/client-dashboard no longer says no case-list API exists yet",
+    !clientDash.includes("no case-list API exists yet")
+  );
+  const studentDash = file("../src/app/student-dashboard/page.tsx");
+  check(
+    "student dashboard keeps its own /api/student/cases wiring (untouched)",
+    studentDash.includes('fetch("/api/student/cases"')
+  );
+  check(
+    "student dashboard does not mount the generic AssignedCasesSection",
+    !studentDash.includes("<AssignedCasesSection")
+  );
+  for (const p of [
+    "../src/app/back-office/page.tsx",
+    "../src/app/company-back-office/page.tsx",
+    "../src/app/legal-back-office/page.tsx",
+  ]) {
+    const page = file(p);
+    check(`${p} still mounts AssignedCasesSection (unchanged)`, page.includes("<AssignedCasesSection"));
+  }
+  check("/portal still fetches /api/my-cases directly (unchanged)", portalPage.includes('fetch("/api/my-cases"'));
 
   // 6) No migration 0040 was needed.
   console.log("no migration needed");

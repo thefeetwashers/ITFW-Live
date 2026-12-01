@@ -7,15 +7,17 @@
 //     this page links there — G-28 drafts are not duplicated here).
 //   * Supervision of law students assigned to this attorney.
 //   * The attorney's own case pipeline (cases where this attorney is
-//     the assigned provider).
+//     the assigned provider) — REAL since the Dec 1, 2026 fix:
+//     AssignedCasesSection below loads it from GET /api/my-cases.
 //   * Subscription status ($99/mo, checked server-side via /api/access).
-// No real cases, students, or G-28 drafts exist in this build's data
-// layer yet — every section shows its honest empty state instead of
-// invented rows. Only a licensed attorney gives legal advice.
+// No students or G-28 drafts exist in this build's data layer yet —
+// those sections show their honest empty state instead of invented
+// rows. Only a licensed attorney gives legal advice.
 "use client";
 
 import Link from "next/link";
 import AccessStatus from "@/components/paywall/AccessStatus";
+import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import ClientInviteCard from "@/components/pro/ClientInviteCard";
 import ReferralCard from "@/components/portal/ReferralCard";
 import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
@@ -118,15 +120,15 @@ export default function AttorneyDashboardPage() {
         <h2 className="text-base font-semibold">Your case pipeline</h2>
         <p className="mt-1 text-sm text-slate-600">
           Cases where you are the assigned provider
-          (cases.assigned_provider_id, role attorney), by status.
+          (cases.assigned_provider_id, role attorney), by status —
+          real rows from the database, not examples.
         </p>
+        {/* Real assigned cases (Dec 1, 2026 fix): this section used
+            to say no attorney case-list API existed — GET /api/my-cases
+            has existed since Nov 30, 2026, it just was never mounted
+            here. No cases assigned yet shows an honest empty state. */}
         <div className="mt-3">
-          <Empty>
-            No cases are assigned to you yet. Cases appear here once clients
-            choose attorney help and you are assigned — there is no
-            attorney case-list API yet, so this pipeline cannot be loaded
-            from the database today.
-          </Empty>
+          <AssignedCasesSection />
         </div>
       </section>
 

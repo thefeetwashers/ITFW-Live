@@ -1212,3 +1212,45 @@ SELECT on all case-scoped tables, or the permissions-matrix
 queue + audit-only model. Live dummy-case verification (client
 sees own case, second client sees nothing, assigned professional
 sees it, admin gets 403) is the parent's next step after deploy.
+
+## 17. Real-case wiring, role-dashboard fix — Dec 1, 2026
+
+The live dummy-case test (Dec 1, 2026, 2:20–3:04 AM EST) found a
+real gap: a preparer assigned to a real case never saw it on
+/preparer-dashboard, which never called GET /api/my-cases and
+mounted no AssignedCasesSection. Fixed Dec 1, 2026 (build, fake
+credentials only): AssignedCasesSection mounted on
+/preparer-dashboard, /attorney-dashboard, /doj-dashboard and
+/client-dashboard (client passes title="Your cases"); the shared
+component gained an optional title prop and a client empty state
+("No cases on file yet. Nothing has been filed with USCIS…");
+/preparer-dashboard live banner now says assigned cases are real
+(the "!live" banner stays — it only renders when env vars are
+unset); the attorney / DOJ "no case-list API yet" copy is gone.
+Student dashboard keeps its own /api/student/cases wiring and is
+untouched; /portal and the three back offices were already wired
+and are untouched. No migration. No change to /api/my-cases, the
+132 locked prices, checkout, webhook, stripeConnect.ts, or v33.
+
+Files: `portal/src/components/comms/AssignedCasesSection.tsx`
+(title prop + client empty state);
+`portal/src/app/preparer-dashboard/page.tsx` (mount + banner);
+`portal/src/app/attorney-dashboard/page.tsx`,
+`portal/src/app/doj-dashboard/page.tsx`,
+`portal/src/app/client-dashboard/page.tsx` (mount + stale copy);
+`portal/scripts/smoke-real-cases.ts` (new §5b, 20 checks);
+`portal/docs/real-cases-preparer-dashboard-fix-2026-12-01.md`.
+
+Verified Dec 1, 2026 (fake credentials only): tsc exit 0; build
+exit 0; `scripts/smoke-real-cases.ts` **75/75** (was 55);
+`scripts/smoke-stripe-connect.ts` 49/49;
+`scripts/smoke-byo-messaging.ts` 46/46;
+`scripts/smoke-fullstack-sweep.ts` 28/28;
+`scripts/smoke-diy-flow.ts` 201/201. Locked prices 132.
+Full report: `portal/docs/real-cases-preparer-dashboard-fix-2026-12-01.md`.
+
+**Still open:** §7a founder/admin decision; platform intake
+fallback (no professional attached); client-dashboard "Paid tools"
+still calls Packet Audit example data — not verified in this build.
+Live re-test after deploy: assigned preparer sees the case on
+/preparer-dashboard (and unassigned sees the empty state).

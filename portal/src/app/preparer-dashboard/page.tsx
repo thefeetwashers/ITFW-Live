@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import PreparerDashboard from "@/components/preparer/PreparerDashboard";
 import RoleCheatsheet from "@/components/cheatsheets/RoleCheatsheet";
+import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import { getSupabase } from "@/lib/supabase";
 
 export const metadata: Metadata = {
@@ -47,13 +48,25 @@ export default function PreparerDashboardPage() {
           role="status"
           className="mt-4 rounded border border-green-400 bg-green-50 p-3 text-sm font-medium text-green-900"
         >
-          Supabase is configured. Example rows below are still labelled
-          example until live case data is wired in.
+          Supabase is connected. Your assigned cases below are real,
+          from the database. The other sections on this page are still
+          labelled examples until they are wired — nothing there is a
+          live approval, charge, or filing.
         </p>
       )}
 
       <div className="mt-6">
         <RoleCheatsheet role="preparer" compact />
+      </div>
+
+      {/* Real assigned cases (Dec 1, 2026 fix): preparers land here
+          after login, and this page never called /api/my-cases — so
+          an assigned preparer never saw their cases. Mounted here,
+          the same section /back-office uses; no cases assigned yet
+          shows an honest empty state, never example data as a real
+          case. */}
+      <div className="mt-6">
+        <AssignedCasesSection />
       </div>
 
       <div className="mt-6">

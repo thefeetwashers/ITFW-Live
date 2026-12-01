@@ -4,8 +4,10 @@
 // page is the client role's own front door to it: your own cases and
 // your next step, in one place, with links into the portal. It does
 // NOT duplicate the portal — it summarises it.
-//   * Own cases + next step (no case-list API exists yet, so the
-//     honest empty state shows and the portal link is the live path).
+//   * Own cases + next step — REAL since the Dec 1, 2026 fix:
+//     your cases load below from GET /api/my-cases (scoped to your
+//     own account), with the honest empty state when nothing is on
+//     file. The portal is still the full workspace.
 //   * Membership / payment status (Member $9.80/mo, checked
 //     server-side via /api/access).
 //   * Paid tools: Interview Preparation and Smart Forms.
@@ -21,6 +23,7 @@
 
 import Link from "next/link";
 import AccessStatus from "@/components/paywall/AccessStatus";
+import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import DashboardTop from "@/components/nextstep/DashboardTop";
 import EmergencyHelpSection from "@/components/safety/EmergencyHelpSection";
 import JourneyMap from "@/components/journey/JourneyMap";
@@ -157,6 +160,13 @@ export default function ClientDashboardPage() {
 
       <section aria-label="Own cases" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">Your cases</h2>
+        {/* Real own cases (Dec 1, 2026 fix): loaded from GET
+            /api/my-cases, scoped server-side to your account — the
+            same honest empty state as /portal when nothing is on
+            file. The links below still open the full workspace. */}
+        <div className="mt-3">
+          <AssignedCasesSection title="Your cases" />
+        </div>
         <p className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-600">
           Your daily home is the Today screen — your cases at a glance,
           today&apos;s next step, what changed today, and your timelines.

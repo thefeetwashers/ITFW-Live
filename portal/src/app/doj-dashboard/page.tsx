@@ -11,15 +11,19 @@
 //     USCIS and Court, including EOIR-28).
 //   * Accreditation status (expiry, tier).
 //   * Subscription status (Standard $24.50/mo / Full $49.50/mo).
-// No I-912 requests, accreditation rows, or cases exist in this
-// build's data layer yet — every section shows its honest empty state
-// instead of invented rows. Only an accredited representative acts
-// within the accreditation.
+//   * Case pipeline (cases where this organization is the assigned
+//     provider) — REAL since the Dec 1, 2026 fix: AssignedCasesSection
+//     below loads it from GET /api/my-cases.
+// No I-912 requests or accreditation rows exist in this build's data
+// layer yet — those sections show their honest empty state instead
+// of invented rows. Only an accredited representative acts within
+// the accreditation.
 "use client";
 
 import Link from "next/link";
 import EoirRosterLinks from "@/components/EoirRosterLinks";
 import AccessStatus from "@/components/paywall/AccessStatus";
+import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
 import FeeWaiverCheckerSection from "@/components/dashboard/FeeWaiverCheckerSection";
 import TotalCostEstimatorSection from "@/components/dashboard/TotalCostEstimatorSection";
@@ -163,15 +167,15 @@ export default function DojDashboardPage() {
         <h2 className="text-base font-semibold">Your case pipeline</h2>
         <p className="mt-1 text-sm text-slate-600">
           Cases where your organization is the assigned provider
-          (cases.assigned_provider_id, role nonprofit), by status.
+          (cases.assigned_provider_id, role nonprofit), by status —
+          real rows from the database, not examples.
         </p>
+        {/* Real assigned cases (Dec 1, 2026 fix): this section used
+            to say no nonprofit case-list API existed — GET /api/my-cases
+            has existed since Nov 30, 2026, it just was never mounted
+            here. No cases assigned yet shows an honest empty state. */}
         <div className="mt-3">
-          <Empty>
-            No cases are assigned to your organization yet. Cases appear
-            here once clients choose nonprofit help and you are assigned —
-            there is no nonprofit case-list API yet, so this pipeline
-            cannot be loaded from the database today.
-          </Empty>
+          <AssignedCasesSection />
         </div>
       </section>
 
