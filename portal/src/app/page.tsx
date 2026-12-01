@@ -32,8 +32,8 @@ export default function HomePage() {
       </p>
       <p className="mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm">
         Example data on these screens is labelled EXAMPLE. The database and
-        payments are connected. Email login codes are not set up yet, so
-        sign-in by email code cannot send a code until email is connected.
+        payments are connected. Email login codes are sent by email — sign
+        in with your email and the 6-digit code we send you.
       </p>
       <ul className="mt-6 space-y-3">
         <li>

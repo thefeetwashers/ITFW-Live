@@ -12,6 +12,7 @@ import PermissionsPanel from "@/components/comms/PermissionsPanel";
 import ByoSettings from "@/components/comms/ByoSettings";
 import ByoMessagingSettings from "@/components/comms/ByoMessagingSettings";
 import StripeConnectSettings from "@/components/comms/StripeConnectSettings";
+import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import AskNipteiByoSettings from "@/components/copilot/AskNipteiByoSettings";
 import AskNipteiChat from "@/components/copilot/AskNipteiChat";
 import RoleCheatsheet from "@/components/cheatsheets/RoleCheatsheet";
@@ -53,7 +54,7 @@ function toLegalRole(accountRole: string): LegalRole | null {
 
 type GateState =
   | { kind: "checking" }
-  | { kind: "allowed"; role: LegalRole; verified: boolean }
+  | { kind: "allowed"; role: LegalRole; verified: boolean; accountId: string }
   | { kind: "denied"; message: string };
 
 const ROLE_LABELS: Record<LegalRole, string> = {
@@ -129,12 +130,13 @@ export default function LegalBackOfficePage() {
       }
       const body = (await res.json()) as {
         ok?: boolean;
+        accountId?: string;
         role?: string;
         verificationStatus?: string | null;
         error?: string;
       };
       if (cancelled) return;
-      if (!res.ok || !body.ok || typeof body.role !== "string") {
+      if (!res.ok || !body.ok || typeof body.role !== "string" || typeof body.accountId !== "string") {
         setGate({
           kind: "denied",
           message:
@@ -162,6 +164,7 @@ export default function LegalBackOfficePage() {
         kind: "allowed",
         role: legalRole,
         verified: body.verificationStatus === "verified",
+        accountId: body.accountId,
       });
     })();
     return () => {
@@ -201,6 +204,7 @@ export default function LegalBackOfficePage() {
   }
   const role = gate.role;
   const verified = gate.verified;
+  const myAccountId = gate.accountId;
   const [nonprofitTier, setNonprofitTier] = useState<"partial" | "full">("partial");
   const isLive = useMemo(() => getSupabase() !== null, []);
 
@@ -296,9 +300,10 @@ export default function LegalBackOfficePage() {
       </header>
 
       <p className="mt-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
-        Example data — not live{!isLive ? ". Supabase is not connected in this build" : ""}. No real
-        login, verification, charge, or filing happens here. All names below are generic examples;
-        no bar number shown here is verified.
+        Your assigned cases below are real, from the database, and the
+        Stripe Connect and BYO messaging panels are live. The rest of
+        this page is still labelled example data — no bar number shown
+        here is verified.
       </p>
 
       {/* ---- Verification banners (verbatim) ---- */}
@@ -379,6 +384,11 @@ export default function LegalBackOfficePage() {
 
               {/* Unified layer — one thread per case + what you can do + BYO. */}
               <div className="mt-4 space-y-4">
+                {/* Real assigned cases (Nov 30, 2026): the professional's
+                    cases from the database, scoped server-side to this
+                    account. Students see an honest empty state — cases
+                    come only when a supervisor assigns them. */}
+                <AssignedCasesSection />
                 <PermissionsPanel
                   role={role === "attorney" ? "attorney" : role === "nonprofit" ? (nonprofitTier === "full" ? "doj_full" : "doj_standard") : "law_student"}
                   ctx={{ verified, dojLevel: nonprofitTier, supervisorConfirmed: false }}
@@ -395,8 +405,8 @@ export default function LegalBackOfficePage() {
                 {role !== "student" && (
                   <>
                     <ByoSettings profileLabel={`${ROLE_LABELS[role]} — your own accounts (BYO). Example profile only.`} />
-                    <ByoMessagingSettings accountId={null} profileLabel={`${ROLE_LABELS[role]} — your own messaging accounts (BYO). Example profile only.`} />
-                    <StripeConnectSettings profileLabel={`${ROLE_LABELS[role]} — your own Stripe account (BYO). Example profile only.`} />
+                    <ByoMessagingSettings accountId={myAccountId} profileLabel={`${ROLE_LABELS[role]} — your own messaging accounts (BYO).`} />
+                    <StripeConnectSettings profileLabel={`${ROLE_LABELS[role]} — your own Stripe account (BYO).`} />
                     <AskNipteiByoSettings profileLabel={`${ROLE_LABELS[role]} — your own chat AI for Ask NIPTEI (BYO). Example profile only.`} />
                     <AskNipteiChat context="professional" caseId="example-case-1" />
                   </>

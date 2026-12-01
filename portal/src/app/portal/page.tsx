@@ -52,8 +52,10 @@ import { computePacketReadiness, EXAMPLE_AUDIT_ITEMS } from "@/lib/audit";
 import { NUDGE_INTERVAL_HOURS, EXAMPLE_NUDGE, shouldNudge } from "@/lib/nudges";
 import VisaBulletinMatcher from "@/components/portal/VisaBulletinMatcher";
 import SmartIntakeCalculator from "@/components/SmartIntakeCalculator";
+import RoleNotice, { setRoleNotice } from "@/components/RoleNotice";
 import { getSupabase } from "@/lib/supabase";
-import RoleNotice from "@/components/RoleNotice";
+import RealCasesSection from "@/components/portal/RealCasesSection";
+import type { MyCaseSummary } from "@/lib/caseReadiness";
 
 const STEPS = ["Intake", "Docs", "Drafting", "E-Sign", "USCIS Filed"] as const;
 
@@ -68,9 +70,9 @@ export default function PortalPage() {
   // Honest live check: getSupabase() returns null when env vars are unset.
   const isLive = useMemo(() => getSupabase() !== null, []);
   // Landing from /api/confirm-intake-order: /portal?caseId=...
-  // The case id is shown, never claimed as loaded: this page still
-  // shows EXAMPLE data until Supabase is wired, and the invoice +
-  // checklist for the new case load here once it is.
+  // The id is only claimed as "your new case" when it matches one of
+  // the real cases /api/my-cases returns below; otherwise no banner
+  // is shown at all — the id is never presented as a loaded case.
   const [landedCaseId, setLandedCaseId] = useState<string | null>(null);
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("caseId");
@@ -97,15 +99,19 @@ export default function PortalPage() {
     nextDueAt: EXAMPLE_NUDGE.nextDueAt,
   });
 
-  // EMPTY-STATE GATE (Nov 30, 2026 fix): a signed-in CLIENT with zero
-  // cases used to see the shared EXAMPLE I-130 case here as if it were
-  // theirs, while /today correctly showed them "No cases on file yet".
-  // Now such a client sees the honest empty state first; the example
-  // case is available ONLY behind an explicit, clearly labelled
-  // "See an example case" action. Signed-out visitors and other roles
-  // (preparers / attorneys / nonprofits / students) keep the current
-  // example view — their real-case wiring is a separate job.
-  const [clientHasNoCases, setClientHasNoCases] = useState<boolean | null>(null);
+  // REAL-CASE GATE (Nov 30, 2026): one fetch to /api/my-cases
+  // returns the signed-in caller's REAL cases from the database,
+  // scoped server-side (client → own cases; professional → assigned
+  // cases). A signed-in client with zero cases sees the honest empty
+  // state; a signed-in client or professional WITH real cases sees
+  // their real cases first — the example case is available ONLY
+  // behind an explicit, clearly labelled "See an example case"
+  // action, for everyone including clients with cases. Signed-out
+  // visitors, students and admins keep the example view.
+  const [myCases, setMyCases] = useState<{
+    role: string;
+    cases: MyCaseSummary[];
+  } | null>(null);
   const [showExample, setShowExample] = useState(false);
   useEffect(() => {
     void (async () => {
@@ -115,28 +121,37 @@ export default function PortalPage() {
       const token = data.session?.access_token;
       if (!token) return;
       try {
-        const [meRes, todayRes] = await Promise.all([
-          fetch("/api/me", { headers: { Authorization: `Bearer ${token}` } }),
-          fetch("/api/today", { headers: { Authorization: `Bearer ${token}` } }),
-        ]);
-        const me = (await meRes.json()) as { ok?: boolean; role?: string };
-        const today = (await todayRes.json()) as {
-          payload?: { cases?: unknown[] };
+        const res = await fetch("/api/my-cases", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const body = (await res.json()) as {
+          ok?: boolean;
+          role?: string;
+          cases?: MyCaseSummary[];
         };
-        const cases = today.payload?.cases;
-        setClientHasNoCases(
-          me.ok === true &&
-            me.role === "client" &&
-            Array.isArray(cases) &&
-            cases.length === 0
-        );
+        if (res.ok && body.ok && typeof body.role === "string") {
+          setMyCases({ role: body.role, cases: body.cases ?? [] });
+        }
       } catch {
-        // Role or cases could not be checked — keep the current view
+        // Cases could not be checked — keep the current view
         // (example case, labelled as such) rather than guessing.
-        setClientHasNoCases(false);
       }
     })();
   }, []);
+
+  const isClient = myCases?.role === "client";
+  const isProfessional =
+    myCases?.role === "preparer" ||
+    myCases?.role === "attorney" ||
+    myCases?.role === "nonprofit";
+  const hasRealCases = (myCases?.cases.length ?? 0) > 0;
+  const landedCaseIsReal =
+    landedCaseId !== null &&
+    (myCases?.cases.some((c) => c.id === landedCaseId) ?? false);
+  const topCaseLabel =
+    hasRealCases && myCases && myCases.cases[0].forms.length > 0
+      ? `Case: ${myCases.cases[0].forms.join(", ")}`
+      : null;
 
   return (
     <PortalShell
@@ -144,9 +159,24 @@ export default function PortalPage() {
       viewAs={viewAs}
       onViewAsChange={setViewAs}
       isLive={isLive}
+      caseLabel={topCaseLabel}
     >
       <RoleNotice />
-      {clientHasNoCases === true && !showExample ? (
+      {(isClient || isProfessional) && hasRealCases && !showExample ? (
+        <div className="space-y-4">
+          {landedCaseIsReal && landedCaseId && (
+            <p className="rounded border border-green-300 bg-green-50 px-3 py-2 text-sm font-semibold text-green-900">
+              Your new application was started — case {landedCaseId}. It is
+              listed in Your cases below.
+            </p>
+          )}
+          <RealCasesSection
+            cases={myCases?.cases ?? []}
+            role={myCases?.role ?? ""}
+            onShowExample={() => setShowExample(true)}
+          />
+        </div>
+      ) : isClient && !hasRealCases && !showExample ? (
         <div className="space-y-4">
           <h1 className="text-xl font-bold">Client Portal</h1>
           <p className="text-sm text-slate-600">
@@ -180,10 +210,15 @@ export default function PortalPage() {
         </div>
       ) : (
         <>
-          {clientHasNoCases === true && showExample && (
+          {showExample && (isClient || isProfessional) && (
             <p className="mb-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
               You are looking at an EXAMPLE case (Example Client A — I-130).
-              It is not your case — you have no cases on file yet.{" "}
+              It is not your case
+              {hasRealCases
+                ? " — your real cases are listed above when you hide the example."
+                : isProfessional
+                  ? " — it is not one of your assigned cases."
+                  : " — you have no cases on file yet."}{" "}
               <button
                 type="button"
                 onClick={() => setShowExample(false)}
@@ -211,14 +246,10 @@ export default function PortalPage() {
               Today — your daily home: what changed, what is next, and what you saved →
             </Link>
           </p>
-          {landedCaseId && (
-            <p className="rounded border border-green-300 bg-green-50 px-3 py-2 text-sm font-semibold text-green-900">
-              Your new application was started — case {landedCaseId}. Your
-              invoice and document checklist load here once Supabase is
-              connected; until then this page still shows EXAMPLE data.
-              No payment was taken — Stripe checkout is NOT connected.
-            </p>
-          )}
+          {/* The landed-case banner lives in the real-case view above:
+              it only shows when the ?caseId= matches a real case from
+              /api/my-cases. Nothing is claimed inside the example
+              dashboard. */}
 
           {/* Start here — client cheatsheet: first 5 things to do, in order. */}
           <RoleCheatsheet role="client" compact />

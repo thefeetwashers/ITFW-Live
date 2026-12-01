@@ -1,0 +1,218 @@
+// Smoke test for real-case wiring —
+// src/lib/caseReadiness.ts + GET /api/my-cases + the /portal
+// real-case gate + the back-office assigned-case sections + the
+// registration phone fields + the stale-label fixes (Nov 30, 2026).
+//
+// Code-level only, FAKE credentials only — no real case is ever
+// created, no live Supabase or Stripe call is ever made. The route
+// is called with a fake Supabase URL, so the token check fails
+// offline and the route answers 401. Run with:
+//   npx -y tsx scripts/smoke-real-cases.ts
+//
+// Asserts:
+//   1. auditItemsFromRows + caseReadinessFromItems: the same rows
+//      /api/generate-packet reads score through computePacketReadiness
+//      (88/100 with 2 blocking fails in the worked example); unknown
+//      rules are skipped, never counted; no rows -> audited:false,
+//      score null (never 0% — 0% would claim a failed audit).
+//   2. deriveNextStep: intake / missing docs / blocking items /
+//      RFE / filed / denied each give the honest next step.
+//   3. myCasesScope: client + law_student -> client_id; preparer /
+//      attorney / nonprofit -> assigned_provider_id; admin -> denied
+//      with the §7a reason (no blanket admin SELECT); unknown role
+//      -> denied.
+//   4. Route auth: GET /api/my-cases with no Authorization header
+//      -> 401; with a garbage Bearer token -> 401 (before any DB
+//      read). The route never trusts an account id from the request.
+//   5. File checks: /portal fetches /api/my-cases and gates the
+//      example behind the labelled button for clients WITH cases;
+//      the old clientHasNoCases gate and the stale "Stripe checkout
+//      is NOT connected" banner are gone; PortalShell has no
+//      hardcoded "Case: Form I-130" or INV-2049; the home page no
+//      longer says email codes are "not set up yet"; RoleForms has
+//      a phone field for client + preparer + attorney + nonprofit;
+//      the three back offices mount AssignedCasesSection and no
+//      longer pass accountId={null} to ByoMessagingSettings.
+//   6. No migration 0040 was needed: accounts.phone already exists
+//      in migration 0001, and both register routes already store it.
+//   7. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
+//
+// This script is excluded from tsc (see tsconfig.json "exclude").
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  auditItemsFromRows,
+  caseReadinessFromItems,
+  deriveNextStep,
+  myCasesScope,
+} from "../src/lib/caseReadiness";
+import { LOCKED_STRIPE_PRICE_COUNT } from "../src/lib/stripePrices";
+import { GET as myCasesGet } from "../src/app/api/my-cases/route";
+
+process.env.NEXT_PUBLIC_SUPABASE_URL = "https://fake.supabase.co";
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "fake-anon-key";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "fake-service-key";
+process.env.STRIPE_SECRET_KEY = "";
+
+function file(rel: string): string {
+  return readFileSync(`${__dirname}/${rel}`, "utf8");
+}
+
+async function main() {
+  let passed = 0;
+  function check(name: string, cond: boolean) {
+    assert.ok(cond, name);
+    passed += 1;
+    console.log(`PASS ${name}`);
+  }
+
+  // 1) Readiness: same rows + scorer as /api/generate-packet.
+  console.log("readiness derivation");
+  const rows = [
+    { rule: "missing_signature", label: "I-130 draft signed", weight: 10, status: "pass", blocking: true },
+    { rule: "expired_passport", label: "Petitioner passport not expired", weight: 10, status: "pass", blocking: true },
+    { rule: "expired_passport", label: "Beneficiary passport not expired", weight: 10, status: "pass", blocking: true },
+    { rule: "untranslated_foreign_document", label: "Foreign birth certificate + certified translation", weight: 12, status: "pass", blocking: true },
+    { rule: "untranslated_foreign_document", label: "Marriage certificate + certified translation", weight: 12, status: "pass", blocking: true },
+    { rule: "missing_document", label: "All required documents present", weight: 12, status: "pass", blocking: true },
+    { rule: "missing_document", label: "Joint bank statement readable (last 3 months)", weight: 6, status: "fail", blocking: true, detail: "Previous upload was blurry." },
+    { rule: "incomplete_form_section", label: "5-year address & work history complete", weight: 6, status: "fail", blocking: true, detail: "Missing Jan–Apr 2024." },
+    { rule: "missing_document", label: "I-864 sponsor documents present", weight: 12, status: "pass", blocking: true },
+    { rule: "missing_document", label: "Passport photos (2x2)", weight: 10, status: "pass", blocking: true },
+    { rule: "not_a_rule", label: "Bogus row", weight: 100, status: "pass", blocking: false },
+  ];
+  const items = auditItemsFromRows(rows);
+  check("unknown audit rule rows are skipped", items.length === 10);
+  const ready = caseReadinessFromItems(items);
+  check("worked example scores 88/100", ready.audited && ready.score === 88 && ready.totalWeight === 100 && ready.earnedWeight === 88);
+  check("two blocking items counted", ready.blockingCount === 2);
+  check("88% is not ready to file", ready.readyToFile === false);
+  const empty = caseReadinessFromItems([]);
+  check("no audit rows -> audited false, score null (never 0%)", empty.audited === false && empty.score === null);
+  const allPass = caseReadinessFromItems(
+    auditItemsFromRows([
+      { rule: "missing_document", label: "Docs present", weight: 100, status: "pass", blocking: true },
+    ])
+  );
+  check("100% with no blocking items is ready to file", allPass.audited && allPass.score === 100 && allPass.readyToFile === true);
+
+  // 2) Next step derivation.
+  console.log("next-step derivation");
+  check(
+    "intake -> complete intake",
+    deriveNextStep({ status: "intake", missingDocuments: 0, openInvoices: 0, blockingCount: 0, audited: false }) === "Complete your intake."
+  );
+  check(
+    "missing docs -> upload",
+    deriveNextStep({ status: "documents_pending", missingDocuments: 3, openInvoices: 0, blockingCount: 0, audited: true }).startsWith("Upload 3 missing documents")
+  );
+  check(
+    "blocking items beat missing docs",
+    deriveNextStep({ status: "documents_pending", missingDocuments: 1, openInvoices: 0, blockingCount: 2, audited: true }).startsWith("Clear 2 blocking items")
+  );
+  check(
+    "rfe -> respond to the RFE",
+    deriveNextStep({ status: "rfe", missingDocuments: 0, openInvoices: 0, blockingCount: 0, audited: true }).startsWith("Respond to the RFE")
+  );
+  check(
+    "filed -> watch for USCIS updates",
+    deriveNextStep({ status: "filed", missingDocuments: 0, openInvoices: 0, blockingCount: 0, audited: true }).startsWith("Filed")
+  );
+  check(
+    "denied -> ask provider or attorney",
+    deriveNextStep({ status: "denied", missingDocuments: 0, openInvoices: 0, blockingCount: 0, audited: true }).startsWith("Denied")
+  );
+  check(
+    "ready_to_sign -> review and sign",
+    deriveNextStep({ status: "ready_to_sign", missingDocuments: 0, openInvoices: 0, blockingCount: 0, audited: true }) === "Review and sign your packet."
+  );
+
+  // 3) Scoping by role.
+  console.log("role scoping");
+  check("client -> client_id", myCasesScope("client").kind === "client" && (myCasesScope("client") as { column: string }).column === "client_id");
+  check("law_student -> client_id", myCasesScope("law_student").kind === "client");
+  check("preparer -> assigned_provider_id", myCasesScope("preparer").kind === "provider" && (myCasesScope("preparer") as { column: string }).column === "assigned_provider_id");
+  check("attorney -> assigned_provider_id", myCasesScope("attorney").kind === "provider");
+  check("nonprofit -> assigned_provider_id", myCasesScope("nonprofit").kind === "provider");
+  const adminScope = myCasesScope("admin");
+  check(
+    "admin -> denied with the §7a reason (no blanket admin SELECT)",
+    adminScope.kind === "denied" && (adminScope as { reason: string }).reason.includes("§7a")
+  );
+  check("unknown role -> denied", myCasesScope("ghost").kind === "denied");
+
+  // 4) Route auth (fake env — no live call).
+  console.log("route auth");
+  const noToken = await myCasesGet(new Request("http://localhost/api/my-cases"));
+  check("no token -> 401", noToken.status === 401);
+  const badToken = await myCasesGet(
+    new Request("http://localhost/api/my-cases", {
+      headers: { Authorization: "Bearer garbage-token" },
+    })
+  );
+  check("garbage token -> 401", badToken.status === 401);
+
+  // 5) File checks — the wiring is in the code.
+  console.log("file checks");
+  const portalPage = file("../src/app/portal/page.tsx");
+  check("/portal fetches /api/my-cases", portalPage.includes('fetch("/api/my-cases"'));
+  check("/portal gates the example behind the labelled button", portalPage.includes("See an example case (example data — not your case)"));
+  check("old clientHasNoCases gate is gone", !portalPage.includes("clientHasNoCases"));
+  check("stale 'Stripe checkout is NOT connected' banner is gone", !portalPage.includes("Stripe checkout is NOT connected"));
+  check("/portal renders real cases first (RealCasesSection)", portalPage.includes("<RealCasesSection"));
+  check("/portal passes a real case label to the top bar", portalPage.includes("caseLabel={topCaseLabel}"));
+  const shell = file("../src/components/portal/PortalShell.tsx");
+  check("PortalShell has no hardcoded Case: Form I-130 label", !shell.includes("Case: Form I-130 (Family Petition)"));
+  check("PortalShell has no hardcoded INV-2049 order badge", !shell.includes("INV-2049"));
+  check("PortalShell takes a caseLabel prop", shell.includes("caseLabel?: string | null"));
+  const home = file("../src/app/page.tsx");
+  check("home page no longer says email codes are not set up yet", !home.includes("not set up yet"));
+  check("home page says codes are sent by email", home.includes("Email login codes are sent by email"));
+  const roleForms = file("../src/components/onboarding/RoleForms.tsx");
+  const telFields = (roleForms.match(/type="tel"/g) ?? []).length;
+  check("RoleForms has a phone field for client + 3 professional roles", telFields >= 4);
+  check("preparer form posts phone", roleForms.includes("phone: prepPhone"));
+  check("attorney form posts phone", roleForms.includes("phone: attyPhone"));
+  check("nonprofit form posts phone", roleForms.includes("phone: npPhone"));
+  for (const p of [
+    "../src/app/back-office/page.tsx",
+    "../src/app/company-back-office/page.tsx",
+    "../src/app/legal-back-office/page.tsx",
+  ]) {
+    const page = file(p);
+    check(`${p} mounts AssignedCasesSection`, page.includes("<AssignedCasesSection"));
+    check(`${p} no longer passes accountId={null} to ByoMessagingSettings`, !page.includes("accountId={null}"));
+    check(`${p} keeps ByoSettings labelled example (local-state demo)`, page.includes("your own accounts (BYO). Example profile only."));
+  }
+  const backOffice = file("../src/app/back-office/page.tsx");
+  check("back-office Stripe Connect label drops 'Example profile only'", backOffice.includes("your own Stripe account (BYO).`}"));
+  check("back-office messaging panel drops 'Example profile only'", backOffice.includes("your own messaging accounts (BYO).`}"));
+  check("back-office ByoSettings keeps its example label (local-state demo)", backOffice.includes("your own accounts (BYO). Example profile only.`}"));
+  const myCasesRoute = file("../src/app/api/my-cases/route.ts");
+  check("my-cases route denies admins with the §7a reason", myCasesRoute.includes("§7a"));
+  const casesSelect = myCasesRoute.match(/\.select\("([^"]+)"\)/);
+  check(
+    "my-cases select lists only safe columns (no DOB/SSN/passport/A-number)",
+    !!casesSelect && !/date_of_birth|ssn|passport_number|a_number/i.test(casesSelect[1])
+  );
+
+  // 6) No migration 0040 was needed.
+  console.log("no migration needed");
+  const m0001 = file("../../supabase/migrations/0001_itfw_core.sql");
+  check("accounts.phone already exists in migration 0001", m0001.includes("phone text,"));
+  const registerRole = file("../src/app/api/register-role/route.ts");
+  check("register-role already stores phone", registerRole.includes("phone: phone || null"));
+  const googleProfile = file("../src/app/api/google-profile/route.ts");
+  check("google-profile already stores phone", googleProfile.includes("phone: phone || null"));
+
+  // 7) Locked prices untouched.
+  console.log("locked prices");
+  check("locked Stripe price count is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
+
+  console.log(`\nAll ${passed} real-case checks passed.`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -1,0 +1,148 @@
+// Your real cases — rendered from /api/my-cases only (stored rows,
+// never example data). Used by /portal for a signed-in client with
+// real cases, and by a professional landing on /portal with assigned
+// cases. The example case is NEVER rendered here: it lives behind
+// the labelled button below.
+"use client";
+
+import Link from "next/link";
+import type { MyCaseSummary } from "@/lib/caseReadiness";
+import { formatCents } from "@/lib/order";
+
+export default function RealCasesSection({
+  cases,
+  role,
+  onShowExample,
+  showExampleButton = true,
+}: {
+  cases: MyCaseSummary[];
+  role: string;
+  onShowExample: () => void;
+  // Back offices render this section without the example button —
+  // there is no example dashboard to reveal there.
+  showExampleButton?: boolean;
+}) {
+  const isProfessional =
+    role === "preparer" || role === "attorney" || role === "nonprofit";
+  return (
+    <div className="space-y-4">
+      <h1 className="text-xl font-bold">
+        {isProfessional ? "Your assigned cases" : "Your cases"}
+      </h1>
+      <p className="text-sm text-slate-600">
+        {cases.length} real case{cases.length === 1 ? "" : "s"} on file, from
+        the database. Nothing here is example data.
+      </p>
+      <ul className="space-y-4">
+        {cases.map((c) => (
+          <li
+            key={c.id}
+            className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-base font-semibold">
+                {c.forms.length > 0 ? c.forms.join(", ") : "Case"} —{" "}
+                {c.statusLabel}
+              </h2>
+              <span className="text-xs text-slate-500">
+                Since {c.createdAt ? c.createdAt.slice(0, 10) : "—"}
+              </span>
+            </div>
+            {isProfessional && c.client && (
+              <p className="mt-1 text-sm">
+                Client: <strong>{c.client.fullName}</strong>
+                {c.client.email ? ` · ${c.client.email}` : ""}
+                {c.client.phone ? ` · ${c.client.phone}` : ""}
+              </p>
+            )}
+            {!isProfessional && c.provider && (
+              <p className="mt-1 text-sm">
+                Provider: <strong>{c.provider.fullName}</strong> (
+                {c.provider.role})
+              </p>
+            )}
+            {!isProfessional && !c.provider && (
+              <p className="mt-1 text-sm text-slate-600">
+                No provider assigned yet — a verified professional is matched
+                to your case.
+              </p>
+            )}
+            <p className="mt-2 text-sm">
+              <strong>Next step:</strong> {c.nextStep}
+            </p>
+            {c.readiness.audited ? (
+              <div className="mt-3">
+                <p className="text-sm">
+                  Packet readiness: <strong>{c.readiness.score}%</strong>{" "}
+                  (computed — {c.readiness.earnedWeight}/
+                  {c.readiness.totalWeight} weight passed
+                  {c.readiness.blockingCount > 0
+                    ? `, ${c.readiness.blockingCount} blocking item${c.readiness.blockingCount === 1 ? "" : "s"}`
+                    : ""}
+                  ). Filing needs 100% with all blocking items cleared.
+                </p>
+                <div className="mt-1 h-3 w-full overflow-hidden rounded-full bg-slate-200">
+                  <div
+                    className="h-full bg-green-600"
+                    style={{ width: `${c.readiness.score ?? 0}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-slate-600">
+                Packet audit not run yet — no readiness score exists for this
+                case. The score appears here once the audit runs.
+              </p>
+            )}
+            <dl className="mt-3 space-y-1 text-sm">
+              <div className="flex gap-2">
+                <dt className="font-semibold">Documents:</dt>
+                <dd>
+                  {c.documents.total} saved (
+                  {c.documents.accepted} accepted,{" "}
+                  {c.documents.underReview} under review,{" "}
+                  {c.documents.retakeRequested} need a retake,{" "}
+                  {c.documents.uploaded} uploaded)
+                  {c.missingDocuments > 0 &&
+                    ` — ${c.missingDocuments} still missing`}
+                </dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="font-semibold">Invoices:</dt>
+                <dd>
+                  {c.invoices.length === 0
+                    ? "none on file"
+                    : `${c.invoices.length} on file, ${c.openInvoiceCents > 0 ? `${formatCents(c.openInvoiceCents)} open` : "nothing open"}`}
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-3 text-sm">
+              <Link
+                href="/today"
+                className="font-semibold text-blue-700 underline"
+              >
+                Open your daily home →
+              </Link>
+            </p>
+          </li>
+        ))}
+      </ul>
+      {showExampleButton && (
+        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="text-base font-semibold">Want to see what a case looks like?</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            The example below is NOT your case — it is a labelled example
+            (Example Client A, I-130) so you can see how the portal works.
+          </p>
+          <button
+            type="button"
+            onClick={onShowExample}
+            className="mt-3 rounded bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
+          >
+            See an example case (example data — not your case)
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

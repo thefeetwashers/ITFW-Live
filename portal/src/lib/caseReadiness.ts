@@ -1,0 +1,187 @@
+// Real-case readiness + next-step derivation (Nov 30, 2026).
+//
+// The canonical readiness score is computePacketReadiness() over the
+// packet_audit_items rows for a case — the same rows and the same
+// scorer /api/generate-packet enforces at 100% before it will
+// generate a packet. This lib only DERIVES the score from stored
+// rows; it never invents one. A case with no audit rows is reported
+// as "not audited yet" (score null), never as 0% — 0% would claim a
+// failed audit that never happened.
+//
+// No DOB / A-Number / SSN / passport number is read, logged, or
+// returned anywhere in this lib.
+import { computePacketReadiness, type AuditItem } from "./audit";
+
+export const CASE_STATUS_LABELS: Record<string, string> = {
+  intake: "Intake",
+  documents_pending: "Documents pending",
+  in_preparation: "In preparation",
+  ready_to_sign: "Ready to sign",
+  filed: "Filed with USCIS",
+  uscis_pending: "Pending with USCIS",
+  rfe: "RFE — response needed",
+  interview: "Interview",
+  approved: "Approved",
+  denied: "Denied",
+  closed: "Closed",
+};
+
+export type AuditRow = Record<string, unknown>;
+
+const AUDIT_RULES = [
+  "missing_signature",
+  "expired_passport",
+  "untranslated_foreign_document",
+  "missing_document",
+  "incomplete_form_section",
+] as const;
+
+// Same row mapping as /api/generate-packet (the canonical reader of
+// packet_audit_items). Rows with an unknown rule are skipped, never
+// counted as passed or failed.
+export function auditItemsFromRows(rows: AuditRow[]): AuditItem[] {
+  return rows
+    .filter((r) => (AUDIT_RULES as readonly string[]).includes(String(r.rule)))
+    .map((r, i) => ({
+      id: `db-${i}`,
+      rule: r.rule as AuditItem["rule"],
+      label: String(r.label ?? r.rule),
+      weight: typeof r.weight === "number" ? r.weight : 0,
+      status: (
+        r.status === "pass" || r.status === "fail" || r.status === "warning"
+          ? r.status
+          : "fail"
+      ) as AuditItem["status"],
+      blocking: r.blocking === true,
+      detail: typeof r.detail === "string" ? r.detail : undefined,
+    }));
+}
+
+export type CaseReadiness = {
+  audited: boolean;
+  score: number | null;
+  totalWeight: number;
+  earnedWeight: number;
+  blockingCount: number;
+  readyToFile: boolean;
+};
+
+export function caseReadinessFromItems(items: AuditItem[]): CaseReadiness {
+  if (items.length === 0) {
+    return {
+      audited: false,
+      score: null,
+      totalWeight: 0,
+      earnedWeight: 0,
+      blockingCount: 0,
+      readyToFile: false,
+    };
+  }
+  const r = computePacketReadiness(items);
+  return {
+    audited: true,
+    score: r.score,
+    totalWeight: r.totalWeight,
+    earnedWeight: r.earnedWeight,
+    blockingCount: r.blockingItems.length,
+    readyToFile: r.readyToFile,
+  };
+}
+
+// Next step for a real case, derived from stored state only — never
+// a legal determination, never an invented deadline.
+export function deriveNextStep(input: {
+  status: string;
+  missingDocuments: number;
+  openInvoices: number;
+  blockingCount: number;
+  audited: boolean;
+}): string {
+  const { status, missingDocuments, openInvoices, blockingCount } = input;
+  if (status === "denied")
+    return "Denied — ask your provider or an attorney about your options.";
+  if (status === "closed") return "Case closed.";
+  if (status === "approved")
+    return "Approved — follow your provider's next steps for your green card.";
+  if (status === "rfe")
+    return "Respond to the RFE — check the deadline and the documents your provider requested.";
+  if (status === "interview")
+    return "Prepare for your interview — open Interview Prep.";
+  if (status === "filed" || status === "uscis_pending")
+    return "Filed — watch for USCIS updates; your provider records each status change.";
+  if (blockingCount > 0)
+    return `Clear ${blockingCount} blocking item${blockingCount === 1 ? "" : "s"} in your packet audit.`;
+  if (missingDocuments > 0)
+    return `Upload ${missingDocuments} missing document${missingDocuments === 1 ? "" : "s"}.`;
+  if (openInvoices > 0)
+    return "Pay the open invoice(s) to keep your case moving.";
+  if (status === "ready_to_sign") return "Review and sign your packet.";
+  if (status === "in_preparation") return "Your provider is drafting your forms.";
+  if (status === "documents_pending") return "Upload your documents.";
+  if (status === "intake") return "Complete your intake.";
+  return "Check your case for the next step.";
+}
+
+// Which cases the caller may see, by role. The route enforces this
+// server-side; the client never chooses it. Founder/admin full-case
+// visibility is deliberately NOT here — the §7a decision (migration
+// 0003) is still open, so an admin gets an honest 403, not a list.
+export type MyCasesScope =
+  | { kind: "client"; column: "client_id" }
+  | { kind: "provider"; column: "assigned_provider_id" }
+  | { kind: "denied"; reason: string };
+
+export function myCasesScope(role: string): MyCasesScope {
+  if (role === "client" || role === "law_student")
+    return { kind: "client", column: "client_id" };
+  if (role === "preparer" || role === "attorney" || role === "nonprofit")
+    return { kind: "provider", column: "assigned_provider_id" };
+  if (role === "admin")
+    return {
+      kind: "denied",
+      reason:
+        "Admin case access is not enabled — the founder/admin visibility decision (migration 0003 §7a) is still open. The admin verification queue stays the only admin view.",
+    };
+  return {
+    kind: "denied",
+    reason: `Unknown role "${role}" — no cases are shown.`,
+  };
+}
+
+// The shape /api/my-cases returns per case. Shared by the route and
+// the client components that render real cases.
+export type MyCaseSummary = {
+  id: string;
+  forms: string[];
+  status: string;
+  statusLabel: string;
+  caseFor: string;
+  helpNeeded: string;
+  serviceOption: string;
+  assignedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  client: { id: string; fullName: string; email: string; phone: string | null } | null;
+  provider: { id: string; fullName: string; role: string } | null;
+  readiness: CaseReadiness;
+  documents: {
+    total: number;
+    accepted: number;
+    underReview: number;
+    retakeRequested: number;
+    uploaded: number;
+  };
+  missingDocuments: number;
+  invoices: {
+    id: string;
+    description: string;
+    formCode: string | null;
+    serviceFeeCents: number;
+    uscisFeeCents: number;
+    status: string;
+    dueAt: string | null;
+    paidAt: string | null;
+  }[];
+  openInvoiceCents: number;
+  nextStep: string;
+};

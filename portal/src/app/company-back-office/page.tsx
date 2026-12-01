@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import LanguagePicker from "@/components/LanguagePicker";
 import LifecyclePipeline from "@/components/LifecyclePipeline";
@@ -15,6 +15,7 @@ import PermissionsPanel from "@/components/comms/PermissionsPanel";
 import ByoSettings from "@/components/comms/ByoSettings";
 import ByoMessagingSettings from "@/components/comms/ByoMessagingSettings";
 import StripeConnectSettings from "@/components/comms/StripeConnectSettings";
+import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import AskNipteiByoSettings from "@/components/copilot/AskNipteiByoSettings";
 import AskNipteiChat from "@/components/copilot/AskNipteiChat";
 import CaseCommandPanel from "@/components/nextstep/CaseCommandPanel";
@@ -25,11 +26,13 @@ import CaseCommandPanel from "@/components/nextstep/CaseCommandPanel";
 // compliance / team. Center: client + case tools. Right rail: always-visible
 // Omni-Channel Communication Hub.
 // HONEST LABELLING (read before believing anything on this page):
-//   * SMS / WhatsApp / Email are NOT live — Twilio / AWS SES are NOT
-//     connected, no keys exist. The hub is a unified thread UI + queue only.
-//     Every send attempt returns "not configured" and NEVER claims a message
-//     was sent. Messages go through the Twilio number (placeholder until
-//     set), never the founder's personal number.
+//   * Platform email IS live (AWS SES — login codes and confirmation
+//     emails send for real). Platform SMS has no fallback: BYO
+//     messaging (own Twilio / SMSGate / TextBee / WhatsApp) is live
+//     per professional — without a connected provider, sends return
+//     "not configured" and NEVER claim a message was sent. The hub
+//     is a unified thread UI + queue only. Messages go through the
+//     professional's own number, never the founder's personal number.
 //   * Video call is NOT built — "Start Video Call" is a placeholder labelled
 //     "video room not connected yet".
 //   * Auto-translate needs Google Cloud Translation — NOT connected.
@@ -44,7 +47,8 @@ import CaseCommandPanel from "@/components/nextstep/CaseCommandPanel";
 //   * Fee separation: prep fee is always separate from USCIS / NVC gov fees.
 //     I-485 $1,440 locked; I-130 $675 TO BE CONFIRMED; $120 AOS + $325 IV;
 //     $235 USCIS Immigrant Fee.
-// EXAMPLE DATA ONLY. No real client, case, number, or payment appears here.
+//   * The assigned-case list at the bottom is REAL (from /api/my-cases).
+//     The rest of this page is labelled example data until it is wired.
 // ---------------------------------------------------------------------------
 
 type RailSection =
@@ -104,6 +108,37 @@ interface QueuedMessage {
 export default function CompanyBackOfficePage() {
   const isLive = useMemo(() => getSupabase() !== null, []);
   const [rail, setRail] = useState<RailSection>("command");
+
+  // Real account id for the signed-in professional (Nov 30, 2026):
+  // threads the account into the BYO messaging panel so it can
+  // store credentials for real, instead of rendering in
+  // informational mode with no account id.
+  const [myAccountId, setMyAccountId] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const sb = getSupabase();
+      if (!sb) return;
+      const { data } = await sb.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      try {
+        const res = await fetch("/api/me", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const body = (await res.json()) as { ok?: boolean; accountId?: string };
+        if (!cancelled && res.ok && body.ok && typeof body.accountId === "string") {
+          setMyAccountId(body.accountId);
+        }
+      } catch {
+        // Account id could not be read — the messaging panel keeps
+        // its informational mode rather than guessing.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [tool, setTool] = useState<CenterTool>("intake");
   const [stage, setStage] = useState<LifecycleStageId>("active_client");
 
@@ -194,10 +229,11 @@ export default function CompanyBackOfficePage() {
       </header>
 
       <p className="mt-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
-        Example data — not live{!isLive ? ". Supabase is not connected in this build" : ""}. SMS /
-        WhatsApp / Email are NOT live (Twilio / AWS SES not connected), video calls are NOT built,
-        and the E-Sign provider is NOT connected. Nothing on this page sends, charges, or files
-        anything.
+        Your assigned cases below are real, from the database, and the
+        Stripe Connect and BYO messaging panels are live. The rest of
+        this page is still labelled example data — video calls are NOT
+        built and the E-Sign provider is NOT connected. Nothing here
+        sends, charges, or files anything on its own.
       </p>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[210px_1fr_320px]">
@@ -807,10 +843,15 @@ export default function CompanyBackOfficePage() {
           as built by its owner); this layer adds the permissions panel
           and BYO settings here rather than replacing that hub. */}
       <div className="mt-6 space-y-6">
+        {/* Real assigned cases (Nov 30, 2026): the professional's
+            cases from the database, scoped server-side to this
+            account. No cases assigned yet shows an honest empty
+            state — never example data as a real case. */}
+        <AssignedCasesSection />
         <PermissionsPanel role="preparer" />
         <ByoSettings profileLabel="Company back-office — your own accounts (BYO). Example profile only." />
-        <ByoMessagingSettings accountId={null} profileLabel="Company back-office — your own messaging accounts (BYO). Example profile only." />
-        <StripeConnectSettings profileLabel="Company back-office — your own Stripe account (BYO). Example profile only." />
+        <ByoMessagingSettings accountId={myAccountId} profileLabel="Company back-office — your own messaging accounts (BYO)." />
+        <StripeConnectSettings profileLabel="Company back-office — your own Stripe account (BYO)." />
         <AskNipteiByoSettings profileLabel="Company back-office — your own chat AI for Ask NIPTEI (BYO). Example profile only." />
         <AskNipteiChat context="professional" caseId="example-case-1" />
       </div>

@@ -28,12 +28,22 @@ export default function PortalShell({
   viewAs,
   onViewAsChange,
   isLive,
+  caseLabel,
+  orderLabel,
   children,
 }: {
   active: string;
   viewAs: PortalViewAs;
   onViewAsChange: (v: PortalViewAs) => void;
   isLive: boolean;
+  // Real case / order label for the top bar (Nov 30, 2026): the
+  // caller passes the first real case's forms (e.g. "Case: I-130,
+  // I-485") when the signed-in user has real cases. Nothing is
+  // passed — and nothing is shown — when there is no real case:
+  // the old hardcoded case / order labels are gone. Never pass an
+  // example case or order number here.
+  caseLabel?: string | null;
+  orderLabel?: string | null;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -71,17 +81,22 @@ export default function PortalShell({
             N
           </span>
           <span className="shrink-0 text-sm font-bold tracking-wide">NIPTEI</span>
-          <span className="hidden truncate text-sm text-slate-600 sm:inline">
-            Case: Form I-130 (Family Petition)
-          </span>
-          <span className="hidden rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 md:inline">
-            Active Order #INV-2049: Form I-130 + I-485 Bundle (example order
-            number)
-          </span>
+          {caseLabel ? (
+            <span className="hidden truncate text-sm text-slate-600 sm:inline">
+              {caseLabel}
+            </span>
+          ) : null}
+          {orderLabel ? (
+            <span className="hidden rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 md:inline">
+              {orderLabel}
+            </span>
+          ) : null}
         </div>
-        <span className="w-full text-sm text-slate-600 sm:hidden">
-          Case: Form I-130 (Family Petition)
-        </span>
+        {caseLabel ? (
+          <span className="w-full text-sm text-slate-600 sm:hidden">
+            {caseLabel}
+          </span>
+        ) : null}
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
           <LanguagePicker />
           <Link

@@ -160,18 +160,21 @@ export default function RoleForms({
   // ---- Document Preparer ----
   const [prepName, setPrepName] = useState("");
   const [prepEmail, setPrepEmail] = useState("");
+  const [prepPhone, setPrepPhone] = useState("");
   const [prepSlug, setPrepSlug] = useState("");
   const [uplAgreed, setUplAgreed] = useState(false);
 
   // ---- Licensed Attorney ----
   const [attyName, setAttyName] = useState("");
   const [attyEmail, setAttyEmail] = useState("");
+  const [attyPhone, setAttyPhone] = useState("");
   const [barNumber, setBarNumber] = useState("");
   const [barStates, setBarStates] = useState("");
 
   // ---- DOJ-Accredited Nonprofit ----
   const [npName, setNpName] = useState("");
   const [npEmail, setNpEmail] = useState("");
+  const [npPhone, setNpPhone] = useState("");
   const [eoirNumber, setEoirNumber] = useState("");
   const [accLevel, setAccLevel] = useState<
     "Partial — USCIS only" | "Full — USCIS and Court"
@@ -506,6 +509,7 @@ export default function RoleForms({
               role: "preparer",
               fullName: prepName,
               email: prepEmail,
+              phone: prepPhone,
               password,
               slug: prepSlug,
               uplAgreed,
@@ -524,6 +528,9 @@ export default function RoleForms({
         </Field>
         <Field label="Email" required>
           <input className={inputCls} type="email" required value={prepEmail} onChange={(e) => setPrepEmail(e.target.value)} />
+        </Field>
+        <Field label="Phone" required>
+          <input className={inputCls} type="tel" required value={prepPhone} onChange={(e) => setPrepPhone(e.target.value)} />
         </Field>
         {/* Google users set no portal password — Google verified them. */}
         {googleMode !== true && (
@@ -584,6 +591,7 @@ export default function RoleForms({
               role: "attorney",
               fullName: attyName,
               email: attyEmail,
+              phone: attyPhone,
               password,
               slug: attySlug,
               barNumber,
@@ -608,6 +616,9 @@ export default function RoleForms({
         </Field>
         <Field label="Email" required>
           <input className={inputCls} type="email" required value={attyEmail} onChange={(e) => setAttyEmail(e.target.value)} />
+        </Field>
+        <Field label="Phone" required>
+          <input className={inputCls} type="tel" required value={attyPhone} onChange={(e) => setAttyPhone(e.target.value)} />
         </Field>
         {/* Google users set no portal password — Google verified them. */}
         {googleMode !== true && (
@@ -660,6 +671,7 @@ export default function RoleForms({
               fullName: npName,
               orgName: npName,
               email: npEmail,
+              phone: npPhone,
               password,
               slug: npSlug,
               eoirNumber,
@@ -687,6 +699,9 @@ export default function RoleForms({
         </Field>
         <Field label="Contact email" required>
           <input className={inputCls} type="email" required value={npEmail} onChange={(e) => setNpEmail(e.target.value)} />
+        </Field>
+        <Field label="Phone" required>
+          <input className={inputCls} type="tel" required value={npPhone} onChange={(e) => setNpPhone(e.target.value)} />
         </Field>
         {/* Google users set no portal password — Google verified them. */}
         {googleMode !== true && (

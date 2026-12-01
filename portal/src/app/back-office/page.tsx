@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import LanguagePicker from "@/components/LanguagePicker";
 import {
@@ -24,17 +24,21 @@ import PermissionsPanel from "@/components/comms/PermissionsPanel";
 import ByoSettings from "@/components/comms/ByoSettings";
 import ByoMessagingSettings from "@/components/comms/ByoMessagingSettings";
 import StripeConnectSettings from "@/components/comms/StripeConnectSettings";
+import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import AskNipteiByoSettings from "@/components/copilot/AskNipteiByoSettings";
 import AskNipteiChat from "@/components/copilot/AskNipteiChat";
 import type { MatrixRole } from "@/lib/permissions";
 
 // ---------------------------------------------------------------------------
 // Admin & Provider Back-Office — Immigration with NIPTEI
-// EXAMPLE DATA ONLY. No real clients, providers, cases, or payments.
-// All actions on this page are local state only: nothing is written to
-// Supabase, nothing is charged, nothing is filed, nothing is approved
-// for real. Live wiring (Supabase Auth role, messages table, Twilio,
-// Stripe) is NOT connected in this build.
+// The assigned-case list below is REAL (from /api/my-cases). The
+// Stripe Connect and BYO messaging panels are live server-backed
+// features. The other sections on this page are still labelled
+// examples: their actions are local state only — nothing is written
+// to Supabase, nothing is charged, nothing is filed, nothing is
+// approved for real. The BYO settings panel (ByoSettings) and the
+// Ask NIPTEI BYO panel keep their own keys in local state only
+// (no live vault yet) and stay labelled as examples.
 // ---------------------------------------------------------------------------
 
 type Role = "preparer" | "attorney" | "nonprofit" | "law_student" | "platform_admin";
@@ -68,6 +72,39 @@ export default function BackOfficePage() {
 
   // Honest live check: getSupabase() returns null when env vars are unset.
   const isLive = useMemo(() => getSupabase() !== null, []);
+
+  // Real account id for the signed-in professional (Nov 30, 2026):
+  // threads the account into the BYO messaging panel so it can
+  // store credentials for real, instead of rendering in
+  // informational mode with no account id. The role preview
+  // switcher below is still a DEMO — the account id here always
+  // comes from the signed-in session, never from the dropdown.
+  const [myAccountId, setMyAccountId] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const sb = getSupabase();
+      if (!sb) return;
+      const { data } = await sb.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      try {
+        const res = await fetch("/api/me", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const body = (await res.json()) as { ok?: boolean; accountId?: string };
+        if (!cancelled && res.ok && body.ok && typeof body.accountId === "string") {
+          setMyAccountId(body.accountId);
+        }
+      } catch {
+        // Account id could not be read — the messaging panel keeps
+        // its informational mode rather than guessing.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // --- Role gates (single source of truth for this page) ---
   const canSeeG28 = role === "attorney" || role === "nonprofit";
@@ -181,8 +218,10 @@ export default function BackOfficePage() {
       )}
       {isLive && (
         <p className="mt-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
-          Example data — not live. This page still shows example data only; live login, approval,
-          and payment are not wired in this build.
+          Your assigned cases below are real, from the database, and the
+          Stripe Connect and BYO messaging panels are live. The other
+          sections on this page are still labelled examples until they are
+          wired — nothing there is a live approval, charge, or filing.
         </p>
       )}
 
@@ -254,6 +293,11 @@ export default function BackOfficePage() {
         </div>
       ) : (
         <div className="mt-6 space-y-6">
+          {/* Real assigned cases (Nov 30, 2026): the professional's
+              cases from the database, scoped server-side to this
+              account. No cases assigned yet shows an honest empty
+              state — never example data as a real case. */}
+          <AssignedCasesSection />
           <PermissionsPanel
             role={
               (({ preparer: "preparer", attorney: "attorney", nonprofit: "doj_standard", law_student: "law_student" }) as Record<string, MatrixRole>)[role]
@@ -297,8 +341,8 @@ export default function BackOfficePage() {
           {!isStudent && (
             <>
               <ByoSettings profileLabel={`${ROLE_LABELS[role]} — your own accounts (BYO). Example profile only.`} />
-              <ByoMessagingSettings accountId={null} profileLabel={`${ROLE_LABELS[role]} — your own messaging accounts (BYO). Example profile only.`} />
-              <StripeConnectSettings profileLabel={`${ROLE_LABELS[role]} — your own Stripe account (BYO). Example profile only.`} />
+              <ByoMessagingSettings accountId={myAccountId} profileLabel={`${ROLE_LABELS[role]} — your own messaging accounts (BYO).`} />
+              <StripeConnectSettings profileLabel={`${ROLE_LABELS[role]} — your own Stripe account (BYO).`} />
               <AskNipteiByoSettings profileLabel={`${ROLE_LABELS[role]} — your own chat AI for Ask NIPTEI (BYO). Example profile only.`} />
               <AskNipteiChat context="professional" caseId="example-case-1" />
             </>

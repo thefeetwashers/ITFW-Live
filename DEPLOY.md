@@ -1153,3 +1153,62 @@ SDK/apiVersion) plus the fresh-dummy Connect re-test. No migration
 needed for this change (0039 columns already live); no redeploy
 done by this build — push + deploy + re-test are the parent's
 next steps.
+
+## 16. Real-case wiring — Nov 30, 2026
+
+Clients with cases see their own real cases on `/portal`;
+professionals see assigned cases in their back offices; the
+example case is behind a labelled button for everyone. No
+migration needed (`accounts.phone` already exists in 0001; both
+register routes already store it). No real case was created
+during testing.
+
+New: `portal/src/lib/caseReadiness.ts` (auditItemsFromRows — same
+rule mapping as `/api/generate-packet`; caseReadinessFromItems —
+no rows means audited:false, score null, never 0%;
+deriveNextStep; myCasesScope — client + law_student ->
+client_id, preparer / attorney / nonprofit ->
+assigned_provider_id, **admin denied with the §7a reason, no
+blanket admin SELECT**); `portal/src/app/api/my-cases/route.ts`
+(GET, session verified server-side, 401 no/bad token, 403
+admin, returns forms / status / contacts / readiness /
+documents / invoices / next step, **no DOB / A-number / SSN /
+passport**); `portal/src/components/portal/RealCasesSection.tsx`;
+`portal/src/components/comms/AssignedCasesSection.tsx`
+(role-aware empty states; students: cases come only from a
+supervisor).
+
+Edited: `portal/src/app/portal/page.tsx` (gate now fetches
+`/api/my-cases`; real cases first; example only behind the
+button; `?caseId=` banner only when the id matches a real case;
+old clientHasNoCases gate, stale "Stripe checkout is NOT
+connected" banner, and stale landed-case banner removed);
+`portal/src/components/portal/PortalShell.tsx` (optional
+caseLabel / orderLabel props; hardcoded "Case: Form I-130" and
+INV-2049 badge gone); `portal/src/app/page.tsx` (home note now
+says email codes are sent by email via SES); the three back
+offices (honest banners; AssignedCasesSection mounted for
+non-admin roles; real account id from `/api/me` threaded into
+ByoMessagingSettings; Stripe Connect + BYO messaging panels no
+longer say "Example profile only"; ByoSettings +
+AskNipteiByoSettings keep the label — local-state demos);
+`portal/src/components/onboarding/RoleForms.tsx` (Phone field,
+required, added to preparer / attorney / nonprofit forms;
+client form already had it).
+
+Verified Nov 30, 2026 (fake credentials only): tsc exit 0;
+build exit 0; NEW `scripts/smoke-real-cases.ts` **55/55**;
+`scripts/smoke-stripe-connect.ts` 49/49;
+`scripts/smoke-byo-messaging.ts` 46/46;
+`scripts/smoke-fullstack-sweep.ts` 28/28;
+`scripts/smoke-diy-flow.ts` 201/201. Locked prices 132.
+Full report: `portal/docs/real-cases-2026-11-30.md`.
+
+**OPEN ITEM — §7a founder/admin decision (still open):**
+`/api/my-cases` answers 403 for admins; no blanket SELECT was
+granted on case-scoped tables; the admin verification queue is
+unchanged. The founder still needs to decide: founder/admin DB
+SELECT on all case-scoped tables, or the permissions-matrix
+queue + audit-only model. Live dummy-case verification (client
+sees own case, second client sees nothing, assigned professional
+sees it, admin gets 403) is the parent's next step after deploy.
