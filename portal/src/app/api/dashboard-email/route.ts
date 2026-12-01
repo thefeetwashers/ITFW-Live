@@ -59,6 +59,12 @@ import {
 } from "@/lib/dashboardEmail";
 import { renderCoverLetter } from "@/lib/coverLetters";
 import {
+  getGoogleAccessToken,
+  googleServiceClient,
+  loadGoogleConnectionRows,
+  sendGoogleGmail,
+} from "@/lib/googleOAuth";
+import {
   UUID_RE,
   containsSensitiveIdentifier,
   firstNameOf,
@@ -73,7 +79,12 @@ const SENSITIVE_FIELDS = ["aNumber", "a_number", "alienRegistrationNumber", "ssn
 
 const LANGUAGE_CODES: readonly LanguageCode[] = ["en", "es", "ht", "fr", "pt", "zh", "ar"];
 
-const SENDER_SOURCES: readonly EmailSenderSource[] = ["platform_ses", "byo_resend", "byo_aws_ses"];
+const SENDER_SOURCES: readonly EmailSenderSource[] = [
+  "platform_ses",
+  "byo_resend",
+  "byo_aws_ses",
+  "byo_google_gmail",
+];
 
 export async function GET() {
   return NextResponse.json({
@@ -85,6 +96,8 @@ export async function GET() {
       : "Platform email (AWS SES) is not configured — sends will return not_configured and nothing will be sent.",
     byoNote:
       "Your own email (BYO Resend / BYO SES) sends only when your provider_settings row says connected and its test-send passed. There is no live key-vault send path in this build, so a BYO send returns not_configured honestly until the vault-backed send path lands.",
+    googleGmailNote:
+      "Your own Gmail (Google — BYO) sends through the Google account you connected in Google settings. Platform email stays AWS SES.",
     attorneyReviewLabel: ATTORNEY_REVIEW_LABEL,
   });
 }
@@ -283,9 +296,25 @@ export async function POST(req: Request) {
   }
 
   // Resolve the sender source. BYO needs a connected + tested
-  // provider_settings row for this professional.
+  // provider_settings row for this professional. Google Gmail needs
+  // a 'connected' gmail row in google_connections (the live token
+  // is checked again at send time).
   let byo: ByoProviderState | null = null;
-  if (senderSource !== "platform_ses" && professionalId) {
+  let google: { connected: boolean } | null = null;
+  if (senderSource === "byo_google_gmail" && professionalId) {
+    const service = googleServiceClient();
+    if (service) {
+      try {
+        const rows = await loadGoogleConnectionRows(service, professionalId);
+        google = {
+          connected: rows.some((r) => r.product === "gmail" && r.status === "connected"),
+        };
+      } catch {
+        google = { connected: false };
+      }
+    }
+  }
+  if (senderSource !== "platform_ses" && senderSource !== "byo_google_gmail" && professionalId) {
     const { data: profile } = await supabase
       .from("professional_profiles")
       .select("id")
@@ -308,7 +337,7 @@ export async function POST(req: Request) {
       }
     }
   }
-  const resolved = resolveSenderSource({ requested: senderSource, byo });
+  const resolved = resolveSenderSource({ requested: senderSource, byo, google });
 
   const deliveries: ChannelDelivery[] = [];
   const warnings: string[] = [];
@@ -321,7 +350,9 @@ export async function POST(req: Request) {
       ? "aws_ses"
       : resolved.source === "byo_resend"
         ? "byo_resend"
-        : "byo_aws_ses";
+        : resolved.source === "byo_google_gmail"
+          ? "byo_google_gmail"
+          : "byo_aws_ses";
 
   // In-app copy first — it lands even when email is not configured.
   if (professionalId) {
@@ -357,6 +388,34 @@ export async function POST(req: Request) {
     emailDetail = `Client chose ${clientPreference} notifications, so no email was sent. The in-app copy above is how they see this message.`;
   } else if (!resolved.usable) {
     emailDetail = resolved.reason ?? "Email sender is not configured. Nothing was sent by email.";
+  } else if (resolved.source === "byo_google_gmail") {
+    // The professional's own Gmail (Google — BYO). The live token
+    // is checked here; a dead token returns reconnect_needed and
+    // nothing is claimed sent. Platform SES is untouched.
+    if (!professionalId) {
+      emailDetail = "Your Gmail is not connected — no professional account id was given. Nothing was sent by email.";
+    } else {
+      const token = await getGoogleAccessToken(professionalId, "gmail");
+      if (!token.ok) {
+        emailStatus = "not_configured";
+        emailDetail = token.error;
+      } else {
+        try {
+          const sent = await sendGoogleGmail(token.accessToken, {
+            to: clientEmail,
+            subject,
+            text,
+          });
+          emailStatus = "sent";
+          providerMessageId = sent.messageId;
+          emailDetail = "Email sent via your connected Gmail.";
+        } catch {
+          emailStatus = "failed";
+          emailDetail = "Gmail refused the send — nothing was sent by email.";
+        }
+      }
+      deliveries.push({ channel: "email", status: emailStatus, detail: emailDetail });
+    }
   } else if (resolved.source !== "platform_ses") {
     // BYO connected + tested, but there is no live key-vault send path
     // in this build: the key lives only as an encrypted vault

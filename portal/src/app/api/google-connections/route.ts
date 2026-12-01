@@ -1,17 +1,32 @@
 // GET /api/google-connections — connection status for Google
-// Calendar, Drive, and Gmail for one professional.
-// POST /api/google-connections — record the professional's OWN Google
-// email + phone in their profile, or request a Google connect.
+// Calendar, Drive, and Gmail.
+// POST /api/google-connections — save_contact (the professional's
+// OWN Google email + phone), connect (start the OAuth flow), or
+// disconnect (revoke + delete).
 //
-// HONEST STATE: Google Cloud OAuth scopes + consent-screen approval
-// are NOT set up yet, so every product reports "not_connected" and
-// every connect request returns 501 / not_configured with the setup
-// steps. NOTHING here can mark a product "connected" — that only
-// happens after a real OAuth exchange succeeds (setup step 6 in
-// src/lib/googleIntegrations.ts). NEVER store a Google password;
-// OAuth only. No token or secret is accepted or stored by this route.
+// REAL STATE (Dec 1, 2026): the OAuth flow is built
+// (src/lib/googleOAuth.ts). A product reports "connected" only when
+// a google_connections row says so AND the stored token was just
+// verified live with Google; a dead token reports tokenValid: false
+// with a "reconnect" note. When the OAuth client is not configured
+// yet, every product reports "not_connected" with the setup steps —
+// never a claim of connection. NEVER store a Google password; OAuth
+// only. Tokens live only as an AES-256-GCM blob in
+// google_connections.enc_tokens (migration 0040) — never plaintext,
+// never returned to the browser.
 import { NextResponse } from "next/server";
+import { resolveDiyCaller } from "@/lib/diy";
 import { getSupabase } from "@/lib/supabase";
+import {
+  GOOGLE_OAUTH_STATE_COOKIE,
+  buildGoogleConnectionStatus,
+  deleteGoogleConnectionRows,
+  googleOAuthConfig,
+  googleServiceClient,
+  revokeGoogleToken,
+  safeReturnTo,
+  startGoogleConnect,
+} from "@/lib/googleOAuth";
 import {
   ALL_GOOGLE_API_SCOPES,
   GOOGLE_OAUTH_SETUP_STEPS,
@@ -19,23 +34,26 @@ import {
   defaultGoogleConnections,
   googleConnectionLabel,
   validateGoogleContact,
-  type GoogleConnection,
-  type GoogleProduct,
 } from "@/lib/googleIntegrations";
 import { safeDbError } from "@/lib/apiErrors";
 import { writeAuditLog } from "@/lib/auditLog";
 
-function notConnectedPayload(connections: GoogleConnection[]) {
+export const runtime = "nodejs";
+
+function notConnectedPayload() {
+  const cfg = googleOAuthConfig();
   return {
-    connections: connections.map((c) => ({
+    connections: defaultGoogleConnections().map((c) => ({
       product: c.product,
       status: c.status,
       label: googleConnectionLabel(c),
-      googleAccountEmail: c.googleAccountEmail,
+      googleAccountEmail: null,
       scopes: c.scopes,
-      connectedAt: c.connectedAt,
+      connectedAt: null,
+      tokenValid: null,
     })),
-    setupNotDone: true,
+    setupNotDone: cfg === null,
+    tokenValid: null,
     note: GOOGLE_SETUP_NOT_DONE_NOTE,
     scopes: ALL_GOOGLE_API_SCOPES,
     setupSteps: GOOGLE_OAUTH_SETUP_STEPS.map((s) => `${s.step}. ${s.title} — ${s.detail}`),
@@ -44,71 +62,39 @@ function notConnectedPayload(connections: GoogleConnection[]) {
 
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
-  const accountId = params.get("accountId") ?? "";
-  // No account id → the honest default for every product.
+  // Prefer the Bearer-verified caller (same pattern as /api/me).
+  // Fall back to the ?accountId= query the panel has always used —
+  // status-only data, no tokens.
+  const caller = await resolveDiyCaller(req);
+  const accountId = caller.ok ? caller.accountId : (params.get("accountId") ?? "");
   if (!accountId) {
-    return NextResponse.json(notConnectedPayload(defaultGoogleConnections()), { status: 200 });
+    return NextResponse.json(notConnectedPayload(), { status: 200 });
   }
-  const supabase = getSupabase();
+  const supabase = googleServiceClient();
   if (!supabase) {
     return NextResponse.json(
       {
-        ...notConnectedPayload(defaultGoogleConnections()),
+        ...notConnectedPayload(),
         note: `${GOOGLE_SETUP_NOT_DONE_NOTE} (Supabase is also not connected in this build, so no stored connection status could be read.)`,
       },
       { status: 200 }
     );
   }
-  const { data, error } = await supabase
-    .from("google_connections")
-    .select("product, status, google_account_email, scopes, connected_at, last_checked_at")
-    .eq("account_id", accountId);
-  // A database read failure is a FAILURE, not a "not connected"
-  // answer: returning 200 with a warning would let the UI show
-  // "not connected" for a product that may in fact be connected.
-  // Fail closed with 502 and an honest message (no raw DB text).
-  if (error) {
+  try {
+    const status = await buildGoogleConnectionStatus(supabase, accountId);
+    return NextResponse.json(status, { status: 200 });
+  } catch (e) {
     return NextResponse.json(
       {
         error: safeDbError(
           "Stored Google connection status could not be read. No connection status is shown.",
-          "Migration 0030 (google_connections) may not have run yet.",
-          error
+          "Migration 0040 (google_connections.enc_tokens) may not have run yet.",
+          e
         ),
       },
       { status: 502 }
     );
   }
-  const byProduct = new Map<string, GoogleConnection>();
-  for (const row of (data ?? []) as unknown as {
-    product: GoogleProduct;
-    status: GoogleConnection["status"];
-    google_account_email: string | null;
-    scopes: string[];
-    connected_at: string | null;
-    last_checked_at: string | null;
-  }[]) {
-    byProduct.set(row.product, {
-      product: row.product,
-      status: row.status,
-      googleAccountEmail: row.google_account_email,
-      scopes: row.scopes ?? [],
-      connectedAt: row.connected_at,
-      lastCheckedAt: row.last_checked_at,
-    });
-  }
-  // Stored rows are honoured only when they are really connected;
-  // a stored 'connected' without a connected_at is treated as not
-  // connected (never trust a status row over the OAuth exchange).
-  const connections = defaultGoogleConnections().map((d) => {
-    const stored = byProduct.get(d.product);
-    if (!stored) return d;
-    if (stored.status === "connected" && !stored.connectedAt) {
-      return { ...d, status: "awaiting_founder_setup" as const };
-    }
-    return stored;
-  });
-  return NextResponse.json(notConnectedPayload(connections), { status: 200 });
 }
 
 export async function POST(req: Request) {
@@ -119,6 +105,7 @@ export async function POST(req: Request) {
     product?: unknown;
     googleEmail?: unknown;
     googlePhone?: unknown;
+    returnTo?: unknown;
   } = {};
   try {
     body = (await req.json()) as typeof body;
@@ -137,10 +124,6 @@ export async function POST(req: Request) {
     if (!checked.ok) {
       return NextResponse.json({ error: checked.error }, { status: 400 });
     }
-    const profileId = typeof body.profileId === "string" ? body.profileId : "";
-    if (!profileId) {
-      return NextResponse.json({ error: "profileId is required." }, { status: 400 });
-    }
     const supabase = getSupabase();
     if (!supabase) {
       return NextResponse.json(
@@ -151,6 +134,20 @@ export async function POST(req: Request) {
         },
         { status: 501 }
       );
+    }
+    // profileId when the caller has it; otherwise resolve the
+    // professional profile from the account id server-side.
+    let profileId = typeof body.profileId === "string" ? body.profileId : "";
+    if (!profileId && typeof body.accountId === "string" && body.accountId) {
+      const { data: profile } = await supabase
+        .from("professional_profiles")
+        .select("id")
+        .eq("account_id", body.accountId)
+        .maybeSingle();
+      profileId = (profile as { id?: string } | null)?.id ?? "";
+    }
+    if (!profileId) {
+      return NextResponse.json({ error: "profileId or accountId is required." }, { status: 400 });
     }
     const { error } = await supabase
       .from("professional_profiles")
@@ -186,28 +183,65 @@ export async function POST(req: Request) {
     );
   }
 
-  // Request a Google connect — always refused honestly until the
-  // founder completes the Google Cloud OAuth setup. No product is
-  // ever marked connected here.
+  // Start the real Google OAuth flow — returns the Google consent
+  // URL the panel navigates to. The caller is Bearer-verified; the
+  // account id comes from the token, never the body.
   if (action === "connect") {
-    const product = typeof body.product === "string" ? body.product : "";
-    if (!["calendar", "drive", "gmail"].includes(product)) {
-      return NextResponse.json({ error: "product must be calendar, drive, or gmail." }, { status: 400 });
+    const caller = await resolveDiyCaller(req);
+    if (!caller.ok) {
+      return NextResponse.json({ error: caller.error }, { status: caller.status });
     }
-    return NextResponse.json(
-      {
-        error: `Google ${product} is not connected — Google Cloud OAuth scopes + consent-screen approval are not set up yet. No connection was made.`,
-        deliveryStatus: "not_configured",
-        product,
-        scopes: ALL_GOOGLE_API_SCOPES,
-        setupSteps: GOOGLE_OAUTH_SETUP_STEPS.map((s) => `${s.step}. ${s.title}`),
-      },
-      { status: 501 }
-    );
+    const started = startGoogleConnect(caller.accountId, safeReturnTo(body.returnTo));
+    if (!started.ok) {
+      return NextResponse.json(
+        {
+          error: started.error,
+          deliveryStatus: "not_configured",
+          missingEnvs: started.missingEnvs,
+          setupSteps: GOOGLE_OAUTH_SETUP_STEPS.map((s) => `${s.step}. ${s.title}`),
+        },
+        { status: 501 }
+      );
+    }
+    const res = NextResponse.json({ ok: true, url: started.url });
+    res.cookies.set(GOOGLE_OAUTH_STATE_COOKIE, started.cookieValue, {
+      httpOnly: true,
+      secure: process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://") ?? false,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 10 * 60,
+    });
+    return res;
+  }
+
+  // Disconnect — revoke at Google, delete the rows. The caller is
+  // Bearer-verified; the account id comes from the token.
+  if (action === "disconnect") {
+    const caller = await resolveDiyCaller(req);
+    if (!caller.ok) {
+      return NextResponse.json({ error: caller.error }, { status: caller.status });
+    }
+    const service = googleServiceClient();
+    if (!service) {
+      return NextResponse.json(
+        { error: "Google could not be disconnected — Supabase is not connected. Nothing was changed." },
+        { status: 501 }
+      );
+    }
+    const { refreshToken, rowsDeleted } = await deleteGoogleConnectionRows(service, caller.accountId);
+    let revoked = false;
+    if (refreshToken) revoked = await revokeGoogleToken(refreshToken);
+    return NextResponse.json({
+      ok: true,
+      disconnected: true,
+      rowsDeleted,
+      revokedAtGoogle: revoked,
+      note: "Your Google account is disconnected.",
+    });
   }
 
   return NextResponse.json(
-    { error: "action must be save_contact or connect." },
+    { error: "action must be save_contact, connect, or disconnect." },
     { status: 400 }
   );
 }

@@ -1,50 +1,133 @@
 // Google Connections — professional dashboard panel (client component).
-// Shows Google Calendar / Drive / Gmail with connect buttons, scope
-// lists, and honest "Not connected" states. No Google product is
-// connected in this build (Google Cloud OAuth setup not done), and
-// the panel says so — it never claims a connection. The professional
-// can also record their OWN Google email + phone here (their own
-// contact details, from their profile — never scraped).
+// Connects the professional's OWN Google account (BYO): one consent
+// grants Calendar + Drive + Gmail, and the portal stores the tokens
+// encrypted server-side (google_connections.enc_tokens, migration
+// 0040) — never plaintext, never in the browser. The platform never
+// holds a shared Google account, and the Google password is never
+// stored (OAuth only). Platform email stays AWS SES.
+// Dec 1, 2026: wired to the real endpoints
+// (POST /api/google-connections/connect, GET /api/google-connections/
+// status, POST /api/google-connections/disconnect). Until the
+// founder finishes the Google Cloud OAuth client setup, every
+// product shows "Not connected" with the setup steps — never a
+// claim of connection.
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { getSupabase } from "@/lib/supabase";
 import {
   GOOGLE_PRODUCTS,
   GOOGLE_SETUP_NOT_DONE_NOTE,
-  googleConnectionLabel,
   type GoogleConnection,
   type GoogleProduct,
 } from "@/lib/googleIntegrations";
 
+interface StatusConnection extends GoogleConnection {
+  label: string;
+  tokenValid: boolean | null;
+}
+
+async function sessionToken(): Promise<string | null> {
+  const sb = getSupabase();
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
 export default function GoogleConnectionsPanel({
-  accountId,
+  accountId: accountIdProp,
   profileId,
 }: {
   accountId: string;
   profileId: string;
 }) {
-  const [connections, setConnections] = useState<GoogleConnection[] | null>(null);
+  const [accountId, setAccountId] = useState(accountIdProp);
+  const [connections, setConnections] = useState<StatusConnection[] | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [setupNotDone, setSetupNotDone] = useState(false);
   const [googleEmail, setGoogleEmail] = useState("");
   const [googlePhone, setGooglePhone] = useState("");
   const [contactSaved, setContactSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [signedIn, setSignedIn] = useState(true);
+
+  const loadStatus = useCallback(async () => {
+    const token = await sessionToken();
+    if (!token) {
+      setSignedIn(false);
+      setNote("Sign in to see your Google connections.");
+      return;
+    }
+    setSignedIn(true);
+    try {
+      const res = await fetch("/api/google-connections/status", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        accountId?: string;
+        connections?: StatusConnection[];
+        note?: string;
+        setupNotDone?: boolean;
+      };
+      if (res.ok && data.connections) {
+        setConnections(data.connections);
+        if (data.accountId) setAccountId(data.accountId);
+        if (data.setupNotDone) setSetupNotDone(true);
+        if (data.note) setNote(data.note);
+      } else {
+        setNote(data.error ?? "Google connection status could not be read.");
+      }
+    } catch {
+      setNote("Could not reach the server. No connection status is shown.");
+    }
+  }, []);
 
   useEffect(() => {
+    // After the Google callback redirects back, show the result once
+    // and clean the query string so a reload does not repeat it.
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("google");
+    if (result === "connected") {
+      setNote("Your Google account is connected — Calendar, Drive and Gmail are live.");
+    } else if (result === "error") {
+      const detail = params.get("google_detail");
+      setNote(
+        detail === "denied"
+          ? "Google connection was not completed — you declined the consent screen. Nothing was connected."
+          : detail === "state"
+            ? "Google connection could not be verified (the sign-in expired) — please try again. Nothing was connected."
+            : "Google connection failed — please try again. Nothing was connected."
+      );
+    }
+    if (result) {
+      params.delete("google");
+      params.delete("google_detail");
+      const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
+      window.history.replaceState(null, "", next);
+    }
+    void loadStatus();
+  }, [loadStatus]);
+
+  // Resolve the account id from the signed-in session when the page
+  // did not pass one (PreparerDashboard mounts this panel with empty
+  // props). The server never trusts an account id from the client —
+  // every connect/disconnect call is Bearer-verified.
+  useEffect(() => {
+    if (accountId) return;
     let cancelled = false;
     void (async () => {
+      const token = await sessionToken();
+      if (!token || cancelled) return;
       try {
-        const res = await fetch(
-          `/api/google-connections?accountId=${encodeURIComponent(accountId)}`
-        );
-        const data = (await res.json()) as {
-          connections?: GoogleConnection[];
-          note?: string;
-        };
-        if (!cancelled && data.connections) setConnections(data.connections);
-        if (!cancelled && data.note) setNote(data.note);
+        const res = await fetch("/api/me", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = (await res.json()) as { ok?: boolean; accountId?: string };
+        if (!cancelled && res.ok && data.accountId) setAccountId(data.accountId);
       } catch {
-        if (!cancelled) setNote(GOOGLE_SETUP_NOT_DONE_NOTE);
+        // loadStatus already reports the sign-in state.
       }
     })();
     return () => {
@@ -52,22 +135,58 @@ export default function GoogleConnectionsPanel({
     };
   }, [accountId]);
 
-  const requestConnect = async (product: GoogleProduct) => {
+  const requestConnect = async () => {
+    const token = await sessionToken();
+    if (!token) {
+      setNote("Sign in first — then connect your Google account.");
+      return;
+    }
     setBusy(true);
     setNote(null);
     try {
-      const res = await fetch("/api/google-connections", {
+      const res = await fetch("/api/google-connections/connect", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "connect", product, accountId }),
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ returnTo: window.location.pathname }),
       });
-      const data = (await res.json()) as { error?: string };
-      setNote(
-        data.error ??
-          "Google is not connected — Google Cloud OAuth setup is not done yet."
-      );
+      const data = (await res.json()) as { ok?: boolean; url?: string; error?: string };
+      if (res.ok && data.url) {
+        window.location.assign(data.url);
+        return;
+      }
+      setNote(data.error ?? "Google could not be connected. Nothing was connected.");
     } catch {
       setNote("Could not reach the server. Nothing was connected.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const requestDisconnect = async () => {
+    const token = await sessionToken();
+    if (!token) {
+      setNote("Sign in first — then disconnect your Google account.");
+      return;
+    }
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await fetch("/api/google-connections/disconnect", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string; note?: string };
+      if (res.ok && data.ok) {
+        setNote(data.note ?? "Your Google account is disconnected.");
+        await loadStatus();
+      } else {
+        setNote(data.error ?? "Google could not be disconnected. Nothing was changed.");
+      }
+    } catch {
+      setNote("Could not reach the server. Nothing was changed.");
     } finally {
       setBusy(false);
     }
@@ -81,7 +200,7 @@ export default function GoogleConnectionsPanel({
       const res = await fetch("/api/google-connections", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "save_contact", profileId, googleEmail, googlePhone }),
+        body: JSON.stringify({ action: "save_contact", accountId, profileId, googleEmail, googlePhone }),
       });
       const data = (await res.json()) as { error?: string; ok?: boolean };
       if (res.ok && data.ok) {
@@ -96,6 +215,10 @@ export default function GoogleConnectionsPanel({
     }
   };
 
+  const anyConnected = connections?.some((c) => c.status === "connected") ?? false;
+  const needsReconnect =
+    connections?.some((c) => c.status === "connected" && c.tokenValid === false) ?? false;
+
   return (
     <section
       aria-labelledby="google-connections-heading"
@@ -107,17 +230,29 @@ export default function GoogleConnectionsPanel({
       <p className="mt-1 text-sm text-slate-700">
         Connect YOUR Google account — the platform never holds a shared
         Google account, and your Google password is never stored (OAuth
-        only). Google Cloud OAuth setup is not done yet, so every product
-        below shows “Not connected” until the founder finishes it.
+        only). One connection covers Calendar, Drive and Gmail together.
+        {setupNotDone
+          ? " Google Cloud OAuth setup is not done yet, so every product below shows “Not connected” until the founder finishes it."
+          : ""}
       </p>
+      {!signedIn ? (
+        <p className="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          Sign in to connect your Google account.
+        </p>
+      ) : null}
+      {needsReconnect ? (
+        <p className="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-900">
+          Connected, but Google refused the stored credentials — reconnect
+          your Google account below. Nothing is sent until you reconnect.
+        </p>
+      ) : null}
       <ul className="mt-3 space-y-3">
         {GOOGLE_PRODUCTS.map((p) => {
           const conn =
             connections?.find((c) => c.product === p.product) ?? null;
-          const label = conn
-            ? googleConnectionLabel(conn)
-            : p.notConnectedLabel;
+          const label = conn ? conn.label : p.notConnectedLabel;
           const connected = conn?.status === "connected" && !!conn.connectedAt;
+          const granted = conn?.scopes ?? [];
           return (
             <li key={p.product} className="rounded border border-slate-200 p-3">
               <p className="font-medium">{p.name}</p>
@@ -129,19 +264,50 @@ export default function GoogleConnectionsPanel({
               <p className="text-sm text-slate-600">
                 {p.scopePlainEnglish.join(" · ")}
               </p>
+              {granted.length > 0 ? (
+                <p className="mt-1 text-sm text-slate-600">
+                  <span className="font-medium">Scopes connected: </span>
+                  {granted.join(", ")}
+                </p>
+              ) : null}
+              {conn?.googleAccountEmail ? (
+                <p className="mt-1 text-sm text-slate-600">
+                  Google account: {conn.googleAccountEmail}
+                </p>
+              ) : null}
               <p className="mt-1 text-sm font-medium">{label}</p>
-              <button
-                type="button"
-                disabled={connected || busy}
-                onClick={() => void requestConnect(p.product)}
-                className="mt-2 rounded bg-blue-700 px-3 py-1 text-sm font-medium text-white disabled:opacity-50"
-              >
-                {connected ? "Connected" : `Connect ${p.name}`}
-              </button>
+              {connected && conn?.tokenValid === false ? (
+                <p className="mt-1 text-sm font-medium text-amber-800">
+                  Token refused by Google — reconnect below.
+                </p>
+              ) : null}
             </li>
           );
         })}
       </ul>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy || anyConnected}
+          onClick={() => void requestConnect()}
+          className="rounded bg-blue-700 px-3 py-1 text-sm font-medium text-white disabled:opacity-50"
+        >
+          {anyConnected ? "Google connected" : "Connect your Google account"}
+        </button>
+        {anyConnected ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void requestDisconnect()}
+            className="rounded border border-slate-300 px-3 py-1 text-sm font-medium disabled:opacity-50"
+          >
+            Disconnect Google
+          </button>
+        ) : null}
+      </div>
+      {setupNotDone ? (
+        <p className="mt-3 text-sm text-slate-600">{GOOGLE_SETUP_NOT_DONE_NOTE}</p>
+      ) : null}
 
       <h3 className="mt-4 font-semibold">Your Google contact details</h3>
       <p className="mt-1 text-sm text-slate-700">

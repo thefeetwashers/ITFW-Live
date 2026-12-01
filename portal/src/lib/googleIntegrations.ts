@@ -20,22 +20,27 @@
 //
 // HONEST BOUNDARY — read before claiming anything is connected:
 //   * Google Calendar / Drive / Gmail API access needs a Google
-//     Cloud OAuth client + consent-screen approval. That is NOT
-//     set up yet: there is no Google Cloud OAuth client for API
-//     scopes in this repo, no consent screen, no redirect URI, and
-//     no token exchange code that talks to Google's APIs. The UI
-//     therefore shows "Not connected" for all three products, and
-//     every connect attempt returns 501 / not_configured with the
-//     setup steps — NEVER a claim of connection.
+//     Cloud OAuth client + consent-screen approval in Immigration
+//     with NIPTEI's OWN Google Cloud project. That is NOT set up
+//     yet: there is no Google Cloud OAuth client for API scopes in
+//     this repo, no consent screen, and no redirect URI registered
+//     — so the UI shows "Not connected" for all three products
+//     until the founder completes the setup. The OAuth code itself
+//     (authorization URL, token exchange, encrypted token storage,
+//     Calendar / Gmail / Drive calls) IS built — see
+//     src/lib/googleOAuth.ts — it just has no client to talk to
+//     until the founder creates one.
 //   * The Supabase Auth Google provider (sign-in) is a DIFFERENT
 //     OAuth client from the API OAuth client this file needs. A
 //     sign-in token does NOT carry Calendar/Drive/Gmail scopes and
-//     must never be reused as an API token.
-//   * NEVER store a Google password. OAuth only. No token, refresh
-//     token, or secret is ever stored in google_connections — that
-//     table holds status + scopes + the Google account email only
-//     (migration 0030). When the OAuth client exists, tokens live
-//     in the provider's secure token store, never in this repo.
+//     must never be reused as an API token. The API client is also
+//     DIFFERENT from the Florida platform's Google project
+//     (478171819242) — never reuse that project or its client.
+//   * NEVER store a Google password. OAuth only. Tokens are stored
+//     ONLY as an AES-256-GCM blob in google_connections.enc_tokens
+//     (migration 0040, key MSG_ENCRYPTION_KEY) — never plaintext,
+//     never logged, never returned to the browser. A row is only
+//     ever 'connected' after a real Google OAuth exchange succeeds.
 //   * The professional's Google email + phone in their profile
 //     (migration 0030 professional_profiles.google_email /
 //     google_phone) are THEIR OWN contact details, entered by them
@@ -67,16 +72,21 @@ export interface GoogleProductDef {
  *   Drive — drive.file: access ONLY files this app creates or the
  *     user opens with it. (NOT drive / drive.readonly — full Drive
  *     access is broader than needed.)
- *   Gmail — gmail.send: SEND mail only. (NOT gmail.readonly,
- *     gmail.modify, or full gmail access — reading the
- *     professional's inbox is never needed.)
+ *   Gmail — gmail.send: SEND mail only. gmail.readonly: used ONLY
+ *     for gmail.users.getProfile (the live status check — verifies
+ *     the token still works and confirms the connected account
+ *     email). It never lists or reads messages: no inbox access is
+ *     ever used. (NOT gmail.modify or full gmail access.)
  * Sign-in scopes (already live via Supabase Auth, separate client):
  *   openid, email, profile.
  */
 export const GOOGLE_SCOPES: Record<GoogleProduct, string[]> = {
   calendar: ["https://www.googleapis.com/auth/calendar.events"],
   drive: ["https://www.googleapis.com/auth/drive.file"],
-  gmail: ["https://www.googleapis.com/auth/gmail.send"],
+  gmail: [
+    "https://www.googleapis.com/auth/gmail.send",
+    "https://www.googleapis.com/auth/gmail.readonly",
+  ],
 };
 
 /** All API scopes, for the consent-screen / setup checklist. */
@@ -91,7 +101,7 @@ export const GOOGLE_PRODUCTS: GoogleProductDef[] = [
     product: "calendar",
     name: "Google Calendar",
     whatItDoes:
-      "Creates appointment events on the professional's own Google Calendar and reads event times for booking. No calendar is connected in this build.",
+      "Creates appointment events on the professional's own Google Calendar and reads event times for booking.",
     scopes: GOOGLE_SCOPES.calendar,
     scopePlainEnglish: ["Create and read calendar events"],
     notConnectedLabel: "Not connected — Google Calendar is not connected.",
@@ -100,7 +110,7 @@ export const GOOGLE_PRODUCTS: GoogleProductDef[] = [
     product: "drive",
     name: "Google Drive",
     whatItDoes:
-      "Saves case documents the professional creates in the portal to the professional's own Google Drive (files this app creates only). No Drive is connected in this build.",
+      "Saves case documents the professional creates in the portal to the professional's own Google Drive (files this app creates only).",
     scopes: GOOGLE_SCOPES.drive,
     scopePlainEnglish: ["Access only files this app creates or you open with it"],
     notConnectedLabel: "Not connected — Google Drive is not connected.",
@@ -109,9 +119,12 @@ export const GOOGLE_PRODUCTS: GoogleProductDef[] = [
     product: "gmail",
     name: "Gmail",
     whatItDoes:
-      "Sends email from the professional's own Gmail address, through their own Google account. Platform email still goes through AWS SES (src/lib/email.ts). No Gmail is connected in this build.",
+      "Sends email from the professional's own Gmail address, through their own Google account. Platform email still goes through AWS SES (src/lib/email.ts). The read-only scope is used only to check the connection is still live — it never reads the inbox.",
     scopes: GOOGLE_SCOPES.gmail,
-    scopePlainEnglish: ["Send email from your Gmail address (send only — never reads your inbox)"],
+    scopePlainEnglish: [
+      "Send email from your Gmail address",
+      "Read-only check that the connection is still live (never reads your inbox)",
+    ],
     notConnectedLabel: "Not connected — Gmail is not connected.",
   },
 ];
@@ -229,9 +242,9 @@ export const GOOGLE_SIGNIN_STATE = {
 export const GOOGLE_OAUTH_SETUP_STEPS: { step: number; title: string; detail: string }[] = [
   {
     step: 1,
-    title: "Create a Google Cloud project (or reuse the founder's existing one)",
+    title: "Create a Google Cloud project for Immigration with NIPTEI (its OWN project)",
     detail:
-      "In Google Cloud Console (console.cloud.google.com), create a project for Immigration with NIPTEI — or reuse the founder's existing project if one already exists. Do NOT create a second OAuth client for sign-in: Supabase Auth already has its own Google OAuth client (see GOOGLE_SIGNIN_STATE). This is a SECOND client, for API scopes only.",
+      "In Google Cloud Console (console.cloud.google.com), create a NEW project for Immigration with NIPTEI. Do NOT reuse the Florida platform's Google Cloud project (478171819242) or its OAuth client — every app stays separate. Do NOT create a second OAuth client for sign-in: Supabase Auth already has its own Google OAuth client (see GOOGLE_SIGNIN_STATE). This is a SECOND client, for API scopes only.",
   },
   {
     step: 2,
@@ -243,25 +256,25 @@ export const GOOGLE_OAUTH_SETUP_STEPS: { step: number; title: string; detail: st
     step: 3,
     title: "Configure the OAuth consent screen",
     detail:
-      "APIs & Services → OAuth consent screen. User type: External (professionals are outside the founder's Workspace, if any). App name: Immigration with NIPTEI. Add exactly the scopes in ALL_GOOGLE_API_SCOPES (calendar.events, drive.file, gmail.send — least privilege, nothing broader). Add the founder as a test user while the app is in Testing; submit for Google verification before going to Production, because gmail.send is a restricted scope and Google reviews it.",
+      "APIs & Services → OAuth consent screen. User type: External (professionals are outside the founder's Workspace, if any). App name: Immigration with NIPTEI. Add exactly the scopes in ALL_GOOGLE_API_SCOPES (calendar.events, drive.file, gmail.send, gmail.readonly — least privilege, nothing broader). Add the founder as a test user while the app is in Testing; submit for Google verification before going to Production, because gmail.send and gmail.readonly are restricted scopes and Google reviews them.",
   },
   {
     step: 4,
     title: "Create the OAuth client (Web application)",
     detail:
-      "APIs & Services → Credentials → Create Credentials → OAuth client ID → Web application. Authorized redirect URI: the portal's Google OAuth callback (to be created when the client exists — e.g. https://immigration.niptei.com/api/google/oauth/callback). This redirect URI is DIFFERENT from the Supabase Auth callback (https://jdxjskqdvwqarfhcqjlg.supabase.co/auth/v1/callback) — do not reuse it.",
+      "APIs & Services → Credentials → Create Credentials → OAuth client ID → Web application. Authorized redirect URI (exact): the portal's Google OAuth callback — https://immigration-niptei.vercel.app/api/google-connections/callback (or the value of GOOGLE_REDIRECT_URI). After the portal move to immigration.niptei.com/app, register https://immigration-niptei.com/app/api/google-connections/callback too. This redirect URI is DIFFERENT from the Supabase Auth callback (https://jdxjskqdvwqarfhcqjlg.supabase.co/auth/v1/callback) — do not reuse it.",
   },
   {
     step: 5,
     title: "Store the client ID + secret server-side only",
     detail:
-      "Put GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in Vercel env vars (server-only — never NEXT_PUBLIC_, never in code, never in docs). No real key or secret may appear in this repo.",
+      "Put GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI in Vercel env vars for project immigration-niptei (Production + Preview — server-only, never NEXT_PUBLIC_, never in code, never in docs). MSG_ENCRYPTION_KEY is already set there (BYO messaging) and is reused for Google token encryption — do not create a second encryption key. No real key or secret may appear in this repo.",
   },
   {
     step: 6,
-    title: "Build the token exchange + per-product API calls",
+    title: "Token exchange + per-product API calls — BUILT (Dec 1, 2026)",
     detail:
-      "Build the OAuth authorization-code exchange and the three API call paths (create calendar event, save file to Drive, send via Gmail), each gated on isGoogleProductConnected(). Until that code exists and a real exchange succeeds, google_connections stays 'not_connected' and the UI keeps saying so.",
+      "Done in code: src/lib/googleOAuth.ts (authorization URL, signed state cookie, code exchange, encrypted token storage in google_connections.enc_tokens, refresh, revoke, live status check) + the Calendar event create, Gmail send and Drive upload calls. What is left is a LIVE test: one professional connects their own Google account and test-sends to themselves first (same rule as BYO test-send: own account only, never a client, until connected + tested). Only then may a Google product be shown as connected.",
   },
   {
     step: 7,

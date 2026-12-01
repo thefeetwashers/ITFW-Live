@@ -71,12 +71,17 @@ import type { LanguageCode } from "./i18n";
 // Sender source
 // ---------------------------------------------------------------------------
 
-export type EmailSenderSource = "platform_ses" | "byo_resend" | "byo_aws_ses";
+export type EmailSenderSource =
+  | "platform_ses"
+  | "byo_resend"
+  | "byo_aws_ses"
+  | "byo_google_gmail";
 
 export const SENDER_SOURCE_LABELS: Record<EmailSenderSource, string> = {
   platform_ses: "Platform email (AWS SES — updates@niptei.com)",
   byo_resend: "My own email (Resend — BYO)",
   byo_aws_ses: "My own email (AWS SES — BYO)",
+  byo_google_gmail: "My own Gmail (Google — BYO)",
 };
 
 /** What the composer needs to know about a professional's BYO provider. */
@@ -97,10 +102,18 @@ export interface ByoProviderState {
  * "not_configured" result the route returns — never a silent switch
  * to platform SES behind the professional's back, and never a claim
  * that the BYO send happened.
+ *
+ * Google Gmail ("byo_google_gmail") is different: there is no
+ * provider_settings test-send for it. It is usable when the
+ * professional's Google account is connected (google_connections
+ * gmail row 'connected') — the route checks the live token when it
+ * sends, and a dead token returns reconnect_needed, never a fake
+ * send. Pass google: { connected } from the route's own check.
  */
 export function resolveSenderSource(args: {
   requested: EmailSenderSource;
   byo: ByoProviderState | null;
+  google?: { connected: boolean } | null;
 }): {
   source: EmailSenderSource;
   usable: boolean;
@@ -108,6 +121,17 @@ export function resolveSenderSource(args: {
 } {
   if (args.requested === "platform_ses") {
     return { source: "platform_ses", usable: true, reason: null };
+  }
+  if (args.requested === "byo_google_gmail") {
+    if (!args.google?.connected) {
+      return {
+        source: args.requested,
+        usable: false,
+        reason:
+          "Your Gmail is not connected — connect your Google account in Google settings first. Nothing was sent.",
+      };
+    }
+    return { source: args.requested, usable: true, reason: null };
   }
   const byo = args.byo;
   if (!byo) {

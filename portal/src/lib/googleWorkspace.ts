@@ -1,25 +1,35 @@
 // Google Calendar + Google Drive connect — TWELFTH ADDITION (part B), Nov 28, 2026.
+// Updated Dec 1, 2026: the OAuth flow is now BUILT (src/lib/
+// googleOAuth.ts — authorization URL, token exchange, encrypted
+// token storage, Calendar event create, Gmail send, Drive upload).
+// What is still missing is the FOUNDER's step: a Google Cloud
+// project + OAuth client for Immigration with NIPTEI (its OWN
+// project — never the Florida platform's project 478171819242) and
+// the env vars in Vercel. Until then, nothing is connected and this
+// file's honest state (needs_founder_consent, both false) stands.
 //
 // WHAT THIS IS: the honest contract for connecting a professional's
 // Google Calendar and Google Drive to the portal. It names the exact
 // OAuth scopes, what each scope would let the portal do, and what is
-// still missing. It does NOT connect anything.
+// still missing.
 //
 // STATUS (do not overstate): NOT CONNECTED. Google SIGN-IN is wired
 // (src/lib/googleAuth.ts — Supabase Auth, Google verifies the user),
 // but sign-in is not Calendar and not Drive. The booking calendar
 // today is NOT connected — consultation requests are collected, not
 // auto-booked (src/lib/booking.ts, src/lib/byo.ts "calendar"). No
-// Drive file has ever been read or written by this portal. Nothing
-// here calls Google, stores a Google token, or claims a connection.
+// Drive file has ever been read or written by this portal.
 //
 // WHAT THE FOUNDER MUST DO FIRST (NEEDS FOUNDER):
-//   1. In Google Cloud Console, add the Calendar + Drive scopes below
-//      to the SAME OAuth consent screen already used for Google
-//      sign-in — do NOT create a second OAuth client.
+//   1. In Google Cloud Console, create a NEW project for
+//      Immigration with NIPTEI — do NOT reuse the Florida
+//      platform's project (478171819242). Create a NEW OAuth client
+//      (Web application) in that project for the API scopes below.
+//      This is a SECOND client, separate from the Supabase Auth
+//      sign-in client — a sign-in token does not carry these scopes.
 //   2. Approve the consent-screen verification Google asks for when
-//      sensitive scopes (Drive file access) are added. Until Google
-//      approves, only test users can connect.
+//      sensitive scopes (Drive file access, Gmail send/read-only)
+//      are added. Until Google approves, only test users can connect.
 //   3. Decide per professional: is Calendar/Drive on by default, or
 //      opt-in per professional? (Recommended: opt-in — a professional
 //      connects THEIR OWN Google account, and only their own events
@@ -99,14 +109,16 @@ export function googleWorkspaceConnectState(): GoogleWorkspaceConnectState {
     calendarConnected: false,
     driveConnected: false,
     whatIsMissing: [
-      "Google OAuth consent screen does not list the Calendar or Drive scopes yet.",
+      "Google OAuth consent screen does not list the Calendar or Drive scopes yet (no Immigration Google Cloud project + OAuth client exists).",
+      "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REDIRECT_URI are not set in Vercel.",
       "No Google token is stored for any professional (none is stored until a professional connects).",
       "Consultation requests are still collected, not auto-booked (src/lib/booking.ts).",
       "No Drive folder is named and no Drive file has been read or written.",
     ],
     founderSteps: [
-      "Add the calendar.events and drive.file scopes to the existing Google OAuth consent screen (same OAuth client as Google sign-in — do not create a second one).",
-      "Complete Google's consent-screen verification for the Drive scope (sensitive scope).",
+      "Create a NEW Google Cloud project for Immigration with NIPTEI (never the Florida project's 478171819242) and a NEW OAuth client (Web application) in it for the API scopes — separate from the Supabase Auth sign-in client.",
+      "Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI in Vercel (project immigration-niptei).",
+      "Complete Google's consent-screen verification for the Drive + Gmail scopes (sensitive/restricted scopes).",
       "Decide: Calendar/Drive opt-in per professional (recommended) or on by default.",
       "Name the Drive rule: only the folder the professional names, never the whole Drive.",
     ],

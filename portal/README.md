@@ -49,6 +49,12 @@ Env vars (`.env.local` / Vercel, never in code): `NEXT_PUBLIC_SUPABASE_URL`,
 | `/api/stripe/connect/create` | BYO Stripe Connect (Express) — creates the signed-in professional's own Stripe Express account (no OAuth client ID) and returns a Stripe-hosted onboarding link; 501 until STRIPE_SECRET_KEY is set, 502 `stripe_permission` if the portal key lacks Connect write permission; never a fake success |
 | `/api/stripe/connect/status` | BYO Stripe Connect — live status checked against Stripe on every call (charges_enabled / payouts_enabled / details_submitted); "connected" only when Stripe reports charges AND payouts enabled; no webhook events |
 | `/api/stripe/connect/disconnect` | BYO Stripe Connect — clears the stored link on the caller's profile only; NEVER deletes the Stripe account itself |
+| `/api/google-connections/connect` | Google OAuth start — redirects the signed-in professional to Google (own Immigration OAuth client, env `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI`); 501 until all three are set; state is an HMAC-signed httpOnly cookie |
+| `/api/google-connections/callback` | Google OAuth callback — verifies state, exchanges the code, stores the refresh token ENCRYPTED (AES-256-GCM under `MSG_ENCRYPTION_KEY`) in `google_connections` (one row per product); throws if Google returns no refresh token — never a partial connection |
+| `/api/google-connections/status` | Google connections status — live tokeninfo check per product; "connected" only when Google says the token is still valid; Bearer-verified |
+| `/api/google-connections/disconnect` | Google disconnect — revokes the token at Google, then deletes the rows; per product or all three |
+| `/api/google-connections/drive` | Drive upload — uploads an owned vault document to the professional's Drive (`drive.file` only, never the whole Drive); stores `drive_file_id` + `drive_file_link` on the document |
+| `/api/business-tools/calendar` | Calendar sync — POST syncs a CONFIRMED appointment to the connected Google Calendar (Meet link for video); idempotent via `google_event_id`; booking requests are NOT auto-synced (no confirmed time) |
 
 ## Shared logic (`src/lib/`)
 

@@ -136,6 +136,13 @@ export function publicConnectionView(conn: ProviderConnection): {
 export const CALENDAR_NOT_CONNECTED =
   "Google Calendar is NOT connected — no calendar sync exists yet. Appointments below are the platform's own records only: confirmed appointments plus consultation requests waiting for your answer. Confirm a time with the client by message; no calendar event is created.";
 
+/** Shown when the professional's Google Calendar is connected: a
+ *  confirmed appointment can be synced to Google (POST
+ *  /api/business-tools/calendar), and synced rows carry their
+ *  Google event id. */
+export const CALENDAR_CONNECTED =
+  "Google Calendar is connected — confirmed appointments can be synced to your Google Calendar. Synced appointments show their Google event id.";
+
 export type CalendarEventSource =
   | "appointment" // appointments (0001) — confirmed
   | "preparer_appointment" // preparer_appointments (0012/0017) — request
@@ -154,6 +161,9 @@ export interface CalendarEvent {
   priceCents: number | null;
   status: string;
   caseId: string | null;
+  /** Google Calendar event id, when this appointment was synced
+   *  (POST /api/business-tools/calendar). Null when not synced. */
+  googleEventId: string | null;
 }
 
 export interface AppointmentRowInput {
@@ -166,6 +176,7 @@ export interface AppointmentRowInput {
   starts_at: string;
   ends_at: string;
   location_or_link: string | null;
+  google_event_id?: string | null;
 }
 
 export interface PreparerAppointmentRowInput {
@@ -210,6 +221,7 @@ export function mergeCalendarEvents(args: {
       priceCents: null,
       status: a.status,
       caseId: a.case_id,
+      googleEventId: a.google_event_id ?? null,
     });
   }
   for (const p of args.preparerAppointments) {
@@ -224,6 +236,7 @@ export function mergeCalendarEvents(args: {
       priceCents: null,
       status: p.decision ?? p.status,
       caseId: p.case_id,
+      googleEventId: null,
     });
   }
   for (const c of args.consultationRequests) {
@@ -238,6 +251,7 @@ export function mergeCalendarEvents(args: {
       priceCents: c.price_cents,
       status: c.status,
       caseId: null,
+      googleEventId: null,
     });
   }
   // Dated first (soonest first); undated requests last, newest first

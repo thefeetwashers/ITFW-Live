@@ -159,9 +159,10 @@ export default function PreparerDashboard() {
               known in this example build, so the card shows its
               signed-in prompt until a real account id is passed. */}
           <ClientInviteCard invitedBy="" referralCode={null} />
-          {/* Google Calendar / Drive / Gmail — connection UI + code
-              paths only. Google Cloud OAuth is not set up yet, so
-              every product shows "Not connected". */}
+          {/* Google Calendar / Drive / Gmail — connection UI + real
+              OAuth flow (src/lib/googleOAuth.ts). The Google Cloud
+              OAuth client is not set up yet, so every product shows
+              "Not connected" until the founder finishes it. */}
           <GoogleConnectionsPanel accountId="" profileId="" />
           <ComplianceGuardrails />
           <AgencyChecklists />

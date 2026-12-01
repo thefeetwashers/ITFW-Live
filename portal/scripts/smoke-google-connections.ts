@@ -1,0 +1,426 @@
+// Smoke test for Google connections — src/lib/googleOAuth.ts +
+// the four /api/google-connections/* routes + Calendar sync (POST
+// /api/business-tools/calendar) + Gmail send (dashboard-email
+// byo_google_gmail) + Drive upload (POST /api/google-connections/
+// drive) + migration 0040.
+//
+// Code-level only, FAKE credentials only — no real Google API is
+// ever called: global fetch is stubbed to return canned Google
+// responses, and no live Supabase call is ever made. The route
+// files are checked by text (they use next/headers cookies(), which
+// cannot run outside Next.js). Run with:
+//   npx -y tsx scripts/smoke-google-connections.ts
+//
+// Asserts:
+//   1. Config: no env -> googleOAuthConfig() null and
+//      missingGoogleOAuthEnvs lists GOOGLE_CLIENT_ID,
+//      GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI (or
+//      NEXT_PUBLIC_APP_URL) and MSG_ENCRYPTION_KEY. With fake env
+//      set, the redirect URI defaults from NEXT_PUBLIC_APP_URL and
+//      GOOGLE_REDIRECT_URI wins when set.
+//   2. Auth URL shape: Google authorize endpoint, client_id,
+//      redirect_uri, response_type=code, all four scopes,
+//      access_type=offline, prompt=consent,
+//      include_granted_scopes=false, state present.
+//   3. State cookie: build -> verify round-trips accountId +
+//      returnTo; tampered signature fails; wrong query state fails;
+//      expired state fails; safeReturnTo rejects absolute URLs,
+//      //host and backslashes (falls back to /preparer-dashboard).
+//   4. Token exchange (mocked fetch): returns access + refresh;
+//      a response without a refresh token throws (never a partial
+//      connection). Refresh returns a new access token and keeps
+//      the old refresh token when Google omits one.
+//   5. Profile + tokeninfo (mocked): getGoogleProfileEmail returns
+//      the Gmail address; tokeninfo valid -> valid:true, 400 ->
+//      valid:false.
+//   6. Calendar create (mocked): returns event id + Meet link for
+//      video; no conferenceData is sent when video is false.
+//   7. Gmail send (mocked): returns a message id; the raw body
+//      decodes to the To/Subject/text.
+//   8. Drive upload (mocked): returns file id + view link; the
+//      request is multipart/related with the file name in it.
+//   9. Token encryption: pack/unpack round-trips; the blob never
+//      contains the plaintext refresh token; a different key cannot
+//      unpack it (null); pack throws without a key (no plaintext
+//      fallback).
+//  10. Migration 0040 text: enc_tokens on google_connections,
+//      google_event_id on appointments, drive_file_id + drive_file_link
+//      on documents; no plaintext token column anywhere.
+//  11. Route files: connect (POST+GET, startGoogleConnect),
+//      callback (verifyGoogleStateCookie, exchangeGoogleCode,
+//      saveGoogleTokens), status (resolveDiyCaller,
+//      buildGoogleConnectionStatus), disconnect (revokeGoogleToken,
+//      deleteGoogleConnectionRows), drive (uploadGoogleDriveFile,
+//      ownership check on uploaded_by / assigned_provider_id).
+//  12. Panel wiring: GoogleConnectionsPanel calls
+//      /api/google-connections/connect, /status and /disconnect and
+//      navigates to the returned Google URL.
+//  13. Calendar route: POST sync exists (createGoogleCalendarEvent,
+//      google_event_id, alreadySynced); GET selects google_event_id.
+//  14. Dashboard email: byo_google_gmail in SENDER_SOURCES +
+//      SENDER_SOURCE_LABELS; resolveSenderSource has the google
+//      branch; the route sends via sendGoogleGmail.
+//  15. Bookings PATCH unchanged: no Google event is created on a
+//      booking decision (requests stay collected-only —
+//      preferred_time / proposed_time are free text, no confirmed
+//      time exists to sync).
+//  16. googleIntegrations: Gmail scopes include gmail.readonly;
+//      the setup steps name the OWN Cloud project and forbid reusing
+//      the Florida project 478171819242; step 6 says the token
+//      exchange is BUILT.
+//  17. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
+//
+// This script is excluded from tsc (see tsconfig.json "exclude").
+import assert from "node:assert";
+import { randomBytes, createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+process.env.GOOGLE_CLIENT_ID = "";
+process.env.GOOGLE_CLIENT_SECRET = "";
+process.env.GOOGLE_REDIRECT_URI = "";
+process.env.NEXT_PUBLIC_APP_URL = "";
+process.env.MSG_ENCRYPTION_KEY = "";
+
+import * as google from "../src/lib/googleOAuth";
+import { GOOGLE_SCOPES, GOOGLE_OAUTH_SETUP_STEPS } from "../src/lib/googleIntegrations";
+import { LOCKED_STRIPE_PRICE_COUNT } from "../src/lib/stripePrices";
+
+const file = (p: string) => readFileSync(`${__dirname}/${p}`, "utf8");
+
+async function main() {
+  let passed = 0;
+  function check(name: string, cond: boolean) {
+    assert.ok(cond, name);
+    passed += 1;
+    console.log(`PASS ${name}`);
+  }
+
+  // 1. Config: nothing set -> null + the missing list.
+  check("no env -> config null", google.googleOAuthConfig() === null);
+  const missing = google.missingGoogleOAuthEnvs();
+  check("missing envs list the three OAuth vars + encryption key",
+    missing.includes("GOOGLE_CLIENT_ID") &&
+    missing.includes("GOOGLE_CLIENT_SECRET") &&
+    missing.some((m) => m.startsWith("GOOGLE_REDIRECT_URI")) &&
+    missing.includes("MSG_ENCRYPTION_KEY"));
+
+  // Fake env for the rest of the script.
+  const key = randomBytes(32).toString("base64");
+  process.env.MSG_ENCRYPTION_KEY = key;
+  process.env.GOOGLE_CLIENT_ID = "fake-client-id.apps.googleusercontent.com";
+  process.env.GOOGLE_CLIENT_SECRET = "fake-client-secret";
+  process.env.NEXT_PUBLIC_APP_URL = "https://immigration-niptei.vercel.app";
+  const cfg = google.googleOAuthConfig();
+  check("fake env -> config present", cfg !== null);
+  check("redirect URI defaults from NEXT_PUBLIC_APP_URL",
+    cfg!.redirectUri === "https://immigration-niptei.vercel.app/api/google-connections/callback");
+  process.env.GOOGLE_REDIRECT_URI = "https://immigration-niptei.com/app/api/google-connections/callback";
+  check("GOOGLE_REDIRECT_URI wins over the default",
+    google.googleOAuthConfig()!.redirectUri === "https://immigration-niptei.com/app/api/google-connections/callback");
+  delete process.env.GOOGLE_REDIRECT_URI;
+
+  // 2. Auth URL shape.
+  const built = google.buildGoogleStateCookie("acct-123", "/preparer-dashboard");
+  check("state cookie builds", built !== null);
+  const url = new URL(google.buildGoogleAuthUrl(cfg!, built!.state));
+  check("auth URL is Google authorize",
+    url.origin === "https://accounts.google.com" && url.pathname === "/o/oauth2/v2/auth");
+  check("auth URL carries client_id + redirect_uri + code flow",
+    url.searchParams.get("client_id") === "fake-client-id.apps.googleusercontent.com" &&
+    url.searchParams.get("redirect_uri") === cfg!.redirectUri &&
+    url.searchParams.get("response_type") === "code");
+  const scopes = (url.searchParams.get("scope") ?? "").split(" ");
+  check("auth URL requests exactly the four least-privilege scopes",
+    scopes.length === 4 &&
+    scopes.includes("https://www.googleapis.com/auth/calendar.events") &&
+    scopes.includes("https://www.googleapis.com/auth/drive.file") &&
+    scopes.includes("https://www.googleapis.com/auth/gmail.send") &&
+    scopes.includes("https://www.googleapis.com/auth/gmail.readonly"));
+  check("auth URL forces offline + consent (refresh token)",
+    url.searchParams.get("access_type") === "offline" &&
+    url.searchParams.get("prompt") === "consent" &&
+    url.searchParams.get("include_granted_scopes") === "false");
+  check("auth URL state matches the cookie state",
+    url.searchParams.get("state") === built!.state);
+
+  // 3. State cookie verification.
+  const verified = google.verifyGoogleStateCookie(built!.cookieValue, built!.state);
+  check("state verifies and round-trips accountId + returnTo",
+    verified !== null && verified.accountId === "acct-123" && verified.returnTo === "/preparer-dashboard");
+  const [payload, sig] = built!.cookieValue.split(".");
+  check("tampered signature fails",
+    google.verifyGoogleStateCookie(`${payload}.tampered`, built!.state) === null);
+  check("wrong query state fails",
+    google.verifyGoogleStateCookie(built!.cookieValue, "other-state") === null);
+  check("missing cookie fails",
+    google.verifyGoogleStateCookie(null, built!.state) === null);
+  const oldPayload = Buffer.from(JSON.stringify({
+    state: "old-state", accountId: "acct-123", returnTo: "/portal",
+    createdAt: Date.now() - 11 * 60 * 1000,
+  })).toString("base64url");
+  const oldSig = createHmac("sha256", Buffer.from(key, "base64")).update(oldPayload).digest("base64url");
+  check("expired state fails",
+    google.verifyGoogleStateCookie(`${oldPayload}.${oldSig}`, "old-state") === null);
+  check("safeReturnTo rejects absolute URLs and //host",
+    google.safeReturnTo("https://evil.com/x") === "/preparer-dashboard" &&
+    google.safeReturnTo("//evil.com/x") === "/preparer-dashboard" &&
+    google.safeReturnTo("/\\evil") === "/preparer-dashboard" &&
+    google.safeReturnTo("") === "/preparer-dashboard");
+  check("safeReturnTo keeps a same-origin path",
+    google.safeReturnTo("/back-office") === "/back-office");
+
+  // ---- Mocked Google fetch from here on. ----
+  const calls: { url: string; body: string; headers: Record<string, string> }[] = [];
+  const realFetch = globalThis.fetch;
+  (globalThis as unknown as { fetch: typeof fetch }).fetch = (async (input: unknown, init?: { body?: unknown; headers?: Record<string, string> }) => {
+    const url = String(input);
+    let body = "";
+    const rawBody = (init as { body?: unknown } | undefined)?.body;
+    if (typeof rawBody === "string") body = rawBody;
+    else if (rawBody instanceof Uint8Array || Buffer.isBuffer(rawBody)) body = Buffer.from(rawBody as Uint8Array).toString("utf8");
+    calls.push({ url, body, headers: (init as { headers?: Record<string, string> } | undefined)?.headers ?? {} });
+    const json = (data: unknown, ok = true) => ({ ok, status: ok ? 200 : 400, json: async () => data });
+    // NOTE: tokeninfo must be checked BEFORE token — the tokeninfo
+    // URL starts with the token URL prefix.
+    if (url.startsWith("https://oauth2.googleapis.com/tokeninfo")) {
+      if (url.includes("bad-token")) return json({ error: "invalid_token" }, false);
+      return json({ expires_in: "3500", scope: "https://www.googleapis.com/auth/gmail.readonly" });
+    }
+    if (url.startsWith("https://oauth2.googleapis.com/token")) {
+      const params = new URLSearchParams(body);
+      if (params.get("grant_type") === "authorization_code") {
+        if (params.get("code") === "no-refresh-code") {
+          return json({ access_token: "ya29.access-only", expires_in: 3600, token_type: "Bearer" });
+        }
+        return json({
+          access_token: "ya29.fake-access",
+          refresh_token: "1//fake-refresh",
+          expires_in: 3600,
+          scope: "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly",
+          token_type: "Bearer",
+        });
+      }
+      // refresh_token grant
+      return json({ access_token: "ya29.fake-access-2", expires_in: 3600, token_type: "Bearer" });
+    }
+    if (url.startsWith("https://gmail.googleapis.com/gmail/v1/users/me/profile")) {
+      return json({ emailAddress: "pro@example.com" });
+    }
+    if (url.startsWith("https://www.googleapis.com/calendar/v3/calendars/primary/events")) {
+      return json({ id: "evt_fake123", htmlLink: "https://calendar.google.com/event?eid=fake", hangoutLink: "https://meet.google.com/fake-meet" });
+    }
+    if (url.startsWith("https://gmail.googleapis.com/gmail/v1/users/me/messages/send")) {
+      return json({ id: "msg_fake123" });
+    }
+    if (url.startsWith("https://www.googleapis.com/upload/drive/v3/files")) {
+      return json({ id: "drive_fake123", webViewLink: "https://drive.google.com/file/d/fake/view" });
+    }
+    if (url.startsWith("https://oauth2.googleapis.com/revoke")) {
+      return json({});
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  }) as typeof fetch;
+
+  try {
+    // 4. Token exchange.
+    const exchanged = await google.exchangeGoogleCode(cfg!, "auth-code-123");
+    check("exchange returns access + refresh tokens",
+      exchanged.accessToken === "ya29.fake-access" && exchanged.refreshToken === "1//fake-refresh" && exchanged.expiresIn === 3600);
+    await assert.rejects(() => google.exchangeGoogleCode(cfg!, "no-refresh-code"));
+    check("exchange without a refresh token throws (never a partial connection)", true);
+    const refreshed = await google.refreshGoogleAccessToken(cfg!, "1//fake-refresh");
+    check("refresh returns a new access token and keeps the old refresh token",
+      refreshed.accessToken === "ya29.fake-access-2" && refreshed.refreshToken === "1//fake-refresh");
+
+    // 5. Profile + tokeninfo.
+    check("getProfile returns the Gmail address",
+      (await google.getGoogleProfileEmail("ya29.fake-access")) === "pro@example.com");
+    const valid = await google.checkGoogleAccessToken("ya29.fake-access");
+    check("tokeninfo valid -> valid:true", valid.valid === true);
+    const invalid = await google.checkGoogleAccessToken("bad-token");
+    check("tokeninfo 400 -> valid:false", invalid.valid === false);
+
+    // 6. Calendar create.
+    const event = await google.createGoogleCalendarEvent("ya29.fake-access", {
+      summary: "Immigration with NIPTEI — video appointment",
+      description: "Immigration with NIPTEI appointment. Case case-1.",
+      startIso: "2026-12-02T15:00:00-05:00",
+      endIso: "2026-12-02T15:30:00-05:00",
+      timeZone: "America/New_York",
+      video: true,
+    });
+    check("calendar create returns event id + Meet link",
+      event.eventId === "evt_fake123" && event.meetLink === "https://meet.google.com/fake-meet");
+    const calCall = calls.find((c) => c.url.includes("/calendars/primary/events"));
+    check("video event requests conferenceData",
+      !!calCall && calCall.body.includes("hangoutsMeet"));
+    calls.length = 0;
+    await google.createGoogleCalendarEvent("ya29.fake-access", {
+      summary: "Immigration with NIPTEI — phone appointment",
+      description: "Immigration with NIPTEI appointment. Case case-1.",
+      startIso: "2026-12-02T15:00:00-05:00",
+      endIso: "2026-12-02T15:30:00-05:00",
+      timeZone: "America/New_York",
+    });
+    const phoneCall = calls.find((c) => c.url.includes("/calendars/primary/events"));
+    check("phone event sends no conferenceData",
+      !!phoneCall && !phoneCall.body.includes("hangoutsMeet"));
+
+    // 7. Gmail send.
+    const sent = await google.sendGoogleGmail("ya29.fake-access", {
+      to: "client@example.com",
+      subject: "Your case update",
+      text: "Hello from NIPTEI.",
+    });
+    check("gmail send returns a message id", sent.messageId === "msg_fake123");
+    const gmailCall = calls.find((c) => c.url.includes("/messages/send"));
+    const raw = Buffer.from(JSON.parse(gmailCall!.body).raw as string, "base64url").toString("utf8");
+    check("gmail raw body carries To/Subject/text",
+      raw.includes("To: client@example.com") && raw.includes("Subject: Your case update") && raw.includes("Hello from NIPTEI."));
+
+    // 8. Drive upload.
+    const uploaded = await google.uploadGoogleDriveFile("ya29.fake-access", {
+      fileName: "passport.pdf",
+      mimeType: "application/pdf",
+      bytes: new Uint8Array(Buffer.from("%PDF-fake")),
+    });
+    check("drive upload returns file id + view link",
+      uploaded.fileId === "drive_fake123" && uploaded.webViewLink === "https://drive.google.com/file/d/fake/view");
+    const driveCall = calls.find((c) => c.url.includes("/upload/drive/v3/files"));
+    check("drive upload is multipart/related with the file name",
+      !!driveCall &&
+      driveCall.body.includes("passport.pdf") &&
+      (driveCall.headers["Content-Type"] ?? "").includes("multipart/related"));
+
+    // Revoke (disconnect path).
+    check("revoke returns true", (await google.revokeGoogleToken("1//fake-refresh")) === true);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  // 9. Token encryption.
+  const tokens: google.GoogleTokens = {
+    refresh_token: "1//super-secret-refresh-token",
+    access_token: "ya29.secret-access",
+    access_token_expires_at: Date.now() + 3600 * 1000,
+    scope: "calendar.events",
+    token_type: "Bearer",
+  };
+  const blob = google.packGoogleTokens(tokens);
+  check("packed blob never contains the plaintext refresh token",
+    !blob.includes("1//super-secret-refresh-token") && blob.length > 40);
+  const back = google.unpackGoogleTokens(blob);
+  check("unpack round-trips the token blob",
+    back !== null && back.refresh_token === tokens.refresh_token && back.access_token === tokens.access_token);
+  process.env.MSG_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  check("a different key cannot unpack the blob (null, never silent)",
+    google.unpackGoogleTokens(blob) === null);
+  process.env.MSG_ENCRYPTION_KEY = key;
+  check("unpack of garbage returns null",
+    google.unpackGoogleTokens("not-base64!!!") === null && google.unpackGoogleTokens(null) === null);
+  process.env.MSG_ENCRYPTION_KEY = "";
+  assert.throws(() => google.packGoogleTokens(tokens), /not configured/);
+  check("pack throws without a key (no plaintext fallback)", true);
+  process.env.MSG_ENCRYPTION_KEY = key;
+
+  // getGoogleAccessToken without Supabase env -> not_configured (no live call).
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const noDb = await google.getGoogleAccessToken("acct-123", "gmail");
+  check("getGoogleAccessToken without Supabase env -> not_configured, no live call",
+    noDb.ok === false && (noDb as { code?: string }).code === "not_configured");
+
+  // 10. Migration 0040 text.
+  const mig = file("../../supabase/migrations/0040_itfw_google_oauth_tokens.sql");
+  check("migration 0040 adds enc_tokens to google_connections",
+    mig.includes("alter table public.google_connections") && mig.includes("enc_tokens"));
+  check("migration 0040 adds google_event_id to appointments",
+    mig.includes("alter table public.appointments") && mig.includes("google_event_id"));
+  check("migration 0040 adds drive_file_id + drive_file_link to documents",
+    mig.includes("alter table public.documents") && mig.includes("drive_file_id") && mig.includes("drive_file_link"));
+  check("migration 0040 stores no plaintext token column",
+    !/refresh_token text|access_token text/.test(mig));
+
+  // 11. Route files.
+  const connectRoute = file("../src/app/api/google-connections/connect/route.ts");
+  check("connect route has POST+GET and uses startGoogleConnect",
+    connectRoute.includes("export async function POST") &&
+    connectRoute.includes("export async function GET") &&
+    connectRoute.includes("startGoogleConnect"));
+  const callbackRoute = file("../src/app/api/google-connections/callback/route.ts");
+  check("callback route verifies state, exchanges the code, saves encrypted tokens",
+    callbackRoute.includes("verifyGoogleStateCookie") &&
+    callbackRoute.includes("exchangeGoogleCode") &&
+    callbackRoute.includes("saveGoogleTokens") &&
+    callbackRoute.includes("GOOGLE_OAUTH_STATE_COOKIE"));
+  const statusRoute = file("../src/app/api/google-connections/status/route.ts");
+  check("status route is Bearer-verified and uses the shared status builder",
+    statusRoute.includes("resolveDiyCaller") && statusRoute.includes("buildGoogleConnectionStatus"));
+  const disconnectRoute = file("../src/app/api/google-connections/disconnect/route.ts");
+  check("disconnect route revokes at Google and deletes the rows",
+    disconnectRoute.includes("revokeGoogleToken") && disconnectRoute.includes("deleteGoogleConnectionRows"));
+  const driveRoute = file("../src/app/api/google-connections/drive/route.ts");
+  check("drive route uploads via Google and checks ownership",
+    driveRoute.includes("uploadGoogleDriveFile") &&
+    driveRoute.includes("uploaded_by") &&
+    driveRoute.includes("assigned_provider_id"));
+  const legacyRoute = file("../src/app/api/google-connections/route.ts");
+  check("legacy route delegates connect/disconnect to the real flow",
+    legacyRoute.includes("startGoogleConnect") && legacyRoute.includes("deleteGoogleConnectionRows"));
+
+  // 12. Panel wiring.
+  const panel = file("../src/components/google/GoogleConnectionsPanel.tsx");
+  check("panel calls the real connect/status/disconnect endpoints",
+    panel.includes("/api/google-connections/connect") &&
+    panel.includes("/api/google-connections/status") &&
+    panel.includes("/api/google-connections/disconnect"));
+  check("panel navigates to the returned Google URL and offers Disconnect",
+    panel.includes("window.location.assign") && panel.includes("Disconnect Google"));
+  check("panel shows granted scopes + the connected Google account",
+    panel.includes("Scopes connected") && panel.includes("Google account:"));
+
+  // 13. Calendar route.
+  const calRoute = file("../src/app/api/business-tools/calendar/route.ts");
+  check("calendar POST sync exists (create event, google_event_id, alreadySynced)",
+    calRoute.includes("export async function POST") &&
+    calRoute.includes("createGoogleCalendarEvent") &&
+    calRoute.includes("google_event_id") &&
+    calRoute.includes("alreadySynced"));
+  check("calendar GET selects google_event_id and reports the real connected state",
+    calRoute.includes("google_event_id") && calRoute.includes("calendarConnected"));
+
+  // 14. Dashboard email Gmail wiring.
+  const emailLib = file("../src/lib/dashboardEmail.ts");
+  check("byo_google_gmail is a sender source with a label",
+    emailLib.includes('"byo_google_gmail"') && emailLib.includes("My own Gmail (Google — BYO)"));
+  check("resolveSenderSource has the Google Gmail branch",
+    emailLib.includes('args.requested === "byo_google_gmail"'));
+  const emailRoute = file("../src/app/api/dashboard-email/route.ts");
+  check("dashboard-email route sends via Gmail when byo_google_gmail is chosen",
+    emailRoute.includes("byo_google_gmail") && emailRoute.includes("sendGoogleGmail") && emailRoute.includes("getGoogleAccessToken"));
+
+  // 15. Bookings PATCH unchanged (requests stay collected-only).
+  const bookingsRoute = file("../src/app/api/bookings/route.ts");
+  check("bookings PATCH creates no Google event (no confirmed time to sync)",
+    !bookingsRoute.includes("createGoogleCalendarEvent"));
+
+  // 16. googleIntegrations.
+  check("Gmail scopes include gmail.readonly",
+    GOOGLE_SCOPES.gmail.includes("https://www.googleapis.com/auth/gmail.readonly") &&
+    GOOGLE_SCOPES.gmail.includes("https://www.googleapis.com/auth/gmail.send"));
+  const gi = file("../src/lib/googleIntegrations.ts");
+  check("setup steps name the OWN project and forbid the Florida project",
+    gi.includes("478171819242") && gi.includes("Do NOT reuse"));
+  check("setup step 6 says the token exchange is BUILT",
+    GOOGLE_OAUTH_SETUP_STEPS[5].title.includes("BUILT"));
+
+  // 17. Locked prices untouched.
+  check("locked Stripe price count is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
+
+  console.log(`\n${passed} checks passed.`);
+}
+
+main().catch((err) => {
+  console.error("SMOKE FAILED:", err instanceof Error ? err.message : err);
+  process.exit(1);
+});

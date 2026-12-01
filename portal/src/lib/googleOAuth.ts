@@ -1,0 +1,853 @@
+// Google OAuth (API scopes) — Calendar, Drive, Gmail. Server-only.
+// Dec 1, 2026.
+//
+// WHAT THIS IS: the real Google OAuth flow for the portal. A
+// professional connects THEIR OWN Google account (BYO, like BYO
+// messaging and BYO Stripe): one consent grants the three product
+// scopes, and the portal stores the tokens ENCRYPTED in
+// google_connections.enc_tokens (migration 0040) — never plaintext,
+// never logged, never returned to the browser. The encryption is
+// AES-256-GCM under the server-only MSG_ENCRYPTION_KEY, the same
+// format as messaging_provider_connections.enc_credentials
+// (src/lib/byoMessaging.ts). A missing or rotated key orphans every
+// stored token (each professional must reconnect) — never a silent
+// plaintext fallback.
+//
+// SEPARATION (founder rule, Nov 19, 2026): this OAuth client belongs
+// to Immigration with NIPTEI's OWN Google Cloud project. It is a
+// DIFFERENT client from the Florida platform's Google project
+// (478171819242) and from the Supabase Auth Google provider used
+// for sign-in (src/lib/googleAuth.ts). A sign-in token does NOT
+// carry Calendar/Drive/Gmail scopes and is never reused here.
+//
+// SCOPES (least privilege — nothing broader):
+//   calendar.events — create/read calendar EVENTS only.
+//   drive.file — access ONLY files this app creates or the user
+//     opens with it. Never whole-Drive access.
+//   gmail.send — send mail from the connected Gmail address.
+//   gmail.readonly — used ONLY for gmail.users.getProfile (the live
+//     status check: verifies the token still works and confirms the
+//     connected account email). It never lists or reads messages —
+//     no inbox access is ever used.
+// No other scopes are requested.
+//
+// FLOW
+//   1. POST /api/google-connections/connect (Bearer-verified) builds
+//      the Google authorization URL and sets a signed, httpOnly
+//      state cookie (state + accountId + returnTo, HMAC-SHA256 under
+//      the MSG_ENCRYPTION_KEY). The panel navigates the browser to
+//      the URL.
+//   2. GET /api/google-connections/callback verifies the state
+//      cookie against the ?state= query (mismatch / expired /
+//      missing cookie → 400, nothing stored), exchanges the code for
+//      tokens, reads the Google account email from gmail profile,
+//      encrypts the token blob, and upserts one 'connected' row per
+//      product (calendar / drive / gmail) with the granted scopes.
+//      Then it redirects to the panel's returnTo.
+//   3. API calls (Calendar event create, Gmail send, Drive upload)
+//      load the stored blob, refresh the access token when expired,
+//      and use the fresh token. A dead refresh token returns a
+//      reconnect_needed error — never a fake success.
+//   4. POST /api/google-connections/disconnect revokes the token at
+//      Google and deletes all three rows. A disconnected account is
+//      fully disconnected — no silent background access afterwards.
+//
+// ENV VARS (server-only — never NEXT_PUBLIC_, never in code, never
+// in docs): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+// GOOGLE_REDIRECT_URI. The redirect URI defaults to
+// ${NEXT_PUBLIC_APP_URL}/api/google-connections/callback when
+// GOOGLE_REDIRECT_URI is unset — but the URI must ALSO be registered
+// as an Authorized redirect URI in the Google Cloud console, or
+// Google refuses the exchange. After the portal move to
+// immigration.niptei.com/app, register THAT URI too (see
+// portal/docs/google-connections-2026-12-01.md).
+//
+// No new npm dependency: Google is called with plain fetch against
+// its REST endpoints (oauth2.googleapis.com, calendar, gmail,
+// drive). Nothing here calls a real Google API in tests — the smoke
+// script mocks fetch.
+import { createHmac, randomBytes } from "node:crypto";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  decryptCredentials,
+  encryptCredentials,
+  getMsgEncryptionKey,
+  isMsgEncryptionConfigured,
+} from "./byoMessaging";
+import {
+  GOOGLE_OAUTH_SETUP_STEPS,
+  GOOGLE_SCOPES,
+  GOOGLE_SETUP_NOT_DONE_NOTE,
+  defaultGoogleConnections,
+  googleConnectionLabel,
+  type GoogleConnection,
+  type GoogleProduct,
+} from "./googleIntegrations";
+
+export const GOOGLE_CLIENT_ID_ENV = "GOOGLE_CLIENT_ID";
+export const GOOGLE_CLIENT_SECRET_ENV = "GOOGLE_CLIENT_SECRET";
+export const GOOGLE_REDIRECT_URI_ENV = "GOOGLE_REDIRECT_URI";
+export const GOOGLE_OAUTH_STATE_COOKIE = "itfw_google_oauth_state";
+
+const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
+const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
+const GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo";
+const GOOGLE_GMAIL_PROFILE_URL =
+  "https://gmail.googleapis.com/gmail/v1/users/me/profile";
+const GOOGLE_CALENDAR_EVENTS_URL =
+  "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+const GOOGLE_GMAIL_SEND_URL =
+  "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+const GOOGLE_DRIVE_UPLOAD_URL =
+  "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart";
+
+export const GOOGLE_REQUESTED_SCOPES: string[] = [
+  ...GOOGLE_SCOPES.calendar,
+  ...GOOGLE_SCOPES.drive,
+  ...GOOGLE_SCOPES.gmail,
+];
+
+export const GOOGLE_PRODUCTS: GoogleProduct[] = ["calendar", "drive", "gmail"];
+
+// ---------------------------------------------------------------------------
+// Config
+// ---------------------------------------------------------------------------
+
+/** The redirect URI Google sends the user back to. Env var wins;
+ *  otherwise derived from the portal's own public URL. Empty when
+ *  neither is set — connect then fails honestly (501). */
+export function googleRedirectUri(): string {
+  const fromEnv = process.env[GOOGLE_REDIRECT_URI_ENV]?.trim();
+  if (fromEnv) return fromEnv;
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "");
+  if (appUrl) return `${appUrl}/api/google-connections/callback`;
+  return "";
+}
+
+export interface GoogleOAuthConfig {
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+}
+
+/** Null when the OAuth client is not configured (founder setup not
+ *  done yet). Callers turn that into 501 / google_oauth_not_configured. */
+export function googleOAuthConfig(): GoogleOAuthConfig | null {
+  const clientId = process.env[GOOGLE_CLIENT_ID_ENV]?.trim() ?? "";
+  const clientSecret = process.env[GOOGLE_CLIENT_SECRET_ENV]?.trim() ?? "";
+  const redirectUri = googleRedirectUri();
+  if (!clientId || !clientSecret || !redirectUri) return null;
+  return { clientId, clientSecret, redirectUri };
+}
+
+/** Env vars missing for Google OAuth (empty when configured). */
+export function missingGoogleOAuthEnvs(): string[] {
+  const missing: string[] = [];
+  if (!process.env[GOOGLE_CLIENT_ID_ENV]?.trim()) missing.push(GOOGLE_CLIENT_ID_ENV);
+  if (!process.env[GOOGLE_CLIENT_SECRET_ENV]?.trim()) missing.push(GOOGLE_CLIENT_SECRET_ENV);
+  if (!googleRedirectUri()) missing.push(`${GOOGLE_REDIRECT_URI_ENV} (or NEXT_PUBLIC_APP_URL)`);
+  if (!isMsgEncryptionConfigured()) missing.push("MSG_ENCRYPTION_KEY");
+  return missing;
+}
+
+/** Honest 501 payload used by every Google route when the OAuth
+ *  client is not configured. Never a fake connection. */
+export function googleOAuthNotConfiguredError() {
+  return {
+    error:
+      "Google is not connected — the Immigration Google Cloud OAuth client is not set up yet (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REDIRECT_URI are not set on the server). Nothing was connected.",
+    deliveryStatus: "not_configured",
+    missingEnvs: missingGoogleOAuthEnvs(),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Service-role DB client (server-only). getSupabase() is the ANON
+// client — it cannot read/write google_connections rows for another
+// account, and RLS would hide them. Google token rows are written
+// only with the service key, after the caller is Bearer-verified.
+// ---------------------------------------------------------------------------
+
+export function googleServiceClient(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+// ---------------------------------------------------------------------------
+// OAuth state — signed cookie (HMAC-SHA256 under MSG_ENCRYPTION_KEY).
+// The callback trusts ONLY the account id inside the signed cookie —
+// never a query param, never the request body.
+// ---------------------------------------------------------------------------
+
+export interface GoogleOAuthState {
+  state: string;
+  accountId: string;
+  returnTo: string;
+  createdAt: number;
+}
+
+const STATE_TTL_MS = 10 * 60 * 1000;
+
+function signState(payload: string): string | null {
+  const key = getMsgEncryptionKey();
+  if (!key) return null;
+  return createHmac("sha256", key).update(payload).digest("base64url");
+}
+
+export function buildGoogleStateCookie(
+  accountId: string,
+  returnTo: string
+): { cookieValue: string; state: string } | null {
+  const state: GoogleOAuthState = {
+    state: randomBytes(16).toString("base64url"),
+    accountId,
+    returnTo,
+    createdAt: Date.now(),
+  };
+  const payload = Buffer.from(JSON.stringify(state)).toString("base64url");
+  const sig = signState(payload);
+  if (!sig) return null;
+  return { cookieValue: `${payload}.${sig}`, state: state.state };
+}
+
+/** Verify the state cookie against the ?state= query. Returns the
+ *  stored account id + returnTo, or null (mismatch / expired /
+ *  bad signature / bad shape — nothing is trusted on failure). */
+export function verifyGoogleStateCookie(
+  cookieValue: string | null | undefined,
+  queryState: string | null | undefined
+): GoogleOAuthState | null {
+  if (!cookieValue || !queryState) return null;
+  const [payload, sig] = cookieValue.split(".");
+  if (!payload || !sig) return null;
+  const expected = signState(payload);
+  if (!expected || sig !== expected) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object") return null;
+  const s = parsed as Partial<GoogleOAuthState>;
+  if (typeof s.state !== "string" || s.state !== queryState) return null;
+  if (typeof s.accountId !== "string" || !s.accountId) return null;
+  if (typeof s.createdAt !== "number" || Date.now() - s.createdAt > STATE_TTL_MS) return null;
+  return {
+    state: s.state,
+    accountId: s.accountId,
+    returnTo: typeof s.returnTo === "string" ? s.returnTo : "/preparer-dashboard",
+    createdAt: s.createdAt,
+  };
+}
+
+/** A returnTo is safe only when it is a same-origin relative path
+ *  (no protocol, no //host, no backslash). Anything else falls back
+ *  to the preparer dashboard — never an open redirect. */
+export function safeReturnTo(raw: unknown): string {
+  if (typeof raw !== "string") return "/preparer-dashboard";
+  const t = raw.trim();
+  if (!t.startsWith("/") || t.startsWith("//") || t.includes("\\")) {
+    return "/preparer-dashboard";
+  }
+  return t;
+}
+
+// ---------------------------------------------------------------------------
+// Authorization URL
+// ---------------------------------------------------------------------------
+
+/** Build the Google consent URL. access_type=offline + prompt=consent
+ *  so Google returns a refresh token (needed for background API
+ *  calls). include_granted_scopes=false: only the exact scopes in
+ *  GOOGLE_REQUESTED_SCOPES are requested. */
+export function buildGoogleAuthUrl(cfg: GoogleOAuthConfig, state: string): string {
+  const params = new URLSearchParams({
+    client_id: cfg.clientId,
+    redirect_uri: cfg.redirectUri,
+    response_type: "code",
+    scope: GOOGLE_REQUESTED_SCOPES.join(" "),
+    access_type: "offline",
+    prompt: "consent",
+    include_granted_scopes: "false",
+    state,
+  });
+  return `${GOOGLE_AUTH_URL}?${params.toString()}`;
+}
+
+/** Start the OAuth flow for one account: build the Google consent
+ *  URL + the signed state cookie value. Returns an error string
+ *  (never throws) when the OAuth client or the encryption key is
+ *  not configured — the route turns it into 501. */
+export function startGoogleConnect(
+  accountId: string,
+  returnTo: string
+):
+  | { ok: true; url: string; cookieValue: string }
+  | { ok: false; error: string; missingEnvs: string[] } {
+  const cfg = googleOAuthConfig();
+  if (!cfg) {
+    return { ok: false, error: googleOAuthNotConfiguredError().error, missingEnvs: missingGoogleOAuthEnvs() };
+  }
+  const built = buildGoogleStateCookie(accountId, returnTo);
+  if (!built) {
+    return {
+      ok: false,
+      error:
+        "Google could not be connected — the server encryption key (MSG_ENCRYPTION_KEY) is not set, so the OAuth state cannot be signed. Nothing was connected.",
+      missingEnvs: ["MSG_ENCRYPTION_KEY"],
+    };
+  }
+  return { ok: true, url: buildGoogleAuthUrl(cfg, built.state), cookieValue: built.cookieValue };
+}
+
+// ---------------------------------------------------------------------------
+// Token HTTP (fetch only — no googleapis dependency)
+// ---------------------------------------------------------------------------
+
+interface GoogleTokenResponse {
+  access_token?: string;
+  refresh_token?: string;
+  expires_in?: number;
+  scope?: string;
+  token_type?: string;
+  error?: string;
+  error_description?: string;
+}
+
+async function postTokenForm(
+  cfg: GoogleOAuthConfig,
+  fields: Record<string, string>
+): Promise<GoogleTokenResponse> {
+  const body = new URLSearchParams({ ...fields, client_id: cfg.clientId, client_secret: cfg.clientSecret });
+  const res = await fetch(GOOGLE_TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: body.toString(),
+  });
+  const data = (await res.json().catch(() => ({}))) as GoogleTokenResponse;
+  if (!res.ok || data.error) {
+    // Never echo Google's error body — generic text only.
+    throw new Error("Google refused the token request.");
+  }
+  return data;
+}
+
+/** Exchange the authorization code for tokens. The refresh token is
+ *  returned only on the first consent (prompt=consent forces it);
+ *  a missing refresh token is an error, not a silent partial
+ *  connection. */
+export async function exchangeGoogleCode(
+  cfg: GoogleOAuthConfig,
+  code: string
+): Promise<{ accessToken: string; refreshToken: string; expiresIn: number; scope: string }> {
+  const data = await postTokenForm(cfg, {
+    code,
+    redirect_uri: cfg.redirectUri,
+    grant_type: "authorization_code",
+  });
+  if (!data.access_token || !data.refresh_token) {
+    throw new Error("Google did not return a refresh token — the connection was not stored.");
+  }
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token,
+    expiresIn: typeof data.expires_in === "number" ? data.expires_in : 3600,
+    scope: data.scope ?? GOOGLE_REQUESTED_SCOPES.join(" "),
+  };
+}
+
+/** Refresh an expired access token. Google usually returns the same
+ *  refresh token; when it returns a new one, the caller must store
+ *  it (rotation). */
+export async function refreshGoogleAccessToken(
+  cfg: GoogleOAuthConfig,
+  refreshToken: string
+): Promise<{ accessToken: string; refreshToken: string; expiresIn: number; scope: string }> {
+  const data = await postTokenForm(cfg, {
+    refresh_token: refreshToken,
+    grant_type: "refresh_token",
+  });
+  if (!data.access_token) {
+    throw new Error("Google refused the token refresh — reconnect your Google account.");
+  }
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token ?? refreshToken,
+    expiresIn: typeof data.expires_in === "number" ? data.expires_in : 3600,
+    scope: data.scope ?? GOOGLE_REQUESTED_SCOPES.join(" "),
+  };
+}
+
+/** Revoke a token at Google (disconnect). A failed revoke is NOT
+ *  fatal — the local rows are still deleted, and the token dies
+ *  with them (it can never be used again without the stored blob). */
+export async function revokeGoogleToken(token: string): Promise<boolean> {
+  try {
+    const res = await fetch(GOOGLE_REVOKE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token }).toString(),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** The connected Google account's email, from the Gmail profile.
+ *  gmail.readonly is the only scope this uses — it never lists or
+ *  reads messages. */
+export async function getGoogleProfileEmail(accessToken: string): Promise<string | null> {
+  const res = await fetch(GOOGLE_GMAIL_PROFILE_URL, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) return null;
+  const data = (await res.json().catch(() => ({}))) as { emailAddress?: string };
+  return typeof data.emailAddress === "string" ? data.emailAddress : null;
+}
+
+/** Live token check (tokeninfo): valid when Google accepts the
+ *  access token. No user data is read. */
+export async function checkGoogleAccessToken(
+  accessToken: string
+): Promise<{ valid: boolean; expiresIn: number | null; scope: string | null }> {
+  try {
+    const res = await fetch(
+      `${GOOGLE_TOKENINFO_URL}?access_token=${encodeURIComponent(accessToken)}`
+    );
+    if (!res.ok) return { valid: false, expiresIn: null, scope: null };
+    const data = (await res.json().catch(() => ({}))) as {
+      expires_in?: string;
+      scope?: string;
+    };
+    return {
+      valid: true,
+      expiresIn: data.expires_in ? Number(data.expires_in) : null,
+      scope: typeof data.scope === "string" ? data.scope : null,
+    };
+  } catch {
+    return { valid: false, expiresIn: null, scope: null };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Token storage — google_connections.enc_tokens (migration 0040).
+// One row per (account_id, product); the same encrypted blob is
+// stored on each product row created by one OAuth exchange, because
+// one Google account grants all three product scopes at once.
+// ---------------------------------------------------------------------------
+
+export interface GoogleTokens {
+  refresh_token: string;
+  access_token: string | null;
+  /** Epoch ms when the access token expires (null when unknown). */
+  access_token_expires_at: number | null;
+  scope: string;
+  token_type: string;
+}
+
+export interface GoogleConnectionRow {
+  product: GoogleProduct;
+  status: string;
+  scopes: string[];
+  google_account_email: string | null;
+  connected_at: string | null;
+  last_checked_at: string | null;
+  enc_tokens: string | null;
+}
+
+export function packGoogleTokens(tokens: GoogleTokens): string {
+  return encryptCredentials(tokens as unknown as Record<string, unknown>);
+}
+
+export function unpackGoogleTokens(blob: string | null | undefined): GoogleTokens | null {
+  if (!blob) return null;
+  try {
+    const raw = decryptCredentials(blob) as Partial<GoogleTokens>;
+    if (typeof raw.refresh_token !== "string" || !raw.refresh_token) return null;
+    return {
+      refresh_token: raw.refresh_token,
+      access_token: typeof raw.access_token === "string" ? raw.access_token : null,
+      access_token_expires_at:
+        typeof raw.access_token_expires_at === "number" ? raw.access_token_expires_at : null,
+      scope: typeof raw.scope === "string" ? raw.scope : "",
+      token_type: typeof raw.token_type === "string" ? raw.token_type : "Bearer",
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function loadGoogleConnectionRows(
+  supabase: SupabaseClient,
+  accountId: string
+): Promise<GoogleConnectionRow[]> {
+  const { data, error } = await supabase
+    .from("google_connections")
+    .select("product, status, scopes, google_account_email, connected_at, last_checked_at, enc_tokens")
+    .eq("account_id", accountId);
+  if (error || !data) return [];
+  return data as unknown as GoogleConnectionRow[];
+}
+
+/** Store the token blob on all three product rows (upsert by
+ *  account_id + product), marking each 'connected' with the scopes
+ *  Google actually granted. Only called after a real exchange. */
+export async function saveGoogleTokens(
+  supabase: SupabaseClient,
+  accountId: string,
+  tokens: GoogleTokens,
+  googleAccountEmail: string | null,
+  grantedScopeString: string
+): Promise<void> {
+  const granted = grantedScopeString.split(/\s+/).filter(Boolean);
+  const blob = packGoogleTokens(tokens);
+  const now = new Date().toISOString();
+  for (const product of GOOGLE_PRODUCTS) {
+    const productScopes = GOOGLE_SCOPES[product].filter((s) => granted.includes(s));
+    const { error } = await supabase.from("google_connections").upsert(
+      {
+        account_id: accountId,
+        product,
+        status: "connected",
+        scopes: productScopes.length > 0 ? productScopes : GOOGLE_SCOPES[product],
+        google_account_email: googleAccountEmail,
+        connected_at: now,
+        last_checked_at: now,
+        enc_tokens: blob,
+        updated_at: now,
+      },
+      { onConflict: "account_id,product" }
+    );
+    if (error) throw new Error("The Google connection could not be saved.");
+  }
+}
+
+/** Delete every google_connections row for the account (disconnect).
+ *  Returns the refresh token that was stored, so the caller can
+ *  revoke it at Google first. */
+export async function deleteGoogleConnectionRows(
+  supabase: SupabaseClient,
+  accountId: string
+): Promise<{ refreshToken: string | null; rowsDeleted: number }> {
+  const rows = await loadGoogleConnectionRows(supabase, accountId);
+  let refreshToken: string | null = null;
+  for (const row of rows) {
+    const tokens = unpackGoogleTokens(row.enc_tokens);
+    if (tokens?.refresh_token) refreshToken = tokens.refresh_token;
+  }
+  const { error, count } = await supabase
+    .from("google_connections")
+    .delete({ count: "exact" })
+    .eq("account_id", accountId);
+  if (error) throw new Error("The Google connection could not be removed.");
+  return { refreshToken, rowsDeleted: count ?? 0 };
+}
+
+// ---------------------------------------------------------------------------
+// Token use — load, refresh when expired, return a fresh access token.
+// ---------------------------------------------------------------------------
+
+export type GoogleAccessTokenResult =
+  | { ok: true; accessToken: string; googleAccountEmail: string | null }
+  | { ok: false; code: "not_connected" | "reconnect_needed" | "not_configured"; error: string };
+
+const ACCESS_TOKEN_SKEW_MS = 60 * 1000;
+
+/** Load the stored tokens for one product and return a usable access
+ *  token, refreshing it first when expired. A dead refresh token
+ *  returns reconnect_needed — never a fake token, never a plaintext
+ *  fallback. */
+export async function getGoogleAccessToken(
+  accountId: string,
+  product: GoogleProduct
+): Promise<GoogleAccessTokenResult> {
+  const cfg = googleOAuthConfig();
+  if (!cfg) {
+    return { ok: false, code: "not_configured", error: googleOAuthNotConfiguredError().error };
+  }
+  const supabase = googleServiceClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      code: "not_configured",
+      error: "Supabase is not connected, so the stored Google connection could not be read. Nothing was sent.",
+    };
+  }
+  const rows = await loadGoogleConnectionRows(supabase, accountId);
+  const row = rows.find((r) => r.product === product) ?? rows.find((r) => r.enc_tokens);
+  if (!row || row.status !== "connected") {
+    return {
+      ok: false,
+      code: "not_connected",
+      error: `Google ${product} is not connected — connect your Google account first. Nothing was sent.`,
+    };
+  }
+  const tokens = unpackGoogleTokens(row.enc_tokens);
+  if (!tokens) {
+    return {
+      ok: false,
+      code: "reconnect_needed",
+      error:
+        "Your stored Google credentials could not be read (the server encryption key may have changed) — reconnect your Google account. Nothing was sent.",
+    };
+  }
+  const expired =
+    !tokens.access_token ||
+    !tokens.access_token_expires_at ||
+    tokens.access_token_expires_at - ACCESS_TOKEN_SKEW_MS <= Date.now();
+  if (!expired && tokens.access_token) {
+    return { ok: true, accessToken: tokens.access_token, googleAccountEmail: row.google_account_email };
+  }
+  try {
+    const refreshed = await refreshGoogleAccessToken(cfg, tokens.refresh_token);
+    const next: GoogleTokens = {
+      refresh_token: refreshed.refreshToken,
+      access_token: refreshed.accessToken,
+      access_token_expires_at: Date.now() + refreshed.expiresIn * 1000,
+      scope: refreshed.scope,
+      token_type: "Bearer",
+    };
+    await saveGoogleTokens(supabase, accountId, next, row.google_account_email, refreshed.scope);
+    return { ok: true, accessToken: next.access_token as string, googleAccountEmail: row.google_account_email };
+  } catch {
+    return {
+      ok: false,
+      code: "reconnect_needed",
+      error:
+        "Google refused the stored credentials — reconnect your Google account. Nothing was sent.",
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Status payload — shared by GET /api/google-connections and
+// GET /api/google-connections/status. Reads the stored rows and,
+// when a row says 'connected', verifies the token LIVE with Google
+// (refresh when expired, then tokeninfo). A stored 'connected'
+// whose token Google refuses is reported as tokenValid: false with
+// a "reconnect" note — never as a plain "Connected".
+// ---------------------------------------------------------------------------
+
+export interface GoogleStatusConnection {
+  product: GoogleProduct;
+  status: GoogleConnection["status"];
+  label: string;
+  googleAccountEmail: string | null;
+  scopes: string[];
+  connectedAt: string | null;
+  tokenValid: boolean | null;
+}
+
+export async function buildGoogleConnectionStatus(
+  supabase: SupabaseClient,
+  accountId: string
+): Promise<{
+  connections: GoogleStatusConnection[];
+  setupNotDone: boolean;
+  tokenValid: boolean | null;
+  note: string;
+  scopes: string[];
+  setupSteps: string[];
+}> {
+  const rows = await loadGoogleConnectionRows(supabase, accountId);
+  const byProduct = new Map<string, GoogleConnectionRow>();
+  for (const row of rows) byProduct.set(row.product, row);
+  const connections: GoogleStatusConnection[] = defaultGoogleConnections().map((d) => {
+    const stored = byProduct.get(d.product);
+    const base: GoogleConnection = stored
+      ? {
+          product: d.product,
+          status:
+            stored.status === "connected" && !stored.connected_at
+              ? ("awaiting_founder_setup" as const)
+              : (stored.status as GoogleConnection["status"]),
+          googleAccountEmail: stored.google_account_email,
+          scopes: stored.scopes ?? [],
+          connectedAt: stored.connected_at,
+          lastCheckedAt: stored.last_checked_at,
+        }
+      : d;
+    return {
+      product: base.product,
+      status: base.status,
+      label: googleConnectionLabel(base),
+      googleAccountEmail: base.googleAccountEmail,
+      scopes: base.scopes,
+      connectedAt: base.connectedAt,
+      tokenValid: null,
+    };
+  });
+  const cfg = googleOAuthConfig();
+  const setupNotDone = cfg === null;
+  let tokenValid: boolean | null = null;
+  let note = GOOGLE_SETUP_NOT_DONE_NOTE;
+  const anyConnected = connections.some((c) => c.status === "connected");
+  if (setupNotDone) {
+    note = GOOGLE_SETUP_NOT_DONE_NOTE;
+  } else if (!anyConnected) {
+    note = "Google is not connected yet — connect your own Google account below.";
+  } else {
+    const token = await getGoogleAccessToken(accountId, "gmail");
+    if (!token.ok) {
+      tokenValid = false;
+      note =
+        "Connected, but Google refused the stored credentials — reconnect your Google account. Nothing is sent until you reconnect.";
+    } else {
+      const checked = await checkGoogleAccessToken(token.accessToken);
+      tokenValid = checked.valid;
+      note = checked.valid
+        ? "Connected — verified live with Google just now."
+        : "Connected, but Google refused the stored token — reconnect your Google account. Nothing is sent until you reconnect.";
+    }
+  }
+  for (const c of connections) c.tokenValid = tokenValid;
+  return {
+    connections,
+    setupNotDone,
+    tokenValid,
+    note,
+    scopes: GOOGLE_REQUESTED_SCOPES,
+    setupSteps: GOOGLE_OAUTH_SETUP_STEPS.map((s) => `${s.step}. ${s.title} — ${s.detail}`),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Google API calls (each takes a fresh access token from
+// getGoogleAccessToken — callers never touch tokens directly).
+// ---------------------------------------------------------------------------
+
+export interface GoogleCalendarEventInput {
+  summary: string;
+  description: string;
+  startIso: string;
+  endIso: string;
+  timeZone: string;
+  /** When true, Google creates a Meet link for the event. */
+  video?: boolean;
+}
+
+export interface GoogleCalendarEventResult {
+  eventId: string;
+  htmlLink: string | null;
+  meetLink: string | null;
+}
+
+/** Create a calendar event on the professional's primary calendar.
+ *  The description carries the case reference only — never a
+ *  document, never a passport number. */
+export async function createGoogleCalendarEvent(
+  accessToken: string,
+  input: GoogleCalendarEventInput
+): Promise<GoogleCalendarEventResult> {
+  const url = input.video
+    ? `${GOOGLE_CALENDAR_EVENTS_URL}?conferenceDataVersion=1`
+    : GOOGLE_CALENDAR_EVENTS_URL;
+  const body: Record<string, unknown> = {
+    summary: input.summary,
+    description: input.description,
+    start: { dateTime: input.startIso, timeZone: input.timeZone },
+    end: { dateTime: input.endIso, timeZone: input.timeZone },
+  };
+  if (input.video) {
+    body.conferenceData = {
+      createRequest: {
+        requestId: randomBytes(12).toString("hex"),
+        conferenceSolutionKey: { type: "hangoutsMeet" },
+      },
+    };
+  }
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error("Google Calendar refused the event — nothing was booked.");
+  }
+  const data = (await res.json().catch(() => ({}))) as {
+    id?: string;
+    htmlLink?: string;
+    hangoutLink?: string;
+  };
+  if (!data.id) throw new Error("Google Calendar did not return an event id.");
+  return {
+    eventId: data.id,
+    htmlLink: typeof data.htmlLink === "string" ? data.htmlLink : null,
+    meetLink: typeof data.hangoutLink === "string" ? data.hangoutLink : null,
+  };
+}
+
+/** Send one email through the connected Gmail account. The raw
+ *  message is built here (RFC 822, base64url) — no attachment is
+ *  ever sent, and the body is the portal's own composed text. */
+export async function sendGoogleGmail(
+  accessToken: string,
+  input: { to: string; subject: string; text: string }
+): Promise<{ messageId: string }> {
+  const raw = [
+    `To: ${input.to}`,
+    `Subject: ${input.subject}`,
+    "Content-Type: text/plain; charset=UTF-8",
+    "",
+    input.text,
+  ].join("\r\n");
+  const encoded = Buffer.from(raw, "utf8").toString("base64url");
+  const res = await fetch(GOOGLE_GMAIL_SEND_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw: encoded }),
+  });
+  if (!res.ok) {
+    throw new Error("Gmail refused the send — nothing was sent.");
+  }
+  const data = (await res.json().catch(() => ({}))) as { id?: string };
+  if (!data.id) throw new Error("Gmail did not return a message id.");
+  return { messageId: data.id };
+}
+
+export interface GoogleDriveUploadResult {
+  fileId: string;
+  webViewLink: string | null;
+}
+
+/** Upload one vault file to the professional's Google Drive
+ *  (drive.file scope — only files this app creates). Returns the
+ *  Drive file id + view link. Sharing is never changed. */
+export async function uploadGoogleDriveFile(
+  accessToken: string,
+  input: { fileName: string; mimeType: string; bytes: Uint8Array }
+): Promise<GoogleDriveUploadResult> {
+  const boundary = `itfw-${randomBytes(12).toString("hex")}`;
+  const meta = JSON.stringify({ name: input.fileName, mimeType: input.mimeType });
+  const head = Buffer.from(
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: ${input.mimeType}\r\n\r\n`,
+    "utf8"
+  );
+  const tail = Buffer.from(`\r\n--${boundary}--`, "utf8");
+  const body = Buffer.concat([head, Buffer.from(input.bytes), tail]);
+  const res = await fetch(GOOGLE_DRIVE_UPLOAD_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": `multipart/related; boundary=${boundary}`,
+    },
+    body: body as unknown as BodyInit,
+  });
+  if (!res.ok) {
+    throw new Error("Google Drive refused the upload — nothing was saved to Drive.");
+  }
+  const data = (await res.json().catch(() => ({}))) as {
+    id?: string;
+    webViewLink?: string;
+  };
+  if (!data.id) throw new Error("Google Drive did not return a file id.");
+  return {
+    fileId: data.id,
+    webViewLink: typeof data.webViewLink === "string" ? data.webViewLink : null,
+  };
+}

@@ -1254,3 +1254,76 @@ fallback (no professional attached); client-dashboard "Paid tools"
 still calls Packet Audit example data — not verified in this build.
 Live re-test after deploy: assigned preparer sees the case on
 /preparer-dashboard (and unassigned sees the empty state).
+
+## §18 Google connections (Dec 1, 2026) — OAuth flow + Calendar/Drive/Gmail wiring
+
+Real Google OAuth for the portal: Calendar, Drive, Gmail. New
+`portal/src/lib/googleOAuth.ts` (plain fetch, no `googleapis`
+dependency) — connect (HMAC-signed state cookie, no second
+encryption key), callback (state verify + code exchange, throws
+if Google returns no refresh token), status (live tokeninfo
+check), disconnect (revoke at Google + delete rows). Tokens
+stored ENCRYPTED (AES-256-GCM under the existing
+`MSG_ENCRYPTION_KEY`) in `google_connections.enc_tokens` — no
+plaintext token column anywhere. Scopes exactly four:
+calendar.events, drive.file (NOT full Drive), gmail.send,
+gmail.readonly (profile check only — never lists/reads mail).
+Redirect URI from `GOOGLE_REDIRECT_URI` (defaults from
+`NEXT_PUBLIC_APP_URL`) — not hardcoded, so the portal move to
+immigration.niptei.com/app only needs the env var changed.
+
+Real uses: Calendar POST /api/business-tools/calendar syncs a
+CONFIRMED appointment (Meet link for video, idempotent via
+google_event_id; booking requests are NOT auto-synced —
+preferred/proposed time is free text). Gmail: new sender source
+`byo_google_gmail` in the dashboard email composer sends via the
+connected Gmail; AWS SES stays the platform sender for system
+mail. Drive: POST /api/google-connections/drive uploads an owned
+vault document (drive.file only) and stores drive_file_id +
+drive_file_link. UI panel rewritten to the real endpoints
+(connected account + granted scopes shown).
+
+Migration **0040** (new, NOT run live): enc_tokens on
+google_connections, google_event_id on appointments,
+drive_file_id + drive_file_link on documents. Env vars needed
+(documented, NOT set): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+GOOGLE_REDIRECT_URI — from a NEW Immigration Google Cloud
+project + OAuth client; the Florida project 478171819242 and
+its client/secret are NEVER reused and were not touched. No
+Google Cloud resource was created in this build.
+
+Files: `portal/src/lib/googleOAuth.ts` (new);
+`portal/src/app/api/google-connections/connect/route.ts`,
+`callback/route.ts`, `status/route.ts`, `disconnect/route.ts`,
+`drive/route.ts` (new); `portal/src/app/api/google-connections/route.ts`
+(rewritten to the real flow);
+`portal/src/app/api/business-tools/calendar/route.ts` (rewritten:
+sync); `portal/src/lib/googleIntegrations.ts` (gmail.readonly
+scope, corrected setup steps), `googleWorkspace.ts` (founder
+steps), `businessTools.ts` (googleEventId), `dashboardEmail.ts`
+(byo_google_gmail source);
+`portal/src/app/api/dashboard-email/route.ts` (Gmail send branch);
+`portal/src/components/google/GoogleConnectionsPanel.tsx`
+(rewritten to live endpoints);
+`portal/src/components/preparer/PreparerDashboard.tsx` (comment
+only); `portal/scripts/smoke-google-connections.ts` (new, 61
+checks); `portal/docs/google-connections-2026-12-01.md`;
+`supabase/migrations/0040_itfw_google_oauth_tokens.sql` (new).
+
+Verified Dec 1, 2026 (fake credentials only): tsc exit 0; build
+exit 0 (144 pages); `scripts/smoke-google-connections.ts`
+**61/61**; `scripts/smoke-stripe-connect.ts` 49/49;
+`scripts/smoke-byo-messaging.ts` 46/46;
+`scripts/smoke-fullstack-sweep.ts` 28/28;
+`scripts/smoke-diy-flow.ts` 201/201;
+`scripts/smoke-real-cases.ts` 75/75. Locked prices 132.
+Full report: `portal/docs/google-connections-2026-12-01.md`.
+
+**Still open:** §7a founder/admin decision; platform intake
+fallback (no professional attached); client-dashboard "Paid tools"
+still calls Packet Audit example data — not verified in this
+build. Live steps after push: create the Immigration Google
+Cloud project + consent screen + OAuth client (founder's Google
+sign-in), set the three env vars in Vercel, run migration 0040
+live, redeploy, then live-connect one professional and test
+Calendar sync + Gmail send + Drive upload.
