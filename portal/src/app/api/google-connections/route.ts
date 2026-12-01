@@ -40,6 +40,12 @@ import { writeAuditLog } from "@/lib/auditLog";
 
 export const runtime = "nodejs";
 
+// GET returns live connection status — it must never be served from
+// cache (Next 14 caches GET route handlers by default; see the
+// status route for why the raw-Request auth read does not mark it
+// dynamic). POST is never cached.
+export const dynamic = "force-dynamic";
+
 function notConnectedPayload() {
   const cfg = googleOAuthConfig();
   return {
@@ -82,7 +88,7 @@ export async function GET(req: Request) {
   }
   try {
     const status = await buildGoogleConnectionStatus(supabase, accountId);
-    return NextResponse.json(status, { status: 200 });
+    return NextResponse.json(status, { status: 200, headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return NextResponse.json(
       {

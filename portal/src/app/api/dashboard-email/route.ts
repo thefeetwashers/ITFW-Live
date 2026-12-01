@@ -8,6 +8,22 @@
 //   { caseId, professionalId?, senderSource?, templateId?,
 //     subject?, body?, vars?, language?, confirmAttorneyReview?,
 //     previewOnly?, saveDraft? }
+//   * CALLER (Dec 1, 2026 — live-test defect fix): the route
+//     Bearer-verifies the caller with resolveDiyCaller (same
+//     pattern as /api/me and the Google routes) and reads/writes
+//     with the SERVICE-ROLE client. It used to read with the ANON
+//     client and no session at all, so RLS (cases_select: client_id
+//     or assigned_provider_id = current_account_id()) matched zero
+//     rows for EVERY case and .single() failed with "Cannot coerce
+//     the result to a single JSON object" — every send failed.
+//     The case is now loaded with the service client and
+//     participation is enforced in code
+//     (resolveDashboardEmailCaseAccess): the caller must be the
+//     client or the assigned provider to preview, and the assigned
+//     provider to send or save a draft. A stranger gets the same
+//     "Case not found" as a missing case. The professional id used
+//     for the send is the VERIFIED caller id — a professionalId in
+//     the request body is never trusted.
 //   * templateId (draft email) → rendered server-side from
 //     draftedEmails.ts; templateId "cover_letter:..." → rendered
 //     from coverLetters.ts. A free-form compose (subject + body, no
@@ -40,7 +56,8 @@
 //     subjects, never logged, and the message body is never written
 //     to notification_logs (that table has no body column, by design).
 import { NextResponse } from "next/server";
-import { getSupabase } from "@/lib/supabase";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { resolveDiyCaller } from "@/lib/diy";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
 import {
   ATTORNEY_REVIEW_LABEL,
@@ -51,6 +68,7 @@ import {
 import {
   composerTemplateKind,
   listComposerTemplates,
+  resolveDashboardEmailCaseAccess,
   resolveSenderSource,
   SENDER_SOURCE_LABELS,
   validateComposerInput,
@@ -65,7 +83,6 @@ import {
   sendGoogleGmail,
 } from "@/lib/googleOAuth";
 import {
-  UUID_RE,
   containsSensitiveIdentifier,
   firstNameOf,
   insertCaseThreadMessage,
@@ -85,6 +102,19 @@ const SENDER_SOURCES: readonly EmailSenderSource[] = [
   "byo_aws_ses",
   "byo_google_gmail",
 ];
+
+// Service-role DB client (server-only). The ANON client
+// (getSupabase) must NOT be used here: with no session it runs as
+// anon, auth.uid() is null, and the cases RLS policy matches zero
+// rows for every case (see the header comment). Participation is
+// enforced in code with resolveDashboardEmailCaseAccess, never by
+// trusting RLS alone.
+function serviceClient(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
 
 export async function GET() {
   return NextResponse.json({
@@ -151,7 +181,14 @@ export async function POST(req: Request) {
       ? (body.language as LanguageCode)
       : "en";
 
-  const supabase = getSupabase();
+  // The caller is Bearer-verified BEFORE any case is read: the
+  // token identifies the Supabase Auth user, and the account id
+  // comes from the accounts row — never from the request body.
+  const caller = await resolveDiyCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json({ ok: false, error: caller.error }, { status: caller.status });
+  }
+  const supabase = serviceClient();
   if (!supabase) {
     return NextResponse.json(
       {
@@ -167,21 +204,35 @@ export async function POST(req: Request) {
       { status: 501 }
     );
   }
-  const { data: caseRow, error: caseError } = await supabase
+  // maybeSingle, never .single(): a missing case is an empty result,
+  // not a PostgREST error — the old .single() turned "no rows" into
+  // "Cannot coerce the result to a single JSON object".
+  const { data: caseRow } = await supabase
     .from("cases")
-    .select("id, client_id, forms")
+    .select("id, client_id, assigned_provider_id, forms")
     .eq("id", caseId)
-    .single();
-  if (caseError || !caseRow) {
-    return NextResponse.json({ ok: false, error: `Case not found: ${caseError?.message ?? caseId}` }, { status: 404 });
+    .maybeSingle();
+  const access = resolveDashboardEmailCaseAccess(
+    caseRow as { client_id: string; assigned_provider_id: string | null } | null,
+    caller.accountId,
+    !previewOnly
+  );
+  if (!access.ok) {
+    if (access.reason === "not_assigned") {
+      return NextResponse.json(
+        { ok: false, error: "Only the professional assigned to this case can send email for it. Nothing was sent." },
+        { status: 403 }
+      );
+    }
+    return NextResponse.json({ ok: false, error: "Case not found." }, { status: 404 });
   }
-  const clientId = caseRow.client_id as string;
-  const forms = (caseRow.forms as string[] | null) ?? [];
+  const clientId = (caseRow as { client_id: string }).client_id;
+  const forms = ((caseRow as { forms: string[] | null }).forms as string[] | null) ?? [];
   const { data: client } = await supabase
     .from("accounts")
     .select("full_name, email, preferred_language, notification_preference")
     .eq("id", clientId)
-    .single();
+    .maybeSingle();
   const clientFullName = (client?.full_name as string | undefined) ?? "";
   const clientEmail = (client?.email as string | undefined) ?? undefined;
   const clientLanguage =
@@ -245,10 +296,12 @@ export async function POST(req: Request) {
     );
   }
 
-  const professionalId =
-    typeof body.professionalId === "string" && UUID_RE.test(body.professionalId)
-      ? body.professionalId
-      : undefined;
+  // The professional is the VERIFIED caller — a professionalId in
+  // the request body is never trusted. (For a send or a draft the
+  // access check above already required the caller to be the
+  // assigned provider; a preview by the client reaches this point
+  // with the client's own id, and preview returns before any send.)
+  const professionalId = caller.accountId;
 
   if (previewOnly) {
     return NextResponse.json({

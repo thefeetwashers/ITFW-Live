@@ -69,6 +69,15 @@
 //      the Florida project 478171819242; step 6 says the token
 //      exchange is BUILT.
 //  17. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
+//  18. Status flap + reconnect + disconnect (Dec 1, 2026 —
+//      live-test defects): the status endpoint read "Not connected"
+//      on most fresh loads and "Connected" only after the page sat
+//      idle; a second reconnect completed consent but the stored
+//      rows stayed frozen; disconnect revoked at Google but left
+//      the rows 'connected'. The live-status GET routes are now
+//      force-dynamic + no-store, the callback verifies the save
+//      landed, the disconnect verifies the delete, and the panel
+//      keeps loading/unverified distinct from not-connected.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
@@ -414,7 +423,55 @@ async function main() {
   check("setup step 6 says the token exchange is BUILT",
     GOOGLE_OAUTH_SETUP_STEPS[5].title.includes("BUILT"));
 
-  // 17. Locked prices untouched.
+  // 18. Status flap + reconnect + disconnect (Dec 1, 2026 —
+  //     live-test defects): the status endpoint read "Not connected"
+  //     on most fresh loads and "Connected" only after the page sat
+  //     idle; a second reconnect completed consent but the stored
+  //     rows stayed frozen; disconnect revoked at Google but left
+  //     the rows 'connected'. Fixes: the live-status GET routes are
+  //     force-dynamic + no-store (Next 14 caches GET route handlers
+  //     by default and the raw-Request auth read does not mark them
+  //     dynamic); the callback verifies the save landed before
+  //     claiming "connected"; the disconnect verifies the delete
+  //     (retry once, honest error while rows remain); the panel
+  //     keeps "loading" and "unverified" distinct from "not
+  //     connected" and warns when a disconnect does not take.
+  check("status route is force-dynamic with no-store (never a cached stale read)",
+    statusRoute.includes('export const dynamic = "force-dynamic"') &&
+    statusRoute.includes('"Cache-Control": "no-store"'));
+  const legacyStatusRoute = file("../src/app/api/google-connections/route.ts");
+  check("legacy status GET route is force-dynamic with no-store",
+    legacyStatusRoute.includes('export const dynamic = "force-dynamic"') &&
+    legacyStatusRoute.includes('"Cache-Control": "no-store"'));
+  check("connect route is force-dynamic (a cached GET would replay a spent state)",
+    connectRoute.includes('export const dynamic = "force-dynamic"'));
+  check("callback route is force-dynamic (the exchange + redirect must never be cached)",
+    callbackRoute.includes('export const dynamic = "force-dynamic"'));
+  check("callback verifies the save landed before claiming connected",
+    callbackRoute.includes("loadGoogleConnectionRows") &&
+    callbackRoute.includes('r.status === "connected"') &&
+    callbackRoute.includes('"error", "save"'));
+  check("disconnect route re-reads the rows after the delete and retries once",
+    disconnectRoute.includes("loadGoogleConnectionRows") &&
+    disconnectRoute.includes("remaining.length > 0") &&
+    disconnectRoute.includes("rowsRemaining"));
+  check("disconnect route refuses to claim success while rows remain (and does not revoke then)",
+    disconnectRoute.includes("could not be fully removed") &&
+    disconnectRoute.includes("Nothing was revoked"));
+  check("panel keeps loading distinct from not-connected (no false 'Not connected' on fresh loads)",
+    panel.includes('"Checking your Google connection…"') &&
+    panel.includes('statusState') &&
+    panel.includes('"loading"'));
+  check("panel keeps an unverified sign-in distinct from not-connected",
+    panel.includes('"unverified"') &&
+    panel.includes("Your sign-in could not be verified"));
+  check("panel retries the status load once when the session is not restored yet",
+    panel.includes("statusRetryRef") && panel.includes("2000"));
+  check("panel warns when a disconnect does not take (status still connected after)",
+    panel.includes("Disconnect may not have completed") &&
+    panel.includes("after?.some((c) => c.status === \"connected\")"));
+
+  // 19. Locked prices untouched.
   check("locked Stripe price count is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
 
   console.log(`\n${passed} checks passed.`);

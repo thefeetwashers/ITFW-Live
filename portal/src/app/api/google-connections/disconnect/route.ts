@@ -1,15 +1,23 @@
 // POST /api/google-connections/disconnect — disconnect the
-// signed-in professional's Google account: revoke the token at
-// Google, then delete every google_connections row for the account.
-// A disconnected account is fully disconnected — no silent
+// signed-in professional's Google account: delete every
+// google_connections row for the account, then revoke the token at
+// Google. A disconnected account is fully disconnected — no silent
 // background access afterwards. A failed revoke at Google is NOT
 // fatal: the local rows are still deleted, and the token dies with
 // them (it can never be used again without the stored blob).
+//
+// Dec 1, 2026 — live-test defect: the token was revoked at Google
+// but the stored rows stayed 'connected'. The delete is now
+// VERIFIED: the rows are re-read after the delete, retried once,
+// and if any remain the route returns an honest error WITHOUT
+// revoking — the connection is left untouched so a retry can work,
+// instead of a half-disconnect that claims success.
 import { NextResponse } from "next/server";
 import { resolveDiyCaller } from "@/lib/diy";
 import {
   deleteGoogleConnectionRows,
   googleServiceClient,
+  loadGoogleConnectionRows,
   revokeGoogleToken,
 } from "@/lib/googleOAuth";
 
@@ -34,6 +42,23 @@ export async function POST(req: Request) {
     supabase,
     caller.accountId
   );
+  // Verify the delete actually took: re-read the rows, retry once,
+  // and refuse to claim success while any row remains.
+  let remaining = await loadGoogleConnectionRows(supabase, caller.accountId);
+  if (remaining.length > 0) {
+    await deleteGoogleConnectionRows(supabase, caller.accountId);
+    remaining = await loadGoogleConnectionRows(supabase, caller.accountId);
+  }
+  if (remaining.length > 0) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: `Your Google connection could not be fully removed — ${remaining.length} stored connection row(s) remain. Nothing was revoked and nothing was claimed disconnected. Try disconnecting again.`,
+        rowsRemaining: remaining.length,
+      },
+      { status: 500 }
+    );
+  }
   let revoked = false;
   if (refreshToken) {
     revoked = await revokeGoogleToken(refreshToken);

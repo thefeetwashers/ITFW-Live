@@ -13,7 +13,7 @@
 // claim of connection.
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import {
   GOOGLE_PRODUCTS,
@@ -50,13 +50,35 @@ export default function GoogleConnectionsPanel({
   const [contactSaved, setContactSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [signedIn, setSignedIn] = useState(true);
+  // "loading" until the status call answers: the per-product
+  // "Not connected" labels must NOT render while the status is
+  // still unknown — a fresh load showed "Not connected" for a
+  // connection that existed, and only flipped to "Connected" after
+  // the page sat idle (live-test defect, Dec 1, 2026).
+  // "unverified" when the sign-in itself could not be verified
+  // (no token / 401): that is not "not connected" either, and is
+  // said plainly instead of showing the not-connected labels.
+  const [statusState, setStatusState] = useState<"loading" | "loaded" | "unverified">("loading");
+  const statusRetryRef = useRef(false);
 
-  const loadStatus = useCallback(async () => {
+  const loadStatus = useCallback(async (): Promise<StatusConnection[] | null> => {
     const token = await sessionToken();
     if (!token) {
+      // Fresh load: the browser session may not be restored yet.
+      // Retry once after a short delay before concluding the user
+      // is signed out — the first attempt can run before the
+      // session is back in storage.
+      if (!statusRetryRef.current) {
+        statusRetryRef.current = true;
+        window.setTimeout(() => {
+          void loadStatus();
+        }, 2000);
+        return null;
+      }
       setSignedIn(false);
+      setStatusState("unverified");
       setNote("Sign in to see your Google connections.");
-      return;
+      return null;
     }
     setSignedIn(true);
     try {
@@ -73,14 +95,24 @@ export default function GoogleConnectionsPanel({
       };
       if (res.ok && data.connections) {
         setConnections(data.connections);
+        setStatusState("loaded");
         if (data.accountId) setAccountId(data.accountId);
         if (data.setupNotDone) setSetupNotDone(true);
         if (data.note) setNote(data.note);
-      } else {
-        setNote(data.error ?? "Google connection status could not be read.");
+        return data.connections;
       }
+      if (res.status === 401) {
+        setStatusState("unverified");
+        setNote("Your sign-in could not be verified — sign in again to see your Google connections.");
+        return null;
+      }
+      setStatusState("loaded");
+      setNote(data.error ?? "Google connection status could not be read.");
+      return null;
     } catch {
+      setStatusState("loaded");
       setNote("Could not reach the server. No connection status is shown.");
+      return null;
     }
   }, []);
 
@@ -181,7 +213,17 @@ export default function GoogleConnectionsPanel({
       const data = (await res.json()) as { ok?: boolean; error?: string; note?: string };
       if (res.ok && data.ok) {
         setNote(data.note ?? "Your Google account is disconnected.");
-        await loadStatus();
+        const after = await loadStatus();
+        // Verify the disconnect actually took: if the reloaded
+        // status still shows a connected product, the stored rows
+        // were not removed — say so instead of trusting the success
+        // note (live-test defect, Dec 1, 2026 — the token was
+        // revoked at Google but the rows stayed 'connected').
+        if (after?.some((c) => c.status === "connected")) {
+          setNote(
+            "Disconnect may not have completed — your Google account still shows connected. Try disconnecting again."
+          );
+        }
       } else {
         setNote(data.error ?? "Google could not be disconnected. Nothing was changed.");
       }
@@ -250,7 +292,16 @@ export default function GoogleConnectionsPanel({
         {GOOGLE_PRODUCTS.map((p) => {
           const conn =
             connections?.find((c) => c.product === p.product) ?? null;
-          const label = conn ? conn.label : p.notConnectedLabel;
+          // While the status has not answered yet, say "Checking…"
+          // — never the "Not connected" label for a connection that
+          // may exist. Same when the sign-in could not be verified.
+          const label = conn
+            ? conn.label
+            : statusState === "loading"
+              ? "Checking your Google connection…"
+              : statusState === "unverified"
+                ? "Status could not be verified — sign in again."
+                : p.notConnectedLabel;
           const connected = conn?.status === "connected" && !!conn.connectedAt;
           const granted = conn?.scopes ?? [];
           return (

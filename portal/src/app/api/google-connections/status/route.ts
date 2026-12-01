@@ -14,6 +14,13 @@ import {
 
 export const runtime = "nodejs";
 
+// Next.js caches GET route handlers by default, and this one reads
+// its Authorization header from the raw Request — which does NOT
+// mark it dynamic. Without force-dynamic a stale "not connected"
+// (or a 401) can be served to a signed-in professional who has
+// just connected. This is a live-status endpoint: never cached.
+export const dynamic = "force-dynamic";
+
 export async function GET(req: Request) {
   const caller = await resolveDiyCaller(req);
   if (!caller.ok) {
@@ -30,5 +37,8 @@ export async function GET(req: Request) {
     );
   }
   const status = await buildGoogleConnectionStatus(supabase, caller.accountId);
-  return NextResponse.json({ ok: true, accountId: caller.accountId, ...status }, { status: 200 });
+  return NextResponse.json(
+    { ok: true, accountId: caller.accountId, ...status },
+    { status: 200, headers: { "Cache-Control": "no-store" } }
+  );
 }

@@ -19,12 +19,19 @@ import {
   getGoogleProfileEmail,
   googleOAuthConfig,
   googleServiceClient,
+  loadGoogleConnectionRows,
   saveGoogleTokens,
   verifyGoogleStateCookie,
   type GoogleTokens,
 } from "@/lib/googleOAuth";
 
 export const runtime = "nodejs";
+
+// The callback does the token exchange and redirects — it must
+// never be served from cache (a cached redirect would replay a
+// spent authorization code or a stale error). See the status route
+// for why GET route handlers need this in Next 14.
+export const dynamic = "force-dynamic";
 
 function redirectBack(req: Request, returnTo: string, result: string, detail?: string) {
   const url = new URL(returnTo, req.url);
@@ -74,6 +81,17 @@ export async function GET(req: Request) {
       token_type: "Bearer",
     };
     await saveGoogleTokens(supabase, stored.accountId, tokens, email, exchanged.scope);
+    // Verify the save actually landed before claiming success: a
+    // reconnect that silently fails to store rows must never
+    // redirect with ?google=connected (live-test defect, Dec 1,
+    // 2026 — a second consent flow completed but the stored rows
+    // stayed frozen at the first connect). The panel shows the
+    // error note instead, so the professional retries instead of
+    // trusting a connection that was never stored.
+    const saved = await loadGoogleConnectionRows(supabase, stored.accountId);
+    if (!saved.some((r) => r.status === "connected")) {
+      return redirectBack(req, returnTo, "error", "save");
+    }
     return redirectBack(req, returnTo, "connected");
   } catch {
     return redirectBack(req, returnTo, "error", "exchange");

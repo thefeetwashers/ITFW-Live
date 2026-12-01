@@ -43,6 +43,14 @@
 //      the first assigned case, lets the preparer pick when there
 //      are several, and still passes nulls — keeping the honest
 //      no-case rule — when there are no assigned cases.
+//  11. Case resolution for the assigned preparer (Dec 1, 2026 —
+//      live-test defect): the route read the case with the ANON
+//      client and no session, so RLS matched zero rows for every
+//      case and .single() failed with "Cannot coerce the result to
+//      a single JSON object" — every send failed. The route now
+//      Bearer-verifies the caller, reads with the service-role
+//      client, enforces participation in code, and the composer
+//      sends its session token with preview and send.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
@@ -66,6 +74,7 @@ import {
   LIFECYCLE_TEMPLATE_IDS,
   listComposerTemplates,
   MISSING_DOCUMENT_TEMPLATE_IDS,
+  resolveDashboardEmailCaseAccess,
   resolveSenderSource,
   templateIdForChecklistItem,
   validateComposerInput,
@@ -397,6 +406,81 @@ async function main() {
   check(
     "DashboardEmailComposer is mounted in exactly one place (the preparer dashboard)",
     (dashSrc.match(/<DashboardEmailComposer/g) ?? []).length === 1
+  );
+
+  // 11. Case resolution for the assigned preparer (Dec 1, 2026 —
+  //     live-test defect): the route read the case with the ANON
+  //     client and no session, so RLS matched zero rows for EVERY
+  //     case and .single() failed with "Cannot coerce the result to
+  //     a single JSON object" — every send failed. The route now
+  //     Bearer-verifies the caller, reads with the service-role
+  //     client, and enforces participation in code.
+  const fakeCase = { client_id: "client-1", assigned_provider_id: "prep-1" };
+  check(
+    "assigned preparer can send for their case",
+    resolveDashboardEmailCaseAccess(fakeCase, "prep-1", true).ok === true
+  );
+  check(
+    "assigned preparer can preview for their case",
+    resolveDashboardEmailCaseAccess(fakeCase, "prep-1", false).ok === true
+  );
+  check(
+    "client can preview their own case",
+    resolveDashboardEmailCaseAccess(fakeCase, "client-1", false).ok === true
+  );
+  check(
+    "client cannot send for their own case (only the assigned professional sends)",
+    resolveDashboardEmailCaseAccess(fakeCase, "client-1", true).ok === false
+  );
+  check(
+    "a stranger is not a participant (same answer as a missing case)",
+    resolveDashboardEmailCaseAccess(fakeCase, "stranger-1", false).ok === false &&
+      resolveDashboardEmailCaseAccess(fakeCase, "stranger-1", true).ok === false
+  );
+  check(
+    "a missing case row is not found",
+    resolveDashboardEmailCaseAccess(null, "prep-1", false).ok === false
+  );
+  const emailRouteSrc = readFileSync(join(__dirname, "../src/app/api/dashboard-email/route.ts"), "utf8");
+  check(
+    "dashboard-email route Bearer-verifies the caller before reading the case",
+    emailRouteSrc.includes("resolveDiyCaller(req)") &&
+      emailRouteSrc.includes("if (!caller.ok)")
+  );
+  check(
+    "dashboard-email route reads the case with the service-role client, not the anon client",
+    emailRouteSrc.includes("serviceClient()") &&
+      !emailRouteSrc.includes("getSupabase()") &&
+      emailRouteSrc.includes("SUPABASE_SERVICE_ROLE_KEY")
+  );
+  check(
+    "dashboard-email route uses maybeSingle, never .single(), for the case lookup",
+    emailRouteSrc.includes(".maybeSingle()") &&
+      !/\.from\("cases"\)[\s\S]{0,200}\.single\(\)/.test(emailRouteSrc)
+  );
+  check(
+    "dashboard-email route enforces participation in code (stranger gets 'Case not found')",
+    emailRouteSrc.includes("resolveDashboardEmailCaseAccess") &&
+      emailRouteSrc.includes('error: "Case not found."')
+  );
+  check(
+    "dashboard-email route refuses a send from anyone but the assigned professional",
+    emailRouteSrc.includes("not_assigned") &&
+      emailRouteSrc.includes("Only the professional assigned to this case can send email for it")
+  );
+  check(
+    "dashboard-email route takes the professional id from the verified caller, never the body",
+    emailRouteSrc.includes("const professionalId = caller.accountId;") &&
+      !emailRouteSrc.includes("body.professionalId")
+  );
+  check(
+    "composer sends the session token with preview and send",
+    composerSrc.includes("Authorization: `Bearer ${token}`") &&
+      composerSrc.includes("const token = await sessionToken();")
+  );
+  check(
+    "composer reports the sign-in problem and sends nothing without a token",
+    composerSrc.includes("Sign in first — your login could not be verified. Nothing was sent.")
   );
 
   console.log(`\n${passed}/${passed} assertions passed — no email was sent, no real data used.`);

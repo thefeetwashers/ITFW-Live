@@ -26,6 +26,11 @@ import {
 
 export const runtime = "nodejs";
 
+// The GET form starts the OAuth flow and sets a fresh signed state
+// cookie — a cached response would replay a spent state. POST is
+// never cached, but the GET form needs the same guarantee.
+export const dynamic = "force-dynamic";
+
 async function startConnectResponse(req: Request) {
   const caller = await resolveDiyCaller(req);
   if (!caller.ok) {

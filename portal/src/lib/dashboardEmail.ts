@@ -162,6 +162,40 @@ export function resolveSenderSource(args: {
 }
 
 // ---------------------------------------------------------------------------
+// Case access for the dashboard-email route (Dec 1, 2026 — live-test
+// defect): the route used to read the case with the ANON client and
+// no session at all, so RLS (cases_select: client_id or
+// assigned_provider_id = current_account_id()) matched zero rows for
+// EVERY case and .single() failed with "Cannot coerce the result to
+// a single JSON object". The route now Bearer-verifies the caller and
+// reads with the service-role client, and enforces participation in
+// code here — never by trusting RLS alone, and never by trusting a
+// professionalId from the request body (the verified caller id is
+// the professional). A stranger gets the same "not found" as a
+// missing case, so the route never leaks whether a case exists.
+//   * preview: the caller must be the client or the assigned provider.
+//   * send / save draft: the caller must be the assigned provider.
+// ---------------------------------------------------------------------------
+
+export type DashboardEmailCaseAccess =
+  | { ok: true; role: "client" | "professional" }
+  | { ok: false; reason: "not_found" | "not_participant" | "not_assigned" };
+
+export function resolveDashboardEmailCaseAccess(
+  caseRow: { client_id: string; assigned_provider_id: string | null } | null,
+  callerAccountId: string,
+  forSend: boolean
+): DashboardEmailCaseAccess {
+  if (!caseRow) return { ok: false, reason: "not_found" };
+  const isClient = caseRow.client_id === callerAccountId;
+  const isAssigned =
+    caseRow.assigned_provider_id !== null && caseRow.assigned_provider_id === callerAccountId;
+  if (!isClient && !isAssigned) return { ok: false, reason: "not_participant" };
+  if (forSend && !isAssigned) return { ok: false, reason: "not_assigned" };
+  return { ok: true, role: isAssigned ? "professional" : "client" };
+}
+
+// ---------------------------------------------------------------------------
 // Approval-promise guard + composer validation
 // ---------------------------------------------------------------------------
 

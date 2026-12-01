@@ -41,6 +41,17 @@ type TemplateEntry = {
 
 type Delivery = { channel: string; status: string; detail: string };
 
+// The route Bearer-verifies the caller (Dec 1, 2026 — the old
+// anonymous POST could never resolve a case: RLS matched zero rows
+// for every case). Every POST carries the session token; without
+// one the composer reports the sign-in problem and sends nothing.
+async function sessionToken(): Promise<string | null> {
+  const sb = getSupabase();
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
 export default function DashboardEmailComposer(props: {
   caseId?: string | null;
   professionalId?: string | null;
@@ -140,9 +151,15 @@ export default function DashboardEmailComposer(props: {
           return;
         }
       }
+      const token = await sessionToken();
+      if (!token) {
+        setStatus("Sign in first — your login could not be verified. Nothing was previewed and nothing was sent.");
+        setBusy(false);
+        return;
+      }
       const res = await fetch("/api/dashboard-email", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           caseId: props.caseId,
           templateId: templateId || undefined,
@@ -181,9 +198,15 @@ export default function DashboardEmailComposer(props: {
           return;
         }
       }
+      const token = await sessionToken();
+      if (!token) {
+        setStatus("Sign in first — your login could not be verified. Nothing was sent.");
+        setBusy(false);
+        return;
+      }
       const res = await fetch("/api/dashboard-email", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           caseId: props.caseId,
           professionalId: props.professionalId ?? undefined,

@@ -1327,3 +1327,87 @@ Cloud project + consent screen + OAuth client (founder's Google
 sign-in), set the three env vars in Vercel, run migration 0040
 live, redeploy, then live-connect one professional and test
 Calendar sync + Gmail send + Drive upload.
+
+## §19 Gmail send defects — dashboard-email case lookup, Google status flap, disconnect rows (Dec 1, 2026)
+
+Live re-test Dec 1, 2026 5:33–6:40 AM EST (browser task 763697ec)
+found three defects after the open-case fix (c300342d); all three
+fixed here, code only, no migration needed.
+
+**Defect 1 — every dashboard-email send failed (BLOCKER).** The
+composer loaded the case and offered "My own Gmail (Google — BYO)",
+Send enabled — but clicking Send returned "Case not found: Cannot
+coerce the result to a single JSON object" twice, deterministically.
+Root cause (`portal/src/app/api/dashboard-email/route.ts`): the route
+read the case with `getSupabase()` — the ANON client with no session
+— so `auth.uid()` was NULL, `public.current_account_id()` was NULL,
+and the `cases_select` RLS policy (migration 0001: client_id or
+assigned_provider_id = current_account_id()) matched zero rows for
+EVERY case; `.single()` on zero rows is PostgREST PGRST116. Fix: the
+route Bearer-verifies the caller with `resolveDiyCaller` (same
+pattern as /api/me and the Google routes), reads/writes with the
+SERVICE-ROLE client, and enforces participation in code
+(`resolveDashboardEmailCaseAccess` in `portal/src/lib/dashboardEmail.ts`:
+preview needs client-or-assigned-provider, send/save-draft needs the
+assigned provider; a stranger gets the same "Case not found" as a
+missing case). The professional id used is the VERIFIED caller id —
+a professionalId in the body is never trusted. The case lookup now
+uses `.maybeSingle()`, never `.single()`. The composer
+(`DashboardEmailComposer.tsx`) sends its session token
+(`Authorization: Bearer`) with preview and send, and reports the
+sign-in problem instead of sending without one.
+
+**Defect 2 — status flapped.** GET /api/google-connections/status
+and the panel read "Not connected" on most fresh loads and
+"Connected" only after the page sat idle; a second reconnect
+completed consent but the stored rows stayed frozen. Causes: (a)
+Next 14 caches GET route handlers by default and the status route
+reads its Authorization header from the raw Request, which does not
+mark it dynamic — a stale "not connected" (or 401) could be served;
+(b) the panel rendered the "Not connected" labels while the status
+had not answered yet (and on any load failure), so a slow session
+restore looked like no connection; (c) the callback redirected with
+?google=connected without checking the save landed. Fixes:
+`export const dynamic = "force-dynamic"` + `Cache-Control:
+no-store` on the status route and the legacy GET route, and
+force-dynamic on the connect and callback GET routes; the callback
+re-reads the rows after `saveGoogleTokens` and redirects
+?google=error&google_detail=save when nothing is stored; the panel
+keeps "loading" ("Checking your Google connection…") and
+"unverified" (401 / no session, with a retry once after 2s) distinct
+from "not connected".
+
+**Defect 3 — disconnect left rows.** Disconnect revoked the token
+at Google but 3 google_connections rows stayed 'connected'. Fix:
+the disconnect route re-reads the rows after the delete, retries
+once, and returns an honest 500 (without revoking, so the
+connection is left intact for a retry) while any row remains. The
+panel re-checks status after a disconnect and warns when the
+account still shows connected.
+
+Files changed (portal only): `src/lib/dashboardEmail.ts` (new
+`resolveDashboardEmailCaseAccess`); `src/app/api/dashboard-email/route.ts`
+(Bearer verification + service client + participation check);
+`src/components/comms/DashboardEmailComposer.tsx` (Bearer token on
+preview/send); `src/app/api/google-connections/status/route.ts`,
+`src/app/api/google-connections/route.ts`,
+`src/app/api/google-connections/connect/route.ts`,
+`src/app/api/google-connections/callback/route.ts`
+(force-dynamic; status also no-store; callback verifies the save);
+`src/app/api/google-connections/disconnect/route.ts` (verify-after-
+delete); `src/components/google/GoogleConnectionsPanel.tsx`
+(loading/unverified states, session retry, disconnect warning);
+`scripts/smoke-dashboard-email.ts` (new §11, 14 checks);
+`scripts/smoke-google-connections.ts` (new §18, 11 checks).
+
+Verified Dec 1, 2026 (fake data only): tsc exit 0; build exit 0;
+`scripts/smoke-dashboard-email.ts` **194/194** (was 180);
+`scripts/smoke-google-connections.ts` **72/72** (was 61);
+`scripts/smoke-stripe-connect.ts` 49/49;
+`scripts/smoke-real-cases.ts` 75/75;
+`scripts/smoke-fullstack-sweep.ts` 28/28;
+`scripts/smoke-diy-flow.ts` 201/201. Locked prices 132.
+No migration needed. Live step after push: redeploy, then re-run
+the Gmail send test (dummy preparer + real case, send via BYO
+Gmail, verify arrival FROM the connected Gmail), plus the Calendar
+sync + Drive upload tests still outstanding.
