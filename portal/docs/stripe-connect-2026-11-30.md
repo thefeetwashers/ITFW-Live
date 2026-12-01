@@ -135,3 +135,85 @@ credential step for the founder in Stripe: grant the restricted
 key Connect permission (or replace it with the full secret key).
 That step is NOT part of this build and must not be done by an
 agent.
+
+## UPDATE — Accounts v2 rewrite (Nov 30, 2026, same day)
+
+Live test (browser task 963eefbf, ~6:23 PM EST) proved the key
+fix worked — the v1 permission error (403) was gone — but Stripe
+now REJECTED the v1 call itself with 400
+(req_q6MbCCZpnL5qax): "You tried to create an Accounts v1
+connected account using the legacy `type` field with your
+platform as the losses collector. Use Accounts v2, remove `type`,
+and set `losses_collector` to `stripe`, then retry your request."
+
+What changed (commit to follow — see DEPLOY.md §15):
+- `stripe` SDK 17.5.0 -> **20.4.1 (pinned exact)**. 17.5.0 and
+  18.5.0 have NO v2 accounts surface at runtime; 19.3.1 has the
+  runtime methods but NO TypeScript types for them; 20.4.1 is the
+  smallest version with typed `stripe.v2.core.accounts` +
+  `accountLinks`. Verified by probing each major in /tmp.
+- `createExpressAccount` -> renamed `createConnectAccount`, now
+  calls `stripe.v2.core.accounts.create` with NO `type` field:
+  dashboard "full" (Stripe forbids dashboard=express together
+  with losses_collector=stripe — error
+  account_controller_express_dash_without_application_losses_or_fees;
+  the Managed Risk sample uses dashboard=full), defaults
+  responsibilities fees_collector + losses_collector "stripe"
+  (Managed Risk), identity country US, configuration.merchant
+  with card_payments requested, contact email, metadata
+  account_id. `requirements_collector` is NOT sent (20.4.1's
+  create params do not expose it; Stripe defaults requirements
+  collection to Stripe for Stripe-hosted onboarding). Payouts
+  come with the merchant configuration itself —
+  `stripe_balance.payouts` is not a requestable capability at
+  creation in 20.4.1.
+- `createOnboardingLink` now calls
+  `stripe.v2.core.accountLinks.create` with use_case
+  account_onboarding, configurations ["merchant"], return +
+  refresh URLs.
+- `retrieveConnectAccount` KEEPS the v1 call
+  (`stripe.accounts.retrieve`): Stripe documents that a v2
+  Account id may be passed to a v1 endpoint, which returns the
+  v1-shaped Account — the only shape carrying charges_enabled /
+  payouts_enabled / details_submitted.
+- 403 error message updated: it now names the "Accounts v2"
+  Write permission (code still `stripe_permission`, status 502).
+- Two side effects of the SDK upgrade, both fixed and tested:
+  (1) `getStripe()` apiVersion pinned 2024-12-18.acacia ->
+  2026-02-25.clover (the 20.4.1 default; the old value no longer
+  typechecks). The v1 call shapes the portal uses are unchanged.
+  (2) `applyMonthlyStop` in stripeClient.ts: `iterations` was
+  removed in the 2026-02-25 API version; the replacement is
+  `duration: {interval: "month", interval_count: cycles}` —
+  equal to the old iterations count for the monthly-billed
+  bundle plans this is ever called with. smoke-stripe.ts
+  updated to assert the duration shape (23 assertions).
+
+Verification (Nov 30, 2026, fake credentials only — no real
+Stripe account created):
+- `npx tsc --noEmit` exit 0; `npm run build` exit 0.
+- `scripts/smoke-stripe-connect.ts` **49/49** (was 37; +12 new
+  v2 request-shape assertions, incl. "no legacy type field").
+- `scripts/smoke-stripe.ts` **23/23** (was 22; duration shape).
+- `scripts/smoke-byo-messaging.ts` 46/46;
+  `scripts/smoke-fullstack-sweep.ts` 28/28;
+  `scripts/smoke-webhook-fix.ts` 44/44;
+  `scripts/smoke-diy-flow.ts` 201/201;
+  `scripts/smoke-paywall-interview.ts` 56/56.
+  Locked prices still 132.
+
+## OPEN ITEM — "Accounts v2" Write on the key (founder step)
+
+The portal's restricted key "itfw-live-portal" now has Accounts
+(Read->Write) and Account Links (None->Write), granted Nov 30,
+2026 — but its "Accounts v2" permission is currently
+**Read-only**. After this v2 build ships, the founder must grant
+"Accounts v2" **Write** on the "itfw-live-portal" restricted key
+in Stripe before a real professional can connect (a credential
+step for her, not for an agent). Until then, create will honestly
+answer 502 `stripe_permission` and create nothing.
+
+Also re-prove live after deploy: the $25 DIY checkout was proven
+Nov 30 on the old SDK/apiVersion — re-prove it once on
+stripe 20.4.1 / apiVersion 2026-02-25.clover (checkout session
+creation, no charge), plus the fresh-dummy Connect re-test.

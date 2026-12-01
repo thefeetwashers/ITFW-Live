@@ -1,5 +1,5 @@
 // /stripe/connect/return — Stripe sends the professional back here
-// after Express onboarding.
+// after Stripe-hosted onboarding.
 //
 // The ?account= value in the link is validated against the signed-in
 // caller (GET /api/me): a link for a different account is refused

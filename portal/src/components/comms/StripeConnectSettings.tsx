@@ -1,4 +1,4 @@
-// Connect Stripe — BYO Stripe Connect (Express) for professionals.
+// Connect Stripe — BYO Stripe Connect for professionals.
 //
 // Each document preparer, attorney or DOJ-accredited nonprofit
 // connects their OWN Stripe account and their clients pay them

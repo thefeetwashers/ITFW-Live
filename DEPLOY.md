@@ -1102,3 +1102,54 @@ exit 0 (new routes /api/stripe/connect/create, /api/stripe/connect/status,
 `scripts/smoke-byo-messaging.ts` 46/46; `scripts/smoke-fullstack-sweep.ts`
 28/28; `scripts/smoke-stripe.ts` 22/22 (locked prices still 132). No migration
 was run live and no dashboard setting was changed.
+
+### 15.1 Accounts v2 rewrite — Nov 30, 2026 (same day)
+
+Live test (browser task 963eefbf, ~6:23 PM EST) proved the key
+fix worked (the v1 403 was gone) but Stripe REJECTED the v1 call
+itself with 400: "You tried to create an Accounts v1 connected
+account using the legacy `type` field with your platform as the
+losses collector. Use Accounts v2, remove `type`, and set
+`losses_collector` to `stripe`." Full report appended to
+`portal/docs/stripe-connect-2026-11-30.md` ("UPDATE — Accounts
+v2 rewrite").
+
+Changes: `stripe` SDK 17.5.0 -> **20.4.1 (pinned exact)** —
+smallest version with typed `stripe.v2.core.accounts` +
+`accountLinks` (17.5.0/18.5.0 have no v2 accounts surface;
+19.3.1 has the runtime methods but no types). `createExpressAccount`
+renamed `createConnectAccount`, now `stripe.v2.core.accounts.create`
+with NO `type`: dashboard "full" (Stripe forbids express dashboard
+with losses_collector=stripe), fees/losses collectors "stripe"
+(Managed Risk), identity country US, merchant config with
+card_payments requested, contact email, metadata account_id.
+`createOnboardingLink` now `stripe.v2.core.accountLinks.create`
+(use_case account_onboarding, configurations ["merchant"]).
+`retrieveConnectAccount` KEEPS the v1 retrieve (documented
+interop — the only shape with charges/payouts/details flags).
+403 message now names "Accounts v2" Write. Two SDK-upgrade side
+effects fixed: `getStripe()` apiVersion 2024-12-18.acacia ->
+2026-02-25.clover (20.4.1 default); `applyMonthlyStop`
+`iterations` -> `duration: {interval: "month", interval_count:
+cycles}` (equal for the monthly-billed bundle plans).
+
+Verified Nov 30, 2026 (fake credentials only): tsc exit 0; build
+exit 0; `scripts/smoke-stripe-connect.ts` **49/49** (was 37);
+`scripts/smoke-stripe.ts` **23/23** (was 22);
+`scripts/smoke-byo-messaging.ts` 46/46;
+`scripts/smoke-fullstack-sweep.ts` 28/28;
+`scripts/smoke-webhook-fix.ts` 44/44;
+`scripts/smoke-diy-flow.ts` 201/201;
+`scripts/smoke-paywall-interview.ts` 56/56. Locked prices 132.
+
+**OPEN ITEM — "Accounts v2" Write on the key (founder step):**
+the key now has Accounts Write + Account Links Write, but its
+"Accounts v2" permission is Read-only. After this ships, the
+founder must grant "Accounts v2" Write on "itfw-live-portal" in
+Stripe before a real professional can connect. Until then, create
+honestly answers 502 `stripe_permission`. Also re-prove the $25
+DIY checkout live after deploy (proven Nov 30 on the old
+SDK/apiVersion) plus the fresh-dummy Connect re-test. No migration
+needed for this change (0039 columns already live); no redeploy
+done by this build — push + deploy + re-test are the parent's
+next steps.

@@ -1,12 +1,12 @@
 // /stripe/connect/refresh — Stripe sends the professional back
-// here when Express onboarding was not finished (expired link,
+// here when onboarding was not finished (expired link,
 // closed tab, missing step).
 //
 // The ?account= value in the link is validated against the signed-in
 // caller (GET /api/me): a link for a different account is refused
 // and nothing about that account is shown. The professional can
 // start onboarding again from here — POST /api/stripe/connect/create
-// reuses their existing Express account and returns a fresh
+// reuses their existing connected account and returns a fresh
 // onboarding link. Nothing is created twice for the same
 // professional.
 "use client";

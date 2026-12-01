@@ -1,11 +1,47 @@
-// BYO Stripe Connect (Express) — professionals connect their OWN
-// Stripe account and their clients pay them directly through it.
+// BYO Stripe Connect — professionals connect their OWN Stripe
+// account and their clients pay them directly through it.
 //
 // Built Nov 30, 2026, after Stripe Connect was ENABLED in live mode
-// on the Immigration Stripe account (acct_1UVh7DPfd9SRUcvh, Express,
+// on the Immigration Stripe account (acct_1UVh7DPfd9SRUcvh,
 // business model "Customers pay your merchants, and your merchants
-// pay fees to you"). Direct Express account creation via the Stripe
-// API — NO OAuth client ID is needed, and none is used.
+// pay fees to you"). Direct connected-account creation via the
+// Stripe API — NO OAuth client ID is needed, and none is used.
+//
+// ACCOUNTS v2 (rewritten Nov 30, 2026, same day): the first live
+// test proved the legacy Accounts v1 call is REJECTED for this
+// platform — Stripe 400: "You tried to create an Accounts v1
+// connected account using the legacy `type` field with your platform
+// as the losses collector. Use Accounts v2, remove `type`, and set
+// `losses_collector` to `stripe`." So creation now uses the
+// Accounts v2 API (POST /v2/core/accounts) with NO `type` field:
+//   * dashboard: "full" — NOT "express". Stripe's own API rule
+//     (account_controller_express_dash_without_application_losses_or_fees)
+//     forbids dashboard=express together with losses_collector=stripe;
+//     the Managed Risk sample uses dashboard=full. The platform
+//     profile already says Dashboard experience = Stripe Dashboard.
+//   * defaults.responsibilities: fees_collector "stripe" and
+//     losses_collector "stripe" (Managed Risk — Stripe manages risk
+//     and assumes losses from unrecoverable negative balances).
+//     requirements_collector is NOT sent: stripe-node 20.4.1's
+//     create params do not expose it, and Stripe defaults
+//     requirements collection to Stripe for Stripe-hosted
+//     onboarding (the Managed Risk sample does not set it either).
+//   * configuration.merchant with card_payments requested. (The
+//     v2 merchant configuration itself carries payouts —
+//     stripe_balance.payouts is not a requestable capability at
+//     creation in stripe-node 20.4.1's types, and the v1
+//     `transfers` capability has no merchant equivalent; receiving
+//     transfers would need the separate recipient configuration,
+//     which direct-charge professionals do not need.) Country US,
+//     contact email, and metadata account_id are kept.
+// Account Links use POST /v2/core/account_links with
+// use_case.account_onboarding, configurations ["merchant"].
+// Status retrieve KEEPS the v1 call (stripe.accounts.retrieve):
+// Stripe documents that a v2 Account id may be passed to an
+// Accounts v1 endpoint, which returns a v1-shaped Account with
+// charges_enabled / payouts_enabled / details_submitted — the
+// flags the portal's readiness logic needs. The v2 Account object
+// itself has no such fields.
 //
 // THE MONEY RULE (founder, locked): the platform NEVER holds client
 // money and NEVER takes a cut of professional fees. It earns only its
@@ -27,12 +63,13 @@
 //   * No STRIPE_SECRET_KEY -> 501 "Stripe not configured" —
 //     nothing is created, nothing is claimed.
 //   * Stripe 403 (the portal's restricted key lacks Connect write
+//     permission — on Accounts v2 this is the "Accounts v2" Write
 //     permission) -> 502 stripe_permission, explaining the key needs
-//     Connect permission — never a fake success, never a fallback.
+//     Accounts v2 Write — never a fake success, never a fallback.
 //   * Stripe 401 (key rejected) -> 502 stripe_auth.
 //   * Any other Stripe failure -> 502 with the Stripe error code,
 //     never a fake "connected".
-// No Express account is ever created with a fake/test key in
+// No connected account is ever created with a fake/test key in
 // production code paths — tests use an injected fake client (see
 // scripts/smoke-stripe-connect.ts) and never touch live Stripe.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -93,7 +130,7 @@ export function mapStripeError(err: unknown): ConnectError {
     return {
       ok: false,
       error:
-        "Stripe refused this with a permission error — the portal's Stripe key does not have Connect permission. A founder must grant it in Stripe (a new restricted key with Connect permission, or the full secret key). No Stripe account was created and nothing was connected.",
+        "Stripe refused this with a permission error — the portal's Stripe key does not have Accounts v2 Write permission. A founder must grant 'Accounts v2' Write to the portal's restricted key in Stripe (or use a key with Connect permission). No Stripe account was created and nothing was connected.",
       code: "stripe_permission",
       status: 502,
     };
@@ -223,12 +260,21 @@ export async function getConnectProfile(
 }
 
 /**
- * Create a new Express connected account for one professional.
- * The `client` parameter is for tests only — production callers
- * omit it and the portal's STRIPE_SECRET_KEY is used. No account
- * is created when the key is missing (501) or Stripe refuses (502).
+ * Create a new connected account for one professional, via the
+ * Accounts v2 API (POST /v2/core/accounts). NO legacy `type`
+ * field — Accounts v2 has no `type`; the account is a merchant
+ * account (card payments + payouts) with the full Stripe
+ * Dashboard, Stripe as fees/losses/requirements collector
+ * (Managed Risk — see the file header for why dashboard is
+ * "full" and not "express"). The `client` parameter is for tests
+ * only — production callers omit it and the portal's
+ * STRIPE_SECRET_KEY is used. No account is created when the key
+ * is missing (501) or Stripe refuses (502).
+ *
+ * Requires the portal's restricted key to have "Accounts v2"
+ * Write in Stripe — a 403 here maps to stripe_permission.
  */
-export async function createExpressAccount(
+export async function createConnectAccount(
   email: string | null,
   accountId: string,
   client?: Stripe
@@ -243,13 +289,22 @@ export async function createExpressAccount(
     };
   }
   try {
-    const account = await stripe.accounts.create({
-      type: "express",
-      country: "US",
-      email: email ?? undefined,
-      capabilities: {
-        card_payments: { requested: true },
-        transfers: { requested: true },
+    const account = await stripe.v2.core.accounts.create({
+      contact_email: email ?? undefined,
+      dashboard: "full",
+      identity: { country: "US" },
+      defaults: {
+        responsibilities: {
+          fees_collector: "stripe",
+          losses_collector: "stripe",
+        },
+      },
+      configuration: {
+        merchant: {
+          capabilities: {
+            card_payments: { requested: true },
+          },
+        },
       },
       metadata: { platform: "immigration-niptei", account_id: accountId },
     });
@@ -260,10 +315,14 @@ export async function createExpressAccount(
 }
 
 /**
- * Create an onboarding Account Link for an Express account. The
+ * Create an onboarding Account Link for a connected account, via
+ * the Accounts v2 API (POST /v2/core/account_links). The
  * professional opens this URL (new tab) and Stripe hosts the
  * onboarding — the portal never sees their ID, bank details, or
- * tax information.
+ * tax information. The use_case must name the configurations the
+ * link collects for — ["merchant"], matching the account created
+ * by createConnectAccount — or Stripe refuses with
+ * configs_must_match_to_use_account_links.
  */
 export async function createOnboardingLink(
   stripeAccountId: string,
@@ -280,11 +339,16 @@ export async function createOnboardingLink(
     };
   }
   try {
-    const link = await stripe.accountLinks.create({
+    const link = await stripe.v2.core.accountLinks.create({
       account: stripeAccountId,
-      refresh_url: `${CONNECT_APP_URL}/stripe/connect/refresh?account=${encodeURIComponent(callerAccountId)}`,
-      return_url: `${CONNECT_APP_URL}/stripe/connect/return?account=${encodeURIComponent(callerAccountId)}`,
-      type: "account_onboarding",
+      use_case: {
+        type: "account_onboarding",
+        account_onboarding: {
+          configurations: ["merchant"],
+          refresh_url: `${CONNECT_APP_URL}/stripe/connect/refresh?account=${encodeURIComponent(callerAccountId)}`,
+          return_url: `${CONNECT_APP_URL}/stripe/connect/return?account=${encodeURIComponent(callerAccountId)}`,
+        },
+      },
     });
     return { ok: true, url: link.url };
   } catch (err) {
@@ -293,10 +357,16 @@ export async function createOnboardingLink(
 }
 
 /**
- * Retrieve a connected account LIVE from Stripe. The returned
- * charges/payouts/details flags are the source of truth for
- * whether the professional can be paid — the stored status in
- * the database is only a cache of the last live check.
+ * Retrieve a connected account LIVE from Stripe. This KEEPS the
+ * Accounts v1 call (stripe.accounts.retrieve) on purpose: Stripe
+ * documents that a v2 Account id may be passed to an Accounts v1
+ * endpoint, which returns a v1-shaped Account — the only shape
+ * that carries charges_enabled / payouts_enabled /
+ * details_submitted, the flags the portal's readiness logic
+ * needs. The v2 Account object has no such fields. The returned
+ * flags are the source of truth for whether the professional can
+ * be paid — the stored status in the database is only a cache of
+ * the last live check.
  */
 export async function retrieveConnectAccount(
   stripeAccountId: string,

@@ -1,24 +1,41 @@
-// Smoke test for BYO Stripe Connect (Express) —
+// Smoke test for BYO Stripe Connect —
 // src/lib/stripeConnect.ts + migration 0039 + the three
 // /api/stripe/connect/* routes + return/refresh link validation.
 //
-// Code-level only, FAKE credentials only — no real Express account
-// is ever created, no real Stripe key is ever used, no network call
-// to live Stripe or live Supabase is ever made. Stripe calls are
-// made against an injected FAKE client object (the same injection
-// point applyMonthlyStop uses in lib/stripeClient.ts). Run with:
+// Accounts v2 (Nov 30, 2026): account creation goes through
+// stripe.v2.core.accounts.create (NO legacy `type` field,
+// losses_collector "stripe", dashboard "full", merchant
+// configuration), account links through
+// stripe.v2.core.accountLinks.create (use_case account_onboarding,
+// configurations ["merchant"]), and status retrieve KEEPS the v1
+// call (stripe.accounts.retrieve) — Stripe documents that a v2
+// Account id may be passed to a v1 endpoint, which returns the
+// v1-shaped Account with charges/payouts/details flags.
+//
+// Code-level only, FAKE credentials only — no real connected
+// account is ever created, no real Stripe key is ever used, no
+// network call to live Stripe or live Supabase is ever made.
+// Stripe calls are made against an injected FAKE client object
+// (the same injection point applyMonthlyStop uses in
+// lib/stripeClient.ts). Run with:
 //   npx -y tsx scripts/smoke-stripe-connect.ts
 //
 // Asserts:
-//   1. No STRIPE_SECRET_KEY -> createExpressAccount /
+//   1. No STRIPE_SECRET_KEY -> createConnectAccount /
 //      createOnboardingLink / retrieveConnectAccount all return
 //      501 stripe_not_configured (fail closed, nothing created).
 //   2. Fake client happy path: create returns a fake acct_ id;
 //      onboarding link returns a fake URL containing the return +
 //      refresh paths; retrieve returns charges/payouts flags.
+//   2b. V2 request shape: the create call sends NO `type` field,
+//      dashboard "full", losses_collector + fees_collector
+//      "stripe", identity country US, merchant capability
+//      card_payments requested, contact email, metadata account_id.
+//      The link call sends use_case account_onboarding with
+//      configurations ["merchant"] and both redirect URLs.
 //   3. deriveConnectStatus: charges+payouts -> connected;
 //      anything less -> onboarding_incomplete.
-//   4. Stripe 403 (restricted key without Connect permission) ->
+//   4. Stripe 403 (restricted key without Accounts v2 Write) ->
 //      502 stripe_permission with the key-permission explanation.
 //      Stripe 401 -> 502 stripe_auth. Stripe 404 on retrieve ->
 //      502 stripe_account_not_found.
@@ -43,7 +60,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  createExpressAccount,
+  createConnectAccount,
   createOnboardingLink,
   deriveConnectStatus,
   mapStripeError,
@@ -61,19 +78,13 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = "";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "";
 
-// Fake Stripe client: same method shapes the lib calls, no network.
+// Fake Stripe client: v2 shapes the lib calls (create via
+// v2.core.accounts, link via v2.core.accountLinks, retrieve via
+// the v1 interop call), no network. Records the params each call
+// received so the test can assert the v2 request shape.
 function fakeStripeClient(overrides: Record<string, unknown> = {}) {
+  const seen: { createParams?: Record<string, any>; linkParams?: Record<string, any> } = {};
   const accounts = {
-    create: async () => ({
-      id: "acct_fake1234567890abcd",
-      type: "express",
-      country: "US",
-      email: "pro@example.test",
-      charges_enabled: false,
-      payouts_enabled: false,
-      details_submitted: false,
-      ...(overrides.createResult as Record<string, unknown> | undefined),
-    }),
     retrieve: async () => ({
       id: "acct_fake1234567890abcd",
       charges_enabled: true,
@@ -83,8 +94,32 @@ function fakeStripeClient(overrides: Record<string, unknown> = {}) {
       ...(overrides.retrieveResult as Record<string, unknown> | undefined),
     }),
   };
+  const v2 = {
+    core: {
+      accounts: {
+        create: async (params: Record<string, any>) => {
+          seen.createParams = params;
+          return {
+            id: "acct_fake1234567890abcd",
+            object: "v2.core.account",
+            contact_email: "pro@example.test",
+            ...(overrides.createResult as Record<string, unknown> | undefined),
+          };
+        },
+      },
+      accountLinks: {
+        create: async (params: Record<string, any>) => {
+          seen.linkParams = params;
+          return {
+            url: "https://connect.stripe.com/setup/s/fake-link",
+          };
+        },
+      },
+    },
+  };
   if (overrides.createError) {
-    accounts.create = async () => {
+    v2.core.accounts.create = async (params: Record<string, any>) => {
+      seen.createParams = params;
       throw overrides.createError as Error;
     };
   }
@@ -95,11 +130,8 @@ function fakeStripeClient(overrides: Record<string, unknown> = {}) {
   }
   return {
     accounts,
-    accountLinks: {
-      create: async () => ({
-        url: "https://connect.stripe.com/setup/s/fake-link",
-      }),
-    },
+    v2,
+    _seen: seen,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any;
 }
@@ -124,7 +156,7 @@ async function main() {
 
   // 1) No key -> 501, fail closed.
   console.log("missing Stripe key");
-  const noKeyCreate = await createExpressAccount("pro@example.test", "00000000-0000-0000-0000-000000000001");
+  const noKeyCreate = await createConnectAccount("pro@example.test", "00000000-0000-0000-0000-000000000001");
   check("no key -> create 501 stripe_not_configured", !noKeyCreate.ok && noKeyCreate.status === 501 && noKeyCreate.code === "stripe_not_configured");
   const noKeyLink = await createOnboardingLink("acct_fake1234567890abcd", "00000000-0000-0000-0000-000000000001");
   check("no key -> link 501 stripe_not_configured", !noKeyLink.ok && noKeyLink.status === 501 && noKeyLink.code === "stripe_not_configured");
@@ -134,7 +166,7 @@ async function main() {
   // 2) Fake client happy path.
   console.log("fake client happy path");
   const fake = fakeStripeClient();
-  const created = await createExpressAccount("pro@example.test", "00000000-0000-0000-0000-000000000001", fake);
+  const created = await createConnectAccount("pro@example.test", "00000000-0000-0000-0000-000000000001", fake);
   check("fake create returns fake acct_ id", created.ok && created.accountId === "acct_fake1234567890abcd");
   const link = await createOnboardingLink("acct_fake1234567890abcd", "00000000-0000-0000-0000-000000000001", fake);
   check("fake link returns an onboarding URL", link.ok && link.url.startsWith("https://connect.stripe.com/"));
@@ -142,6 +174,51 @@ async function main() {
   check(
     "fake retrieve returns live flags",
     retrieved.ok && retrieved.account.chargesEnabled && retrieved.account.payoutsEnabled && retrieved.account.detailsSubmitted
+  );
+
+  // 2b) V2 request shape — the exact shape Stripe demands after
+  // the live 400 (no legacy `type`, losses_collector stripe).
+  console.log("v2 request shape");
+  const createParams = fake._seen.createParams as Record<string, any>;
+  check("v2 create sends no legacy type field", createParams !== undefined && !("type" in createParams));
+  check("v2 create dashboard is full (express dashboard forbids stripe losses)", createParams.dashboard === "full");
+  check(
+    "v2 create losses_collector is stripe",
+    createParams.defaults?.responsibilities?.losses_collector === "stripe"
+  );
+  check(
+    "v2 create fees_collector is stripe",
+    createParams.defaults?.responsibilities?.fees_collector === "stripe"
+  );
+  check("v2 create identity country is US", createParams.identity?.country === "US");
+  check(
+    "v2 create requests card_payments capability",
+    createParams.configuration?.merchant?.capabilities?.card_payments?.requested === true
+  );
+  check("v2 create sends the contact email", createParams.contact_email === "pro@example.test");
+  check(
+    "v2 create metadata carries the platform account id",
+    createParams.metadata?.account_id === "00000000-0000-0000-0000-000000000001"
+  );
+  const linkParams = fake._seen.linkParams as Record<string, any>;
+  check(
+    "v2 link use_case is account_onboarding",
+    linkParams?.use_case?.type === "account_onboarding"
+  );
+  check(
+    "v2 link onboarding collects for the merchant configuration",
+    Array.isArray(linkParams?.use_case?.account_onboarding?.configurations) &&
+      linkParams.use_case.account_onboarding.configurations.includes("merchant")
+  );
+  check(
+    "v2 link carries the return URL",
+    typeof linkParams?.use_case?.account_onboarding?.return_url === "string" &&
+      linkParams.use_case.account_onboarding.return_url.includes("/stripe/connect/return")
+  );
+  check(
+    "v2 link carries the refresh URL",
+    typeof linkParams?.use_case?.account_onboarding?.refresh_url === "string" &&
+      linkParams.use_case.account_onboarding.refresh_url.includes("/stripe/connect/refresh")
   );
 
   // 3) Status derivation.
@@ -167,13 +244,13 @@ async function main() {
   console.log("Stripe error mapping");
   const perm = mapStripeError(stripeError(403, "permission_denied"));
   check("403 -> 502 stripe_permission", perm.status === 502 && perm.code === "stripe_permission");
-  check("403 message names the key permission", perm.error.includes("Connect permission"));
+  check("403 message names the Accounts v2 permission", perm.error.includes("Accounts v2"));
   const auth = mapStripeError(stripeError(401, "authentication_required"));
   check("401 -> 502 stripe_auth", auth.status === 502 && auth.code === "stripe_auth");
   const notFound = mapStripeError(stripeError(404, "resource_missing"));
   check("404 -> 502 stripe_account_not_found", notFound.status === 502 && notFound.code === "stripe_account_not_found");
   const fakePerm = fakeStripeClient({ createError: stripeError(403, "permission_denied") });
-  const permCreate = await createExpressAccount("pro@example.test", "00000000-0000-0000-0000-000000000001", fakePerm);
+  const permCreate = await createConnectAccount("pro@example.test", "00000000-0000-0000-0000-000000000001", fakePerm);
   check("create with 403 key -> 502 stripe_permission, nothing created", !permCreate.ok && permCreate.code === "stripe_permission" && permCreate.status === 502);
   const fakeAuth = fakeStripeClient({ retrieveError: stripeError(401, "authentication_required") });
   const authRetrieve = await retrieveConnectAccount("acct_fake1234567890abcd", fakeAuth);

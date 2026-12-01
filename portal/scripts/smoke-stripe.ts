@@ -136,7 +136,11 @@ process.env.STRIPE_WEBHOOK_SECRET = "whsec_FAKE_000000000000000000000000";
 }
 
 // 7) Monthly stop: fake Stripe client records the schedule params.
-console.log("monthly stop — Subscription Schedule iterations");
+// `iterations` was removed in the 2026-02-25 API version (stripe-node
+// 20.4.1); the replacement is `duration: {interval: "month",
+// interval_count: cycles}` — equal to the old iterations count for
+// the monthly-billed bundle plans this is ever called with.
+console.log("monthly stop — Subscription Schedule duration");
 {
   const calls: unknown[] = [];
   const fake = {
@@ -157,13 +161,14 @@ console.log("monthly stop — Subscription Schedule iterations");
   } as never;
   const r6 = await applyMonthlyStop("sub_fake", 6, fake);
   ok("6-cycle stop returns a schedule id", !("error" in r6) && r6.scheduleId === "sub_sched_fake");
-  const p6 = calls[0] as { phases?: { iterations?: number; end_date?: number }[]; end_behavior?: string };
-  ok("6-cycle schedule has iterations 6", p6.phases?.[0]?.iterations === 6);
+  const p6 = calls[0] as { phases?: { duration?: { interval?: string; interval_count?: number }; end_date?: number }[]; end_behavior?: string };
+  ok("6-cycle schedule has duration 6 months", p6.phases?.[0]?.duration?.interval === "month" && p6.phases?.[0]?.duration?.interval_count === 6);
+  ok("6-cycle schedule sets no end_date", p6.phases?.[0]?.end_date === undefined);
   ok("6-cycle schedule end_behavior is cancel", p6.end_behavior === "cancel");
   const r12 = await applyMonthlyStop("sub_fake", 12, fake);
   ok("12-cycle stop returns a schedule id", !("error" in r12));
-  const p12 = calls[1] as { phases?: { iterations?: number }[] };
-  ok("12-cycle schedule has iterations 12", p12.phases?.[0]?.iterations === 12);
+  const p12 = calls[1] as { phases?: { duration?: { interval?: string; interval_count?: number } }[] };
+  ok("12-cycle schedule has duration 12 months", p12.phases?.[0]?.duration?.interval === "month" && p12.phases?.[0]?.duration?.interval_count === 12);
 }
 
 console.log(`\nSMOKE STRIPE: ${passed} assertions passed.`);

@@ -1,11 +1,11 @@
 // POST /api/stripe/connect/create — start BYO Stripe Connect
-// (Express) onboarding for the signed-in professional.
+// onboarding for the signed-in professional.
 //
 // The caller is identified by their Supabase Auth access token
 // (Authorization: Bearer <token>) — never by an account id in the
 // request. Only preparer / attorney / nonprofit roles may connect.
-// Creates a Stripe Express account via the API (no OAuth client
-// ID), stores the acct_ id on the caller's own professional_profiles
+// Creates a Stripe connected account via the Accounts v2 API (no
+// OAuth client ID), stores the acct_ id on the caller's own professional_profiles
 // row (migration 0039), and returns an onboarding Account Link URL
 // that Stripe hosts. The portal never sees the professional's ID,
 // bank details, or tax information.
@@ -21,7 +21,7 @@
 import { NextResponse } from "next/server";
 import {
   CONNECT_ALLOWED_ROLES,
-  createExpressAccount,
+  createConnectAccount,
   createOnboardingLink,
   getConnectProfile,
   getConnectServiceSupabase,
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
   }
 
   if (!stripeAccountId) {
-    const created = await createExpressAccount(caller.email, caller.accountId);
+    const created = await createConnectAccount(caller.email, caller.accountId);
     if (!created.ok) {
       return NextResponse.json(
         { ok: false, error: created.error, code: created.code },

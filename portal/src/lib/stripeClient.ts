@@ -12,7 +12,13 @@ export function getStripe(): Stripe | null {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return null;
   if (!stripeClient) {
-    stripeClient = new Stripe(key, { apiVersion: "2024-12-18.acacia" });
+    // Pinned to the stripe-node 20.4.1 default (2026-02-25.clover).
+    // The SDK upgrade (17.5.0 -> 20.4.1, for Accounts v2) forced
+    // this: the old 2024-12-18.acacia value no longer typechecks.
+    // The v1 call shapes the portal uses are unchanged; the one
+    // behaviour change is in applyMonthlyStop below (iterations ->
+    // duration). Re-prove the live $25 DIY checkout after deploy.
+    stripeClient = new Stripe(key, { apiVersion: "2026-02-25.clover" });
   }
   return stripeClient;
 }
@@ -58,7 +64,11 @@ export async function applyMonthlyStop(
       phases: [
         {
           items: [{ price: priceId, quantity: firstItem.quantity ?? 1 }],
-          iterations: cycles,
+          // `iterations` was removed in the 2026-02-25 API version;
+          // the replacement is `duration`. applyMonthlyStop is only
+          // ever called for MONTHLY-billed bundle plans, so 6 or 12
+          // monthly intervals equal the old 6 or 12 iterations.
+          duration: { interval: "month", interval_count: cycles },
         },
       ],
     });
