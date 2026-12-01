@@ -60,6 +60,17 @@ export default function GoogleConnectionsPanel({
   // said plainly instead of showing the not-connected labels.
   const [statusState, setStatusState] = useState<"loading" | "loaded" | "unverified">("loading");
   const statusRetryRef = useRef(false);
+  // Why the status reads the way it does (from the status route:
+  // which login was checked, how many rows were found). A bare
+  // "Not connected" hid a saved connection for 9+ minutes in the
+  // Dec 1, 2026 live re-test — the panel must say what it checked.
+  const [diagnosis, setDiagnosis] = useState<string | null>(null);
+  const [statusAccountEmail, setStatusAccountEmail] = useState<string | null>(null);
+  const [rowsFound, setRowsFound] = useState<number | null>(null);
+  // After a ?google=connected redirect the rows were just saved,
+  // but the sign-in may still be settling — re-check once after a
+  // short delay when the first read still shows nothing connected.
+  const connectedRetryRef = useRef(false);
 
   const loadStatus = useCallback(async (): Promise<StatusConnection[] | null> => {
     const token = await sessionToken();
@@ -89,9 +100,12 @@ export default function GoogleConnectionsPanel({
         ok?: boolean;
         error?: string;
         accountId?: string;
+        accountEmail?: string | null;
         connections?: StatusConnection[];
         note?: string;
         setupNotDone?: boolean;
+        rowsFound?: number;
+        diagnosis?: string;
       };
       if (res.ok && data.connections) {
         setConnections(data.connections);
@@ -99,19 +113,25 @@ export default function GoogleConnectionsPanel({
         if (data.accountId) setAccountId(data.accountId);
         if (data.setupNotDone) setSetupNotDone(true);
         if (data.note) setNote(data.note);
+        setDiagnosis(typeof data.diagnosis === "string" && data.diagnosis ? data.diagnosis : null);
+        setStatusAccountEmail(typeof data.accountEmail === "string" ? data.accountEmail : null);
+        setRowsFound(typeof data.rowsFound === "number" ? data.rowsFound : null);
         return data.connections;
       }
       if (res.status === 401) {
         setStatusState("unverified");
         setNote("Your sign-in could not be verified — sign in again to see your Google connections.");
+        setDiagnosis(null);
         return null;
       }
       setStatusState("loaded");
       setNote(data.error ?? "Google connection status could not be read.");
+      setDiagnosis(null);
       return null;
     } catch {
       setStatusState("loaded");
       setNote("Could not reach the server. No connection status is shown.");
+      setDiagnosis(null);
       return null;
     }
   }, []);
@@ -139,7 +159,24 @@ export default function GoogleConnectionsPanel({
       const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
       window.history.replaceState(null, "", next);
     }
-    void loadStatus();
+    // After a ?google=connected redirect the rows were just saved
+    // by the callback — if this first read still shows nothing
+    // connected, re-check once after a short delay (the sign-in
+    // may still be settling) instead of leaving a stale
+    // "Not connected" on screen.
+    void loadStatus().then((conns) => {
+      if (
+        result === "connected" &&
+        !connectedRetryRef.current &&
+        conns &&
+        !conns.some((c) => c.status === "connected")
+      ) {
+        connectedRetryRef.current = true;
+        window.setTimeout(() => {
+          void loadStatus();
+        }, 3000);
+      }
+    });
   }, [loadStatus]);
 
   // Resolve the account id from the signed-in session when the page
@@ -356,6 +393,23 @@ export default function GoogleConnectionsPanel({
           </button>
         ) : null}
       </div>
+      {statusState === "loaded" && !anyConnected && !setupNotDone && diagnosis ? (
+        <div className="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p>
+            {statusAccountEmail ? `Status checked for ${statusAccountEmail}. ` : ""}
+            {diagnosis}
+            {rowsFound !== null ? ` (${rowsFound} row${rowsFound === 1 ? "" : "s"} found.)` : ""}
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void loadStatus()}
+            className="mt-2 rounded border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-700 disabled:opacity-50"
+          >
+            Check again
+          </button>
+        </div>
+      ) : null}
       {setupNotDone ? (
         <p className="mt-3 text-sm text-slate-600">{GOOGLE_SETUP_NOT_DONE_NOTE}</p>
       ) : null}

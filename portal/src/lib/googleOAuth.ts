@@ -653,6 +653,20 @@ export async function buildGoogleConnectionStatus(
   note: string;
   scopes: string[];
   setupSteps: string[];
+  /** The account id the rows were read for (the Bearer-verified
+   *  caller) — the panel shows which login the status was read
+   *  for, so a sign-in that is not the account that connected is
+   *  visible instead of a bare "Not connected". */
+  resolvedAccountId: string;
+  /** How many google_connections rows were found for that id. */
+  rowsFound: number;
+  /** Why the status reads the way it does when nothing is
+   *  connected. Empty when at least one product is connected.
+   *  A stored 'connected' row must never read as a bare
+   *  "Not connected" with no reason (live-test defect, Dec 1,
+   *  2026 — the panel said Not connected for 9+ minutes while
+   *  3 connected rows existed, with nothing saying why). */
+  diagnosis: string;
 }> {
   const rows = await loadGoogleConnectionRows(supabase, accountId);
   const byProduct = new Map<string, GoogleConnectionRow>();
@@ -687,6 +701,21 @@ export async function buildGoogleConnectionStatus(
   let tokenValid: boolean | null = null;
   let note = GOOGLE_SETUP_NOT_DONE_NOTE;
   const anyConnected = connections.some((c) => c.status === "connected");
+  const rowsFound = rows.length;
+  // Say WHY nothing is connected instead of a bare label: when a
+  // professional just connected and the panel still reads Not
+  // connected, the first question is whether the status was read
+  // for the account that connected — rowsFound answers it. A
+  // stored connected row reads Connected (the label above); a
+  // zero-row read for a signed-in caller is a different fact from
+  // "never connected", and the panel must show which one it is.
+  let diagnosis = "";
+  if (!setupNotDone && !anyConnected) {
+    diagnosis =
+      rowsFound === 0
+        ? "No Google connection is stored for this login (0 rows found). If you just connected your Google account, use Check again — if it still shows not connected, reconnect from this same login."
+        : "A Google connection is stored for this login, but no product reports connected — reconnect your Google account.";
+  }
   if (setupNotDone) {
     note = GOOGLE_SETUP_NOT_DONE_NOTE;
   } else if (!anyConnected) {
@@ -713,6 +742,9 @@ export async function buildGoogleConnectionStatus(
     note,
     scopes: GOOGLE_REQUESTED_SCOPES,
     setupSteps: GOOGLE_OAUTH_SETUP_STEPS.map((s) => `${s.step}. ${s.title} — ${s.detail}`),
+    resolvedAccountId: accountId,
+    rowsFound,
+    diagnosis,
   };
 }
 

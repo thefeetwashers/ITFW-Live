@@ -38,7 +38,7 @@ export async function GET(req: Request) {
   }
   const status = await buildGoogleConnectionStatus(supabase, caller.accountId);
   return NextResponse.json(
-    { ok: true, accountId: caller.accountId, ...status },
+    { ok: true, accountId: caller.accountId, accountEmail: caller.email ?? null, ...status },
     { status: 200, headers: { "Cache-Control": "no-store" } }
   );
 }

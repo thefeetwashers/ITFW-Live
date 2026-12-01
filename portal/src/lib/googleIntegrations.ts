@@ -146,13 +146,20 @@ export interface GoogleConnection {
   lastCheckedAt: string | null;
 }
 
-/** The honest default: every product starts not connected. */
+/** The honest default: every product starts not connected.
+ *  No scopes are claimed until a row is actually stored: the
+ *  panel renders "Scopes connected" from this list, and the
+ *  defaults used to seed the FULL scope list — so a product that
+ *  was never connected still showed "Scopes connected" next to a
+ *  "Not connected" label (live-test defect, Dec 1, 2026 — the
+ *  panel listed scopes while saying not connected, hiding that
+ *  the status read had found no rows at all). */
 export function defaultGoogleConnections(): GoogleConnection[] {
   return GOOGLE_PRODUCTS.map((p) => ({
     product: p.product,
     status: "not_connected" as const,
     googleAccountEmail: null,
-    scopes: [...p.scopes],
+    scopes: [],
     connectedAt: null,
     lastCheckedAt: null,
   }));

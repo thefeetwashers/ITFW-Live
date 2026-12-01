@@ -78,6 +78,22 @@
 //      force-dynamic + no-store, the callback verifies the save
 //      landed, the disconnect verifies the delete, and the panel
 //      keeps loading/unverified distinct from not-connected.
+//  19. Status read executes (Dec 1, 2026 — final re-test defect):
+//      the panel still read "Not connected" for 9+ minutes while
+//      3 connected rows existed, and listed "Scopes connected"
+//      lines next to the Not connected labels. Proved by execution
+//      (probe, Dec 1, 2026): buildGoogleConnectionStatus returns
+//      "Connected — <email>" when the rows are found for the
+//      queried id, and exactly the live "Not connected" labels
+//      when no rows exist for that id — so the read was finding
+//      zero rows for the resolved login. Fixes: the defaults no
+//      longer seed scopes (a not-connected product must never
+//      show "Scopes connected"); the status payload carries the
+//      resolved account id, rows found and a diagnosis, and the
+//      panel shows it with a Check again button; after a
+//      ?google=connected redirect the panel re-checks once when
+//      the first read still shows nothing connected.
+//  20. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
@@ -91,7 +107,7 @@ process.env.NEXT_PUBLIC_APP_URL = "";
 process.env.MSG_ENCRYPTION_KEY = "";
 
 import * as google from "../src/lib/googleOAuth";
-import { GOOGLE_SCOPES, GOOGLE_OAUTH_SETUP_STEPS } from "../src/lib/googleIntegrations";
+import { GOOGLE_SCOPES, GOOGLE_OAUTH_SETUP_STEPS, defaultGoogleConnections } from "../src/lib/googleIntegrations";
 import { LOCKED_STRIPE_PRICE_COUNT } from "../src/lib/stripePrices";
 
 const file = (p: string) => readFileSync(`${__dirname}/${p}`, "utf8");
@@ -471,7 +487,92 @@ async function main() {
     panel.includes("Disconnect may not have completed") &&
     panel.includes("after?.some((c) => c.status === \"connected\")"));
 
-  // 19. Locked prices untouched.
+  // 19. Status read executes (Dec 1, 2026 — final re-test
+  //     defect): the panel read "Not connected" for 9+ minutes
+  //     while 3 connected rows existed, and listed "Scopes
+  //     connected" lines next to the Not connected labels.
+  //     Executed here with a fake Supabase client (no network, no
+  //     real Google call): stored connected rows for the queried
+  //     id MUST read Connected; no rows for the id MUST read Not
+  //     connected with EMPTY scopes (the old defaults seeded the
+  //     full scope list, so the panel printed "Scopes connected"
+  //     for a product that was never connected); rows stored
+  //     under a DIFFERENT id MUST read Not connected (the status
+  //     is per-account — the live read found zero rows for the
+  //     resolved login). Supabase env is cleared so the internal
+  //     live token check cannot reach a network (it reports
+  //     not_configured and the labels are unaffected — only
+  //     status / labels / scopes / diagnosis are asserted here).
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const STATUS_ACCOUNT_ID = "2e2d36a5-1f5d-43a4-8a82-b3878ced0807";
+  const statusBlob = google.packGoogleTokens({
+    refresh_token: "fake-refresh-token",
+    access_token: "fake-access-token",
+    access_token_expires_at: Date.now() + 3600 * 1000,
+    scope: google.GOOGLE_REQUESTED_SCOPES.join(" "),
+    token_type: "Bearer",
+  });
+  const statusRows = [
+    { product: "calendar", status: "connected", scopes: ["https://www.googleapis.com/auth/calendar.events"], google_account_email: "nipteiapp@gmail.com", connected_at: "2026-12-01T15:33:39.000Z", last_checked_at: "2026-12-01T15:33:39.000Z", enc_tokens: statusBlob },
+    { product: "drive", status: "connected", scopes: ["https://www.googleapis.com/auth/drive.file"], google_account_email: "nipteiapp@gmail.com", connected_at: "2026-12-01T15:33:39.000Z", last_checked_at: "2026-12-01T15:33:39.000Z", enc_tokens: statusBlob },
+    { product: "gmail", status: "connected", scopes: ["https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.readonly"], google_account_email: "nipteiapp@gmail.com", connected_at: "2026-12-01T15:33:39.000Z", last_checked_at: "2026-12-01T15:33:39.000Z", enc_tokens: statusBlob },
+  ];
+  // Fake Supabase client: .from().select().eq("account_id", id)
+  // returns only the rows stored under that id.
+  const fakeStatusClient = (rows: unknown[]) => ({
+    from: () => ({
+      select: () => ({
+        eq: async (_col: string, val: string) => ({
+          data: val === STATUS_ACCOUNT_ID ? rows : [],
+          error: null,
+        }),
+      }),
+    }),
+  });
+  const connectedStatus = await google.buildGoogleConnectionStatus(
+    fakeStatusClient(statusRows) as never,
+    STATUS_ACCOUNT_ID
+  );
+  check("stored connected rows read Connected for all three products",
+    connectedStatus.connections.every((c) => c.status === "connected"));
+  check("stored connected rows label 'Connected — <google account email>'",
+    connectedStatus.connections.every((c) => c.label === "Connected — nipteiapp@gmail.com"));
+  check("stored connected rows report rowsFound 3 + the resolved id",
+    connectedStatus.rowsFound === 3 && connectedStatus.resolvedAccountId === STATUS_ACCOUNT_ID);
+  check("stored connected rows carry no diagnosis",
+    connectedStatus.diagnosis === "");
+  const missingStatus = await google.buildGoogleConnectionStatus(
+    fakeStatusClient([]) as never,
+    STATUS_ACCOUNT_ID
+  );
+  check("no rows for the login reads Not connected for all three products",
+    missingStatus.connections.every((c) => c.status === "not_connected"));
+  check("no rows reads Not connected labels (never a Connected claim)",
+    missingStatus.connections.every((c) => c.label.startsWith("Not connected")));
+  check("no rows carries EMPTY scopes — never 'Scopes connected' for an unconnected product",
+    missingStatus.connections.every((c) => c.scopes.length === 0));
+  check("no rows reports rowsFound 0 + a diagnosis that says so",
+    missingStatus.rowsFound === 0 && missingStatus.diagnosis.includes("0 rows"));
+  const wrongIdStatus = await google.buildGoogleConnectionStatus(
+    fakeStatusClient(statusRows) as never,
+    "00000000-0000-0000-0000-000000000000"
+  );
+  check("rows stored under a different account id read Not connected for the queried login",
+    wrongIdStatus.connections.every((c) => c.status === "not_connected") && wrongIdStatus.rowsFound === 0);
+  check("defaults carry no scopes (a not-connected product claims nothing)",
+    defaultGoogleConnections().every((c) => c.scopes.length === 0));
+  const googleLib = file("../src/lib/googleOAuth.ts");
+  check("status builder returns the resolved id, rows found and a diagnosis",
+    googleLib.includes("resolvedAccountId") && googleLib.includes("rowsFound") && googleLib.includes("diagnosis"));
+  check("status route returns the checked login email",
+    statusRoute.includes("accountEmail"));
+  check("panel shows the diagnosis + which login was checked, with a Check again button",
+    panel.includes("diagnosis") && panel.includes("Status checked for") && panel.includes("Check again"));
+  check("panel re-checks once after a ?google=connected redirect that still reads Not connected",
+    panel.includes("connectedRetryRef") && panel.includes("3000"));
+
+  // 20. Locked prices untouched.
   check("locked Stripe price count is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
 
   console.log(`\n${passed} checks passed.`);

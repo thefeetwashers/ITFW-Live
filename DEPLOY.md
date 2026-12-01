@@ -1411,3 +1411,87 @@ No migration needed. Live step after push: redeploy, then re-run
 the Gmail send test (dummy preparer + real case, send via BYO
 Gmail, verify arrival FROM the connected Gmail), plus the Calendar
 sync + Drive upload tests still outstanding.
+
+## §20 Google status read — "Not connected" while 3 connected rows exist (Dec 1, 2026)
+
+Live re-test #2 (browser task 19897311, Dec 1, 2026 10:20–10:55 AM EST)
+proved the §19 fix did NOT fix the status read: dummy preparer
+"Gmail Final Three" (nipteiapp+gmailfinal3@gmail.com) connected Google
+TWICE (grants 10:33 + 10:37 AM EST, exactly the 4 scopes), Supabase
+verified 3 google_connections rows, status=connected, both times —
+yet the panel flipped to "Not connected" within seconds and stayed
+there across reloads, the second grant and a fresh re-login (9+ min,
+never Connected). The composer therefore offered no "My own Gmail
+(Google — BYO)" sender and no email could be sent. The dashboard-
+email case fix from §19 WAS confirmed at UI level in the same run
+(case 543cd32a shown, composer "Emailing about I-130").
+
+Root cause (proved by EXECUTION, probe /tmp/probe-status.ts, fake
+rows, no network): `buildGoogleConnectionStatus` itself is CORRECT —
+given the 3 stored connected rows for the queried id it returns
+"Connected — nipteiapp@gmail.com" for all three products. Given ZERO
+rows for the queried id it returns exactly the live symptom:
+"Not connected — Google Calendar / Drive / Gmail is not connected."
+So the deployed read was finding zero rows for the account id the
+status route resolved — the read and the callback stored under
+different logins (the panel's Bearer token at status-check time
+resolves to an account with no google_connections rows), while the
+callback stored the rows under the connect-time login. The
+§19 force-dynamic/no-store fix could not cover this: it fixed
+caching, not identity. The production identity divergence itself
+could not be reproduced from code after cleanup (all dummy rows
+deleted, no server logs reachable from this build) — the most
+likely mechanism is the shared-browser session thrash the §19
+report flagged (preparer + client sharing one browser localStorage
+session across tabs/tasks), so the panel's token at status time
+belonged to a different login than the one that connected.
+
+Two REAL defects found in the read path while proving the above,
+both fixed here:
+1. `defaultGoogleConnections()` seeded `scopes: [...p.scopes]` —
+   the panel renders "Scopes connected" from that list, so a product
+   that was NEVER connected still showed "Scopes connected" next to
+   a "Not connected" label. That false line is what made the live
+   failure look like a panel misread instead of a zero-row read.
+   Defaults now carry `scopes: []` — "Scopes connected" only ever
+   shows stored scopes. (The legacy notConnectedPayload inherits
+   the fix.)
+2. The status read failed SILENTLY: a signed-in caller with zero
+   rows got a bare "Not connected" with no indication of WHAT was
+   checked. The status payload now carries `resolvedAccountId`,
+   `rowsFound` and a `diagnosis`; the status route also returns
+   `accountEmail` (the login the status was read for). The panel
+   renders the diagnosis whenever it shows Not connected
+   ("Status checked for <email>. No Google connection is stored
+   for this login (0 rows found). ...") with a Check again button,
+   and re-checks once 3s after a ?google=connected redirect that
+   still reads Not connected. The Disconnect button already renders
+   whenever any product reads connected, so it becomes reachable as
+   soon as the status reads Connected — the §19 disconnect fix can
+   finally be exercised live. The composer needs no change: it gates
+   on gmail status === "connected" and follows the fixed read.
+
+Files changed (portal only): `src/lib/googleIntegrations.ts`
+(defaults carry no scopes); `src/lib/googleOAuth.ts`
+(`buildGoogleConnectionStatus` returns resolvedAccountId /
+rowsFound / diagnosis); `src/app/api/google-connections/status/route.ts`
+(returns accountEmail); `src/components/google/GoogleConnectionsPanel.tsx`
+(diagnosis box + Check again + one delayed re-check after a
+connected redirect); `scripts/smoke-google-connections.ts` (new §19,
+14 checks — the status builder is now EXECUTED with fake rows,
+not just source-checked; prices check renumbered §20).
+
+Verified Dec 1, 2026 (fake data only): tsc exit 0; build exit 0;
+`scripts/smoke-google-connections.ts` **86/86** (was 72);
+`scripts/smoke-dashboard-email.ts` 194/194;
+`scripts/smoke-stripe-connect.ts` 49/49;
+`scripts/smoke-real-cases.ts` 75/75;
+`scripts/smoke-fullstack-sweep.ts` 28/28;
+`scripts/smoke-diy-flow.ts` 201/201. Locked prices 132.
+No migration needed. Live step after push: redeploy, then re-run
+the Gmail send test (dummy preparer + real case, send via BYO
+Gmail, verify arrival FROM the connected Gmail) — and this time
+watch the panel's diagnosis line: if it still reads Not connected
+it will now say which login it checked and how many rows it found,
+which settles the identity question on the spot. Calendar sync +
+Drive upload tests still outstanding after the Gmail send is proven.
