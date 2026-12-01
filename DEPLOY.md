@@ -1495,3 +1495,106 @@ watch the panel's diagnosis line: if it still reads Not connected
 it will now say which login it checked and how many rows it found,
 which settles the identity question on the spot. Calendar sync +
 Drive upload tests still outstanding after the Gmail send is proven.
+
+## §21 Google identity mismatch — failed reads surface + the resolved id is shown (Dec 1, 2026)
+
+Live re-test #3 (Dec 1, 2026, 11:09 AM–12:10 PM EST, browser task
+90b4b85b) proved the §20 diagnosis line worked — and it settled the
+question the other way: the panel said, verbatim, "Status checked
+for nipteiapp+gmailfinal5@gmail.com. No Google connection is stored
+for this login (0 rows found)." — while Supabase HAS 3 rows
+status=connected under account_id d04a2fbd-f859-4f86-960a-8af44029ed6a,
+which IS the preparer's accounts.id (connected_at 16:26:11 UTC,
+refreshed 16:30:54 UTC by a second grant). The preparer's auth.users
+id is 52ef37bc-ab0f-4bcb-8e48-57c7e32866ae — different from accounts.id,
+as it always is (accounts.id is the portal's key; the auth id is
+never a foreign key anywhere).
+
+Root cause — what the code actually says (verified against GitHub
+main, all six Google files byte-identical to local): every route
+already resolves to the SAME canonical id. `resolveDiyCaller`
+(src/lib/diy.ts) maps the Bearer token's auth user to accounts.id
+via accounts.auth_user_id, and connect, status, disconnect, drive,
+calendar and the dashboard-email Gmail sender ALL use it; the
+callback stores under the id the connect route put in the signed
+state cookie (the same resolveDiyCaller result). The schema forbids
+any other reading: accounts.email is unique + not null, and
+accounts.auth_user_id is unique + not null, so there cannot be a
+second accounts row for the same login. The asserted mechanism —
+"the status read resolves to the auth.users id" — is NOT in the
+code. Two runtime causes remain possible for the live symptom, and
+the code could not tell them apart: (a) the panel's Bearer token at
+check time belonged to the OTHER login in the shared browser
+(session thrash — run #1, one login, worked; runs #2–#4, two logins
+in one browser, did not; run #2 flapped Connected after idle), or
+(b) the google_connections read itself failed. What the code DID do
+wrong, either way: `loadGoogleConnectionRows` returned [] on ANY
+read error, so a failed read looked exactly like "no connection"
+— and the panel never showed WHICH account id was resolved, so the
+next test could not distinguish (a) from (b).
+
+Fix (portal only, no migration): (1) `loadGoogleConnectionRows`
+now THROWS on a read error (the raw error is logged server-side so
+Vercel function logs capture it; the thrown message is generic).
+A failed read is not "no connection" anywhere anymore.
+(2) `buildGoogleConnectionStatus` retries the read once (250 ms)
+and surfaces `readError` + a diagnosis that says the read failed;
+the status route passes it through. (3) The panel shows the
+resolved account id (first 8 chars) in the diagnosis box, and a
+distinct read-error state — per-product labels read "Status could
+not be read — try again." instead of "Not connected" when the read
+fails. (4) `getGoogleAccessToken` returns a new `read_error` code
+(never `not_connected`) when the read fails; calendar/drive/
+dashboard-email surface its error text unchanged. (5) The
+dashboard-email Gmail branch records `googleReadError` and fails
+the send with that honest reason. (6) `deleteGoogleConnectionRows`
+tolerates a failed load (rows are still deleted; the token dies
+with them) but returns `loadError`, surfaced in the disconnect
+responses. The calendar list endpoint already caught the throw
+and reports not-connected without blocking the list — unchanged.
+
+Audit of the other per-account reads (same pattern, no change in
+this fix): Stripe Connect maps the auth id to accounts.id the same
+way (stripeConnect.ts); dashboard-email already uses
+resolveDiyCaller + service client. BYO messaging instead trusts a
+client-supplied accountId with NO Bearer verification — a separate
+authorization gap, not the identity mismatch fixed here; not
+changed in this commit.
+
+Files changed (portal only): `src/lib/googleOAuth.ts` (canonical-id
+rule in the header; throwing loader; strict status builder with
+retry + readError; getGoogleAccessToken read_error;
+deleteGoogleConnectionRows loadError);
+`src/app/api/google-connections/callback/route.ts` (verify-read
+fail-closed on a read error);
+`src/app/api/google-connections/disconnect/route.ts` (verify-read
+fail-closed on a read error; loadError in the note);
+`src/app/api/google-connections/route.ts` (legacy disconnect action
+surfaces loadError); `src/app/api/dashboard-email/route.ts`
+(Gmail branch records googleReadError);
+`src/components/google/GoogleConnectionsPanel.tsx` (resolved
+account id + read-error state);
+`scripts/smoke-google-connections.ts` (new §21, 23 checks —
+save/read/disconnect round-trip on an in-memory fake Supabase,
+failing-read and fail-once-then-retry execution, canonical
+resolver asserted in source, Stripe Connect audit; prices check
+renumbered §22).
+
+Verified Dec 1, 2026 (fake data only): tsc exit 0; build exit 0;
+`scripts/smoke-google-connections.ts` **109/109** (was 86);
+`scripts/smoke-dashboard-email.ts` 194/194;
+`scripts/smoke-stripe-connect.ts` 49/49;
+`scripts/smoke-real-cases.ts` 75/75;
+`scripts/smoke-fullstack-sweep.ts` 28/28;
+`scripts/smoke-diy-flow.ts` 201/201. Locked prices 132.
+No migration needed. Live step after push: redeploy, then re-run
+the Gmail send test (dummy preparer + real case, send via BYO
+Gmail, verify arrival FROM the connected Gmail). This time the
+panel's diagnosis shows the resolved account id: if it still
+reads Not connected with rowsFound 0 AND the resolved id is the
+preparer's accounts.id, the read itself is failing (readError
+will say so — check the Vercel function logs for the logged
+error); if the resolved id is a different login's id, it is
+session thrash — use a separate browser profile for the client.
+Calendar sync + Drive upload tests still outstanding after the
+Gmail send is proven.

@@ -67,6 +67,17 @@ export default function GoogleConnectionsPanel({
   const [diagnosis, setDiagnosis] = useState<string | null>(null);
   const [statusAccountEmail, setStatusAccountEmail] = useState<string | null>(null);
   const [rowsFound, setRowsFound] = useState<number | null>(null);
+  // The account id the status was read for (public.accounts.id,
+  // the canonical key — see src/lib/googleOAuth.ts). Shown in the
+  // diagnosis so a status read for the WRONG login is visible
+  // instead of a bare "Not connected" (Dec 1, 2026 live-test
+  // defect: the panel said 0 rows found while 3 connected rows
+  // existed under the preparer's accounts.id).
+  const [resolvedAccountId, setResolvedAccountId] = useState<string | null>(null);
+  // Set when the stored rows could not be read at all — that is
+  // NOT "not connected", and the panel must say so instead of the
+  // Not connected labels.
+  const [readError, setReadError] = useState<string | null>(null);
   // After a ?google=connected redirect the rows were just saved,
   // but the sign-in may still be settling — re-check once after a
   // short delay when the first read still shows nothing connected.
@@ -106,6 +117,8 @@ export default function GoogleConnectionsPanel({
         setupNotDone?: boolean;
         rowsFound?: number;
         diagnosis?: string;
+        readError?: string;
+        resolvedAccountId?: string;
       };
       if (res.ok && data.connections) {
         setConnections(data.connections);
@@ -116,22 +129,30 @@ export default function GoogleConnectionsPanel({
         setDiagnosis(typeof data.diagnosis === "string" && data.diagnosis ? data.diagnosis : null);
         setStatusAccountEmail(typeof data.accountEmail === "string" ? data.accountEmail : null);
         setRowsFound(typeof data.rowsFound === "number" ? data.rowsFound : null);
+        setReadError(typeof data.readError === "string" && data.readError ? data.readError : null);
+        setResolvedAccountId(typeof data.resolvedAccountId === "string" ? data.resolvedAccountId : null);
         return data.connections;
       }
       if (res.status === 401) {
         setStatusState("unverified");
         setNote("Your sign-in could not be verified — sign in again to see your Google connections.");
         setDiagnosis(null);
+        setReadError(null);
+        setResolvedAccountId(null);
         return null;
       }
       setStatusState("loaded");
       setNote(data.error ?? "Google connection status could not be read.");
       setDiagnosis(null);
+      setReadError(null);
+      setResolvedAccountId(null);
       return null;
     } catch {
       setStatusState("loaded");
       setNote("Could not reach the server. No connection status is shown.");
       setDiagnosis(null);
+      setReadError(null);
+      setResolvedAccountId(null);
       return null;
     }
   }, []);
@@ -332,13 +353,20 @@ export default function GoogleConnectionsPanel({
           // While the status has not answered yet, say "Checking…"
           // — never the "Not connected" label for a connection that
           // may exist. Same when the sign-in could not be verified.
-          const label = conn
-            ? conn.label
-            : statusState === "loading"
-              ? "Checking your Google connection…"
-              : statusState === "unverified"
-                ? "Status could not be verified — sign in again."
-                : p.notConnectedLabel;
+          // And when the stored rows could not be READ at all, say
+          // that — never the "Not connected" label for a read
+          // failure (Dec 1, 2026: the read failed silently and the
+          // panel reported "Not connected (0 rows found)" while 3
+          // connected rows existed).
+          const label = readError
+            ? "Status could not be read — try again."
+            : conn
+              ? conn.label
+              : statusState === "loading"
+                ? "Checking your Google connection…"
+                : statusState === "unverified"
+                  ? "Status could not be verified — sign in again."
+                  : p.notConnectedLabel;
           const connected = conn?.status === "connected" && !!conn.connectedAt;
           const granted = conn?.scopes ?? [];
           return (
@@ -398,8 +426,18 @@ export default function GoogleConnectionsPanel({
           <p>
             {statusAccountEmail ? `Status checked for ${statusAccountEmail}. ` : ""}
             {diagnosis}
-            {rowsFound !== null ? ` (${rowsFound} row${rowsFound === 1 ? "" : "s"} found.)` : ""}
+            {rowsFound !== null && !readError ? ` (${rowsFound} row${rowsFound === 1 ? "" : "s"} found.)` : ""}
           </p>
+          {resolvedAccountId ? (
+            <p className="mt-1">
+              Account checked: {resolvedAccountId.slice(0, 8)}… — if this is not the account that connected Google, sign in as that account and check again.
+            </p>
+          ) : null}
+          {readError ? (
+            <p className="mt-1 font-medium">
+              This does not mean you are not connected — the stored connection could not be read. Check again.
+            </p>
+          ) : null}
           <button
             type="button"
             disabled={busy}

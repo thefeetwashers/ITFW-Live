@@ -68,7 +68,8 @@
 //      the setup steps name the OWN Cloud project and forbid reusing
 //      the Florida project 478171819242; step 6 says the token
 //      exchange is BUILT.
-//  17. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
+//  17. (Locked prices check lives at §22 — renumbered when §19
+//      and §21 were added.)
 //  18. Status flap + reconnect + disconnect (Dec 1, 2026 —
 //      live-test defects): the status endpoint read "Not connected"
 //      on most fresh loads and "Connected" only after the page sat
@@ -93,7 +94,30 @@
 //      panel shows it with a Check again button; after a
 //      ?google=connected redirect the panel re-checks once when
 //      the first read still shows nothing connected.
-//  20. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
+//  20. (Locked prices check lives at §22 — renumbered when §19
+//      and §21 were added.)
+//  21. Identity mismatch — failed reads surface + the resolved id
+//      is shown (Dec 1, 2026 — final re-test #3 defect): the panel
+//      said "Not connected (0 rows found)" for
+//      nipteiapp+gmailfinal5@gmail.com while 3 connected rows
+//      existed under that login's accounts.id. Code inspection
+//      + the schema (accounts.email unique, accounts.auth_user_id
+//      unique) prove every route already resolves to the SAME
+//      canonical id — public.accounts.id via resolveDiyCaller —
+//      so the live read either failed silently or ran for the
+//      wrong login, and neither was visible. Fixes: the loader
+//      now THROWS on a read error (a failed read is not "no
+//      connection"); the status builder retries once and surfaces
+//      readError; the panel shows the resolved account id and a
+//      distinct read-error state; getGoogleAccessToken returns
+//      read_error (never not_connected) when the read fails;
+//      disconnect tolerates a failed load but says so. Executed
+//      here with an in-memory fake Supabase (no network): save
+//      under id X then read with X reads Connected; read with Y
+//      reads Not connected; a failing read surfaces readError; a
+//      fail-once read succeeds on retry; disconnect deletes
+//      exactly the rows the save stored.
+//  22. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
@@ -572,7 +596,211 @@ async function main() {
   check("panel re-checks once after a ?google=connected redirect that still reads Not connected",
     panel.includes("connectedRetryRef") && panel.includes("3000"));
 
-  // 20. Locked prices untouched.
+  // 21. Identity mismatch — failed reads surface + the resolved
+  //     id is shown (Dec 1, 2026 — final re-test #3 defect).
+  //     Executed with an in-memory fake Supabase (no network, no
+  //     real Google call): the callback's save (saveGoogleTokens)
+  //     and the status read (buildGoogleConnectionStatus) use the
+  //     same canonical id — public.accounts.id. Save under id X,
+  //     read with X: Connected. Read with a different id Y: Not
+  //     connected (per-account isolation — the status is read for
+  //     the resolved login, never for another account). A read
+  //     that FAILS surfaces readError (never a bare "Not
+  //     connected"); a read that fails once succeeds on the retry.
+  //     Disconnect deletes exactly the rows the save stored.
+  const IDENTITY_ACCOUNT_ID = "d04a2fbd-f859-4f86-960a-8af44029ed6a";
+  const OTHER_ACCOUNT_ID = "52ef37bc-ab0f-4bcb-8e48-57c7e32866ae";
+  process.env.MSG_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  const identityBlob = google.packGoogleTokens({
+    refresh_token: "fake-refresh-token",
+    access_token: "fake-access-token",
+    access_token_expires_at: Date.now() + 3600 * 1000,
+    scope: google.GOOGLE_REQUESTED_SCOPES.join(" "),
+    token_type: "Bearer",
+  });
+  // In-memory google_connections store, keyed `${accountId}:${product}`.
+  const identityStore = new Map<string, Record<string, unknown>>();
+  const identityClient = {
+    from: () => ({
+      select: () => ({
+        eq: async (_col: string, val: string) => ({
+          data: [...identityStore.values()].filter((r) => r.account_id === val),
+          error: null,
+        }),
+      }),
+      upsert: async (row: Record<string, unknown>) => {
+        identityStore.set(`${row.account_id as string}:${row.product as string}`, { ...row });
+        return { error: null };
+      },
+      delete: () => ({
+        eq: async (_col: string, val: string) => {
+          let n = 0;
+          for (const [k, r] of [...identityStore.entries()]) {
+            if (r.account_id === val) {
+              identityStore.delete(k);
+              n += 1;
+            }
+          }
+          return { error: null, count: n };
+        },
+      }),
+    }),
+  };
+  await google.saveGoogleTokens(
+    identityClient as never,
+    IDENTITY_ACCOUNT_ID,
+    {
+      refresh_token: "fake-refresh-token",
+      access_token: "fake-access-token",
+      access_token_expires_at: Date.now() + 3600 * 1000,
+      scope: google.GOOGLE_REQUESTED_SCOPES.join(" "),
+      token_type: "Bearer",
+    },
+    "nipteiapp@gmail.com",
+    google.GOOGLE_REQUESTED_SCOPES.join(" ")
+  );
+  check("callback save stores 3 rows under the preparer's accounts.id",
+    identityStore.size === 3);
+  const identityStatus = await google.buildGoogleConnectionStatus(
+    identityClient as never,
+    IDENTITY_ACCOUNT_ID
+  );
+  check("save under accounts.id X then status read with X reads Connected",
+    identityStatus.connections.every((c) => c.status === "connected"));
+  check("status read with the same id reports rowsFound 3 + no readError",
+    identityStatus.rowsFound === 3 && identityStatus.readError === null && identityStatus.diagnosis === "");
+  const otherIdStatus = await google.buildGoogleConnectionStatus(
+    identityClient as never,
+    OTHER_ACCOUNT_ID
+  );
+  check("status read with a different id reads Not connected (per-account isolation)",
+    otherIdStatus.connections.every((c) => c.status === "not_connected") && otherIdStatus.rowsFound === 0);
+  check("status read with a different id carries no readError (empty is not an error)",
+    otherIdStatus.readError === null);
+  // A read that fails outright: the loader throws, the builder
+  // retries once, then surfaces readError — never a bare
+  // "Not connected (0 rows found)".
+  const failingClient = {
+    from: () => ({
+      select: () => ({
+        eq: async () => ({ data: null, error: { message: "fake read failure" } }),
+      }),
+    }),
+  };
+  const failedStatus = await google.buildGoogleConnectionStatus(
+    failingClient as never,
+    IDENTITY_ACCOUNT_ID
+  );
+  check("a failing read surfaces readError (never a bare Not connected)",
+    failedStatus.readError !== null && failedStatus.readError.includes("could not be read"));
+  check("a failing read carries the read failure in the diagnosis, not '0 rows found'",
+    failedStatus.diagnosis.includes("could not be read") && !failedStatus.diagnosis.includes("0 rows"));
+  check("a failing read claims no product connected",
+    failedStatus.connections.every((c) => c.status === "not_connected"));
+  // A read that fails once then succeeds: the retry lands it.
+  let flakyAttempts = 0;
+  const flakyClient = {
+    from: () => ({
+      select: () => ({
+        eq: async (_col: string, val: string) => {
+          flakyAttempts += 1;
+          if (flakyAttempts === 1) return { data: null, error: { message: "fake read failure" } };
+          return {
+            data: [...identityStore.values()].filter((r) => r.account_id === val),
+            error: null,
+          };
+        },
+      }),
+    }),
+  };
+  const flakyStatus = await google.buildGoogleConnectionStatus(
+    flakyClient as never,
+    IDENTITY_ACCOUNT_ID
+  );
+  check("a read that fails once succeeds on the retry (Connected, no readError)",
+    flakyStatus.connections.every((c) => c.status === "connected") && flakyStatus.readError === null);
+  // Disconnect deletes exactly the rows the callback stored.
+  const deleted = await google.deleteGoogleConnectionRows(
+    identityClient as never,
+    IDENTITY_ACCOUNT_ID
+  );
+  check("disconnect deletes the 3 rows the save stored (rowsDeleted 3, no loadError)",
+    deleted.rowsDeleted === 3 && deleted.loadError === null && identityStore.size === 0);
+  const afterDeleteStatus = await google.buildGoogleConnectionStatus(
+    identityClient as never,
+    IDENTITY_ACCOUNT_ID
+  );
+  check("after disconnect the status read finds 0 rows (no readError)",
+    afterDeleteStatus.rowsFound === 0 && afterDeleteStatus.readError === null);
+  // Disconnect under a different id deletes nothing.
+  await google.saveGoogleTokens(
+    identityClient as never,
+    IDENTITY_ACCOUNT_ID,
+    {
+      refresh_token: "fake-refresh-token",
+      access_token: "fake-access-token",
+      access_token_expires_at: Date.now() + 3600 * 1000,
+      scope: google.GOOGLE_REQUESTED_SCOPES.join(" "),
+      token_type: "Bearer",
+    },
+    "nipteiapp@gmail.com",
+    google.GOOGLE_REQUESTED_SCOPES.join(" ")
+  );
+  const wrongDelete = await google.deleteGoogleConnectionRows(
+    identityClient as never,
+    OTHER_ACCOUNT_ID
+  );
+  check("disconnect under a different id deletes nothing (rowsDeleted 0)",
+    wrongDelete.rowsDeleted === 0 && identityStore.size === 3);
+  // Canonical resolution, asserted in source: every Google route
+  // and every other reader resolves the caller through the ONE
+  // resolver (resolveDiyCaller -> accounts.id); the callback
+  // stores under the id the connect route resolved (state cookie).
+  const calendarRoute = file("../src/app/api/business-tools/calendar/route.ts");
+  const dashboardEmailRoute = file("../src/app/api/dashboard-email/route.ts");
+  check("connect / status / disconnect / drive / calendar / dashboard-email all resolve the caller through resolveDiyCaller (one canonical resolver)",
+    connectRoute.includes("resolveDiyCaller") &&
+    statusRoute.includes("resolveDiyCaller") &&
+    disconnectRoute.includes("resolveDiyCaller") &&
+    driveRoute.includes("resolveDiyCaller") &&
+    calendarRoute.includes("resolveDiyCaller") &&
+    dashboardEmailRoute.includes("resolveDiyCaller"));
+  check("callback stores under the id the connect route resolved (state cookie accountId)",
+    connectRoute.includes("caller.accountId") &&
+    callbackRoute.includes("stored.accountId") &&
+    callbackRoute.includes("saveGoogleTokens(supabase, stored.accountId"));
+  check("save / load / delete all key google_connections by account_id (never the auth id)",
+    googleLib.includes('.eq("account_id", accountId)') &&
+    googleLib.includes("account_id: accountId") &&
+    !googleLib.includes('.eq("auth_user_id"'));
+  check("the loader throws on a read error (never a silent [] that reads as 'not connected')",
+    googleLib.includes('throw new Error("The stored Google connection could not be read.")'));
+  check("the status builder surfaces readError and retries the read once",
+    googleLib.includes("readError") && googleLib.includes("setTimeout(resolve, 250)"));
+  check("getGoogleAccessToken returns read_error (never not_connected) when the read fails",
+    googleLib.includes('"read_error"') &&
+    googleLib.includes("The stored Google connection could not be read (database error)"));
+  check("panel shows the resolved account id in the diagnosis",
+    panel.includes("resolvedAccountId") && panel.includes("Account checked:"));
+  check("panel shows a distinct read-error state (never Not connected labels for a failed read)",
+    panel.includes("readError") && panel.includes("Status could not be read"));
+  check("dashboard-email Gmail branch reports a failed read honestly (googleReadError)",
+    dashboardEmailRoute.includes("googleReadError") &&
+    dashboardEmailRoute.includes("could not be read (database error)"));
+  check("disconnect tolerates a failed load but says so (loadError)",
+    googleLib.includes("loadError") && disconnectRoute.includes("loadError"));
+  // Audit of the other per-account reads (same pattern checked,
+  // no change in this fix): Stripe Connect maps the auth id to
+  // accounts.id the same way (stripeConnect.ts); BYO messaging
+  // instead trusts a client-supplied accountId with no Bearer
+  // verification — a separate authorization gap, not the identity
+  // mismatch fixed here, and not changed in this commit.
+  const stripeConnectLib = file("../src/lib/stripeConnect.ts");
+  check("Stripe Connect resolves the same way (auth id -> accounts.id, never the auth id as the key)",
+    stripeConnectLib.includes('.eq("auth_user_id", userId)') &&
+    stripeConnectLib.includes("accountId: row.id"));
+
+  // 22. Locked prices untouched.
   check("locked Stripe price count is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
 
   console.log(`\n${passed} checks passed.`);

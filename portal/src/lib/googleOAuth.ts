@@ -52,6 +52,28 @@
 //      Google and deletes all three rows. A disconnected account is
 //      fully disconnected — no silent background access afterwards.
 //
+// CANONICAL IDENTITY (Dec 1, 2026 — the live re-test defect):
+//   Every google_connections row is keyed by public.accounts.id
+//   (the account_id column, FK to accounts) — NEVER by the
+//   Supabase Auth user id, NEVER by an email, NEVER by a
+//   professional_profiles id. Every route that reads or writes
+//   these rows resolves the caller through ONE function,
+//   resolveDiyCaller (src/lib/diy.ts), which maps the Bearer
+//   token's auth user to accounts.id via accounts.auth_user_id.
+//   The connect route puts THAT id in the signed state cookie, so
+//   the callback stores under exactly the id the status route,
+//   disconnect, drive, calendar and the dashboard-email Gmail
+//   sender later read with. If two of those ever disagree, the
+//   panel's diagnosis (which login was checked, how many rows
+//   were found, and which account id was resolved) says so — a
+//   stored connection must never read as a bare "Not connected".
+//   A second rule, same defect: a FAILED read of
+//   google_connections is NOT "no connection". loadGoogleConnectionRows
+//   THROWS on a read error (callers catch it and say the read
+//   failed); returning [] on error made a database failure look
+//   exactly like a never-connected account, and the panel reported
+//   "Not connected (0 rows found)" for a connection that existed.
+//
 // ENV VARS (server-only — never NEXT_PUBLIC_, never in code, never
 // in docs): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
 // GOOGLE_REDIRECT_URI. The redirect URI defaults to
@@ -482,6 +504,16 @@ export function unpackGoogleTokens(blob: string | null | undefined): GoogleToken
   }
 }
 
+/** Load every google_connections row for one account (canonical
+ *  key: public.accounts.id — see the header). THROWS on a read
+ *  error: a failed read is NOT "no connection", and returning []
+ *  on error made a database failure look exactly like a
+ *  never-connected account (live-test defect, Dec 1, 2026 — the
+ *  panel reported "Not connected (0 rows found)" while 3 connected
+ *  rows existed). Callers catch the throw and say the read failed.
+ *  The raw error is logged server-side (Vercel function logs) so
+ *  a recurring read failure can be diagnosed; the thrown message
+ *  is generic — no database internals reach the browser. */
 export async function loadGoogleConnectionRows(
   supabase: SupabaseClient,
   accountId: string
@@ -490,7 +522,10 @@ export async function loadGoogleConnectionRows(
     .from("google_connections")
     .select("product, status, scopes, google_account_email, connected_at, last_checked_at, enc_tokens")
     .eq("account_id", accountId);
-  if (error || !data) return [];
+  if (error || !data) {
+    console.error("google_connections read failed for account", accountId, error);
+    throw new Error("The stored Google connection could not be read.");
+  }
   return data as unknown as GoogleConnectionRow[];
 }
 
@@ -529,12 +564,22 @@ export async function saveGoogleTokens(
 
 /** Delete every google_connections row for the account (disconnect).
  *  Returns the refresh token that was stored, so the caller can
- *  revoke it at Google first. */
+ *  revoke it at Google first. A failed LOAD does not block the
+ *  delete — the rows are still removed (the token dies with them)
+ *  — but the refresh token is then unknown, so Google revocation
+ *  is skipped and loadError says so honestly. */
 export async function deleteGoogleConnectionRows(
   supabase: SupabaseClient,
   accountId: string
-): Promise<{ refreshToken: string | null; rowsDeleted: number }> {
-  const rows = await loadGoogleConnectionRows(supabase, accountId);
+): Promise<{ refreshToken: string | null; rowsDeleted: number; loadError: string | null }> {
+  let rows: GoogleConnectionRow[] = [];
+  let loadError: string | null = null;
+  try {
+    rows = await loadGoogleConnectionRows(supabase, accountId);
+  } catch {
+    loadError =
+      "The stored Google credentials could not be read, so the token could not be revoked at Google — the stored rows were still deleted, so the token can never be used again.";
+  }
   let refreshToken: string | null = null;
   for (const row of rows) {
     const tokens = unpackGoogleTokens(row.enc_tokens);
@@ -545,7 +590,7 @@ export async function deleteGoogleConnectionRows(
     .delete({ count: "exact" })
     .eq("account_id", accountId);
   if (error) throw new Error("The Google connection could not be removed.");
-  return { refreshToken, rowsDeleted: count ?? 0 };
+  return { refreshToken, rowsDeleted: count ?? 0, loadError };
 }
 
 // ---------------------------------------------------------------------------
@@ -554,7 +599,7 @@ export async function deleteGoogleConnectionRows(
 
 export type GoogleAccessTokenResult =
   | { ok: true; accessToken: string; googleAccountEmail: string | null }
-  | { ok: false; code: "not_connected" | "reconnect_needed" | "not_configured"; error: string };
+  | { ok: false; code: "not_connected" | "reconnect_needed" | "not_configured" | "read_error"; error: string };
 
 const ACCESS_TOKEN_SKEW_MS = 60 * 1000;
 
@@ -578,7 +623,23 @@ export async function getGoogleAccessToken(
       error: "Supabase is not connected, so the stored Google connection could not be read. Nothing was sent.",
     };
   }
-  const rows = await loadGoogleConnectionRows(supabase, accountId);
+  // A failed READ is not "not connected" — it is a read error.
+  // loadGoogleConnectionRows throws on error (see above); a dead
+  // token is reconnect_needed, a missing row is not_connected, and
+  // a read that fails is read_error. Callers surface token.error,
+  // so the distinction reaches the user instead of a misleading
+  // "not connected".
+  let rows: GoogleConnectionRow[];
+  try {
+    rows = await loadGoogleConnectionRows(supabase, accountId);
+  } catch {
+    return {
+      ok: false,
+      code: "read_error",
+      error:
+        "The stored Google connection could not be read (database error) — nothing was sent. Try again; if it keeps failing, reconnect your Google account.",
+    };
+  }
   const row = rows.find((r) => r.product === product) ?? rows.find((r) => r.enc_tokens);
   if (!row || row.status !== "connected") {
     return {
@@ -667,8 +728,30 @@ export async function buildGoogleConnectionStatus(
    *  2026 — the panel said Not connected for 9+ minutes while
    *  3 connected rows existed, with nothing saying why). */
   diagnosis: string;
+  /** Set when the stored rows could NOT be read at all (the
+   *  database read failed). That is NOT "not connected" — the
+   *  rows may exist and the read may have failed — so the panel
+   *  must show this instead of the Not connected labels. Null
+   *  when the read succeeded (even when it found zero rows). */
+  readError: string | null;
 }> {
-  const rows = await loadGoogleConnectionRows(supabase, accountId);
+  // One retry: a transient database/pooler error must not turn a
+  // stored connection into "Not connected". loadGoogleConnectionRows
+  // throws on a read error (see above) — a persistent failure is
+  // surfaced as readError, never as zero rows.
+  let rows: GoogleConnectionRow[] = [];
+  let readError: string | null = null;
+  try {
+    rows = await loadGoogleConnectionRows(supabase, accountId);
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    try {
+      rows = await loadGoogleConnectionRows(supabase, accountId);
+    } catch {
+      readError =
+        "The stored Google connection could not be read (database error). This does not mean you are not connected — use Check again.";
+    }
+  }
   const byProduct = new Map<string, GoogleConnectionRow>();
   for (const row of rows) byProduct.set(row.product, row);
   const connections: GoogleStatusConnection[] = defaultGoogleConnections().map((d) => {
@@ -710,7 +793,13 @@ export async function buildGoogleConnectionStatus(
   // zero-row read for a signed-in caller is a different fact from
   // "never connected", and the panel must show which one it is.
   let diagnosis = "";
-  if (!setupNotDone && !anyConnected) {
+  if (readError) {
+    // The read failed — the rows may exist. Saying "0 rows found"
+    // here would repeat the Dec 1, 2026 defect (a failed read
+    // reported as no connection). The panel shows this instead of
+    // the Not connected labels.
+    diagnosis = readError;
+  } else if (!setupNotDone && !anyConnected) {
     diagnosis =
       rowsFound === 0
         ? "No Google connection is stored for this login (0 rows found). If you just connected your Google account, use Check again — if it still shows not connected, reconnect from this same login."
@@ -718,6 +807,8 @@ export async function buildGoogleConnectionStatus(
   }
   if (setupNotDone) {
     note = GOOGLE_SETUP_NOT_DONE_NOTE;
+  } else if (readError) {
+    note = "Google connection status could not be read — try again.";
   } else if (!anyConnected) {
     note = "Google is not connected yet — connect your own Google account below.";
   } else {
@@ -745,6 +836,7 @@ export async function buildGoogleConnectionStatus(
     resolvedAccountId: accountId,
     rowsFound,
     diagnosis,
+    readError,
   };
 }
 

@@ -87,8 +87,17 @@ export async function GET(req: Request) {
     // 2026 — a second consent flow completed but the stored rows
     // stayed frozen at the first connect). The panel shows the
     // error note instead, so the professional retries instead of
-    // trusting a connection that was never stored.
-    const saved = await loadGoogleConnectionRows(supabase, stored.accountId);
+    // trusting a connection that was never stored. A READ error
+    // lands here too (loadGoogleConnectionRows throws on a failed
+    // read — the save may have succeeded, but it cannot be
+    // verified, so the connection is not claimed; retrying
+    // connect upserts the same rows).
+    let saved: Awaited<ReturnType<typeof loadGoogleConnectionRows>> = [];
+    try {
+      saved = await loadGoogleConnectionRows(supabase, stored.accountId);
+    } catch {
+      return redirectBack(req, returnTo, "error", "save");
+    }
     if (!saved.some((r) => r.status === "connected")) {
       return redirectBack(req, returnTo, "error", "save");
     }

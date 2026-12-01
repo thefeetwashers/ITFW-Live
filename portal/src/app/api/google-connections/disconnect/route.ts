@@ -38,16 +38,45 @@ export async function POST(req: Request) {
       { status: 501 }
     );
   }
-  const { refreshToken, rowsDeleted } = await deleteGoogleConnectionRows(
+  const { refreshToken, rowsDeleted, loadError } = await deleteGoogleConnectionRows(
     supabase,
     caller.accountId
   );
   // Verify the delete actually took: re-read the rows, retry once,
-  // and refuse to claim success while any row remains.
-  let remaining = await loadGoogleConnectionRows(supabase, caller.accountId);
+  // and refuse to claim success while any row remains. A read that
+  // FAILS is also a failure — the removal cannot be verified, so
+  // nothing is revoked and nothing is claimed disconnected
+  // (loadGoogleConnectionRows throws on a read error; a failed
+  // read is not "no rows remain").
+  let remaining: Awaited<ReturnType<typeof loadGoogleConnectionRows>> = [];
+  try {
+    remaining = await loadGoogleConnectionRows(supabase, caller.accountId);
+  } catch {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          "Your Google connection could not be verified as removed — the stored rows could not be read. Nothing was revoked and nothing was claimed disconnected. Try disconnecting again.",
+        rowsRemaining: null,
+      },
+      { status: 500 }
+    );
+  }
   if (remaining.length > 0) {
     await deleteGoogleConnectionRows(supabase, caller.accountId);
-    remaining = await loadGoogleConnectionRows(supabase, caller.accountId);
+    try {
+      remaining = await loadGoogleConnectionRows(supabase, caller.accountId);
+    } catch {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Your Google connection could not be verified as removed — the stored rows could not be read. Nothing was revoked and nothing was claimed disconnected. Try disconnecting again.",
+          rowsRemaining: null,
+        },
+        { status: 500 }
+      );
+    }
   }
   if (remaining.length > 0) {
     return NextResponse.json(
@@ -68,8 +97,10 @@ export async function POST(req: Request) {
     disconnected: true,
     rowsDeleted,
     revokedAtGoogle: revoked,
-    note: revoked
-      ? "Your Google account is disconnected and the token was revoked at Google."
-      : "Your Google account is disconnected. The stored token was deleted, so it can never be used again.",
+    note:
+      (revoked
+        ? "Your Google account is disconnected and the token was revoked at Google."
+        : "Your Google account is disconnected. The stored token was deleted, so it can never be used again.") +
+      (loadError ? ` ${loadError}` : ""),
   });
 }

@@ -234,7 +234,7 @@ export async function POST(req: Request) {
         { status: 501 }
       );
     }
-    const { refreshToken, rowsDeleted } = await deleteGoogleConnectionRows(service, caller.accountId);
+    const { refreshToken, rowsDeleted, loadError } = await deleteGoogleConnectionRows(service, caller.accountId);
     let revoked = false;
     if (refreshToken) revoked = await revokeGoogleToken(refreshToken);
     return NextResponse.json({
@@ -242,7 +242,9 @@ export async function POST(req: Request) {
       disconnected: true,
       rowsDeleted,
       revokedAtGoogle: revoked,
-      note: "Your Google account is disconnected.",
+      note:
+        "Your Google account is disconnected." +
+        (loadError ? ` ${loadError}` : ""),
     });
   }
 

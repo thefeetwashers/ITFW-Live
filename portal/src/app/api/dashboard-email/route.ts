@@ -354,6 +354,13 @@ export async function POST(req: Request) {
   // is checked again at send time).
   let byo: ByoProviderState | null = null;
   let google: { connected: boolean } | null = null;
+  // A failed READ of google_connections is not "not connected" —
+  // loadGoogleConnectionRows throws on a read error (Dec 1, 2026:
+  // the status read reported "Not connected (0 rows found)" while
+  // 3 connected rows existed). Record it and fail the send with
+  // the honest reason below, instead of resolving the sender as
+  // unusable for the wrong reason.
+  let googleReadError: string | null = null;
   if (senderSource === "byo_google_gmail" && professionalId) {
     const service = googleServiceClient();
     if (service) {
@@ -364,6 +371,8 @@ export async function POST(req: Request) {
         };
       } catch {
         google = { connected: false };
+        googleReadError =
+          "Your Gmail connection could not be read (database error) — nothing was sent by email. Try again; if it keeps failing, reconnect your Google account.";
       }
     }
   }
@@ -439,6 +448,9 @@ export async function POST(req: Request) {
     warnings.push(emailDetail);
   } else if (!emailAllowed) {
     emailDetail = `Client chose ${clientPreference} notifications, so no email was sent. The in-app copy above is how they see this message.`;
+  } else if (googleReadError) {
+    emailDetail = googleReadError;
+    warnings.push(emailDetail);
   } else if (!resolved.usable) {
     emailDetail = resolved.reason ?? "Email sender is not configured. Nothing was sent by email.";
   } else if (resolved.source === "byo_google_gmail") {
