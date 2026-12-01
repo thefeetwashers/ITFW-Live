@@ -32,6 +32,9 @@
 //   8. BYO sender resolution: platform SES is the default; a BYO
 //      source with no connected provider is unusable (never a fake
 //      "sent"); connected + test-passed is usable.
+//   9. Google Gmail sender (Dec 1, 2026): byo_google_gmail resolves
+//      usable only when Gmail is connected, and the composer offers
+//      the option only after its live status check says connected.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
@@ -311,6 +314,44 @@ async function main() {
   check("dashboardEmail.ts does not import @aws-sdk/client-ses", !engineSrc.includes("@aws-sdk/client-ses"));
   const composerSrc = readFileSync(join(__dirname, "../src/components/comms/DashboardEmailComposer.tsx"), "utf8");
   check("composer component does not import the SES sender", !composerSrc.includes("@/lib/email") && !composerSrc.includes("@aws-sdk"));
+
+  // 9. Google Gmail sender (Dec 1, 2026 — live-test gap fix):
+  //    the route resolves byo_google_gmail only when Gmail is
+  //    connected, and the composer offers it only after a live
+  //    status check says Gmail is connected — never otherwise.
+  check(
+    "byo_google_gmail usable when Gmail connected",
+    resolveSenderSource({ requested: "byo_google_gmail", byo: null, google: { connected: true } }).usable === true
+  );
+  check(
+    "byo_google_gmail unusable when Gmail not connected",
+    resolveSenderSource({ requested: "byo_google_gmail", byo: null, google: { connected: false } }).usable === false
+  );
+  check(
+    "byo_google_gmail unusable with no Google state at all",
+    resolveSenderSource({ requested: "byo_google_gmail", byo: null }).usable === false
+  );
+  check(
+    "composer lists the Gmail sender option",
+    composerSrc.includes('value="byo_google_gmail"') &&
+      composerSrc.includes("My own Gmail (Google — BYO)")
+  );
+  check(
+    "composer gates the Gmail sender on the live status check",
+    composerSrc.includes("/api/google-connections/status") &&
+      composerSrc.includes('c.product === "gmail"') &&
+      composerSrc.includes('gmail?.status === "connected"')
+  );
+  check(
+    "composer only renders the Gmail option when connected",
+    composerSrc.includes("{gmailConnected ? (") &&
+      composerSrc.includes('value="byo_google_gmail"')
+  );
+  check(
+    "composer falls back to platform SES if Gmail disconnects after being picked",
+    composerSrc.includes('senderSource === "byo_google_gmail"') &&
+      composerSrc.includes('setSenderSource("platform_ses")')
+  );
 
   console.log(`\n${passed}/${passed} assertions passed — no email was sent, no real data used.`);
 }

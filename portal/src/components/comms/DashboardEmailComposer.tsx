@@ -13,6 +13,12 @@
 //     connected returns an honest not_configured — the UI shows the
 //     per-channel delivery status the API returns, never a success it
 //     did not earn.
+//   * "My own Gmail (Google — BYO)" appears ONLY when the
+//     professional's Gmail is actually connected (live check via
+//     GET /api/google-connections/status, Bearer-verified). When
+//     Gmail is not connected the option is not shown at all — never
+//     a fake sender choice. The route already sends via the
+//     connected Gmail when that sender is chosen.
 //   * Legal-content drafts (cover letters, RFE / deadline / interview
 //     drafts) show the attorney-review label and require the checkbox
 //     before Send enables.
@@ -22,6 +28,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getSupabase } from "@/lib/supabase";
 
 type TemplateEntry = {
   kind: "draft_email" | "cover_letter";
@@ -47,6 +54,8 @@ export default function DashboardEmailComposer(props: {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [senderSource, setSenderSource] = useState("platform_ses");
+  const [gmailConnected, setGmailConnected] = useState(false);
+  const [gmailAccountEmail, setGmailAccountEmail] = useState<string | null>(null);
   const [attorneyConfirmed, setAttorneyConfirmed] = useState(false);
   const [varsJson, setVarsJson] = useState("");
   const [status, setStatus] = useState<string | null>(null);
@@ -73,6 +82,48 @@ export default function DashboardEmailComposer(props: {
       cancelled = true;
     };
   }, []);
+
+  // Live Gmail check: the "My own Gmail (Google — BYO)" sender is
+  // offered ONLY when the professional's Gmail is actually connected
+  // right now. Any failure (signed out, no token, route error) leaves
+  // the option hidden — never a sender choice that cannot send.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const sb = getSupabase();
+        if (!sb) return;
+        const { data } = await sb.auth.getSession();
+        const token = data.session?.access_token ?? null;
+        if (!token) return;
+        const res = await fetch("/api/google-connections/status", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || cancelled) return;
+        const j = (await res.json()) as {
+          connections?: Array<{ product?: string; status?: string; googleAccountEmail?: string | null }>;
+        };
+        const gmail = (j.connections ?? []).find((c) => c.product === "gmail");
+        if (gmail?.status === "connected") {
+          setGmailConnected(true);
+          setGmailAccountEmail(gmail.googleAccountEmail ?? null);
+        }
+      } catch {
+        // Status unreadable — the Gmail sender stays hidden.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // If Gmail was disconnected after being picked, fall back to the
+  // platform sender instead of holding a sender that cannot send.
+  useEffect(() => {
+    if (!gmailConnected && senderSource === "byo_google_gmail") {
+      setSenderSource("platform_ses");
+    }
+  }, [gmailConnected, senderSource]);
 
   async function preview() {
     setBusy(true);
@@ -282,8 +333,20 @@ export default function DashboardEmailComposer(props: {
           <option value="platform_ses">Platform email (AWS SES — updates@niptei.com)</option>
           <option value="byo_resend">My own email (Resend — BYO, must be connected + tested)</option>
           <option value="byo_aws_ses">My own email (AWS SES — BYO, must be connected + tested)</option>
+          {gmailConnected ? (
+            <option value="byo_google_gmail">My own Gmail (Google — BYO)</option>
+          ) : null}
         </select>
       </label>
+      {gmailConnected ? (
+        <p className="mt-1 text-xs text-slate-500">
+          Your Gmail is connected{gmailAccountEmail ? ` (${gmailAccountEmail})` : ""} — sends from your own Gmail account.
+        </p>
+      ) : (
+        <p className="mt-1 text-xs text-slate-500">
+          Connect your Google account in Google settings to send from your own Gmail.
+        </p>
+      )}
 
       {needsReview ? (
         <label className="mt-4 flex items-start gap-2 text-sm">
