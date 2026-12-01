@@ -35,6 +35,14 @@
 //   9. Google Gmail sender (Dec 1, 2026): byo_google_gmail resolves
 //      usable only when Gmail is connected, and the composer offers
 //      the option only after its live status check says connected.
+//  10. Open case into the composer (Dec 1, 2026 — live-test defect):
+//      the preparer dashboard rendered the composer with hardcoded
+//      caseId={null} / professionalId={null}, so Send could never
+//      enable. It now fetches its assigned cases from /api/my-cases
+//      (which also returns the professional's account id), opens
+//      the first assigned case, lets the preparer pick when there
+//      are several, and still passes nulls — keeping the honest
+//      no-case rule — when there are no assigned cases.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
@@ -351,6 +359,44 @@ async function main() {
     "composer falls back to platform SES if Gmail disconnects after being picked",
     composerSrc.includes('senderSource === "byo_google_gmail"') &&
       composerSrc.includes('setSenderSource("platform_ses")')
+  );
+
+  // 10. Open case into the composer (Dec 1, 2026 — live-test
+  //     defect): the preparer dashboard hardcoded caseId={null} /
+  //     professionalId={null}, so the composer could never send.
+  const dashSrc = readFileSync(join(__dirname, "../src/components/preparer/PreparerDashboard.tsx"), "utf8");
+  check(
+    "preparer dashboard no longer passes hardcoded nulls to the composer",
+    !dashSrc.includes("caseId={null}") && !dashSrc.includes("professionalId={null}")
+  );
+  check(
+    "preparer dashboard loads its assigned cases from /api/my-cases",
+    dashSrc.includes('fetch("/api/my-cases"') && dashSrc.includes("accountId")
+  );
+  check(
+    "preparer dashboard passes the open case id into the composer",
+    dashSrc.includes("caseId={openCaseId}")
+  );
+  check(
+    "preparer dashboard passes the professional account id into the composer",
+    dashSrc.includes("professionalId={professionalId}")
+  );
+  check(
+    "preparer dashboard opens the first assigned case by default (null when none)",
+    dashSrc.includes("setOpenCaseId(cases[0]?.id ?? null)")
+  );
+  check(
+    "preparer dashboard lets the preparer pick the open case when there are several",
+    dashSrc.includes("assignedCases.length > 1") && dashSrc.includes("setOpenCaseId(e.target.value")
+  );
+  check(
+    "composer still keeps the honest no-case rule when no case is loaded",
+    composerSrc.includes("No open case is loaded here yet") &&
+      composerSrc.includes("disabled={busy || !hasRealCase")
+  );
+  check(
+    "DashboardEmailComposer is mounted in exactly one place (the preparer dashboard)",
+    (dashSrc.match(/<DashboardEmailComposer/g) ?? []).length === 1
   );
 
   console.log(`\n${passed}/${passed} assertions passed — no email was sent, no real data used.`);

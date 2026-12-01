@@ -3,7 +3,9 @@
 // Supabase is connected; the banner in the page states that.
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getSupabase } from "@/lib/supabase";
+import type { MyCaseSummary } from "@/lib/caseReadiness";
 import ClientIdentityCard from "@/components/preparer/ClientIdentityCard";
 import BillingPipeline from "@/components/preparer/BillingPipeline";
 import AgencyNumberHub from "@/components/preparer/AgencyNumberHub";
@@ -69,6 +71,58 @@ const TABS: { id: TabId; label: string }[] = [
 
 export default function PreparerDashboard() {
   const [tab, setTab] = useState<TabId>("command");
+
+  // Open case for the Communication Hub email composer (Dec 1, 2026
+  // fix): the composer was rendered with hardcoded null ids, so Send
+  // could never enable — the live Gmail test proved every UI path
+  // failed to load a case into it.
+  // The assigned cases come from the same GET /api/my-cases the
+  // AssignedCasesSection above this dashboard uses (one extra fetch
+  // here — the page mounts the two as siblings with no shared
+  // state). The first assigned case is the open one; with several
+  // cases the preparer picks one in the small selector on the
+  // communicate tab. No cases (or fetch failed / signed out) → the
+  // ids stay null and the composer keeps its honest "needs a real
+  // open case" message — no fake case is ever passed.
+  const [assignedCases, setAssignedCases] = useState<MyCaseSummary[]>([]);
+  const [openCaseId, setOpenCaseId] = useState<string | null>(null);
+  const [professionalId, setProfessionalId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const sb = getSupabase();
+      if (!sb) return;
+      const { data } = await sb.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      try {
+        const res = await fetch("/api/my-cases", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const body = (await res.json()) as {
+          ok?: boolean;
+          accountId?: string;
+          cases?: MyCaseSummary[];
+        };
+        if (cancelled || !res.ok || !body.ok) return;
+        setProfessionalId(typeof body.accountId === "string" ? body.accountId : null);
+        const cases = Array.isArray(body.cases) ? body.cases : [];
+        setAssignedCases(cases);
+        setOpenCaseId(cases[0]?.id ?? null);
+      } catch {
+        // Cases unreadable — the composer keeps its honest no-case
+        // state instead of inventing one.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const openCase = assignedCases.find((c) => c.id === openCaseId) ?? null;
+  const caseLabel = (c: MyCaseSummary) =>
+    `${c.forms.join(", ") || "Case"} — ${c.client?.fullName ?? "Client"}`;
 
   return (
     <div className="space-y-6">
@@ -205,11 +259,34 @@ export default function PreparerDashboard() {
         <div className="space-y-6">
           <CommunicationHubPreparer />
           {/* In-dashboard email (Nov 28, 2026) — email the client from
-              this dashboard, or send a one-click system draft. No real
-              case is loaded in this example build, so the composer
-              browses templates and explains that sending needs a real
-              open case; pass a real caseId once the tab loads one. */}
-          <DashboardEmailComposer caseId={null} professionalId={null} />
+              this dashboard, or send a one-click system draft. The
+              composer gets the open case from the preparer's assigned
+              cases (GET /api/my-cases): first assigned case by
+              default, or the one picked in the selector below when
+              there are several. With no assigned cases the composer
+              keeps its honest "needs a real open case" note and Send
+              stays disabled — no fake case is ever passed. */}
+          {assignedCases.length > 1 ? (
+            <label className="block text-sm font-medium">
+              Emailing about
+              <select
+                value={openCaseId ?? ""}
+                onChange={(e) => setOpenCaseId(e.target.value || null)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                {assignedCases.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {caseLabel(c)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <DashboardEmailComposer
+            caseId={openCaseId}
+            professionalId={professionalId}
+            caseLabel={openCase ? `Emailing about ${caseLabel(openCase)}.` : undefined}
+          />
           {/* Ask NIPTEI copilot — professional view: BYO Chat AI
               settings + copilot preview. Non-AI FAQ answers in this
               build (OpenRouter NOT connected). */}
