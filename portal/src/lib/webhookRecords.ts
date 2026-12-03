@@ -369,6 +369,28 @@ export async function recordCheckoutCompleted(
     }
   }
 
+  // --- 1c) Pay in 3 on an invoice-named session (popup onboarding) ---
+  // Step 1 above is SKIPPED when the session names a specific
+  // invoice (invoice_id), so the Instalment-1 paid_cents update
+  // that lives there never runs for a popup Pay-in-3 checkout:
+  // the invoice is marked paid (1b) but the payment_plans row
+  // still shows paid_cents 0, so the case looks unpaid. Apply
+  // it here instead. The update SETS paid_cents (never
+  // increments), so a replayed event writes the same value
+  // twice and never double-counts.
+  if (invoiceId && paid && meta.installment === "1_of_3" && caseId) {
+    const firstCents = Number(meta.installment_amount_cents ?? "0") || 0;
+    const { error: planError } = await admin
+      .from("payment_plans")
+      .update({ paid_cents: firstCents })
+      .eq("case_id", caseId)
+      .eq("pay_choice", "installments_3")
+      .eq("status", "active");
+    if (planError) {
+      result.warnings.push(`Instalment 1 could not be marked paid: ${planError.message}.`);
+    }
+  }
+
   // --- 2) Translation order payment (migration 0033) ------------------
   if (meta.translation_order_id && paid) {
     const { error: trError } = await admin

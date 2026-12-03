@@ -58,20 +58,27 @@ import {
   type Viewer,
 } from "./isolation";
 
-/** The four family roles in one case. Maps to the
+/** The four family roles in one case, plus the helper role (Dec 3,
+ *  2026 — family helper access, migration 0049). Maps to the
  *  case_family_members.relationship CHECK (migration 0009):
- *  'Petitioner' | 'Beneficiary' | 'Child' | 'Joint Sponsor'. */
+ *  'Petitioner' | 'Beneficiary' | 'Child' | 'Joint Sponsor' |
+ *  'Helper'. A helper is NOT a party to the case — they only help
+ *  with the paperwork. Their scope is FIXED (never invoices,
+ *  messages, full file, or signing) and is enforced in
+ *  src/lib/helperAccess.ts + migration 0049, not by these defaults. */
 export type FamilyRole =
   | "petitioner"
   | "beneficiary"
   | "child"
-  | "joint_sponsor";
+  | "joint_sponsor"
+  | "helper";
 
 export const FAMILY_ROLES: FamilyRole[] = [
   "petitioner",
   "beneficiary",
   "child",
   "joint_sponsor",
+  "helper",
 ];
 
 export const FAMILY_ROLE_LABEL: Record<FamilyRole, string> = {
@@ -79,6 +86,7 @@ export const FAMILY_ROLE_LABEL: Record<FamilyRole, string> = {
   beneficiary: "Beneficiary",
   child: "Child",
   joint_sponsor: "Joint Sponsor",
+  helper: "Helper (not a case party)",
 };
 
 export const FAMILY_ROLE_RELATIONSHIP: Record<FamilyRole, string> = {
@@ -86,6 +94,7 @@ export const FAMILY_ROLE_RELATIONSHIP: Record<FamilyRole, string> = {
   beneficiary: "Beneficiary",
   child: "Child",
   joint_sponsor: "Joint Sponsor",
+  helper: "Helper (not a case party)",
 };
 
 /** One row of case_family_members (0009 + 0022 account_id /
@@ -126,6 +135,12 @@ export const FAMILY_ROLE_DEFAULT_SCOPE: Record<
   child: { canViewStatus: true, canUploadDocs: false, canViewInvoices: false, canViewMessages: false },
   // Joint sponsor (I-864): uploads their own tax documents only.
   joint_sponsor: { canViewStatus: true, canUploadDocs: true, canViewInvoices: false, canViewMessages: false },
+  // Helper (Dec 3, 2026 — NOT a case party): sees the checklist +
+  // status and uploads when granted; invoices and messages are
+  // NEVER grantable (migration 0049 refuses them in the database).
+  // These defaults are what an inviter SHOULD pick; the enforced
+  // scope lives in src/lib/helperAccess.ts.
+  helper: { canViewStatus: true, canUploadDocs: true, canViewInvoices: false, canViewMessages: false },
 };
 
 /** Build the isolation.ts Viewer for a family member, from their

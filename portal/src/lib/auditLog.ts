@@ -36,16 +36,28 @@ export type AuditAction =
   | "diy_draft_saved"
   | "diy_draft_deleted"
   | "fee_waiver_check_saved"
+  | "qualifier_result_saved"
   | "document_resent"
   | "google_connection_updated"
   | "diy_unlock_recorded"
   | "signature_completed"
+  | "service_agreement_signed"
+  | "helper_invited"
+  | "helper_accepted"
+  | "helper_revoked"
+  | "helper_document_uploaded"
+  | "document_uploaded"
   | "translation_order_placed"
   | "invoice_receipt_viewed"
   | "case_exported"
   | "case_status_synced"
   | "password_changed"
-  | "password_reset_completed";
+  | "password_reset_completed"
+  | "letter_uploaded"
+  | "letter_reclassified"
+  | "letter_explanation_approved"
+  | "letter_explanation_sent"
+  | "popup_user_direction";
 
 export interface AuditLogInput {
   actorId?: string | null;
