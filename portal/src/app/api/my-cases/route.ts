@@ -7,7 +7,11 @@
 // own account; a professional (preparer / attorney / nonprofit)
 // sees only cases where assigned_provider_id is their own account.
 // A client NEVER sees another client's case, and a professional
-// NEVER sees a case that is not assigned to them.
+// NEVER sees a case that is not assigned to them. A helper (Dec 3,
+// 2026 — migration 0049, src/lib/helperAccess.ts) additionally sees
+// the ONE case they were invited to and accepted — redacted
+// (viaHelper: true; no client, no invoices, no money, no qualifier
+// line). A revoked helper sees nothing.
 //
 // §7a DECIDED Dec 3, 2026 (founder routing build): admin/founder
 // see ALL cases (myCasesScope kind "admin" — no column filter).
@@ -38,6 +42,15 @@ import {
   CASE_STATUS_LABELS,
   type MyCaseSummary,
 } from "@/lib/caseReadiness";
+import {
+  qualifierSummaryFromRow,
+  type QualifierResultSummary,
+} from "@/lib/qualifierResults";
+import {
+  helperCasesForAccount,
+  redactSummaryForHelper,
+} from "@/lib/helperAccess";
+import { sanitizeUscisText } from "@/lib/uscis";
 
 export const runtime = "nodejs";
 
@@ -111,10 +124,103 @@ export async function GET(req: Request) {
     );
   }
   const cases = asRows(caseData);
+
+  // Family helper access (Dec 3, 2026 — migration 0049): an account
+  // that actively helps on a case (accepted, not revoked
+  // case_family_members row, relationship 'Helper') sees THAT case
+  // too, redacted (see below). Admin scope already reads every case,
+  // so helpers are merged only for client / provider scopes. A case
+  // the caller already sees as client or provider is never
+  // downgraded to the redacted helper view — the helper merge only
+  // adds cases that are otherwise missing.
+  const helperCaseIds = new Set<string>();
+  if (scope.kind !== "admin") {
+    const helperIds = await helperCasesForAccount(admin, accountId);
+    const missing = helperIds.filter(
+      (id) => !cases.some((c) => str(c.id) === id)
+    );
+    if (missing.length > 0) {
+      const { data: helperCaseData } = await admin
+        .from("cases")
+        .select(
+          "id, client_id, assigned_provider_id, assigned_provider_role, case_for, help_needed, service_option, forms, status, assigned_at, created_at, updated_at"
+        )
+        .in("id", missing)
+        .order("created_at", { ascending: false });
+      for (const r of asRows(helperCaseData)) {
+        cases.push(r);
+        helperCaseIds.add(str(r.id));
+      }
+    }
+  }
+
   if (cases.length === 0) {
     return NextResponse.json({ ok: true, role, accountId, cases: [] });
   }
   const caseIds = cases.map((c) => str(c.id)).filter(Boolean);
+
+  // Saved qualifier result attached to each case (Dec 3, 2026,
+  // Stream A — migration 0045). DEFENSIVE read: before 0045 runs
+  // the table does not exist, and the route must keep returning
+  // cases — so a missing-table error means "no qualifier lines",
+  // never a failed cases list. The rows are already scoped by the
+  // case list above (the caller only ever sees their own cases),
+  // so no second ownership check is needed here.
+  const qualifierByCase = new Map<string, QualifierResultSummary>();
+  try {
+    const { data: qrData, error: qrError } = await admin
+      .from("qualifier_results")
+      .select("*")
+      .in("case_id", caseIds)
+      .order("created_at", { ascending: false });
+    if (!qrError && Array.isArray(qrData)) {
+      for (const r of qrData as Row[]) {
+        const cid = str(r["case_id"]);
+        if (cid && !qualifierByCase.has(cid)) {
+          qualifierByCase.set(cid, qualifierSummaryFromRow(r));
+        }
+      }
+    }
+  } catch {
+    // Pre-0045 (or any read failure): cases render without a
+    // qualifier line. Never fail the whole list over it.
+  }
+
+  // Latest recorded agency status per case (Dec 3, 2026,
+  // real-account readiness fix): the most recent case_watch row
+  // (uscis_status / uscis_status_at / uscis_status_source).
+  // DEFENSIVE read like the qualifier read above — a read failure
+  // means "no status line", never a failed cases list. The status
+  // text is sanitised server-side (the sandbox API returns a real
+  // <a> tag in the text; React would otherwise escape it into
+  // literal markup on /portal). Rows are already scoped by the
+  // case list above, so no second ownership check is needed.
+  const agencyStatusByCase = new Map<
+    string,
+    { status: string; at: string | null; source: string | null }
+  >();
+  try {
+    const { data: watchData, error: watchError } = await admin
+      .from("case_watch")
+      .select("case_id, uscis_status, uscis_status_at, uscis_checked_at, uscis_status_source")
+      .in("case_id", caseIds)
+      .order("uscis_status_at", { ascending: false, nullsFirst: false });
+    if (!watchError && Array.isArray(watchData)) {
+      for (const r of watchData as Row[]) {
+        const cid = str(r["case_id"]);
+        if (!cid || agencyStatusByCase.has(cid)) continue;
+        const status = sanitizeUscisText(str(r["uscis_status"]) || null);
+        if (!status) continue;
+        agencyStatusByCase.set(cid, {
+          status,
+          at: str(r["uscis_status_at"]) || str(r["uscis_checked_at"]) || null,
+          source: str(r["uscis_status_source"]) || null,
+        });
+      }
+    }
+  } catch {
+    // No status line: cases render with the stage only.
+  }
 
   // Per-case stored rows (existing tables only).
   const [
@@ -209,7 +315,7 @@ export async function GET(req: Request) {
         : scope.kind === "client"
           ? other
           : null;
-    return {
+    const summary: MyCaseSummary = {
       id: caseId,
       forms: strArr(c.forms),
       status,
@@ -255,7 +361,26 @@ export async function GET(req: Request) {
         blockingCount: readiness.blockingCount,
         audited: readiness.audited,
       }),
+      qualifier: qualifierByCase.get(caseId) ?? null,
+      agencyStatus: agencyStatusByCase.get(caseId) ?? null,
+      // Bundle Completion Check (Stream 4, Addition A): the real
+      // audit rows, so the client can compute per-form / per-document
+      // completion live. Label/status/blocking/rule only — no weights,
+      // no internal detail.
+      auditItems: auditItems.map((i) => ({
+        label: i.label,
+        rule: i.rule,
+        status: i.status,
+        blocking: i.blocking,
+      })),
     };
+    // Helper view: the client, the invoices, the money and the
+    // qualifier line are stripped — the helper sees status,
+    // checklist, missing items and document COUNTS only. A case the
+    // caller already sees as client / provider keeps its full view.
+    return helperCaseIds.has(caseId)
+      ? redactSummaryForHelper(summary)
+      : summary;
   });
 
   return NextResponse.json({ ok: true, role, accountId, cases: summaries });

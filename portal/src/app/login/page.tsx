@@ -36,6 +36,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import LanguagePicker from "@/components/LanguagePicker";
 import { getSupabase } from "@/lib/supabase";
+import { safeReturnTo } from "@/lib/qualifierResults";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
 import RoleNotice from "@/components/RoleNotice";
 
@@ -55,6 +56,15 @@ export default function LoginPage() {
   // sent the user back here): the OAuth session already exists, so
   // step 2 verifies the code against that session instead of a password.
   const [oauthMode, setOauthMode] = useState(false);
+  // Return-to after sign-in (Dec 3, 2026, Stream A): ?returnTo=
+  // sends the visitor back where they came from — e.g. a qualifier
+  // result they asked to save while signed out
+  // (/free-tools/sponsor-income, /intake?qr=…). Only a safe
+  // same-origin path is ever honoured (safeReturnTo rejects
+  // absolute URLs, /api/* and the auth pages), and only when the
+  // server returns a role destination — a visitor with no role yet
+  // still goes to /onboarding, never to the return-to.
+  const [returnTo, setReturnTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,11 +72,44 @@ export default function LoginPage() {
   // Arriving from Google: ?step=code&email=...&oauth=1 — the code was
   // already issued by /auth/callback, so go straight to step 2.
   // Arriving from the registration confirmation link:
-  // ?email_confirmed=1 — the email is confirmed, sign in below.
+  // ?email_confirmed=1 — the link redirected here. That param is
+  // only a redirect hint: this page never verifies confirmation
+  // with the server (no endpoint returns email_confirmed_at here),
+  // so it must NEVER claim "Your email is confirmed" — anyone can
+  // type ?email_confirmed=1, and a failed link can still carry it.
+  // The honest banner says only that the visitor arrived from a
+  // confirmation link; whether the email is confirmed is only
+  // proven by a successful sign-in (the login API answers a
+  // generic "Email or password is incorrect" for every sign-in
+  // failure, including an unconfirmed email — see the login-route
+  // finding in the readiness audit).
+  // can arrive in the query string OR the URL hash (#error=… /
+  // #error_code=otp_expired on an implicit-flow redirect), and as
+  // error_code alone with no error_description — all three shapes
+  // must show the error, never the confirmed banner.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("email_confirmed") === "1") {
-      setNote("Your email is confirmed — sign in below.");
+    const hashParams = new URLSearchParams(
+      window.location.hash.startsWith("#")
+        ? window.location.hash.slice(1)
+        : window.location.hash
+    );
+    const getParam = (name: string) =>
+      params.get(name) ?? hashParams.get(name);
+    setReturnTo(safeReturnTo(params.get("returnTo")));
+    const confirmError =
+      getParam("error_description") ||
+      getParam("error") ||
+      getParam("error_code") ||
+      null;
+    if (confirmError) {
+      setError(
+        "This confirmation link did not work — it may have expired (links last about an hour) or already been used. Your email is not confirmed yet. Contact nipteiapp@gmail.com and an admin will confirm your email."
+      );
+    } else if (params.get("email_confirmed") === "1") {
+      setNote(
+        "You arrived from a confirmation link — sign in below. If sign-in fails, contact nipteiapp@gmail.com and an admin will confirm your email."
+      );
     }
     if (params.get("step") === "code" && params.get("email")) {
       setEmail(params.get("email") ?? "");
@@ -199,7 +242,9 @@ export default function LoginPage() {
         }
       }
       if (body.redirectTo) {
-        window.location.assign(body.redirectTo);
+        // Role destination exists: honour a safe return-to first
+        // (e.g. back to the qualifier result), else the role page.
+        window.location.assign(returnTo ?? body.redirectTo);
         return;
       }
       setError(

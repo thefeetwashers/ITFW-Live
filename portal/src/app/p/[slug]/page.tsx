@@ -9,6 +9,13 @@ import { NO_REVIEWS_YET, visibleReviews, type ReviewRow } from "@/lib/reviews";
 import AskNipteiChat from "@/components/copilot/AskNipteiChat";
 import { LANGUAGES, type LanguageCode } from "@/lib/i18n";
 import { BUNDLE_TEMPLATES } from "@/lib/bundles";
+import {
+  TIER_MEANING,
+  TIER_SHORT,
+  TIER_BADGE,
+  COMPLETENESS_PROMISE,
+  type TierKey,
+} from "@/lib/tierDescriptions";
 import { splitInvoices } from "@/lib/stripe";
 import { formTierPriceKey, getLockedPriceByKey } from "@/lib/stripePrices";
 import CheckoutButton from "@/components/CheckoutButton";
@@ -61,8 +68,9 @@ import {
 //   * Stripe checkout: the locked form prep fee can be paid here via
 //     /api/checkout (CheckoutButton, step 5, Pay in Full or Pay in 3).
 //     Add-ons are the professional's own prices and are billed
-//     separately. Until STRIPE_SECRET_KEY is set in Vercel, checkout
-//     returns 501 and no payment is taken.
+//     separately. Stripe is live (keys set Nov 28, 2026; GET
+//     /api/checkout reports stripeConfigured) — if STRIPE_SECRET_KEY
+//     were unset, checkout would return 501 and no payment taken.
 //   * The booking calendar is NOT connected — call requests are
 //     collected, not booked; no calendar event is created.
 //   * E-Sign is NOT connected.
@@ -233,9 +241,14 @@ const LEVEL_LABEL: Record<ServiceLevel, string> = {
   diy: "DIY — $25 per form",
   review: "Review — $99 per form",
   human_review: "Human Review — $199",
-  basic: "Basic — $999",
-  standard: "Standard — $1,799",
-  premium: "Premium — $2,799",
+  // Bare tier names on purpose: this checkout prices PER FORM (the
+  // form's own locked tier price, shown next to the label). The bundle
+  // prices ($999 / $1,799 / $2,799) do NOT apply here — printing them
+  // next to a $299 form price was wrong. Tier meanings come from
+  // tierDescriptions.ts and are shown under each option in Step 2.
+  basic: "Basic",
+  standard: "Standard",
+  premium: "Premium",
 };
 
 const LEVELS: ServiceLevel[] = ["diy", "review", "human_review", "basic", "standard", "premium"];
@@ -741,7 +754,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
         `(prep fee ${formatCents(coLevelPrice ?? 0)}).${addonText} ` +
         `Payment plan: ${PLAN_LABEL[coPlan]}. Total prep + add-ons: ${formatCents(coTotal)}. ` +
         `USCIS/NVC government fees are SEPARATE — ${govFeeNoteFor(coForm)} ` +
-        `Stripe checkout is NOT connected, so no payment was taken. The professional confirms the order and sends a payment link. ` +
+        `Confirming here records the order only and takes no payment — the locked prep fee can be paid with secure Stripe checkout in step 5. The professional confirms the order. ` +
         `A case is created only when the professional converts this lead.`,
       ...(referralCode
         ? { referral: { code: referralCode, referrerAccountId } }
@@ -750,7 +763,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     setCoSending(false);
     if (res.ok) {
       setCoResult(
-        `Order recorded in ${displayName}'s Lead Sheet — prep + add-ons ${formatCents(coTotal)} (${PLAN_LABEL[coPlan]}). No payment was taken: Stripe checkout is NOT connected, so the professional will confirm your order and send a payment link. USCIS/NVC government fees are separate — ${govFeeNoteFor(coForm)} A case is created only when the professional converts your order.`
+        `Order recorded in ${displayName}'s Lead Sheet — prep + add-ons ${formatCents(coTotal)} (${PLAN_LABEL[coPlan]}). No payment was taken by confirming — pay the locked prep fee with the secure Stripe checkout button in step 5, or the professional will confirm your order and send a payment link. USCIS/NVC government fees are separate — ${govFeeNoteFor(coForm)} A case is created only when the professional converts your order.`
       );
       setCheckoutOpen(false);
       setCoStep(1);
@@ -1546,7 +1559,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
               <p className="mt-1 text-sm text-slate-600">
                 {coStep === 1 && "Choose the service."}
                 {coStep === 2 && "Choose a tier — nothing is pre-selected."}
-                {coStep === 3 && "Choose a payment plan — nothing is pre-selected. Stripe checkout is NOT connected, so no payment is taken now."}
+                {coStep === 3 && "Choose a payment plan — nothing is pre-selected. No payment is taken at this step — you pay in step 5 with secure Stripe checkout."}
                 {coStep === 4 && "Your details, and any add-ons."}
                 {coStep === 5 && "Check everything, then confirm."}
               </p>
@@ -1580,10 +1593,26 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                         className="mr-2"
                       />
                       {LEVEL_LABEL[lv]}
+                      {(lv === "basic" || lv === "standard" || lv === "premium") && TIER_BADGE[lv as TierKey] ? (
+                        <span
+                          className={`ml-2 inline-block rounded-full px-2 py-0.5 text-xs font-bold ${
+                            TIER_BADGE[lv as TierKey] === "Most Popular"
+                              ? "bg-amber-100 text-amber-900"
+                              : "bg-green-100 text-green-900"
+                          }`}
+                        >
+                          {TIER_BADGE[lv as TierKey]}
+                        </span>
+                      ) : null}
                       {coForm && lv !== "diy" && lv !== "review" && lv !== "human_review" && (
                         <span className="text-slate-500">
                           {" "}
                           — {coForm}: {formatCents(levelPriceCents(coForm, lv) ?? 0)}
+                        </span>
+                      )}
+                      {(lv === "basic" || lv === "standard" || lv === "premium") && (
+                        <span className="mt-1 block text-slate-600">
+                          {TIER_SHORT[lv as TierKey]} — {TIER_MEANING[lv as TierKey]}
                         </span>
                       )}
                     </label>
@@ -1591,6 +1620,13 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   <p className="text-xs text-slate-500">
                     DIY $25/form, Review $99/form, and Human Review $199 are the locked per-form
                     levels. Basic / Standard / Premium use this form&apos;s locked tier price.
+                    Premium is our best option — your preparer handles everything, including
+                    submitting the application for you.
+                  </p>
+                  <p className="text-xs text-slate-500">{COMPLETENESS_PROMISE}</p>
+                  <p className="text-xs text-slate-500">
+                    Not sure which tier? Free 15-minute call:{" "}
+                    <a href="tel:+17729716129" className="underline">(772) 971-6129</a>.
                   </p>
                 </div>
               )}
@@ -1616,7 +1652,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     </label>
                   ))}
                   <p className="text-xs text-slate-500">
-                    No payment is taken now — Stripe checkout is NOT connected. The professional
+                    No payment is taken now — pay the locked prep fee in step 5 with secure Stripe checkout, or the professional
                     confirms your order and sends a payment link.
                   </p>
                 </div>
@@ -1898,7 +1934,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             <div className="rounded border border-slate-300 bg-white p-5">
               <h2 className="font-bold">{t("paySafely", lang)}</h2>
               <p className="mt-1 text-sm text-slate-600">
-                No payment is taken on this page — Stripe checkout is NOT connected. The
+                Confirming an order on this page takes no payment — the locked prep fee is paid with secure Stripe checkout in step 5, or the
                 professional sends a payment link after confirming your order. Never pay by gift
                 card or wire to an individual. USCIS/NVC government fees are paid to the U.S.
                 Department of Homeland Security, never to a person.

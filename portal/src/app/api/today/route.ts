@@ -15,7 +15,12 @@
 //   * case_watch (0001) — manually recorded agency status, labelled as such
 //   * case_renewals (0014/0017) — renewal reminders from real dates
 //   * rfe_uploads (0002) — open RFE deadlines (real deadline dates only)
+//   * biometrics_appointments (0035) — I-797C appointment dates
+//   * inbox_items (0001) — dated tasks (due_at)
+//   * nvc_trackers (0002/0027) — consular interview dates
 //   * documents (0001) — saved things + retake reminders
+//   * documents.expires_on (0029) — vault document expiry dates
+//   * visa_bulletin_watches (0046) — active/fired bulletin watches
 //   * diy_drafts (0023) — saved things (progress via summarizeDraft)
 //   * questionnaire_responses (0005) — saved things (counts per form)
 //   * messages (0001) — unread count + today's messages for the feed
@@ -57,6 +62,7 @@ import {
   type LifecycleRow,
   type RenewalRow,
 } from "@/lib/dailyHome";
+import { qualifierSummaryFromRow } from "@/lib/qualifierResults";
 import { DAILY_NEWS, LIVE_FEED_NOTICE, newsForForms } from "@/lib/dailyNews";
 
 export const runtime = "nodejs";
@@ -115,7 +121,11 @@ export async function GET(req: Request) {
   }
 
   // ---- Lifecycle, renewals, watch, RFEs, documents, drafts, questionnaire ----
-  const [{ data: lifecycleData }, { data: renewalData }, { data: watchData }, { data: rfeData }, { data: docData }, { data: draftData }, { data: qData }] =
+  // Stream B (Dec 3, 2026): + dated inbox tasks, NVC interview dates
+  // (old tables, read with the rest) and — defensively, so /today
+  // still works before their migrations run — biometrics appointments
+  // (0035), vault document expiry (0029) and bulletin watches (0046).
+  const [{ data: lifecycleData }, { data: renewalData }, { data: watchData }, { data: rfeData }, { data: docData }, { data: draftData }, { data: qData }, { data: inboxDueData }, { data: nvcData }] =
     await Promise.all([
       admin
         .from("case_lifecycle")
@@ -130,7 +140,7 @@ export async function GET(req: Request) {
         .from("case_watch")
         .select("case_id, uscis_status, uscis_status_at, uscis_status_source")
         .in("case_id", caseIds)
-        .order("uscis_status_at", { ascending: false }),
+        .order("uscis_status_at", { ascending: false, nullsFirst: false }),
       admin
         .from("rfe_uploads")
         .select("case_id, deadline, status")
@@ -152,6 +162,16 @@ export async function GET(req: Request) {
         .select("case_id, form_code, updated_at")
         .eq("client_id", accountId)
         .in("case_id", caseIds),
+      admin
+        .from("inbox_items")
+        .select("id, case_id, title, due_at, status")
+        .in("case_id", caseIds)
+        .not("due_at", "is", null),
+      admin
+        .from("nvc_trackers")
+        .select("id, case_id, interview_at")
+        .in("case_id", caseIds)
+        .not("interview_at", "is", null),
     ]);
 
   const lifecycleRows: LifecycleRow[] = asRows(lifecycleData).map((r) => ({
@@ -272,6 +292,31 @@ export async function GET(req: Request) {
   }
   const whatChanged = whatChangedToday(events, todayIso);
 
+  // ---- Saved qualifier result per case (Dec 3, 2026, Stream A —
+  // migration 0045). DEFENSIVE read, like the 0035 / 0029 / 0046
+  // reads above: before 0045 runs the table does not exist and
+  // /today must keep working — a missing table means "no qualifier
+  // line", never a failed Today page. Rows are already scoped by
+  // the caller's own case list.
+  const qualifierNoteByCase = new Map<string, string>();
+  try {
+    const { data: qrData, error: qrError } = await admin
+      .from("qualifier_results")
+      .select("*")
+      .in("case_id", caseIds)
+      .order("created_at", { ascending: false });
+    if (!qrError && Array.isArray(qrData)) {
+      for (const r of qrData as Row[]) {
+        const cid = str(r["case_id"]);
+        if (cid && !qualifierNoteByCase.has(cid)) {
+          qualifierNoteByCase.set(cid, qualifierSummaryFromRow(r).summaryLine);
+        }
+      }
+    }
+  } catch {
+    // Pre-0045: Today renders without a qualifier line.
+  }
+
   // ---- Per-case glance + timeline ----
   const allForms = Array.from(new Set(cases.flatMap((c) => strArr(c.forms))));
   const glance = cases.map((c) => {
@@ -302,7 +347,8 @@ export async function GET(req: Request) {
             at: str(watch.uscis_status_at),
             source: str(watch.uscis_status_source) || null,
           }
-        : null
+        : null,
+      qualifierNoteByCase.get(str(c.id)) ?? null
     );
   });
   const timelines = cases.map((c) =>
@@ -328,11 +374,86 @@ export async function GET(req: Request) {
       retakeNote: (d.retake_note as string | null) ?? null,
       createdAt: str(d.created_at),
     }));
+  // Stream B defensive reads — each table may not exist yet if its
+  // migration has not run; a missing table contributes no reminders
+  // instead of breaking /today.
+  let biometricsRows: { id: string; caseId: string; appointmentDate: string; ascLocation: string | null; status: string }[] = [];
+  try {
+    const { data: bioData } = await admin
+      .from("biometrics_appointments")
+      .select("id, case_id, appointment_date, asc_location, status")
+      .in("case_id", caseIds)
+      .not("appointment_date", "is", null);
+    biometricsRows = asRows(bioData).map((b) => ({
+      id: str(b.id),
+      caseId: str(b.case_id),
+      appointmentDate: str(b.appointment_date).slice(0, 10),
+      ascLocation: (b.asc_location as string | null) ?? null,
+      status: str(b.status) || "scheduled",
+    }));
+  } catch {
+    biometricsRows = [];
+  }
+  let docExpiryRows: { id: string; caseId: string; fileName: string; expiryKind: string; expiresOn: string }[] = [];
+  try {
+    const { data: expData } = await admin
+      .from("documents")
+      .select("id, case_id, file_name, expiry_kind, expires_on")
+      .in("case_id", caseIds)
+      .not("expires_on", "is", null);
+    docExpiryRows = asRows(expData).map((d) => ({
+      id: str(d.id),
+      caseId: str(d.case_id),
+      fileName: str(d.file_name),
+      expiryKind: str(d.expiry_kind) || "document",
+      expiresOn: str(d.expires_on).slice(0, 10),
+    }));
+  } catch {
+    docExpiryRows = [];
+  }
+  let watchRows: { id: string; caseId: string; category: string; chartKind: "dates_for_filing" | "final_action"; priorityDate: string; status: "active" | "fired" | "unsubscribed"; lastCheckedBulletinMonth: string | null; firedBulletinMonth: string | null }[] = [];
+  try {
+    const { data: wData } = await admin
+      .from("visa_bulletin_watches")
+      .select("id, case_id, category, chart_kind, priority_date, status, last_checked_bulletin_month, fired_bulletin_month")
+      .eq("client_id", accountId)
+      .in("case_id", caseIds)
+      .in("status", ["active", "fired"]);
+    watchRows = asRows(wData).map((w) => ({
+      id: str(w.id),
+      caseId: str(w.case_id),
+      category: str(w.category),
+      chartKind: (str(w.chart_kind) === "final_action" ? "final_action" : "dates_for_filing") as "dates_for_filing" | "final_action",
+      priorityDate: str(w.priority_date).slice(0, 10),
+      status: (str(w.status) === "fired" ? "fired" : "active") as "active" | "fired",
+      lastCheckedBulletinMonth: (w.last_checked_bulletin_month as string | null) ?? null,
+      firedBulletinMonth: (w.fired_bulletin_month as string | null) ?? null,
+    }));
+  } catch {
+    watchRows = [];
+  }
   const reminders = buildDailyReminders({
     renewals,
     rfeDeadlines,
     retakeDocuments: retakes,
     todayIso,
+    biometrics: biometricsRows,
+    inboxTasks: asRows(inboxDueData)
+      .filter((t) => !["completed", "cancelled", "done"].includes(str(t.status)))
+      .map((t) => ({
+        id: str(t.id),
+        caseId: str(t.case_id),
+        title: str(t.title) || "Task",
+        dueAt: str(t.due_at).slice(0, 10),
+        status: str(t.status),
+      })),
+    interviews: asRows(nvcData).map((n) => ({
+      id: str(n.id),
+      caseId: str(n.case_id),
+      interviewAt: str(n.interview_at).slice(0, 10),
+    })),
+    documentExpiries: docExpiryRows,
+    watches: watchRows,
   });
 
   // ---- Saved things (pay-gated downloads reuse existing gates) ----
