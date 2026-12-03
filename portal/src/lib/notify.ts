@@ -135,6 +135,15 @@ export interface NotifyRequest {
   missingCount?: number;
   portalUrl?: string;
   recipients: NotifyRecipient[];
+  /** The caller's Supabase session access token. REQUIRED since the
+   *  Dec 3, 2026 security/auth fix: POST /api/notify-stage is
+   *  Bearer-verified and per-case authorised, so a call without a
+   *  token is refused 401. The token is sent ONLY as the
+   *  Authorization header — it is stripped out of the JSON body
+   *  before sending, never logged, never stored. Server-side
+   *  callers pass the token they verified; browser callers pass the
+   *  session token (supabase.auth.getSession()). */
+  accessToken?: string;
 }
 
 export interface NotificationLogEntry {
@@ -291,13 +300,20 @@ export function notificationStageForLifecycle(
   return LIFECYCLE_TO_NOTIFICATION_STAGE[stage];
 }
 
-/** POST a notification request to the route. Never throws — returns ok:false on failure. */
+/** POST a notification request to the route. Never throws — returns ok:false on failure.
+ *  The accessToken (when given) is sent ONLY as the Authorization header; it is
+ *  stripped out of the JSON body before sending, so the token never travels in
+ *  the body. Without a token the route answers 401. */
 export async function notifyStage(req: NotifyRequest, baseUrl = ""): Promise<NotifyResponse> {
   try {
+    const { accessToken, ...payload } = req;
     const res = await fetch(`${baseUrl}/api/notify-stage`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(req),
+      headers: {
+        "Content-Type": "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: JSON.stringify(payload),
     });
     const data = (await res.json()) as Partial<NotifyResponse> & { error?: string };
     return {

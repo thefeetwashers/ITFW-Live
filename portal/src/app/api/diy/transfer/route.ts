@@ -270,20 +270,27 @@ export async function POST(req: Request) {
 
   // 6. Packet via the EXISTING route — its gates pass through
   //    honestly, never rewritten into a success.
+  //    Forward the verified caller's token: /api/generate-packet is
+  //    Bearer-verified (Dec 3, 2026 security/auth fix) and the actor
+  //    is always the verified caller — a body actorId / actorRole is
+  //    ignored.
   const mappedAnswers: Record<string, string> = {};
   for (const f of transfer.mappedFields) {
     if (f.answered) mappedAnswers[f.questionKey] = f.value;
   }
   const packetReq = new Request("http://localhost/api/generate-packet", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(req.headers.get("authorization")
+        ? { Authorization: req.headers.get("authorization") as string }
+        : {}),
+    },
     body: JSON.stringify({
       caseId,
       formCodes: [formCode],
       answers: mappedAnswers,
       gov_payment_authorization: govPaymentAuthorization || undefined,
-      actorId: caller.accountId,
-      actorRole: "client",
     }),
   });
   const packetRes = await generatePacketPost(packetReq);

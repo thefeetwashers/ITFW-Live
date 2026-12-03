@@ -26,10 +26,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
+  LOGIN_CODE_LOCK_MINUTES,
   LOGIN_CODE_TTL_MINUTES,
   generateLoginCode,
   hashLoginCode,
+  loginCodeBlockReason,
   loginCodeExpiresAt,
+  loginCodeLockSecondsLeft,
+  type LoginCodeRow,
 } from "@/lib/loginCodes";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
 import {
@@ -124,8 +128,39 @@ export async function POST(req: Request) {
     // Verify the password. The session returned here is discarded on
     // purpose — the email code is the second factor, and no session
     // exists until it is verified.
+    //
+    // D2-2 (Dec 3, 2026, dashboard-honesty fix): an unconfirmed
+    // email used to get the same generic "Email or password is
+    // incorrect." as a wrong password — the user could retry the
+    // right password forever and never learn the email was the
+    // problem. GoTrue reports an unconfirmed email with error code
+    // "email_not_confirmed" (message "Email not confirmed"), so it
+    // is detected here and answered plainly: the email is not
+    // confirmed, click the link from registration, and contact
+    // nipteiapp@gmail.com if the email never arrived. There is NO
+    // resend endpoint on this platform (founder decision pending),
+    // so the message never offers to resend — it points only at
+    // what exists today.
     const { error } = await anon.auth.signInWithPassword({ email, password });
     if (error) {
+      const code =
+        typeof (error as { code?: unknown }).code === "string"
+          ? (error as { code: string }).code
+          : "";
+      const message = typeof error.message === "string" ? error.message : "";
+      if (
+        code === "email_not_confirmed" ||
+        message.toLowerCase().includes("email not confirmed")
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Your email is not confirmed yet. Click the confirmation link in the email we sent when you registered, then sign in. If you did not get that email, contact nipteiapp@gmail.com and an admin will confirm your email.",
+            emailNotConfirmed: true,
+          },
+          { status: 403 }
+        );
+      }
       return NextResponse.json(
         { error: "Email or password is incorrect." },
         { status: 401 }
@@ -175,6 +210,50 @@ export async function POST(req: Request) {
             "Founder/Admin login is email + code only — Google sign-in is not available for Founder/Admin accounts. Use your email and password, then the email code.",
         },
         { status: 403 }
+      );
+    }
+  }
+
+  // D3-1 lock (Dec 3, 2026 — security/auth fix): the 15-minute lock
+  // lives on the latest unused login code row, and /api/auth/verify-code
+  // enforces it — but this route used to issue a fresh code without
+  // ever checking it, so a locked user tapping "Resend code" got a
+  // new row that became the latest and the lock was gone. Check the
+  // latest unused purpose="login" row BEFORE inserting: while it is
+  // locked, no new code is issued (429 + seconds left). An expired
+  // row does not block — verify-code already tells the user to
+  // request a new code then. This one check covers login + resend:
+  // the login page resends by calling this route again.
+  const { data: latestCodeRow, error: latestCodeError } = await admin
+    .from("login_codes")
+    .select("id, code_hash, expires_at, wrong_attempts, locked_until, used_at, created_at")
+    .eq("account_id", (account as { id: string }).id)
+    .eq("purpose", "login")
+    .is("used_at", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (latestCodeError) {
+    return NextResponse.json(
+      {
+        error: `Login code lock could not be checked: ${latestCodeError.message}. Migration 0041 (login_codes.purpose) must have run.`,
+      },
+      { status: 500 }
+    );
+  }
+  if (latestCodeRow) {
+    const now = new Date();
+    if (loginCodeBlockReason(latestCodeRow as LoginCodeRow, now) === "locked") {
+      const retryAfterSeconds = loginCodeLockSecondsLeft(
+        latestCodeRow as LoginCodeRow,
+        now
+      );
+      return NextResponse.json(
+        {
+          error: `Too many wrong codes — locked for ${LOGIN_CODE_LOCK_MINUTES} minutes. Try again in ${retryAfterSeconds} seconds. No new code was issued while locked.`,
+          retryAfterSeconds,
+        },
+        { status: 429 }
       );
     }
   }

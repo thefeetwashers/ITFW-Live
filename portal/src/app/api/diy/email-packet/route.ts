@@ -91,14 +91,20 @@ export async function POST(req: Request) {
   }
 
   // Gate 2 — the existing packet route. No packet, no email.
+  // Forward the verified caller's token: /api/generate-packet is
+  // Bearer-verified (Dec 3, 2026 security/auth fix) and the actor is
+  // always the verified caller — a body actorId / actorRole is ignored.
   const packetReq = new Request("http://localhost/api/generate-packet", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(req.headers.get("authorization")
+        ? { Authorization: req.headers.get("authorization") as string }
+        : {}),
+    },
     body: JSON.stringify({
       caseId,
       formCodes: [formCode],
-      actorId: caller.accountId,
-      actorRole: "client",
     }),
   });
   const packetRes = await generatePacketPost(packetReq);

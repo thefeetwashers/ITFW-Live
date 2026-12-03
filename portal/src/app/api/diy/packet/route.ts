@@ -87,19 +87,25 @@ export async function POST(req: Request) {
   // Gate 2 — the existing packet route (audit 100%, balance paid,
   // official USCIS template present). Its result/error passes
   // through unchanged — never rewritten into a success.
+  // Forward the verified caller's token: /api/generate-packet is
+  // Bearer-verified (Dec 3, 2026 security/auth fix) and the actor is
+  // always the verified caller — a body actorId / actorRole is ignored.
   const editions =
     body.editions && typeof body.editions === "object" && !Array.isArray(body.editions)
       ? (body.editions as Record<string, unknown>)
       : {};
   const packetReq = new Request("http://localhost/api/generate-packet", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(req.headers.get("authorization")
+        ? { Authorization: req.headers.get("authorization") as string }
+        : {}),
+    },
     body: JSON.stringify({
       caseId,
       formCodes: [formCode],
       editions,
-      actorId: caller.accountId,
-      actorRole: "client",
     }),
   });
   return generatePacketPost(packetReq);

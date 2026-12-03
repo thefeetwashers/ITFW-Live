@@ -1,5 +1,15 @@
 import { NextResponse } from "next/server";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
+import { resolveDiyCaller } from "@/lib/diy";
+import { myCasesScope } from "@/lib/caseReadiness";
+import { canNotifyForCase } from "@/lib/caseAuth";
+import {
+  checkRateLimit,
+  NOTIFY_STAGE_LIMIT,
+  rateLimitKey,
+  rateLimitResponse,
+} from "@/lib/rateLimit";
 import {
   getNotificationTemplate,
   renderTemplateText,
@@ -46,6 +56,27 @@ import {
 //    ONLY for at_uscis + nvc_processing, in the body / SMS text —
 //    never in an email subject. Case numbers belong in the portal
 //    link, not in SMS subjects.
+//
+// AUTH (Dec 3, 2026 — security/auth fix, go-live audit blocker B4):
+// this route used to take caseId/stage/recipients straight from the
+// body with NO caller check — anyone who guessed a case UUID could
+// send real SES email to any address from updates@niptei.com. Now:
+//   * The caller is Bearer-verified FIRST (resolveDiyCaller). No
+//     token → 401. The recipients in the body are the notification
+//     TARGETS, never the caller identity.
+//   * Per-case authorisation (myCasesScope + canNotifyForCase): only
+//     the case's assigned provider, or an admin/founder, may trigger
+//     a notification for it. A client or a stranger gets the same
+//     "Case not found" as a missing case (never a leak that the case
+//     exists). The case's own client may NOT trigger notifications.
+//   * Rate limit: 10/minute per account (NOTIFY_STAGE_LIMIT).
+//   * The verified caller is recorded as the actor in audit_log.
+//   * Callers must pass the session token: lib/notify.ts notifyStage()
+//     takes an accessToken and sends it as the Authorization header.
+//   * No DOB / A-Number / SSN / passport number in subjects or logs:
+//     the subject is built from the form label only, and payloads
+//     containing an A-Number / SSN pattern (or an explicit aNumber /
+//     ssn / dateOfBirth / passportNumber field) are rejected with 400.
 //
 // Recipients: the caller passes the Primary Client AND all linked
 // Family Members / Joint Sponsors (case_family_members, migration
@@ -129,11 +160,15 @@ function normalizeLanguage(value: unknown): LanguageCode {
 /** Best-effort log persistence. Never throws; returns where it landed.
  *  notification_logs (0010) only accepts status sent/failed/
  *  not_configured and has no message-body column — skipped and
- *  not-implemented entries fall through to audit_log / memory. */
+ *  not-implemented entries fall through to audit_log / memory.
+ *  The verified caller (actor) is recorded in audit_log; a call with
+ *  no verified caller records nulls (the route never reaches the
+ *  send loop without one). */
 async function persistLogEntry(
   entry: NotificationLogEntry,
   caseId: string,
-  recipient: NotifyRecipient
+  recipient: NotifyRecipient,
+  actor?: { id: string; role: string } | null
 ): Promise<"notification_logs" | "audit_log" | "memory"> {
   const supabase = getSupabase();
   const uuidOrNull = (v: string | undefined): string | null =>
@@ -164,8 +199,8 @@ async function persistLogEntry(
   if (supabase && UUID_RE.test(caseId)) {
     try {
       const { error } = await supabase.from("audit_log").insert({
-        actor_id: null,
-        actor_role: null,
+        actor_id: actor?.id ?? null,
+        actor_role: actor?.role ?? null,
         action: "notification_attempt",
         entity_type: "case",
         entity_id: caseId,
@@ -190,7 +225,41 @@ async function persistLogEntry(
   return "memory";
 }
 
+// Service-role DB client (server-only) for the case + role reads
+// below. The anon client with no session sees zero rows under RLS,
+// so the participation check must use this — the same pattern as
+// POST /api/case-status. The service key bypasses RLS, so the code
+// gate (resolveDiyCaller + canNotifyForCase) is what stops a
+// stranger notifying about a case they do not participate in.
+function serviceClient(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
 export async function POST(req: Request) {
+  // Bearer <redacted> FIRST — the recipients in the body are
+  // notification targets, never the caller identity. No token → 401;
+  // no account → 403.
+  const caller = await resolveDiyCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json({ error: caller.error }, { status: caller.status });
+  }
+
+  // Rate limit: 10/minute per account. A valid token is not a licence
+  // to mass-mail from the platform.
+  const notifyLimited = checkRateLimit(
+    rateLimitKey("notify-stage", req, caller.accountId),
+    NOTIFY_STAGE_LIMIT.limit,
+    NOTIFY_STAGE_LIMIT.windowMs
+  );
+  if (!notifyLimited.allowed) {
+    return rateLimitResponse(notifyLimited.retryAfterSeconds, "stage notifications");
+  }
+
   const warnings: string[] = [];
   let body: Record<string, unknown>;
   try {
@@ -218,6 +287,45 @@ export async function POST(req: Request) {
   if (!caseId) {
     return NextResponse.json({ error: "caseId is required." }, { status: 400 });
   }
+
+  // Per-case authorisation (see header): only the case's assigned
+  // provider, or an admin/founder, may trigger a notification for it.
+  // A missing case and a non-participant get the same 404 — never a
+  // leak that the case exists. The case's own client may NOT trigger
+  // notifications (the recipients come from the request body).
+  const admin = serviceClient();
+  if (!admin) {
+    return NextResponse.json(
+      {
+        error:
+          "Notification sending is not configured — SUPABASE_SERVICE_ROLE_KEY is not set, so the case cannot be verified. Nothing was sent.",
+      },
+      { status: 501 }
+    );
+  }
+  const { data: caseRow, error: caseError } = await admin
+    .from("cases")
+    .select("id, assigned_provider_id")
+    .eq("id", caseId)
+    .maybeSingle();
+  if (caseError || !caseRow) {
+    return NextResponse.json({ error: "Case not found." }, { status: 404 });
+  }
+  const { data: accountRow } = await admin
+    .from("accounts")
+    .select("role")
+    .eq("id", caller.accountId)
+    .maybeSingle();
+  const callerRole = ((accountRow as { role?: string } | null)?.role ?? "") as string;
+  const scope = myCasesScope(callerRole);
+  const assignedProviderId =
+    (caseRow as { assigned_provider_id?: string | null }).assigned_provider_id ?? null;
+  const isAssigned =
+    assignedProviderId !== null && assignedProviderId === caller.accountId;
+  if (!canNotifyForCase(scope, isAssigned)) {
+    return NextResponse.json({ error: "Case not found." }, { status: 404 });
+  }
+  const actor = { id: caller.accountId, role: callerRole };
 
   // Stage: by key, by number 1-6, or derived from the agency trigger.
   let stage: NotificationStageKey | null = null;
@@ -407,7 +515,7 @@ export async function POST(req: Request) {
   // Persist the log (notification_logs, then audit_log, else in-memory). Never log bodies.
   const destinations = new Set<"notification_logs" | "audit_log" | "memory">();
   for (const { entry, recipient } of logPairs) {
-    destinations.add(await persistLogEntry(entry, caseId, recipient));
+    destinations.add(await persistLogEntry(entry, caseId, recipient, actor));
   }
   const persistence = destinations.has("notification_logs")
     ? "notification_logs"

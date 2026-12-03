@@ -130,5 +130,10 @@ export function rateLimitResponse(
 // Generous human limits, per route (per minute unless noted).
 export const PUBLIC_INTAKE_LIMIT = { limit: 10, windowMs: 60_000 };
 export const QUOTE_REQUEST_LIMIT = { limit: 10, windowMs: 60_000 };
+// Notify-stage is a human action (a stage advance happens a few times
+// per case, never dozens a minute) and the route sends real SES email,
+// so the limit is deliberately low: 10/minute per account. A bot that
+// somehow holds a valid token still cannot mass-mail from the platform.
+export const NOTIFY_STAGE_LIMIT = { limit: 10, windowMs: 60_000 };
 export const LOGIN_CODE_REQUEST_LIMIT = { limit: 5, windowMs: 60_000 };
 export const LOGIN_CODE_VERIFY_LIMIT = { limit: 5, windowMs: 60_000 };

@@ -10,6 +10,9 @@ import {
   type PDFFont,
 } from "pdf-lib";
 import { computePacketReadiness, type AuditItem } from "@/lib/audit";
+import { resolveDiyCaller } from "@/lib/diy";
+import { myCasesScope } from "@/lib/caseReadiness";
+import { canGeneratePacketForCase } from "@/lib/caseAuth";
 import {
   mappingsForForm,
   templateStoragePath,
@@ -67,9 +70,18 @@ import { PORTAL_URL } from "@/lib/notificationTemplates";
 //    awaiting review + E-Sign; this route does not sign anything.
 //  * Vercel deploy / custom domain / local Stripe webhook testing are
 //    SEPARATE tasks — not done here.
-//  * Auth: this route does NOT yet enforce caller authentication. It must
-//    sit behind preparer/attorney auth before any live use; the actorId /
-//    actorRole in the body are recorded in audit_log only when supplied.
+//  * Auth (Dec 3, 2026 — security/auth fix, go-live audit blocker
+//    B5): Bearer-verified caller (resolveDiyCaller) + per-case
+//    authorisation (myCasesScope + canGeneratePacketForCase): the
+//    case's own client (the DIY flow — a client prints their own
+//    packet after paying), the assigned provider (the
+//    preparer/attorney flow), or an admin/founder. A stranger gets
+//    the same "Case not found" as a missing case. The actorId /
+//    actorRole in the body are IGNORED — the verified caller is
+//    always the actor recorded in audit_log. Internal callers
+//    (/api/diy/packet, /api/diy/email-packet, /api/diy/transfer)
+//    forward the outer request's Authorization header into the
+//    synthetic request, so the same check runs for them too.
 //  * Logging: audit_log gets actor, case, form codes and page count ONLY.
 //    NO document contents and NO PII beyond the case id.
 //
@@ -91,9 +103,6 @@ const DRAFT_FOOTER =
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const ACTOR_ROLES = ["client", "preparer", "attorney", "nonprofit", "admin"] as const;
-type ActorRole = (typeof ACTOR_ROLES)[number];
 
 const AUDIT_RULES = [
   "missing_signature",
@@ -224,8 +233,7 @@ export async function GET() {
     requires: {
       caseId: "cases.id (UUID)",
       editions: "optional map { [formCode]: edition } — otherwise the single template file found under vault/templates/<form-code>/ is used",
-      actorId: "optional accounts.id, recorded in audit_log",
-      actorRole: "optional client | preparer | attorney | nonprofit | admin",
+      auth: "Authorization: Bearer <Supabase session token> — the caller must participate in the case (own client, assigned provider, or admin/founder). A body-supplied actorId / actorRole is ignored; the verified caller is always the actor.",
     },
     gates: [
       "Packet audit score must be 100% with all blocking items cleared (packet_audit_items + src/lib/audit.ts computePacketReadiness). Otherwise 409.",
@@ -241,12 +249,18 @@ export async function GET() {
       "No USCIS template is uploaded to the vault yet — templates must come from uscis.gov per form edition.",
       "E-Sign provider not connected.",
       "USCIS filing is not automated — this route files nothing.",
-      "Caller authentication is not enforced yet — put this route behind preparer/attorney auth before live use.",
     ],
   });
 }
 
 export async function POST(req: Request) {
+  // Bearer <redacted> FIRST — an actorId / actorRole in the body is
+  // never trusted (see header). No token → 401; no account → 403.
+  const caller = await resolveDiyCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json({ error: caller.error }, { status: caller.status });
+  }
+
   let body: Record<string, unknown>;
   try {
     body = (await req.json()) as Record<string, unknown>;
@@ -265,13 +279,6 @@ export async function POST(req: Request) {
     body.editions && typeof body.editions === "object" && !Array.isArray(body.editions)
       ? (body.editions as Record<string, unknown>)
       : {};
-  const actorId =
-    typeof body.actorId === "string" && UUID_RE.test(body.actorId) ? body.actorId : null;
-  const actorRole =
-    typeof body.actorRole === "string" &&
-    (ACTOR_ROLES as readonly string[]).includes(body.actorRole)
-      ? (body.actorRole as ActorRole)
-      : null;
 
   const supabase = getServiceClient();
   if (!supabase) {
@@ -290,7 +297,7 @@ export async function POST(req: Request) {
   // --- Case + client (cases.client_id -> public.accounts.id) ---------------
   const { data: caseRow, error: caseError } = await supabase
     .from("cases")
-    .select("id, client_id, forms, status")
+    .select("id, client_id, forms, status, assigned_provider_id")
     .eq("id", caseId)
     .single();
   if (caseError || !caseRow) {
@@ -300,6 +307,33 @@ export async function POST(req: Request) {
     );
   }
   const clientId = caseRow.client_id as string;
+
+  // --- Per-case authorisation (see header) ---------------------------------
+  // The verified caller must participate in this case: the case's own
+  // client (DIY flow), the assigned provider (preparer/attorney
+  // flow), or an admin/founder. A stranger gets the same "Case not
+  // found" as a missing case. The actor is always the verified
+  // caller — never a body-supplied actorId / actorRole.
+  const { data: callerAccountRow } = await supabase
+    .from("accounts")
+    .select("role")
+    .eq("id", caller.accountId)
+    .maybeSingle();
+  const callerRole = ((callerAccountRow as { role?: string } | null)?.role ?? "") as string;
+  const scope = myCasesScope(callerRole);
+  const assignedProviderId =
+    (caseRow as { assigned_provider_id?: string | null }).assigned_provider_id ?? null;
+  const isCaseClient = clientId === caller.accountId;
+  const isAssigned =
+    assignedProviderId !== null && assignedProviderId === caller.accountId;
+  if (!canGeneratePacketForCase(scope, isCaseClient, isAssigned)) {
+    return NextResponse.json(
+      { error: `Case not found: ${caseId}.` },
+      { status: 404 }
+    );
+  }
+  const actorId = caller.accountId;
+  const actorRole = callerRole;
   const { data: accountRow } = await supabase
     .from("accounts")
     .select("id, full_name, email")
