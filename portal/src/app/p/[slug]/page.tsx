@@ -53,8 +53,11 @@ import {
 // 'new_lead' — i.e. it drops into that professional's Lead Sheet and
 // case pipeline, and nobody else's. A cases row is created only when
 // the professional converts the lead (migration 0010 pattern); the
-// page never claims a case exists at order time. Quote requests and
-// free-call requests go to the same Lead Sheet the same way.
+// page never claims a case exists at order time. Quote requests go
+// to the same Lead Sheet the same way. Free-call / consultation
+// requests do NOT: they POST to /api/bookings and land in
+// preparer_appointments (the booking queue, with Accept / Propose /
+// Decline) — one canonical write, never a lead as well.
 //   * Stripe checkout: the locked form prep fee can be paid here via
 //     /api/checkout (CheckoutButton, step 5, Pay in Full or Pay in 3).
 //     Add-ons are the professional's own prices and are billed
@@ -652,37 +655,60 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     }
   };
 
+  // Booking requests go to ONE canonical place: POST /api/bookings,
+  // stored in preparer_appointments (migrations 0012 + 0017) with the
+  // Accept / Propose / Decline workflow in the professional's booking
+  // queue. They do NOT go through insertLead / preparer_leads — that
+  // table stays for enquiries, quotes and orders only. The page has
+  // this profile's row, so preparerId = profile.account_id (no slug
+  // lookup needed, and a present provider is never overridden).
+  // On failure the honest error is shown and "Call request collected"
+  // is NEVER claimed — nothing was stored then.
   const submitBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     setBookingResult(null);
     if (!bName.trim() || !bEmail.trim() || !profile) return;
     setBookingSending(true);
-    const res = await insertLead({
-      fullName: bName,
-      email: bEmail,
-      phone: bPhone,
-      preferredLanguage: bLang,
-      serviceInterested:
-        bLength === 15 ? "Free 15-min call request" : "30-min consultation request ($99)",
-      quotedFeeCents: bLength === 15 ? null : 9900,
-      paymentPlan: null,
-      notes: `${bLength === 15 ? "Free 15-min" : "30-min ($99)"} call request from storefront /p/${slug}: ${bType} consultation, time preference ${bTimePref}, preferred time "${bWhen.trim() || "not given"}", timezone ${bTz}. Calendar NOT connected — request collected only; the professional confirms the time directly.`,
-      ...(referralCode
-        ? { referral: { code: referralCode, referrerAccountId } }
-        : {}),
-    });
-    setBookingSending(false);
-    setBookingResult(
-      res.ok
-        ? `Call request collected: ${bName.trim()} — ${bType} consultation (${bLength} min${bLength === 30 ? ", $99" : ", free"}), time preference ${bTimePref}, preferred time "${bWhen.trim() || "not given"}" (${bTz}). The booking calendar is NOT connected, so no booking was made and no calendar event was created; the professional confirms the time with you directly.`
-        : res.message
-    );
-    if (res.ok) {
-      setBName("");
-      setBEmail("");
-      setBPhone("");
-      setBWhen("");
+    try {
+      const res = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          preparerId: profile.account_id,
+          requesterName: bName.trim(),
+          requesterEmail: bEmail.trim(),
+          requesterPhone: bPhone.trim() || null,
+          mode: bType,
+          lengthMinutes: bLength,
+          timePreference: bTimePref,
+          preferredTime: bWhen.trim() || null,
+          language: bLang,
+          timezone: bTz.trim() || "America/New_York",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const note =
+          typeof data.note === "string" && data.note ? ` ${data.note}` : "";
+        setBookingResult(
+          `Call request collected: ${bName.trim()} — ${bType} consultation (${bLength} min${bLength === 30 ? ", $99" : ", free"}), time preference ${bTimePref}, preferred time "${bWhen.trim() || "not given"}" (${bTz}). The booking calendar is NOT connected, so no booking was made and no calendar event was created; the professional confirms the time with you directly.${note}`
+        );
+        setBName("");
+        setBEmail("");
+        setBPhone("");
+        setBWhen("");
+      } else {
+        setBookingResult(
+          (typeof data.error === "string" && data.error) ||
+            "Call request was NOT stored. Nothing was collected — please try again or contact the professional directly (see Contact above)."
+        );
+      }
+    } catch {
+      setBookingResult(
+        "Call request was NOT stored — the bookings service is not reachable. Nothing was collected."
+      );
     }
+    setBookingSending(false);
   };
 
   const startOrder = (formCode: string) => {
@@ -2021,7 +2047,9 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             </label>
             {referralCode && (
               <p className="mt-2 text-sm text-slate-600">
-                Referred here by a family referral link (code {referralCode}) — this request will be recorded with referral source “Referral”.
+                Referred here by a family referral link (code {referralCode}) — this request goes
+                to {displayName}&apos;s booking queue. Booking requests are not recorded as leads,
+                so no referral source is stored with them.
               </p>
             )}
             <button type="submit" disabled={bookingSending} className="mt-3 rounded bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">

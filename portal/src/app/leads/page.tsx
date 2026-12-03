@@ -3,6 +3,8 @@
 // Calculator link for the full quote. Public: no login is needed to
 // ask for help. ?ref=<code> carries a referral link (/r/[code]);
 // ?provider=<slug> carries a professional's storefront (/p/[slug]).
+// ?slug=<slug> is an alias for ?provider= (Dec 3, 2026, stream C) —
+// see LeadGeneratorFromParams, which reads both.
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import LeadGeneratorFromParams from "@/components/leads/LeadGeneratorFromParams";

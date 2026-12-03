@@ -12,6 +12,11 @@
 //     SmartIntakeCalculator (lib/intakeCalculator.ts) — the 4
 //     plain-English questions, locked fee tables, prep vs government
 //     fees on separate lines. Nothing is pre-selected.
+//   * Provider routing (Dec 3, 2026, stream C): ?provider=<slug> —
+//     or ?slug=<slug> as an alias — is read from the URL and passed
+//     to SmartIntakeCalculator as providerSlug. A present slug is
+//     never overridden by the founder default; with no slug the
+//     calculator itself defaults to the founder ('ernaj').
 //   * Checklist preview: the existing form-checklist templates
 //     (lib/formChecklists.ts) — the first 2 items are shown free, the
 //     rest are counted as locked, never listed.
@@ -29,7 +34,8 @@
 // No step is invented, no price is invented, no approval is promised.
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import SmartIntakeCalculator from "@/components/SmartIntakeCalculator";
 import {
@@ -42,7 +48,20 @@ import {
   getTemplate,
 } from "@/lib/formChecklists";
 
-export default function IntakePage() {
+// Inner content reads ?provider= / ?slug= via useSearchParams, so
+// it lives behind <Suspense> (same split as /leads — required for
+// useSearchParams in a prerendered page).
+function IntakePageContent() {
+  const params = useSearchParams();
+  // ?slug= is an alias for ?provider= — ?provider= wins when both
+  // are present; an empty value counts as absent. A present slug is
+  // passed through verbatim and never overridden by the founder
+  // default; with no slug the prop is undefined and
+  // SmartIntakeCalculator defaults to the founder itself.
+  const providerSlug =
+    params.get("provider")?.trim() ||
+    params.get("slug")?.trim() ||
+    null;
   const [templateId, setTemplateId] = useState("family-adjustment");
   const template = useMemo(
     () => getTemplate(templateId) ?? FORM_CHECKLIST_TEMPLATES[0],
@@ -119,7 +138,7 @@ export default function IntakePage() {
           separate lines.
         </p>
         <div className="mt-3">
-          <SmartIntakeCalculator />
+          <SmartIntakeCalculator providerSlug={providerSlug ?? undefined} />
         </div>
       </section>
 
@@ -243,5 +262,21 @@ export default function IntakePage() {
         <Link href="/" className="text-blue-600 underline">← Back to home</Link>
       </footer>
     </main>
+  );
+}
+
+export default function IntakePage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto max-w-4xl px-4 py-8">
+          <p className="rounded border border-slate-200 bg-slate-50 p-3 text-sm">
+            Loading the guided intake…
+          </p>
+        </main>
+      }
+    >
+      <IntakePageContent />
+    </Suspense>
   );
 }

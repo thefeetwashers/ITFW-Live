@@ -45,6 +45,15 @@
 //   6. No migration 0040 was needed: accounts.phone already exists
 //      in migration 0001, and both register routes already store it.
 //   7. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
+//   8. Stream C (Dec 3, 2026) — unmatched ?caseId=: /portal tracks
+//      the case-check state separately from myCases (loading /
+//      signed-out / signed-in / unavailable), renders an honest "No
+//      case is loaded for this link" state with a sign-in link when
+//      the caseId does not match a real case the session can see,
+//      and shows NO example content in that branch (positional
+//      checks: the branch sits before the example dashboard and its
+//      text holds no EXAMPLE_ data and no example button); the
+//      "Book a call / office visit" button links to /book.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert/strict";
@@ -284,6 +293,73 @@ async function main() {
   // 7) Locked prices untouched.
   console.log("locked prices");
   check("locked Stripe price count is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
+
+  // 8) Stream C (Dec 3, 2026) — unmatched ?caseId= never shows
+  // example content; Book-a-call links to /book.
+  console.log("unmatched caseId + book-a-call");
+  check(
+    "/portal tracks the case-check state separately from myCases",
+    portalPage.includes("casesState") &&
+      portalPage.includes('"signed-out"') &&
+      portalPage.includes('"signed-in"') &&
+      portalPage.includes('"unavailable"')
+  );
+  check(
+    "/portal distinguishes 'not signed in' from 'signed in, no cases'",
+    portalPage.includes("Sign in as the client to see the case") &&
+      portalPage.includes("You are signed in, but no case matches this link")
+  );
+  check(
+    "/portal has an unmatched-caseId gate (caseId present, not a real case)",
+    portalPage.includes("landedCaseId !== null && !landedCaseIsReal")
+  );
+  check(
+    "/portal renders the honest 'no case loaded' state for an unmatched caseId",
+    portalPage.includes("No case is loaded for this link")
+  );
+  check(
+    "/portal unmatched state links to sign-in (/login)",
+    portalPage.includes('href="/login"')
+  );
+  check(
+    "/portal shows a loading state while the case check runs (no example flash)",
+    portalPage.includes('casesState === "loading"') &&
+      portalPage.includes("Checking your case")
+  );
+  const unmatchedStart = portalPage.indexOf("No case is loaded for this link");
+  const unmatchedEnd = portalPage.indexOf(
+    ") : (isClient || isProfessional) && hasRealCases"
+  );
+  const unmatchedBranch =
+    unmatchedStart >= 0 && unmatchedEnd > unmatchedStart
+      ? portalPage.slice(unmatchedStart, unmatchedEnd)
+      : "";
+  check(
+    "unmatched-case branch is found before the real-case branch",
+    unmatchedStart >= 0 && unmatchedEnd > unmatchedStart
+  );
+  check(
+    "unmatched-case branch holds no EXAMPLE_ data",
+    unmatchedBranch.length > 0 && !unmatchedBranch.includes("EXAMPLE_")
+  );
+  check(
+    "unmatched-case branch holds no 'See an example case' button",
+    unmatchedBranch.length > 0 &&
+      !unmatchedBranch.includes("See an example case")
+  );
+  check(
+    "unmatched-case branch sits before the example dashboard",
+    portalPage.indexOf("landedCaseId !== null && !landedCaseIsReal") <
+      portalPage.indexOf("Client Portal — Form I-130")
+  );
+  check(
+    "Book-a-call links to /book (same tab)",
+    portalPage.includes('href="/book"')
+  );
+  check(
+    "Book-a-call no longer fires the 'booking is not connected' alert",
+    !portalPage.includes("booking is not connected in this build")
+  );
 
   console.log(`\nAll ${passed} real-case checks passed.`);
 }

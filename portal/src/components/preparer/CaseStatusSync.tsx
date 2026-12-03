@@ -98,15 +98,14 @@ export default function CaseStatusSync({
   caseId,
   clientFullName,
   formLabel,
-  professionalId,
 }: {
   caseId: string;
   clientFullName?: string;
   formLabel?: string;
-  /** accounts.id of the signed-in professional — used by the
-   *  one-click draft-email send below. The case-status sync no longer
-   *  uses it: since the Dec 3, 2026 hardening the route derives the
-   *  sender from the verified Bearer token. */
+  /** accounts.id of the signed-in professional — accepted for
+   *  backward compatibility with callers but IGNORED: since the
+   *  Dec 3, 2026 hardening the draft-email route derives the sender
+   *  from the verified Bearer token and never trusts a body value. */
   professionalId?: string;
 }) {
   const [lifecycleStage, setLifecycleStage] = useState<number>(5);
@@ -270,10 +269,25 @@ export default function CaseStatusSync({
     setSendingDraft(true);
     setError(null);
     setDraftResult(null);
+    // HARDENED Dec 3, 2026 (Item 6): the draft-email route
+    // Bearer-verifies the caller and derives the sender from the
+    // verified token — this action sends the session token (same
+    // pattern as the status update in this panel and OneClickActions)
+    // and never sends a professionalId. Without a sign-in it reports
+    // the problem and sends nothing.
+    const token = await sessionToken();
+    if (!token) {
+      setDraftResult({
+        deliveries: [],
+        error: "Sign in first — the draft could not be sent without a signed-in session.",
+      });
+      setSendingDraft(false);
+      return;
+    }
     try {
       const res = await fetch("/api/case-status/draft-email", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           caseId,
           templateId,
@@ -286,7 +300,6 @@ export default function CaseStatusSync({
           },
           subject: editedSubject,
           body: editedBody,
-          professionalId,
           confirmAttorneyReview: preview.needsAttorneyReview ? attorneyConfirmed : undefined,
         }),
       });

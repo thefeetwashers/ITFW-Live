@@ -6900,24 +6900,12 @@ if(co)co.addEventListener("click",function(){
  if(typeof pcPlan==="function"&&pcPlan("sf")==="monthly"&&typeof pcTerm==="function"&&!pcTerm("sf")){var rr2=$("sfReqResult");if(rr2){rr2.className="result show stop";rr2.innerHTML="<h3>Please choose how you want to pay</h3><p>For the Monthly Payment Plan, tap <b>6 months</b> or <b>12 months</b> in the Payment Choice section above.</p>";}return;}
  var svcT=$("sfSvcTotal")?$("sfSvcTotal").textContent:"";
  if(!svcT||svcT==="$0")return;
- var items=[];document.querySelectorAll("#sfSvcLines p").forEach(function(pp){items.push(pp.textContent);});
- if($("ocItems"))$("ocItems").innerHTML=items.length?items.map(function(t){return "<p style='margin:4px 0'>"+E(t)+"</p>";}).join(""):"<p>Your selected services</p>";
- if($("ocSvc"))$("ocSvc").innerHTML="<b>Total: "+E(svcT)+"</b>";
- if($("ocUsc"))$("ocUsc").innerHTML="<b>Total: "+E($("sfUscisTotal")?$("sfUscisTotal").textContent:"$0")+"</b>";
- var svcNum=parseFloat(String(svcT).replace(/[^0-9.]/g,""))||0;
- var sfPayLbl=(typeof payLabelFor==="function")?payLabelFor("sf",svcNum):"";
- if($("ocPay3"))$("ocPay3").innerHTML=svcNum>0?(sfPayLbl?"<b>Payment choice:</b> "+E(sfPayLbl)+" — service fee only.":"<b>Pay in 3 (no extra fee):</b> "+split3(svcNum)+" — service fee only."):"";
- if($("ocPayChoice"))$("ocPayChoice").innerHTML=sfPayLbl?"<b>Payment choice you picked:</b> "+E(sfPayLbl)+" — saved with your order. USCIS Government Fees are separate, are paid to USCIS at filing, and are never part of a payment plan.":"<b>Payment choice:</b> the way you chose to pay — Pay in Full, Pay in 3, or Monthly Payment Plan — is saved with your order and shown here.";
- var uploads=[];
- document.querySelectorAll(".sf-form:checked").forEach(function(cb){
-  var row=cb.closest?cb.closest("tr"):null;var det=row?row.querySelector("details span, details .small"):null;
-  uploads.push("<b>"+E(cb.getAttribute("data-name"))+":</b> "+(det?E(det.textContent):"see your checklist in the Client Portal"));
- });
- var bsel=document.querySelector(".sf-bundle:checked");
- if(bsel&&bsel.value!=="0")uploads.push("<b>Green Card Bundle:</b> passport &amp; I-94, birth certificate with certified translation, marriage certificate, the sponsor's tax transcripts for the I-864, and passport-style photos — then book the I-693 medical exam (the doctor is paid separately).");
- if(!uploads.length)uploads.push("Your personal checklist opens in your Client Portal — start with your passport page, your birth certificate, and any USCIS letters you already have.");
- if($("ocUploads"))$("ocUploads").innerHTML=uploads.map(function(u){return "<li style='margin:5px 0'>"+u+"</li>";}).join("");
- if(typeof go==="function")go("orderconfirm");
+ /* Founder routing (Item 8): checkout completes on the founder's
+    storefront — this static page takes no payment and must not render
+    a fake order confirmation. The request summary above (first
+    sfCheckoutBtn handler) stays as the in-page selection preview. */
+ window.open("https://immigration-niptei.vercel.app/p/ernaj","_blank","noopener");
+ if(typeof toast==="function")toast("Opening Erna Julien's storefront to complete your order.");
 });
 var SFT={
 why_t:{es:"Por qué elegirnos",ht:"Poukisa chwazi nou",fr:"Pourquoi nous choisir",pt:"Por que nos escolher"},
@@ -7197,14 +7185,12 @@ document.addEventListener("change",function(ev){
   var label=payLabelFor("ct",total),plan=pcPlan("ct");
   cart.forEach(function(it){it.payPlan=plan;it.payLabel=label;});
   if(typeof renderCart==="function")renderCart();
-  var ocI=document.getElementById("ocItems");
-  if(ocI)ocI.innerHTML=cart.map(function(it){return "<p style='margin:4px 0'><b>"+esc(it.name)+"</b> — "+(it.quoted?"Quoted individually":pcMoney(it.price||0))+(it.save?" · <span style='color:var(--green)'><b>You save "+pcMoney(it.save)+"</b></span>":"")+"</p>";}).join("");
-  var ocS=document.getElementById("ocSvc");if(ocS)ocS.innerHTML="<b>Total: "+pcMoney(total)+"</b>";
-  var ocP=document.getElementById("ocPay3");if(ocP)ocP.innerHTML="<b>Payment choice:</b> "+esc(label)+" — service fee only.";
-  var ocPC=document.getElementById("ocPayChoice");if(ocPC)ocPC.innerHTML="<b>Payment choice you picked:</b> "+esc(label)+" — saved with your order. USCIS Government Fees are separate, are paid to USCIS at filing, and are never part of a payment plan.";
+  /* Founder routing (Item 8): checkout completes on the founder's
+     storefront — this static page takes no payment and must not render
+     a fake order confirmation. The cart stays a selection preview. */
+  window.open("https://immigration-niptei.vercel.app/p/ernaj","_blank","noopener");
   var dr=document.getElementById("cartDrawer");if(dr)dr.classList.remove("open");
-  if(typeof go==="function")go("orderconfirm");
-  if(typeof toast==="function")toast("Payment choice saved with your order: "+label);
+  if(typeof toast==="function")toast("Opening Erna Julien's storefront to complete your order — your cart selection stays saved in this tab.");
  });
 })();
 </script>

@@ -6,6 +6,7 @@
 // and is asserted as a 502 from the route. Nothing is charged, no
 // customer/subscription is created, no real key is used.)
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   LOCKED_STRIPE_PRICE_COUNT,
   LOCKED_PRICE_BY_KEY,
@@ -13,7 +14,7 @@ import {
   getLockedPriceByKey,
 } from "../src/lib/stripePrices";
 import { applyMonthlyStop } from "../src/lib/stripeClient";
-import { POST as checkoutPost } from "../src/app/api/checkout/route";
+import { POST as checkoutPost, GET as checkoutGet } from "../src/app/api/checkout/route";
 import { POST as webhookPost } from "../src/app/api/stripe/webhook/route";
 
 process.env.STRIPE_SECRET_KEY = "";
@@ -169,6 +170,49 @@ console.log("monthly stop — Subscription Schedule duration");
   ok("12-cycle stop returns a schedule id", !("error" in r12));
   const p12 = calls[1] as { phases?: { duration?: { interval?: string; interval_count?: number } }[] };
   ok("12-cycle schedule has duration 12 months", p12.phases?.[0]?.duration?.interval === "month" && p12.phases?.[0]?.duration?.interval_count === 12);
+}
+
+// 8) Live Stripe status (Dec 3, 2026 — Item 5 fix): GET /api/checkout
+// reports ONLY a boolean — the registration page (CheckoutSummary)
+// reads it on mount instead of hardcoding "returns 501". No key
+// material ever appears in the response.
+console.log("checkout status — GET returns a boolean only");
+{
+  // Fake key is still set from §3–§5 above, so status is true here.
+  const resTrue = await checkoutGet();
+  ok("GET with a key set returns 200", resTrue.status === 200);
+  const dataTrue = (await resTrue.json()) as { stripeConfigured?: unknown };
+  ok("GET with a key set reports stripeConfigured true", dataTrue.stripeConfigured === true);
+  ok(
+    "GET response carries no key material",
+    !JSON.stringify(dataTrue).includes("sk_test_FAKE") && !JSON.stringify(dataTrue).includes("STRIPE_SECRET_KEY")
+  );
+  process.env.STRIPE_SECRET_KEY = "";
+  const resFalse = await checkoutGet();
+  ok("GET with no key returns 200", resFalse.status === 200);
+  const dataFalse = (await resFalse.json()) as { stripeConfigured?: unknown };
+  ok("GET with no key reports stripeConfigured false", dataFalse.stripeConfigured === false);
+  ok(
+    "GET false response carries no key material either",
+    !JSON.stringify(dataFalse).includes("sk_")
+  );
+}
+
+// 9) CheckoutSummary reads the live status (source check — the page
+// must never again hardcode the 501 claim).
+console.log("CheckoutSummary — live status read, no hardcoded 501 claim");
+{
+  const summary = readFileSync(
+    new URL("../src/components/onboarding/CheckoutSummary.tsx", import.meta.url),
+    "utf8"
+  );
+  ok("CheckoutSummary fetches the live checkout status", summary.includes('fetch("/api/checkout")'));
+  ok("CheckoutSummary shows the connected state", summary.includes("Stripe checkout is connected"));
+  ok(
+    "CheckoutSummary no longer hardcodes the old 501 claim",
+    !summary.includes("is not set in Vercel / .env.local yet, so checkout returns 501")
+  );
+  ok("CheckoutSummary has no CHECKOUT_MESSAGE constant left", !summary.includes("CHECKOUT_MESSAGE"));
 }
 
 console.log(`\nSMOKE STRIPE: ${passed} assertions passed.`);

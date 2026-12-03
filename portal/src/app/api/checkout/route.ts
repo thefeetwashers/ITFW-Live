@@ -77,6 +77,15 @@ function getServiceClient() {
   });
 }
 
+export async function GET() {
+  // Live Stripe status — boolean ONLY, never a key or any secret.
+  // The registration page (CheckoutSummary) reads this on mount so
+  // it reports what the deployment actually has, instead of a
+  // hardcoded "returns 501" claim. POST below is still the only
+  // route that creates a Checkout Session.
+  return NextResponse.json({ stripeConfigured: getStripe() !== null });
+}
+
 export async function POST(req: Request) {
   const stripe = getStripe();
   if (!stripe) {

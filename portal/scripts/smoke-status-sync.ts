@@ -49,6 +49,7 @@ import {
   statusSourceColumn,
 } from "../src/lib/caseStatusSync";
 import { ATTORNEY_REVIEW_LABEL, renderDraft } from "../src/lib/draftedEmails";
+import { POST as draftEmailPost } from "../src/app/api/case-status/draft-email/route";
 
 async function main() {
   let passed = 0;
@@ -233,6 +234,109 @@ async function main() {
     "manual email body keeps the manual-entry label",
     manualBody.includes("manually entered by your preparer")
   );
+
+  // 6. Draft-email auth hardening (Dec 3, 2026 — Item 6): the route
+  // Bearer-verifies the caller FIRST and derives the sender from the
+  // verified token; a professionalId in the body is ignored, and
+  // participation (assigned provider, or admin/founder) is enforced.
+  // Code-level only, FAKE env + FAKE ids — no DB is touched, no email
+  // is sent. The no-token / forged-id calls fail at the token check,
+  // before any database read; the invalid-token call fails at the
+  // Supabase auth check against an unreachable local address (fast
+  // connection-refused, no real network).
+  console.log("draft-email auth");
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:1";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "fake-anon-key";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "fake-service-key";
+  const DRAFT_BODY = {
+    caseId: CASE_ID,
+    templateId: "general_document_request",
+    previewOnly: true,
+  };
+  {
+    const res = await draftEmailPost(
+      new Request("http://localhost/api/case-status/draft-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(DRAFT_BODY),
+      })
+    );
+    check("draft-email with no token returns 401", res.status === 401);
+    const data = (await res.json()) as { error?: string };
+    check("draft-email 401 says sign in first", (data.error ?? "").includes("Sign in first"));
+  }
+  {
+    // A forged professionalId in the body cannot send as another
+    // professional: without a token the call still 401s before the
+    // body is ever read as an identity.
+    const res = await draftEmailPost(
+      new Request("http://localhost/api/case-status/draft-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...DRAFT_BODY, professionalId: PROFESSIONAL_ID }),
+      })
+    );
+    check("draft-email with a forged body professionalId and no token returns 401", res.status === 401);
+  }
+  {
+    const res = await draftEmailPost(
+      new Request("http://localhost/api/case-status/draft-email", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer invalid-token",
+        },
+        body: JSON.stringify(DRAFT_BODY),
+      })
+    );
+    check("draft-email with an invalid token returns 401", res.status === 401);
+  }
+  {
+    // Source checks: the route never reads body.professionalId, it
+    // verifies the caller first, enforces participation via
+    // myCasesScope + assigned_provider_id, and reads through the
+    // service-role client (the anon-without-session blind read is gone).
+    const { readFileSync } = await import("node:fs");
+    const routeSrc = readFileSync(
+      new URL("../src/app/api/case-status/draft-email/route.ts", import.meta.url),
+      "utf8"
+    );
+    check("draft-email route never reads body.professionalId", !routeSrc.includes("body.professionalId"));
+    check("draft-email route verifies the caller first", routeSrc.includes("resolveDiyCaller(req)"));
+    check("draft-email route enforces participation via myCasesScope", routeSrc.includes("myCasesScope("));
+    check("draft-email route checks assigned_provider_id", routeSrc.includes("assigned_provider_id"));
+    check("draft-email route reads via the service-role client", routeSrc.includes("serviceClient()"));
+    check("draft-email route derives the sender from the caller", routeSrc.includes("const professionalId = caller.accountId"));
+    const actionsSrc = readFileSync(
+      new URL("../src/components/nextstep/OneClickActions.tsx", import.meta.url),
+      "utf8"
+    );
+    check(
+      "OneClickActions sends a Bearer token for draft-email and status",
+      (actionsSrc.match(/Authorization: `Bearer \$\{token\}`/g) ?? []).length >= 2
+    );
+    check(
+      "OneClickActions never sends a professionalId in a request body",
+      !actionsSrc.includes("professionalId,") && !actionsSrc.includes("professionalId:")
+    );
+    // Second caller (Dec 3, 2026, coordinator fix): the preparer
+    // dashboard's CaseStatusSync sendDraft() also calls draft-email —
+    // it must send the session Bearer token and never send a
+    // professionalId, or the hardened route 401s it.
+    const syncSrc = readFileSync(
+      new URL("../src/components/preparer/CaseStatusSync.tsx", import.meta.url),
+      "utf8"
+    );
+    const sendDraftSrc = syncSrc.slice(syncSrc.indexOf("async function sendDraft"));
+    check(
+      "CaseStatusSync sendDraft sends a Bearer <redacted>",
+      sendDraftSrc.includes("Authorization: `Bearer ${token}`")
+    );
+    check(
+      "CaseStatusSync sendDraft never sends a professionalId in the body",
+      !sendDraftSrc.slice(0, 3000).includes("professionalId,")
+    );
+  }
 
   console.log(`\n${passed}/${passed} assertions passed — no email was sent, no DB was touched.`);
 }

@@ -2,13 +2,17 @@
 // Booking calendar is NOT connected: consultation requests are
 // collected, not auto-booked — the preparer confirms the time by
 // message. The professional answers each request here: Accept /
-// Propose another time / Decline (POST/PATCH /api/bookings; 501 until
-// Supabase + migrations 0012/0017 are live). Renewal reminders are
-// example rows, local only, until case_renewals is connected.
+// Propose another time / Decline (GET + PATCH /api/bookings).
+// The list is loaded from the database on mount (Dec 3, 2026): the
+// signed-in professional's own preparer_appointments rows, Bearer-
+// verified server-side — no example row stands in for real requests.
+// Renewal reminders are example rows, local only, until
+// case_renewals is connected.
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { getSupabase } from "@/lib/supabase";
 import InterviewMedicalCard from "@/components/portal/InterviewMedicalCard";
 import {
   CONSULTATION_30_MIN_LABEL,
@@ -38,18 +42,71 @@ interface LocalRequest {
   proposedTime: string | null;
 }
 
-const EXAMPLE_REQUEST: LocalRequest = {
-  id: "ex-1",
-  name: "Example Client B",
-  mode: "video",
-  lengthMinutes: 15,
-  timePreference: "evening",
-  language: "es",
-  timezone: "America/New_York",
-  when: "Tue 2pm",
-  decision: "pending",
-  proposedTime: null,
+// The bookings list is Bearer-verified server-side (Dec 3, 2026):
+// the route returns the signed-in professional's own requests, so
+// this panel carries the session token (same pattern as
+// CaseStatusSync and DashboardEmailComposer).
+async function sessionToken(): Promise<string | null> {
+  const sb = getSupabase();
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+type AppointmentRow = {
+  id: string;
+  requester_name: string | null;
+  requester_email: string | null;
+  consultation_type: string | null;
+  consultation_mode: string | null;
+  preferred_time: string | null;
+  time_preference: string | null;
+  language: string | null;
+  timezone: string | null;
+  price_cents: number | null;
+  decision: string | null;
+  proposed_time: string | null;
 };
+
+/** Map a preparer_appointments row to the panel's LocalRequest.
+ *  price_cents is the length signal (0 → free 15-min, 9900 → 30-min
+ *  $99); consultation_mode is the real mode, consultation_type only
+ *  ever holds phone/video (0012 CHECK). */
+function rowToRequest(row: AppointmentRow): LocalRequest {
+  const mode =
+    row.consultation_mode === "phone" ||
+    row.consultation_mode === "video" ||
+    row.consultation_mode === "in_person"
+      ? row.consultation_mode
+      : row.consultation_type === "phone"
+        ? "phone"
+        : "video";
+  const decision =
+    row.decision === "accepted" ||
+    row.decision === "proposed" ||
+    row.decision === "declined"
+      ? row.decision
+      : "pending";
+  const timePreference =
+    row.time_preference === "weekday" ||
+    row.time_preference === "evening" ||
+    row.time_preference === "weekend" ||
+    row.time_preference === "any"
+      ? row.time_preference
+      : "any";
+  return {
+    id: row.id,
+    name: row.requester_name ?? "Unnamed requester",
+    mode,
+    lengthMinutes: row.price_cents === 9900 ? 30 : 15,
+    timePreference,
+    language: row.language ?? "en",
+    timezone: row.timezone ?? "America/New_York",
+    when: row.preferred_time ?? "",
+    decision,
+    proposedTime: row.proposed_time ?? null,
+  };
+}
 
 export default function AppointmentsRenewals({
   liveRenewals = [],
@@ -58,7 +115,50 @@ export default function AppointmentsRenewals({
    *  Empty = no real renewal dates on file. */
   liveRenewals?: RenewalInput[];
 }) {
-  const [requests, setRequests] = useState<LocalRequest[]>([EXAMPLE_REQUEST]);
+  // Real requests only: loaded from GET /api/bookings on mount.
+  // No example row seeds this list — an empty list honestly says
+  // "no requests yet" instead of showing a made-up client as if
+  // they were a real one.
+  const [requests, setRequests] = useState<LocalRequest[]>([]);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const token = await sessionToken();
+      if (cancelled) return;
+      if (!token) {
+        setLoadState("error");
+        setLoadError("Sign in first — your consultation requests could not be loaded without a signed-in session.");
+        return;
+      }
+      try {
+        const res = await fetch("/api/bookings", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          requests?: AppointmentRow[];
+          error?: string;
+        };
+        if (cancelled) return;
+        if (!res.ok) {
+          setLoadState("error");
+          setLoadError((data.error as string) || "Your consultation requests could not be loaded.");
+          return;
+        }
+        setRequests((data.requests ?? []).map(rowToRequest));
+        setLoadState("ready");
+      } catch {
+        if (cancelled) return;
+        setLoadState("error");
+        setLoadError("Your consultation requests could not be loaded — the bookings service is not reachable.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const renewalsComingUp = deriveRenewals(liveRenewals);
   const [name, setName] = useState("");
   const [when, setWhen] = useState("");
@@ -73,8 +173,9 @@ export default function AppointmentsRenewals({
 
   const decide = async (id: string, decision: BookingDecision, proposed?: string) => {
     setResult(null);
-    // Example row: decision is local-only (no id exists in the DB).
-    // Real rows (from /api/bookings) PATCH their decision the same way.
+    // Optimistic local update; the PATCH below confirms it (or the
+    // error replaces it). Every row here is real — the example row
+    // is gone (Dec 3, 2026), so there is no local-only branch.
     setRequests((rs) =>
       rs.map((r) =>
         r.id === id
@@ -82,18 +183,6 @@ export default function AppointmentsRenewals({
           : r
       )
     );
-    if (id.startsWith("ex-")) {
-      setResult(
-        decision === "accepted"
-          ? "Accepted (example — local only). No calendar event was created: the calendar is NOT connected, so confirm the time with the client by message."
-          : decision === "proposed"
-            ? `Proposed ${proposed ?? ""} (example — local only). No calendar event was created; the client confirms by message.`
-            : "Declined (example — local only). Nothing was booked and no message was sent."
-      );
-      setProposedFor(null);
-      setProposedTime("");
-      return;
-    }
     try {
       const res = await fetch("/api/bookings", {
         method: "PATCH",
@@ -116,12 +205,21 @@ export default function AppointmentsRenewals({
   const logRequest = async () => {
     if (!name.trim()) return;
     setResult(null);
+    // The request is recorded under the verified caller: the session
+    // Bearer token goes with the POST and NO account id is sent —
+    // the route derives the professional from the token (Dec 3,
+    // 2026). The old hardcoded fake id is gone: it matched no
+    // account, so the insert always failed.
+    const token = await sessionToken();
+    if (!token) {
+      setResult("Sign in first — the request could not be logged without a signed-in session.");
+      return;
+    }
     try {
       const res = await fetch("/api/bookings", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          preparerId: "example-preparer",
           requesterName: name.trim(),
           mode,
           lengthMinutes,
@@ -177,6 +275,18 @@ export default function AppointmentsRenewals({
       </p>
 
       <h3 className="mt-4 text-sm font-semibold">Consultation requests</h3>
+      {loadState === "loading" ? (
+        <p className="mt-2 text-sm text-slate-600">Loading your consultation requests…</p>
+      ) : loadState === "error" ? (
+        <p className="mt-2 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+          {loadError ?? "Your consultation requests could not be loaded."}
+        </p>
+      ) : requests.length === 0 ? (
+        <p className="mt-2 text-sm text-slate-600">
+          No consultation requests yet — new requests from your storefront
+          and the /book page appear here.
+        </p>
+      ) : (
       <ul className="mt-2 space-y-2">
         {requests.map((r) => (
           <li key={r.id} className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
@@ -256,6 +366,7 @@ export default function AppointmentsRenewals({
           </li>
         ))}
       </ul>
+      )}
 
       <h3 className="mt-4 text-sm font-semibold">Log a consultation request</h3>
       <div className="mt-2 flex flex-wrap gap-2">

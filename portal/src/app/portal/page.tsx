@@ -108,18 +108,54 @@ export default function PortalPage() {
   // behind an explicit, clearly labelled "See an example case"
   // action, for everyone including clients with cases. Signed-out
   // visitors, students and admins keep the example view.
+  // ?caseId= RULE (Dec 3, 2026, stream C): when ?caseId= is present
+  // and does NOT match a real case the session can see, the page
+  // renders an honest "no case loaded" state and NO example content
+  // anywhere — not the tracker, not the payment or renewal sections,
+  // not the example banner. The bug was in this file: the fetch
+  // above returned early for a guest (no token), myCases stayed
+  // null, and the render fell through to the example dashboard.
+  // RealCasesSection and /api/my-cases were read first and are NOT
+  // the bug — the route scopes server-side and 401s a guest, and
+  // the section only ever renders real rows.
   const [myCases, setMyCases] = useState<{
     role: string;
     cases: MyCaseSummary[];
   } | null>(null);
+  // Auth state for the case check (Dec 3, 2026, stream C): myCases
+  // === null used to mean three different things — not checked yet,
+  // not signed in, or the check failed — and the render fell through
+  // to the example dashboard for all three. The live test landed as
+  // a guest (intake does not sign the visitor in), /api/my-cases
+  // returned nothing for that session, and the page showed example
+  // I-130 content for a real ?caseId= link. casesState separates
+  // them: "loading" (check running), "signed-out" (no usable
+  // session), "signed-in" (myCases holds the real cases),
+  // "unavailable" (the check itself failed — Supabase unset, or the
+  // fetch errored). A ?caseId= that does not match a real case the
+  // session can see never renders example content (see the render
+  // branches below).
+  const [casesState, setCasesState] = useState<
+    "loading" | "signed-out" | "signed-in" | "unavailable"
+  >("loading");
   const [showExample, setShowExample] = useState(false);
   useEffect(() => {
     void (async () => {
       const sb = getSupabase();
-      if (!sb) return;
+      if (!sb) {
+        setCasesState("unavailable");
+        return;
+      }
       const { data } = await sb.auth.getSession();
       const token = data.session?.access_token;
-      if (!token) return;
+      if (!token) {
+        // No session (e.g. a guest landing from intake, which does
+        // not sign the visitor in) — /api/my-cases has nothing to
+        // return for this session, and that is a known state, not a
+        // reason to show example content for a ?caseId= link.
+        setCasesState("signed-out");
+        return;
+      }
       try {
         const res = await fetch("/api/my-cases", {
           headers: { Authorization: `Bearer ${token}` },
@@ -131,10 +167,21 @@ export default function PortalPage() {
         };
         if (res.ok && body.ok && typeof body.role === "string") {
           setMyCases({ role: body.role, cases: body.cases ?? [] });
+          setCasesState("signed-in");
+        } else if (res.status === 401) {
+          // Session token rejected — treat as signed out.
+          setCasesState("signed-out");
+        } else {
+          // 403 / 501 / 502: a session was held but the cases could
+          // not be read. Known failure, not a fallback to the
+          // example dashboard when a ?caseId= is present.
+          setCasesState("unavailable");
         }
       } catch {
-        // Cases could not be checked — keep the current view
-        // (example case, labelled as such) rather than guessing.
+        // Cases could not be checked — known failure, not a fallback
+        // to the example dashboard when a ?caseId= is present.
+        // Without a caseId the existing view below is unchanged.
+        setCasesState("unavailable");
       }
     })();
   }, []);
@@ -162,7 +209,75 @@ export default function PortalPage() {
       caseLabel={topCaseLabel}
     >
       <RoleNotice />
-      {(isClient || isProfessional) && hasRealCases && !showExample ? (
+      {landedCaseId !== null && casesState === "loading" ? (
+        <div className="space-y-4">
+          <h1 className="text-xl font-bold">Client Portal</h1>
+          <p className="text-sm text-slate-600">
+            Checking your case…
+          </p>
+        </div>
+      ) : landedCaseId !== null && !landedCaseIsReal ? (
+        // Honest unmatched-case state (Dec 3, 2026, stream C): the
+        // link names a case this session cannot see. NO example
+        // content is rendered anywhere in this branch — no tracker,
+        // no payment, renewal or example sections, and no "See an
+        // example case" button. "Not signed in" and "signed in, no
+        // matching case" are told apart below.
+        <div className="space-y-4">
+          <h1 className="text-xl font-bold">Client Portal</h1>
+          <p className="text-sm text-slate-600">
+            No case is loaded for this link — case {landedCaseId} is
+            not in this account. Nothing here is example data, and no
+            example case is shown.
+          </p>
+          {casesState === "signed-out" ? (
+            <>
+              <p className="text-sm text-slate-600">
+                Sign in as the client to see the case. Starting an
+                intake does not sign you in — sign in with the email
+                you registered with.
+              </p>
+              <p className="text-sm">
+                <Link href="/login" className="font-semibold text-blue-700 underline">
+                  Sign in →
+                </Link>{" "}
+                or{" "}
+                <Link href="/intake" className="font-semibold text-blue-700 underline">
+                  start a new application →
+                </Link>
+              </p>
+            </>
+          ) : casesState === "unavailable" ? (
+            <>
+              <p className="text-sm text-slate-600">
+                Your cases could not be checked right now, so nothing
+                is shown here rather than guessing.
+              </p>
+              <p className="text-sm">
+                <Link href="/login" className="font-semibold text-blue-700 underline">
+                  Try signing in again →
+                </Link>
+              </p>
+            </>
+          ) : hasRealCases ? (
+            <p className="text-sm text-slate-600">
+              You are signed in, but this case is not in your account
+              — the link may belong to a different account.{" "}
+              <Link href="/portal" className="font-semibold text-blue-700 underline">
+                View your cases →
+              </Link>
+            </p>
+          ) : (
+            <p className="text-sm text-slate-600">
+              You are signed in, but no case matches this link — and
+              you have no cases on file yet.{" "}
+              <Link href="/intake" className="font-semibold text-blue-700 underline">
+                Start the questionnaire →
+              </Link>
+            </p>
+          )}
+        </div>
+      ) : (isClient || isProfessional) && hasRealCases && !showExample ? (
         <div className="space-y-4">
           {landedCaseIsReal && landedCaseId && (
             <p className="rounded border border-green-300 bg-green-50 px-3 py-2 text-sm font-semibold text-green-900">
@@ -694,15 +809,12 @@ export default function PortalPage() {
               >
                 Message Team
               </button>
-              <button
-                type="button"
+              <Link
+                href="/book"
                 className="rounded border border-slate-300 px-3 py-2 text-sm"
-                onClick={() =>
-                  alert("Example only — booking is not connected in this build. No video call is started here.")
-                }
               >
                 Book a call / office visit
-              </button>
+              </Link>
             </div>
           </section>
 

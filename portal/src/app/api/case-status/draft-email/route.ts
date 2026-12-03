@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
+import { resolveDiyCaller } from "@/lib/diy";
+import { myCasesScope } from "@/lib/caseReadiness";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
 import {
   ATTORNEY_REVIEW_LABEL,
@@ -9,7 +12,6 @@ import {
   type DraftVars,
 } from "@/lib/draftedEmails";
 import {
-  UUID_RE,
   containsSensitiveIdentifier,
   firstNameOf,
   insertCaseThreadMessage,
@@ -23,7 +25,26 @@ import type { LanguageCode } from "@/lib/i18n";
 // (metadata only, no PII) for the professional's picker.
 // POST /api/case-status/draft-email — one-click drafted email:
 //   { caseId, templateId, vars?, subject?, body?, previewOnly?,
-//     professionalId?, confirmAttorneyReview? }
+//     confirmAttorneyReview? }
+//   * HARDENED Dec 3, 2026 (Item 6) — the old route took
+//     `professionalId` from the REQUEST BODY with no Bearer
+//     verification, the same class of flaw as the BYO-messaging and
+//     changedBy defects fixed Dec 3, 2026. Now the caller is
+//     Bearer-verified FIRST (resolveDiyCaller). No token → 401. A
+//     `professionalId` in the body is IGNORED — the verified caller
+//     id is the sender, always. Participation is enforced in code
+//     (myCasesScope): the caller must be the case's assigned
+//     provider, or an admin/founder. A client or a stranger gets the
+//     same "Case not found" as a missing case.
+//   * The case + client reads ALSO moved off the anon client: the
+//     old reads ran through getSupabase() with no session, so RLS
+//     (cases_select: client_id or assigned_provider_id =
+//     current_account_id()) matched zero rows for EVERY case and
+//     .single() failed — the same blind-read bug the
+//     /api/dashboard-email fix solved Dec 1, 2026. Reads now use
+//     the service-role client (same pattern as /api/dashboard-email
+//     and /api/case-status); writes stay on the anon client exactly
+//     as /api/case-status does.
 //   * previewOnly: true → render the full draft, send NOTHING.
 //   * otherwise the professional's edited subject/body (when given)
 //     wins over the rendered draft, SES sends it, an in-app copy is
@@ -41,6 +62,21 @@ const SENSITIVE_FIELDS = ["aNumber", "a_number", "alienRegistrationNumber", "ssn
 
 const LANGUAGE_CODES: readonly LanguageCode[] = ["en", "es", "ht", "fr", "pt", "zh", "ar"];
 
+// Service-role DB client (server-only), for the case + role reads:
+// the case + participation reads must see the real rows regardless
+// of RLS. The WRITES below stay on the anon client (getSupabase)
+// exactly as /api/case-status does — only the caller verification +
+// participation decision + reads are new. (Same pattern as
+// /api/dashboard-email and /api/case-status.)
+function serviceClient(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
 export async function GET() {
   return NextResponse.json({
     templates: listDraftTemplates(),
@@ -50,6 +86,17 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  // Bearer verification FIRST — a professionalId in the body is never
+  // trusted (see header). No token → 401; no account → 403.
+  const caller = await resolveDiyCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json({ ok: false, error: caller.error }, { status: caller.status });
+  }
+  // The verified caller id is the sender, always. A professionalId
+  // in the body is ignored (kept out of the code entirely, not just
+  // validated).
+  const professionalId = caller.accountId;
+
   let body: Record<string, unknown>;
   try {
     body = (await req.json()) as Record<string, unknown>;
@@ -106,17 +153,49 @@ export async function POST(req: Request) {
       { status: 501 }
     );
   }
-  const { data: caseRow, error: caseError } = await supabase
+  // Load the case with the service client — the anon client with no
+  // session sees zero rows under RLS (see header). A missing case, a
+  // client, or a stranger all get the same "Case not found" (never a
+  // leak that the case exists).
+  const admin = serviceClient();
+  const caseReader = admin ?? supabase;
+  const { data: caseRow, error: caseError } = await caseReader
     .from("cases")
-    .select("id, client_id, forms")
+    .select("id, client_id, forms, assigned_provider_id")
     .eq("id", caseId)
-    .single();
+    .maybeSingle();
   if (caseError || !caseRow) {
-    return NextResponse.json({ ok: false, error: `Case not found: ${caseError?.message ?? caseId}` }, { status: 404 });
+    return NextResponse.json({ ok: false, error: "Case not found." }, { status: 404 });
   }
+  const assignedProviderId = (caseRow as { assigned_provider_id?: string | null })
+    .assigned_provider_id ?? null;
+  const { data: accountRow } = await caseReader
+    .from("accounts")
+    .select("role")
+    .eq("id", caller.accountId)
+    .maybeSingle();
+  const callerRole = ((accountRow as { role?: string } | null)?.role ?? "") as string;
+  const scope = myCasesScope(callerRole);
+  const isAssigned =
+    assignedProviderId !== null && assignedProviderId === caller.accountId;
+  const allowedToPost =
+    scope.kind === "admin" || (scope.kind === "provider" && isAssigned);
+  if (!allowedToPost) {
+    return NextResponse.json({ ok: false, error: "Case not found." }, { status: 404 });
+  }
+  // Sender role for the in-app copy + audit trail, derived from the
+  // verified caller's real role (mirror /api/case-status).
+  const actorRole =
+    callerRole === "attorney"
+      ? ("attorney" as const)
+      : callerRole === "nonprofit"
+        ? ("nonprofit" as const)
+        : scope.kind === "admin"
+          ? ("admin" as const)
+          : ("preparer" as const);
   const clientId = caseRow.client_id as string;
   const forms = (caseRow.forms as string[] | null) ?? [];
-  const { data: client } = await supabase
+  const { data: client } = await caseReader
     .from("accounts")
     .select("full_name, email, preferred_language, notification_preference")
     .eq("id", clientId)
@@ -157,10 +236,6 @@ export async function POST(req: Request) {
     });
   }
 
-  const professionalId =
-    typeof body.professionalId === "string" && UUID_RE.test(body.professionalId)
-      ? body.professionalId
-      : undefined;
   const deliveries: ChannelDelivery[] = [];
   const warnings: string[] = [];
   let messageId: string | null = null;
@@ -169,11 +244,14 @@ export async function POST(req: Request) {
   let sesMessageId: string | null = null;
 
   // In-app copy first — it lands even when email is not configured.
-  if (professionalId) {
+  // Always attempted: the sender is the VERIFIED caller id, so the
+  // messages table always has a real sender now (the old "no
+  // professionalId given" branch is gone with the hardening).
+  {
     const inApp = await insertCaseThreadMessage(supabase, {
       caseId,
       senderId: professionalId,
-      senderRole: "preparer",
+      senderRole: actorRole,
       recipientId: clientId,
       recipientRole: "client",
       body: text,
@@ -186,12 +264,6 @@ export async function POST(req: Request) {
       deliveries.push({ channel: "portal_chat", status: "failed", detail: `In-app copy could not be stored: ${inApp.error ?? "unknown error"}` });
     }
     if (inApp.error) warnings.push(inApp.error);
-  } else {
-    deliveries.push({
-      channel: "portal_chat",
-      status: "not_configured",
-      detail: "No professional account id (professionalId) was given, so the in-app copy could not be stored — the messages table needs a real sender.",
-    });
   }
 
   const emailAllowed = clientPreference === "email" || clientPreference === "all";
@@ -234,8 +306,8 @@ export async function POST(req: Request) {
   if (logError) warnings.push(`Email delivery could not be logged to notification_logs: ${logError.message}`);
   try {
     await supabase.from("audit_log").insert({
-      actor_id: professionalId ?? null,
-      actor_role: "preparer",
+      actor_id: professionalId,
+      actor_role: actorRole,
       action: "draft_email_sent",
       entity_type: "case",
       entity_id: caseId,

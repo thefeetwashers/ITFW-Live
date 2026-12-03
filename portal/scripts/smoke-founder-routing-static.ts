@@ -21,6 +21,12 @@
 //      the locked per-form fees and locked add-on prices used in the
 //      pack match the locked lists in src/lib/bundles.ts and
 //      src/lib/storefront.ts exactly.
+//   5. Item 8 (Dec 3, 2026): the cart checkout (#ctCheckoutBtn) and the
+//      storefront checkout (#sfCheckoutBtn, second handler) no longer
+//      render the in-page "Order Confirmation" — both open the founder's
+//      storefront in a new tab instead. "Add to cart" still adds to the
+//      cart (a selection preview only); addDIY / addReview only add to
+//      the cart too, so they are covered by the checkout retarget.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -72,9 +78,9 @@ const EXPECTED_CTAS: Array<[number, string]> = [
   [5580, "Open the full Path Finder"],
 ];
 
-check("24 founder-URL occurrences in index.html", () => {
+check("26 founder-URL occurrences in index.html (24 CTA anchors + 2 checkout window.open calls)", () => {
   const count = html.split(FOUNDER_URL).length - 1;
-  assert.equal(count, 24, `expected 24, found ${count}`);
+  assert.equal(count, 26, `expected 26, found ${count}`);
 });
 
 check("every listed CTA label links at the founder URL (not an in-page anchor)", () => {
@@ -105,6 +111,58 @@ check("no retargeted CTA still carries data-go (router would swallow the click)"
     assert.ok(a.includes('target="_blank"'), `founder anchor missing target="_blank": ${a}`);
     assert.ok(a.includes('rel="noopener"'), `founder anchor missing rel="noopener": ${a}`);
   }
+});
+
+// --- 1b. Item 8: checkout opens the founder storefront, no fake order --
+check("#ctCheckoutBtn handler opens the founder URL in a new tab", () => {
+  const start = html.indexOf('getElementById("ctCheckoutBtn")');
+  assert.ok(start >= 0, "ctCheckoutBtn handler not found");
+  const end = html.indexOf("})();", start);
+  const handler = html.slice(start, end);
+  assert.ok(
+    handler.includes(`window.open("${FOUNDER_URL}","_blank","noopener")`),
+    "ctCheckoutBtn handler does not window.open the founder URL with _blank + noopener"
+  );
+  assert.ok(!handler.includes('go("orderconfirm")'), "ctCheckoutBtn handler still navigates to orderconfirm");
+  assert.ok(!handler.includes("ocItems"), "ctCheckoutBtn handler still writes the order-confirmation items");
+});
+
+check("#sfCheckoutBtn handler opens the founder URL in a new tab", () => {
+  const first = html.indexOf('var co=$("sfCheckoutBtn");');
+  const second = html.indexOf('var co=$("sfCheckoutBtn");', first + 1);
+  assert.ok(second > first, "second sfCheckoutBtn handler not found");
+  const end = html.indexOf("var SFT={", second);
+  const handler = html.slice(second, end);
+  assert.ok(
+    handler.includes(`window.open("${FOUNDER_URL}","_blank","noopener")`),
+    "sfCheckoutBtn handler does not window.open the founder URL with _blank + noopener"
+  );
+  assert.ok(!handler.includes('go("orderconfirm")'), "sfCheckoutBtn handler still navigates to orderconfirm");
+});
+
+check("no checkout handler anywhere still renders the in-page order confirmation", () => {
+  assert.equal(html.split('go("orderconfirm")').length - 1, 0, 'go("orderconfirm") still present');
+  assert.equal(html.split("go('orderconfirm')").length - 1, 0, "go('orderconfirm') still present");
+  const opens = html.split(`window.open("${FOUNDER_URL}","_blank","noopener")`).length - 1;
+  assert.equal(opens, 2, `expected 2 founder window.open calls (cart + storefront checkout), found ${opens}`);
+});
+
+check("no [data-add] / DIY / Review handler renders the order confirmation", () => {
+  const addToCart = html.slice(html.indexOf("function addToCart(code){"), html.indexOf("function addDIY(code){"));
+  const addDIY = html.slice(html.indexOf("function addDIY(code){"), html.indexOf("function addReview(code){"));
+  const addReview = html.slice(html.indexOf("function addReview(code){"), html.indexOf("function renderCart(){"));
+  for (const [name, body] of [
+    ["addToCart", addToCart],
+    ["addDIY", addDIY],
+    ["addReview", addReview],
+  ] as Array<[string, string]>) {
+    assert.ok(body.length > 0, `${name} function not found`);
+    assert.ok(!body.includes("orderconfirm"), `${name} still references the order confirmation`);
+    assert.ok(!body.includes("ocItems"), `${name} still writes the order-confirmation items`);
+    assert.ok(body.includes("renderCart()"), `${name} no longer updates the cart preview`);
+  }
+  assert.ok(html.includes('document.querySelectorAll("[data-add]")'), "[data-add] binding missing");
+  assert.ok(html.includes('addToCart(b.getAttribute("data-add"))'), "[data-add] binding no longer calls addToCart");
 });
 
 // --- 2. Portal-move URL shape is NOT used yet ----------------------------

@@ -4,6 +4,10 @@
 // and showing its result in plain language:
 //   1. Draft email (preview only) — POST /api/case-status/draft-email
 //      with previewOnly: true. Renders the draft, sends NOTHING.
+//      HARDENED Dec 3, 2026: the route Bearer-verifies the caller, so
+//      this action sends the session token; without a sign-in it
+//      reports the problem and renders nothing. No professionalId is
+//      ever sent — the route derives the sender from the token.
 //   2. Send status update — POST /api/case-status. Writes the status to
 //      the case + case_lifecycle + notification_logs and sends it to the
 //      client (SES email + in-app thread). SES not configured means the
@@ -46,12 +50,26 @@ export default function OneClickActions(props: {
 
   async function draftEmail() {
     if (!caseId) return;
+    // HARDENED Dec 3, 2026 (Item 6): the draft-email route
+    // Bearer-verifies the caller and derives the sender from the
+    // verified token — this action sends the session token (same
+    // pattern as sendStatusUpdate below and DashboardEmailComposer)
+    // and never sends a professionalId. Without a sign-in it reports
+    // the problem and sends nothing.
+    const token = await sessionToken();
+    if (!token) {
+      setDraftResult("Sign in first — your login could not be verified, so no draft was rendered. Nothing was sent.");
+      return;
+    }
     setBusy("draft");
     setDraftResult(null);
     try {
       const res = await fetch("/api/case-status/draft-email", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           caseId,
           templateId: "general_document_request",
@@ -61,8 +79,7 @@ export default function OneClickActions(props: {
       const body = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         error?: string;
-        subject?: string;
-        body?: string;
+        draft?: { subject?: string; body?: string };
       };
       if (!res.ok || !body.ok) {
         setDraftResult(
@@ -70,7 +87,7 @@ export default function OneClickActions(props: {
         );
       } else {
         setDraftResult(
-          `Draft ready (preview only — nothing sent). Subject: ${body.subject ?? "(no subject)"}`
+          `Draft ready (preview only — nothing sent). Subject: ${body.draft?.subject ?? "(no subject)"}`
         );
       }
     } catch {

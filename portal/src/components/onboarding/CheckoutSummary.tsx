@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { STRIPE_ENV_VARS } from "@/lib/stripe";
 import { LOCKED_PRICE_BY_KEY } from "@/lib/stripePrices";
@@ -72,8 +72,16 @@ const PLANS: Record<RoleId, { lines: PlanLine[]; dueToday: string; note: string 
   },
 };
 
-const CHECKOUT_MESSAGE =
-  "Stripe checkout is wired to /api/checkout with the locked Price IDs — but STRIPE_SECRET_KEY is not set in Vercel / .env.local yet, so checkout returns 501 and nothing is charged. " +
+// Live status copy (Dec 3, 2026 — Item 5 fix). The old text here
+// hardcoded "STRIPE_SECRET_KEY is not set … so checkout returns 501"
+// even though the portal Stripe keys were set Nov 28 — the page never
+// checked. Both messages below are chosen from the LIVE status read
+// (GET /api/checkout → { stripeConfigured }), never assumed.
+const CHECKOUT_CONNECTED_MESSAGE =
+  "Stripe checkout is connected — /api/checkout creates a Checkout Session with the locked Price IDs. " +
+  "Your directory listing flips on only via the Stripe webhook, once the subscription is active AND verification is approved.";
+const CHECKOUT_NOT_CONFIGURED_MESSAGE =
+  "Stripe checkout is not connected right now — /api/checkout returns 501 because STRIPE_SECRET_KEY is not set in Vercel / .env.local, so nothing is charged. " +
   "Set STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, and STRIPE_WEBHOOK_SECRET in Vercel first — no keys are in this build. Your directory listing flips on only via the Stripe webhook, once the subscription is active AND verification is approved.";
 
 export default function CheckoutSummary({
@@ -90,6 +98,29 @@ export default function CheckoutSummary({
   email?: string;
 }) {
   const [message, setMessage] = useState<string | null>(null);
+  // Live Stripe status (GET /api/checkout → { stripeConfigured }).
+  // null = still checking — the page claims neither state until the
+  // read answers. The checkout button itself still reports the live
+  // POST result if Stripe is not connected.
+  const [stripeConfigured, setStripeConfigured] = useState<boolean | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/checkout");
+        if (!res.ok) return;
+        const data = (await res.json()) as { stripeConfigured?: unknown };
+        if (!cancelled && typeof data.stripeConfigured === "boolean") {
+          setStripeConfigured(data.stripeConfigured);
+        }
+      } catch {
+        // Status check failed — leave as unknown; nothing is claimed.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const plan = PLANS[role];
   const isPaid = role === "preparer" || role === "attorney" || role === "nonprofit" || role === "student";
   // FOUNDER EXEMPTION (Dec 3, 2026): the founder's own preparer
@@ -149,7 +180,15 @@ export default function CheckoutSummary({
           )}
           <button
             type="button"
-            onClick={() => setMessage(CHECKOUT_MESSAGE)}
+            onClick={() =>
+              setMessage(
+                stripeConfigured === true
+                  ? CHECKOUT_CONNECTED_MESSAGE
+                  : stripeConfigured === false
+                    ? CHECKOUT_NOT_CONFIGURED_MESSAGE
+                    : "Stripe status is still being checked — the checkout button above reports the live result if Stripe is not connected."
+              )
+            }
             className="w-full rounded border border-slate-400 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
           >
             How checkout works
@@ -169,12 +208,31 @@ export default function CheckoutSummary({
       )}
 
       <p className="mt-4 text-xs text-slate-500">
-        Stripe checkout is wired to <code>/api/checkout</code> with the
-        locked Price IDs — it returns 501 until STRIPE_SECRET_KEY is set
-        in Vercel / .env.local (env vars: {STRIPE_ENV_VARS.join(", ")}).
-        No keys, no live charges in this build. Professionals also
-        connect their own Stripe (BYO) — the platform never holds money
-        or splits legal fees.
+        {stripeConfigured === true ? (
+          <>
+            Stripe checkout is connected — <code>/api/checkout</code>{" "}
+            creates a Checkout Session with the locked Price IDs. No keys,
+            no live charges in this build. Professionals also connect
+            their own Stripe (BYO) — the platform never holds money or
+            splits legal fees.
+          </>
+        ) : stripeConfigured === false ? (
+          <>
+            Stripe checkout is wired to <code>/api/checkout</code> with the
+            locked Price IDs — it returns 501 until STRIPE_SECRET_KEY is set
+            in Vercel / .env.local (env vars: {STRIPE_ENV_VARS.join(", ")}).
+            No keys, no live charges in this build. Professionals also
+            connect their own Stripe (BYO) — the platform never holds money
+            or splits legal fees.
+          </>
+        ) : (
+          <>
+            Checking whether Stripe checkout is connected… (
+            <code>/api/checkout</code>, locked Price IDs, env vars:{" "}
+            {STRIPE_ENV_VARS.join(", ")}). No keys, no live charges in this
+            build.
+          </>
+        )}
       </p>
     </aside>
   );

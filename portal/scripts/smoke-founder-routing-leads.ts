@@ -30,7 +30,8 @@
 //      unknown slug 404s.
 //   8. Provider-less POST /api/bookings lands with the founder id and
 //      routedToFounder: true; a booking naming another preparer is
-//      unchanged. GET still requires preparerId.
+//      unchanged. GET is Bearer-scoped (Dec 3, 2026, queue fix): no
+//      token → 401, and a list is never served for another account.
 //   9. Scanner attribution: validateLeadCapture accepts toolUsed
 //      "scanner" (arrivalChannel stays "other" — "scanner" is not an
 //      arrival channel), and a scanner-style lead POST (explicit slug
@@ -38,9 +39,43 @@
 //  10. DIY review default: diyReviewPreparer() is the founder
 //      (/p/ernaj) with the directory as the pick-another option; the
 //      review prices and the print-without-review rule are untouched.
+//  11. Stream C (Dec 3, 2026): ?slug= alias — /leads reads
+//      ?provider= ?? ?slug= (provider wins, empty counts as absent)
+//      and /intake reads the same pair and passes it to
+//      SmartIntakeCalculator as providerSlug; a present slug is
+//      never overridden by the founder default, and the calculator
+//      itself is untouched (it already keeps a present slug).
+//  12. Booking providerSlug resolution (Dec 3, 2026, stream B item 3):
+//      a slugged booking resolves server-side and never overrides a
+//      present provider; an explicit "ernaj" slug lands on the
+//      founder with routedToFounder: false (the slug was explicit,
+//      mirroring leads §9); an unknown slug 400s and saves nothing;
+//      a slug/preparerId conflict 400s and saves nothing; a supplied
+//      phone is kept in the stored preferred_time (preparer_
+//      appointments has no phone column — see the route header).
+//  13. Booking POST is rate-limited like /api/leads: the 11th
+//      booking POST in a minute from one IP gets an honest 429 and
+//      stores nothing.
+//  14. Call-site checks (static, read from the sources): /book
+//      exists and posts provider-less to /api/bookings with the
+//      founder default (no hardcoded founder id, no insertLead);
+//      the storefront submitBooking POSTs /api/bookings with the
+//      profile's account_id and no longer calls insertLead for
+//      bookings (insertLead stays for quote + order); the bookings
+//      route writes ONLY preparer_appointments, never
+//      consultation_requests.
+//
+//  15. Queue read (Dec 3, 2026, coordinator queue fix): GET with a
+//      token returns only the caller's own rows; another account's
+//      id → 403; no token → 401. POST with a token and no ids stores
+//      under the verified caller; an invalid token 401s and stores
+//      nothing. AppointmentsRenewals fetches on mount with the
+//      session token, seeds no example row, and its Log request sends
+//      no preparerId.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
+import { readFileSync } from "node:fs";
 
 // Dummy Supabase env (NOT real): routes take the configured path and
 // every HTTP call is answered by the stub below. Set BEFORE any
@@ -153,6 +188,24 @@ async function stubFetch(
       user: { id: "auth-user-smoke-1", email },
     });
   }
+  // GoTrue getUser (resolveDiyCaller): the Bearer token decides
+  // which fake user answers. Anything else is an invalid token.
+  if (url.pathname === "/auth/v1/user" && method === "GET") {
+    const authHeader =
+      headers instanceof Headers
+        ? headers.get("authorization")
+        : (headers as Record<string, string> | undefined)?.authorization ??
+          (headers as Record<string, string> | undefined)?.Authorization;
+    const token =
+      typeof authHeader === "string" && authHeader.startsWith("Bearer ")
+        ? authHeader.slice(7)
+        : "";
+    if (token === "smoke-token-founder")
+      return jsonResponse({ id: "auth-user-founder", email: FOUNDER_EMAIL });
+    if (token === "smoke-token-other")
+      return jsonResponse({ id: "auth-user-other", email: "other@example.invalid" });
+    return jsonResponse({ error: "invalid token" }, 401);
+  }
   const rest = url.pathname.match(/^\/rest\/v1\/([^/]+)$/);
   if (!rest) throw new Error(`smoke stub: unexpected Supabase path ${url.pathname}`);
   const table = rest[1];
@@ -189,7 +242,15 @@ async function stubFetch(
     }
     return singleOrRows([], single); // unknown slug -> no rows -> 404 in the route
   }
-  if (table === "accounts" && method === "GET") return singleOrRows([], single); // no existing client
+  if (table === "accounts" && method === "GET") {
+    // resolveDiyCaller looks the account up by auth_user_id.
+    const authUserId = url.searchParams.get("auth_user_id");
+    if (authUserId === "eq.auth-user-founder")
+      return singleOrRows([{ id: FOUNDER_ACCOUNT_ID, email: FOUNDER_EMAIL }], single);
+    if (authUserId === "eq.auth-user-other")
+      return singleOrRows([{ id: OTHER_PREPARER_ID, email: "other@example.invalid" }], single);
+    return singleOrRows([], single); // no existing client
+  }
   if (table === "accounts" && method === "POST") return singleOrRows([{ id: "client-smoke-1" }], single);
   if (table === "cases" && method === "POST") return singleOrRows([{ id: "case-smoke-1" }], single);
   if (table === "service_orders" && method === "POST") return singleOrRows([{ id: "order-smoke-1" }], single);
@@ -197,6 +258,62 @@ async function stubFetch(
   if (table === "preparer_leads" && method === "POST") return singleOrRows([{ id: "lead-smoke-1" }], single);
   if (table === "preparer_appointments" && method === "POST") {
     return singleOrRows([{ id: "appt-smoke-1" }], single);
+  }
+  if (table === "preparer_appointments" && method === "GET") {
+    // Queue read (GET /api/bookings): rows are scoped by preparer_id.
+    const pid = url.searchParams.get("preparer_id");
+    if (pid === `eq.${FOUNDER_ACCOUNT_ID}`)
+      return jsonResponse([
+        {
+          id: "appt-founder-1",
+          preparer_id: FOUNDER_ACCOUNT_ID,
+          requester_name: "Fake Founder Client",
+          requester_email: "fake-founder@example.invalid",
+          consultation_type: "video",
+          consultation_mode: "video",
+          preferred_time: "weekday afternoons",
+          time_preference: "weekday",
+          language: "en",
+          timezone: "America/New_York",
+          price_cents: 0,
+          decision: "pending",
+          proposed_time: null,
+        },
+        {
+          id: "appt-founder-2",
+          preparer_id: FOUNDER_ACCOUNT_ID,
+          requester_name: "Fake Founder Client Two",
+          requester_email: "fake-founder2@example.invalid",
+          consultation_type: "phone",
+          consultation_mode: "phone",
+          preferred_time: "Tue 2pm",
+          time_preference: "any",
+          language: "es",
+          timezone: "America/New_York",
+          price_cents: 9900,
+          decision: "accepted",
+          proposed_time: null,
+        },
+      ]);
+    if (pid === `eq.${OTHER_PREPARER_ID}`)
+      return jsonResponse([
+        {
+          id: "appt-other-1",
+          preparer_id: OTHER_PREPARER_ID,
+          requester_name: "Fake Other Client",
+          requester_email: "fake-other@example.invalid",
+          consultation_type: "video",
+          consultation_mode: "video",
+          preferred_time: null,
+          time_preference: "any",
+          language: "en",
+          timezone: "America/New_York",
+          price_cents: 0,
+          decision: "pending",
+          proposed_time: null,
+        },
+      ]);
+    return jsonResponse([]);
   }
   // Plain inserts without .select() (audit_log, order_invoices,
   // payment_plans, payment_arrangements, case_lifecycle, inbox_items,
@@ -484,10 +601,12 @@ async function main() {
     lastInsert("preparer_appointments")?.preparer_id === OTHER_PREPARER_ID
   );
 
+  // GET is Bearer-scoped (Dec 3, 2026, queue fix): no token → 401,
+  // and a list is never served for another account's id.
   const bookingsGetRes = await getBookings(
     new Request("http://localhost/api/bookings", { method: "GET" })
   );
-  check("bookings GET without preparerId still 400s (list stays scoped)", bookingsGetRes.status === 400);
+  check("bookings GET without a token 401s (list stays scoped to the verified caller)", bookingsGetRes.status === 401);
 
   // --- 9. Scanner attribution: toolUsed "scanner" is accepted ----------
   // The public scanner (/scanner) posts leads with providerSlug
@@ -550,6 +669,346 @@ async function main() {
       reviewOptions.find((o) => o.key === "review_bundle")?.amountCents === 39900
   );
   check("print still works without a review", canPrintWithoutReview().allowed === true);
+
+  // --- 11. Stream C: ?slug= alias on /leads + /intake ----------------
+  // File checks only — the param plumbing is read from the URL at
+  // render time, so the check is that both names are read, the
+  // provider name wins, and a present slug reaches the calculator
+  // / funnel instead of the founder default.
+  console.log("slug alias");
+  function srcFile(rel: string): string {
+    return readFileSync(`${__dirname}/${rel}`, "utf8");
+  }
+  const fromParams = srcFile("../src/components/leads/LeadGeneratorFromParams.tsx");
+  check(
+    "/leads reads ?provider=",
+    fromParams.includes('params.get("provider")')
+  );
+  check(
+    "/leads reads ?slug= as an alias",
+    fromParams.includes('params.get("slug")')
+  );
+  check(
+    "?provider= wins over ?slug= when both are present",
+    fromParams.indexOf('params.get("provider")') <
+      fromParams.indexOf('params.get("slug")')
+  );
+  check(
+    "/leads still defaults to the founder only when neither param is present",
+    fromParams.includes("providerSlug ?? (referralCode ? null : FOUNDER_SLUG)")
+  );
+  const leadsPage = srcFile("../src/app/leads/page.tsx");
+  check("/leads page documents the ?slug= alias", leadsPage.includes("?slug="));
+  const intakePage = srcFile("../src/app/intake/page.tsx");
+  check(
+    "/intake reads ?provider=",
+    intakePage.includes('params.get("provider")')
+  );
+  check(
+    "/intake reads ?slug= as an alias",
+    intakePage.includes('params.get("slug")')
+  );
+  check(
+    "/intake passes the slug through to SmartIntakeCalculator",
+    intakePage.includes("providerSlug={providerSlug ?? undefined}")
+  );
+  check(
+    "/intake wraps useSearchParams in <Suspense>",
+    intakePage.includes("useSearchParams") && intakePage.includes("<Suspense")
+  );
+  const calculator = srcFile("../src/components/SmartIntakeCalculator.tsx");
+  check(
+    "SmartIntakeCalculator is untouched and keeps a present slug (never overrides it)",
+    calculator.includes(
+      "providerSlug && providerSlug.trim() ? providerSlug.trim() : FOUNDER_SLUG"
+    )
+  );
+
+  // --- 12. Booking providerSlug resolution (stream B item 3) ----------
+  // Same stub as §8: professional_profiles answers slug lookups.
+  async function bookingPost(body: Record<string, unknown>) {
+    return postBooking(
+      new Request("http://localhost/api/bookings", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })
+    );
+  }
+  const bookingBase = {
+    requesterName: "Fake Person",
+    requesterEmail: "fake@example.invalid",
+    mode: "phone",
+    lengthMinutes: 15,
+    timePreference: "any",
+  };
+
+  const sluggedBookingRes = await bookingPost({ ...bookingBase, providerSlug: OTHER_SLUG });
+  const sluggedBooking = (await sluggedBookingRes.json()) as Record<string, unknown>;
+  check("slugged booking POST -> 201", sluggedBookingRes.status === 201);
+  check("slugged booking responds with the other preparer id", sluggedBooking.preparerId === OTHER_PREPARER_ID);
+  check("slugged booking responds routedToFounder: false", sluggedBooking.routedToFounder === false);
+  check(
+    "slugged booking is stored in preparer_appointments under the other preparer",
+    lastInsert("preparer_appointments")?.preparer_id === OTHER_PREPARER_ID
+  );
+
+  const founderSlugBookingRes = await bookingPost({ ...bookingBase, providerSlug: FOUNDER_SLUG });
+  const founderSlugBooking = (await founderSlugBookingRes.json()) as Record<string, unknown>;
+  check("explicit 'ernaj' booking POST -> 201", founderSlugBookingRes.status === 201);
+  check("explicit 'ernaj' booking lands on the founder id", founderSlugBooking.preparerId === FOUNDER_ACCOUNT_ID);
+  // Explicit slug, mirroring leads §9: routedToFounder is only true
+  // when NO slug or id was given at all.
+  check("explicit 'ernaj' booking responds routedToFounder: false", founderSlugBooking.routedToFounder === false);
+
+  const apptsBefore = captured.filter((c) => c.table === "preparer_appointments").length;
+  const badSlugBookingRes = await bookingPost({ ...bookingBase, providerSlug: "no-such-slug" });
+  const badSlugBooking = (await badSlugBookingRes.json()) as { error?: string };
+  check("unknown-slug booking POST -> 400", badSlugBookingRes.status === 400);
+  check("unknown-slug booking error names the slug", (badSlugBooking.error ?? "").includes("no-such-slug"));
+  check(
+    "unknown-slug booking saved nothing (no silent founder fallback)",
+    captured.filter((c) => c.table === "preparer_appointments").length === apptsBefore
+  );
+
+  const conflictRes = await bookingPost({
+    ...bookingBase,
+    providerSlug: OTHER_SLUG,
+    preparerId: FOUNDER_ACCOUNT_ID,
+  });
+  check("slug/preparerId conflict booking POST -> 400", conflictRes.status === 400);
+  check(
+    "slug/preparerId conflict saved nothing",
+    captured.filter((c) => c.table === "preparer_appointments").length === apptsBefore
+  );
+
+  // Phone: preparer_appointments has no phone column, so the route
+  // keeps it in the free-text preferred_time (see the route header).
+  const phoneBookingRes = await bookingPost({
+    ...bookingBase,
+    requesterPhone: "772-555-0100",
+    preferredTime: "weekday afternoons",
+  });
+  check("booking with phone + preferred time POST -> 201", phoneBookingRes.status === 201);
+  const phoneRow = lastInsert("preparer_appointments");
+  check(
+    "phone is kept in the stored preferred_time",
+    typeof phoneRow?.preferred_time === "string" &&
+      (phoneRow.preferred_time as string).includes("772-555-0100") &&
+      (phoneRow.preferred_time as string).includes("weekday afternoons")
+  );
+  const phoneOnlyRes = await bookingPost({ ...bookingBase, requesterPhone: "772-555-0100" });
+  check("booking with phone only POST -> 201", phoneOnlyRes.status === 201);
+  check(
+    "phone-only booking stores preferred_time as the phone line",
+    lastInsert("preparer_appointments")?.preferred_time === "Phone: 772-555-0100"
+  );
+
+  // --- 13. Booking POST rate limit (10/minute per IP, like leads) -------
+  // Booking POSTs so far in this process: §8 (2) + §12 (6) = 8.
+  // The 11th must 429; loop a few extra so the count is not brittle.
+  let saw429 = false;
+  for (let attempt = 0; attempt < 8 && !saw429; attempt++) {
+    const before = captured.filter((c) => c.table === "preparer_appointments").length;
+    const res = await bookingPost(bookingBase);
+    if (res.status === 429) {
+      saw429 = true;
+      const body429 = (await res.json()) as { error?: string };
+      check(
+        "11th booking POST in a minute -> 429 with an honest error",
+        (body429.error ?? "").includes("Too many booking requests")
+      );
+      check(
+        "the 429'd booking stored nothing",
+        captured.filter((c) => c.table === "preparer_appointments").length === before
+      );
+    } else {
+      check(`booking POST ${attempt + 1} before the limit -> 201`, res.status === 201);
+    }
+  }
+  check("a 429 was seen within the loop (limit enforced)", saw429 === true);
+
+  // --- 14. Call-site checks: /book page + storefront submitBooking -----
+  const bookPage = srcFile("../src/app/book/page.tsx");
+  check("/book page exists", bookPage.length > 0);
+  check("/book posts to /api/bookings", bookPage.includes('fetch("/api/bookings"'));
+  check(
+    "/book sends providerSlug only when ?provider= is present (provider-less otherwise)",
+    bookPage.includes("...(providerSlug ? { providerSlug } : {})")
+  );
+  check(
+    "/book never hardcodes the founder account id (the API owns the default)",
+    !bookPage.includes(FOUNDER_ACCOUNT_ID)
+  );
+  check("/book never calls insertLead for bookings", !bookPage.includes("insertLead"));
+  check(
+    "/book keeps the honest copy (calendar NOT connected)",
+    bookPage.includes("NOT connected")
+  );
+  check(
+    "/book prices come from the locked bookingPriceCents (15 min $0 / 30 min $99)",
+    bookPage.includes("bookingPriceCents") &&
+      bookPage.includes("Free 15-minute consultation — $0") &&
+      bookPage.includes("30-minute consultation — $99")
+  );
+  check(
+    "/book collects all required fields (name, email, phone, mode, length, time preference, preferred time, language, timezone)",
+    ["requesterName", "requesterEmail", "requesterPhone", "mode", "lengthMinutes", "timePreference", "preferredTime", "language", "timezone"].every((f) =>
+      bookPage.includes(f)
+    )
+  );
+
+  const storefront = srcFile("../src/app/p/[slug]/page.tsx");
+  const submitBookingBlock = storefront.slice(
+    storefront.indexOf("const submitBooking"),
+    storefront.indexOf("const startOrder")
+  );
+  check("storefront submitBooking exists", submitBookingBlock.length > 0);
+  check(
+    "storefront submitBooking POSTs /api/bookings",
+    submitBookingBlock.includes('fetch("/api/bookings"')
+  );
+  check(
+    "storefront submitBooking sends the profile's account_id as preparerId",
+    submitBookingBlock.includes("preparerId: profile.account_id")
+  );
+  check(
+    "storefront submitBooking no longer calls insertLead for bookings",
+    !submitBookingBlock.includes("insertLead")
+  );
+  check(
+    "storefront submitBooking shows the real API note on success, never a fake 'collected'",
+    submitBookingBlock.includes("data.note") &&
+      submitBookingBlock.includes("Call request collected") &&
+      submitBookingBlock.includes("Call request was NOT stored")
+  );
+  const submitQuoteBlock = storefront.slice(
+    storefront.indexOf("const submitQuote"),
+    storefront.indexOf("const submitBooking")
+  );
+  check(
+    "insertLead helper still exists and still serves quote requests (preparer_leads for enquiries/quotes only)",
+    storefront.includes("const insertLead = async") &&
+      submitQuoteBlock.includes("insertLead")
+  );
+
+  const bookingsRoute = srcFile("../src/app/api/bookings/route.ts");
+  check(
+    "bookings route writes the canonical table preparer_appointments",
+    bookingsRoute.includes('.from("preparer_appointments")')
+  );
+  check(
+    "bookings route never writes consultation_requests (no second write path)",
+    !bookingsRoute.includes('.from("consultation_requests")')
+  );
+  check(
+    "bookings route resolves providerSlug server-side against professional_profiles",
+    bookingsRoute.includes("resolvePreparerBySlug") &&
+      bookingsRoute.includes('.from("professional_profiles")')
+  );
+  check(
+    "bookings POST is rate-limited like /api/leads",
+    bookingsRoute.includes("checkRateLimit") &&
+      bookingsRoute.includes('rateLimitKey("bookings"')
+  );
+
+  // --- 15. Queue read: Bearer-scoped GET + token-derived POST (Dec 3, 2026, coordinator queue fix) ---
+  // The stub's GoTrue branch answers smoke-token-founder /
+  // smoke-token-other; anything else is an invalid token. POSTs here
+  // use a distinct x-forwarded-for so §13's exhausted default
+  // bucket (11/minute) cannot 429 them.
+  async function bookingsGet(token?: string, preparerId?: string) {
+    const url = preparerId
+      ? `http://localhost/api/bookings?preparerId=${preparerId}`
+      : "http://localhost/api/bookings";
+    return getBookings(
+      new Request(url, {
+        method: "GET",
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      })
+    );
+  }
+  async function bookingPostAs(body: Record<string, unknown>, token?: string) {
+    return postBooking(
+      new Request("http://localhost/api/bookings", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "203.0.113.99",
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(body),
+      })
+    );
+  }
+
+  const founderListRes = await bookingsGet("smoke-token-founder");
+  const founderList = (await founderListRes.json()) as { requests?: { id: string }[] };
+  check("bookings GET with the founder token -> 200", founderListRes.status === 200);
+  check(
+    "bookings GET returns the founder's own rows only (2 founder rows, no other row)",
+    (founderList.requests ?? []).length === 2 &&
+      (founderList.requests as { id: string }[]).every((r) => r.id.startsWith("appt-founder-"))
+  );
+  const otherListRes = await bookingsGet("smoke-token-other");
+  const otherList = (await otherListRes.json()) as { requests?: unknown[] };
+  check(
+    "bookings GET with the other token -> 200, only their row",
+    otherListRes.status === 200 && (otherList.requests ?? []).length === 1
+  );
+  const crossListRes = await bookingsGet("smoke-token-founder", OTHER_PREPARER_ID);
+  check("bookings GET for another account's id -> 403", crossListRes.status === 403);
+  const ownIdListRes = await bookingsGet("smoke-token-founder", FOUNDER_ACCOUNT_ID);
+  check("bookings GET for the caller's own id -> 200", ownIdListRes.status === 200);
+
+  const tokenFounderRes = await bookingPostAs(bookingBase, "smoke-token-founder");
+  const tokenFounder = (await tokenFounderRes.json()) as Record<string, unknown>;
+  check("booking POST with the founder token, no ids -> 201", tokenFounderRes.status === 201);
+  check(
+    "token-derived booking is stored under the verified caller (founder)",
+    lastInsert("preparer_appointments")?.preparer_id === FOUNDER_ACCOUNT_ID
+  );
+  check(
+    "token-derived booking responds routedToFounder: false (no fallback happened)",
+    tokenFounder.routedToFounder === false
+  );
+  const apptsBeforeBadToken = captured.filter((c) => c.table === "preparer_appointments").length;
+  const badTokenRes = await bookingPostAs(bookingBase, "smoke-token-bad");
+  check(
+    "booking POST with an invalid token, no ids -> 401 (fails closed, never a silent founder fallback)",
+    badTokenRes.status === 401 &&
+      captured.filter((c) => c.table === "preparer_appointments").length === apptsBeforeBadToken
+  );
+  const tokenOtherRes = await bookingPostAs(bookingBase, "smoke-token-other");
+  check(
+    "booking POST with the other token, no ids -> 201 under the other preparer",
+    tokenOtherRes.status === 201 &&
+      lastInsert("preparer_appointments")?.preparer_id === OTHER_PREPARER_ID
+  );
+
+  // AppointmentsRenewals: the queue loads real rows on mount.
+  const queue = srcFile("../src/components/preparer/AppointmentsRenewals.tsx");
+  check(
+    "queue fetches GET /api/bookings on mount with the session Bearer <redacted>",
+    queue.includes('fetch("/api/bookings"') && queue.includes("Authorization: `Bearer ${token}`")
+  );
+  check(
+    "queue no longer seeds an example request",
+    !queue.includes("EXAMPLE_REQUEST") && !queue.includes("Example Client B")
+  );
+  check(
+    "queue shows an honest empty state when there are no requests",
+    queue.includes("No consultation requests yet")
+  );
+  const logRequestBlock = queue.slice(queue.indexOf("const logRequest"));
+  check(
+    "queue logRequest sends no preparerId and no example-preparer id",
+    !logRequestBlock.includes("preparerId") && !queue.includes("example-preparer")
+  );
+  check(
+    "queue logRequest sends the session Bearer <redacted>",
+    logRequestBlock.includes("Authorization: `Bearer ${token}`")
+  );
 
   console.log(`\n${passed}/${passed} assertions passed — no email was sent, no row was written to a real database.`);
 }
