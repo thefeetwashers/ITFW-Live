@@ -170,6 +170,32 @@
 //      agreeing on zero rows is genuinely not connected. The
 //      panel also renders serviceKeyProblem now (returned by the
 //      API since Dec 3 but never displayed).
+//  26. False-positive Connected after disconnect (Dec 3, 2026 —
+//      the cross-check fix proved live in one direction only):
+//      with 3 rows stored the panel read Connected, the disconnect
+//      deleted the rows (3 → 0, no manual deletion — that half is
+//      PROVEN live), but the panel STILL showed all three services
+//      Connected with "Connected — verified live with Google just
+//      now" plus the "Disconnect may not have completed" warning,
+//      even after a full reload with an empty table. The status
+//      builder cannot produce Connected from 0 rows (the defaults
+//      are not_connected and the label needs connectedAt), so the
+//      payload the panel rendered was the stale pre-disconnect
+//      one. Fixes: the panel's status fetch sends cache:
+//      "no-store" (same for the dashboard-email composer's status
+//      fetch, which would otherwise keep offering BYO Gmail after
+//      a disconnect); a failed status read clears the stale
+//      Connected state instead of leaving it on screen; a VERIFIED
+//      disconnect (rowsDeleted covers the load, rowsRemaining 0)
+//      sets the not-connected state from the disconnect response
+//      itself, and only a FRESH connected re-read can contradict
+//      it; both disconnect routes return the MEASURED
+//      rowsRemaining instead of a hardcoded 0. Executed here with
+//      the in-memory fake Supabase: status after a verified
+//      delete reads Not connected (never a live-verified note), a
+//      blind primary + an empty verify read agree on zero, and
+//      the disconnect counts satisfy the panel's verified
+//      condition while a 0-row delete does not.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
@@ -472,6 +498,7 @@ async function main() {
 
   // 12. Panel wiring.
   const panel = file("../src/components/google/GoogleConnectionsPanel.tsx");
+  const composer = file("../src/components/comms/DashboardEmailComposer.tsx");
   check("panel calls the real connect/status/disconnect endpoints",
     panel.includes("/api/google-connections/connect") &&
     panel.includes("/api/google-connections/status") &&
@@ -1193,6 +1220,79 @@ async function main() {
     panel.includes("serviceKeyProblem") && panel.includes("Server configuration problem"));
   check("panel shows the cross-check diagnosis even when products read connected",
     panel.includes("readCrossChecked"));
+
+  // 26. False-positive Connected after disconnect (Dec 3, 2026 —
+  //     the live re-run on the cross-check fix). The identity
+  //     store still holds the 3 rows saved at the §25 setup.
+  check("§26 setup: 3 rows stored under the preparer's accounts.id",
+    identityStore.size === 3);
+  const deletedAfterProof = await google.deleteGoogleConnectionRows(
+    identityClient as never,
+    IDENTITY_ACCOUNT_ID,
+    identityClient as never
+  );
+  check("verified disconnect deletes the 3 rows (rowsLoaded 3, rowsDeleted 3, rowsRemaining 0)",
+    deletedAfterProof.rowsLoaded === 3 && deletedAfterProof.rowsDeleted === 3 &&
+    deletedAfterProof.rowsRemaining === 0 && identityStore.size === 0);
+  check("verified disconnect passes the shared fail-closed check",
+    google.googleDisconnectCheck(deletedAfterProof).ok === true);
+  // The live defect, executed with mocks: status after the
+  // verified delete must read Not connected — never Connected,
+  // never the live-verified note, which can only have come from
+  // the pre-disconnect payload.
+  const statusAfterDelete = await google.buildGoogleConnectionStatus(
+    identityClient as never,
+    IDENTITY_ACCOUNT_ID,
+    identityClient as never
+  );
+  check("status after a verified delete reads Not connected for all three products",
+    statusAfterDelete.connections.every((c) => c.status === "not_connected"));
+  check("status after a verified delete reports rowsFound 0, no readError, and never the live-verified note",
+    statusAfterDelete.rowsFound === 0 && statusAfterDelete.readError === null &&
+    statusAfterDelete.tokenValid === null &&
+    statusAfterDelete.note === "Google is not connected yet — connect your own Google account below." &&
+    !statusAfterDelete.note.includes("verified live with Google"));
+  check("status after a verified delete still says '0 rows found' in the diagnosis",
+    statusAfterDelete.diagnosis.includes("0 rows found"));
+  // A blind primary read + an empty verify read agree on zero
+  // after the delete — the cross-check must not resurrect a
+  // connection that is gone.
+  const statusAfterDeleteBlind = await google.buildGoogleConnectionStatus(
+    blindCallerClient as never,
+    IDENTITY_ACCOUNT_ID,
+    identityClient as never
+  );
+  check("a blind primary read after the delete still reads Not connected (both clients agree on zero)",
+    statusAfterDeleteBlind.connections.every((c) => c.status === "not_connected") &&
+    statusAfterDeleteBlind.rowsFound === 0 && statusAfterDeleteBlind.readCrossChecked === false);
+  // The panel's verified-disconnect condition, evaluated on the
+  // disconnect result itself: rowsRemaining 0 + rowsDeleted > 0
+  // is a verified disconnect; a 0-row delete (the §23 blind
+  // result) is not.
+  check("the verified disconnect counts satisfy the panel's verified condition (rowsRemaining 0, rowsDeleted 3)",
+    deletedAfterProof.rowsRemaining === 0 && deletedAfterProof.rowsDeleted > 0);
+  check("a 0-row delete does not satisfy the verified condition (rowsDeleted 0, rowsRemaining 3)",
+    !(blindResult.rowsRemaining === 0 && blindResult.rowsDeleted > 0));
+  // Static wiring: the panel's status fetch opts out of caching,
+  // a failed read clears the stale state, and a verified
+  // disconnect sets the not-connected state from the response
+  // before re-reading.
+  check("panel status fetch sends cache: no-store (never a stored copy for live status)",
+    panel.includes('cache: "no-store"'));
+  check("panel clears stale Connected state on a failed status read and says the read failed",
+    panel.includes("setConnections(null)") &&
+    panel.includes('setReadError("The Google connection status could not be read — try again.")'));
+  check("panel sets the not-connected state from a verified disconnect response before re-reading",
+    panel.includes("disconnectedStatusConnections()") &&
+    panel.includes("applyDisconnected") &&
+    panel.includes("remaining === 0 && removed > 0"));
+  check("dashboard-email composer status fetch also sends cache: no-store",
+    composer.includes('cache: "no-store"'));
+  check("both disconnect routes return the MEASURED rowsRemaining, never a hardcoded 0",
+    disconnectRoute.includes("rowsRemaining: result.rowsRemaining") &&
+    legacyRoute.includes("rowsRemaining: result.rowsRemaining") &&
+    !disconnectRoute.includes("rowsRemaining: 0") &&
+    !legacyRoute.includes("rowsRemaining: 0"));
 
   console.log(`\n${passed} checks passed.`);
 }

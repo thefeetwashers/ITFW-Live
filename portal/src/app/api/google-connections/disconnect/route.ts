@@ -113,7 +113,12 @@ export async function POST(req: Request) {
     disconnected: true,
     rowsLoaded: result.rowsLoaded,
     rowsDeleted: result.rowsDeleted,
-    rowsRemaining: 0,
+    // The MEASURED remaining count, not a hardcoded 0: the
+    // shared check already failed closed unless it is 0, and the
+    // panel trusts this number as the disconnect result (Dec 3,
+    // 2026 — the panel must never be told 0 rows remain on a
+    // claim the server did not measure).
+    rowsRemaining: result.rowsRemaining,
     revokedAtGoogle: revoked,
     serviceKeyProblem,
     note:

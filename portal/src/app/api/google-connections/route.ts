@@ -310,7 +310,10 @@ export async function POST(req: Request) {
       disconnected: true,
       rowsLoaded: result.rowsLoaded,
       rowsDeleted: result.rowsDeleted,
-      rowsRemaining: 0,
+      // The MEASURED remaining count, not a hardcoded 0 — the
+      // panel trusts this number as the disconnect result (see
+      // the standalone disconnect route).
+      rowsRemaining: result.rowsRemaining,
       revokedAtGoogle: revoked,
       serviceKeyProblem,
       note:

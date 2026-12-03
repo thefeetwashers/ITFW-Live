@@ -1598,3 +1598,98 @@ error); if the resolved id is a different login's id, it is
 session thrash — use a separate browser profile for the client.
 Calendar sync + Drive upload tests still outstanding after the
 Gmail send is proven.
+
+## §22 Google disconnect false positive — panel still shows Connected after a verified delete (Dec 3, 2026)
+
+Live re-run on the cross-check fix (Dec 3, 2026, ~10:47–11:00 AM
+EST, browser task 26cdaaf2, deployment BjJGaAYektrFmnyXBDFLMmBgY57S
+on commit 980a86e): the cross-check fix works in ONE direction —
+with 3 rows stored the panel read Connected, and clicking
+Disconnect deleted the rows in the database (3 → 0, no manual
+deletion — that half of the disconnect fix is PROVEN live). The
+remaining defect is the opposite direction: after the disconnect
+the panel STILL showed all three services "Connected —
+nipteiapp@gmail.com" with "Connected — verified live with Google
+just now" plus the yellow "Disconnect may not have completed"
+warning, even after a FULL page reload with an empty table. The
+disconnect's own post-delete check also read connected (hence
+the warning) even though its delete had succeeded. The gmailfinal10
+dummy was fully deleted after the proof (accounts 0 /
+google_connections 0 / auth_users 0).
+
+Root cause — the panel, not the server. The status builder cannot
+produce Connected from 0 rows (defaults are not_connected; the
+label needs connectedAt; the live-verified note needs a stored
+token passing a live Google tokeninfo check), so the payload the
+panel rendered was the stale pre-disconnect one. Three defects,
+all in `src/components/google/GoogleConnectionsPanel.tsx`:
+(1) the status fetch sent no `cache: "no-store"` — the codebase
+has NO client fetch anywhere with a cache option — so a cached
+pre-disconnect Connected response could be served to the re-read
+after disconnect and to a reload (the exact cache layer cannot
+be settled from the repo — the live response headers were not
+captured); (2) `loadStatus()` never cleared stale `connections`
+state on any failure path (401 / non-ok / catch), so a failed
+re-read left the old Connected on screen; (3)
+`requestDisconnect` trusted the re-read over the verified
+disconnect response (`ok: true, rowsDeleted: 3, rowsRemaining:
+0`), deriving the false warning from stale state. Ruled out:
+the status GET did NOT lose force-dynamic / no-store in the
+cross-check edit (both still present); the builder does NOT
+derive connected from anything but rows; the disconnect's verify
+re-read is not the stale path (it deleted 3 → 0 live). No service
+worker, no middleware, no segment cache config; Next 14.2.5 does
+not patch fetch in client components.
+
+Fix (portal only, no migration): (1) the panel's status fetch
+sends `cache: "no-store"`; all three failure branches now clear
+the stale state (`setConnections(null)`, `setRowsFound(null)`)
+and non-ok/catch set `readError`, so the label reads "Status
+could not be read" instead of a stale Connected (401 keeps the
+unverified label path). (2) A VERIFIED disconnect
+(`rowsRemaining === 0 && rowsDeleted > 0`) now sets the
+not-connected state from the disconnect response itself
+(`disconnectedStatusConnections()` + `applyDisconnected()`)
+BEFORE re-reading; only a FRESH connected re-read can
+contradict it, and a failed confirmation re-read leaves the
+verified result standing. The 0-row-delete warning is unchanged.
+(3) The dashboard-email composer's status fetch also sends
+`cache: "no-store"` (same class — it would keep offering BYO
+Gmail after a disconnect). (4) Both disconnect routes return
+the MEASURED `rowsRemaining: result.rowsRemaining` instead of
+a hardcoded `0` in the success payload.
+
+Files changed (portal only): `src/components/google/
+GoogleConnectionsPanel.tsx`; `src/components/comms/
+DashboardEmailComposer.tsx`; `src/app/api/google-connections/
+disconnect/route.ts`; `src/app/api/google-connections/route.ts`
+(base-route disconnect action); `scripts/
+smoke-google-connections.ts` (new §26, 14 checks — status after
+a verified delete reads Not connected, never the live-verified
+note; blind primary + empty verify agree on zero; the disconnect
+counts satisfy the panel's verified condition while a 0-row
+delete does not; static wiring for the cache option, the
+state-clearing failure paths, the apply-from-response logic, and
+the measured rowsRemaining); `portal/docs/
+google-disconnect-false-positive-fix-2026-12-03.md`.
+
+Verified Dec 3, 2026 (fake data only): tsc exit 0; build exit 0;
+`scripts/smoke-google-connections.ts` **166/166** (was 152);
+`scripts/smoke-dashboard-email.ts` 194/194;
+`scripts/smoke-stripe-connect.ts` 49/49;
+`scripts/smoke-real-cases.ts` 75/75;
+`scripts/smoke-byo-messaging.ts` 68/68;
+`scripts/smoke-fullstack-sweep.ts` 28/28;
+`scripts/smoke-business-tools.ts` 52/52;
+`scripts/smoke-stripe.ts` 23/23;
+`scripts/smoke-diy-flow.ts` 201/201. Locked prices 132.
+No migration needed. Live step after push: redeploy, then re-run
+the disconnect proof with a FRESH dummy (gmailfinal11 —
+gmailfinal10 was fully deleted): register + confirm + sign in,
+connect Google, verify Connected, click Disconnect, verify BOTH
+halves — Supabase rows 3 → 0 with no manual deletion AND the
+panel reads Not connected after a full reload (no warning). If
+the panel still shows Connected after reload with an empty table,
+capture the raw status JSON + response headers to settle which
+layer served the stale response. Calendar sync + Drive upload
+tests still outstanding.

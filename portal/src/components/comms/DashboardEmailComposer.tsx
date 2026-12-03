@@ -108,6 +108,11 @@ export default function DashboardEmailComposer(props: {
         const token = data.session?.access_token ?? null;
         if (!token) return;
         const res = await fetch("/api/google-connections/status", {
+          // cache: "no-store" — live status: a cached Connected
+          // response would keep offering the BYO Gmail sender
+          // after a disconnect (same Dec 3, 2026 defect as the
+          // connections panel).
+          cache: "no-store",
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok || cancelled) return;

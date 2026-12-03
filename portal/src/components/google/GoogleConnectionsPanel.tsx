@@ -18,6 +18,8 @@ import { getSupabase } from "@/lib/supabase";
 import {
   GOOGLE_PRODUCTS,
   GOOGLE_SETUP_NOT_DONE_NOTE,
+  defaultGoogleConnections,
+  googleConnectionLabel,
   type GoogleConnection,
   type GoogleProduct,
 } from "@/lib/googleIntegrations";
@@ -32,6 +34,20 @@ async function sessionToken(): Promise<string | null> {
   if (!sb) return null;
   const { data } = await sb.auth.getSession();
   return data.session?.access_token ?? null;
+}
+
+/** The honest not-connected state, built from the defaults —
+//  used when a VERIFIED disconnect has removed the rows, so the
+//  panel state comes from the disconnect result itself instead of
+//  from a later re-read that may serve a stale Connected
+//  (Dec 3, 2026: the panel kept showing Connected after a
+//  verified 3→0 delete). */
+function disconnectedStatusConnections(): StatusConnection[] {
+  return defaultGoogleConnections().map((c) => ({
+    ...c,
+    label: googleConnectionLabel(c),
+    tokenValid: null,
+  }));
 }
 
 export default function GoogleConnectionsPanel({
@@ -116,7 +132,16 @@ export default function GoogleConnectionsPanel({
     }
     setSignedIn(true);
     try {
+      // cache: "no-store" — this is a LIVE status endpoint. The
+      // server also sends Cache-Control: no-store, but the client
+      // fetch must opt out on its side too: a cached
+      // pre-disconnect response served to the re-read after a
+      // disconnect kept the panel showing Connected (with the
+      // "verified live with Google just now" note) after the rows
+      // were deleted, even after a full reload (Dec 3, 2026).
+      // Never trust a stored copy for live status.
       const res = await fetch("/api/google-connections/status", {
+        cache: "no-store",
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = (await res.json()) as {
@@ -150,28 +175,46 @@ export default function GoogleConnectionsPanel({
         return data.connections;
       }
       if (res.status === 401) {
+        // The sign-in could not be verified — clear the state
+        // instead of leaving a stale Connected on screen (Dec 3,
+        // 2026: a failed re-read after a verified disconnect left
+        // the panel showing Connected). The unverified label below
+        // is the honest state here, not the read-error label.
+        setConnections(null);
         setStatusState("unverified");
         setNote("Your sign-in could not be verified — sign in again to see your Google connections.");
         setDiagnosis(null);
         setReadError(null);
+        setRowsFound(null);
         setResolvedAccountId(null);
         setServiceKeyProblem(null);
         setReadCrossChecked(false);
         return null;
       }
+      // Any other failure: the stored rows may exist — a failed
+      // read is NOT "not connected", and it must not leave a stale
+      // Connected on screen either. Clear the state and say the
+      // read failed, so the per-product label reads "Status could
+      // not be read" instead of the old Connected.
+      setConnections(null);
       setStatusState("loaded");
       setNote(data.error ?? "Google connection status could not be read.");
       setDiagnosis(null);
-      setReadError(null);
+      setReadError("The Google connection status could not be read — try again.");
+      setRowsFound(null);
       setResolvedAccountId(null);
       setServiceKeyProblem(null);
       setReadCrossChecked(false);
       return null;
     } catch {
+      // A read that never answered must clear the state too —
+      // same reason as above: never render a stale Connected.
+      setConnections(null);
       setStatusState("loaded");
       setNote("Could not reach the server. No connection status is shown.");
       setDiagnosis(null);
-      setReadError(null);
+      setReadError("The Google connection status could not be read — try again.");
+      setRowsFound(null);
       setResolvedAccountId(null);
       setServiceKeyProblem(null);
       setReadCrossChecked(false);
@@ -283,6 +326,20 @@ export default function GoogleConnectionsPanel({
       setNote("Sign in first — then disconnect your Google account.");
       return;
     }
+    // Apply the honest not-connected state from a VERIFIED
+    // disconnect response (see the verified branch below). The
+    // disconnect route fails closed on the delete counts, so its
+    // ok:true + rowsDeleted + rowsRemaining: 0 is proof the rows
+    // are gone — stronger evidence than any later status re-read.
+    const applyDisconnected = (noteText: string) => {
+      setConnections(disconnectedStatusConnections());
+      setStatusState("loaded");
+      setRowsFound(0);
+      setDiagnosis(null);
+      setReadCrossChecked(false);
+      setReadError(null);
+      setNote(noteText);
+    };
     setBusy(true);
     setNote(null);
     try {
@@ -298,7 +355,9 @@ export default function GoogleConnectionsPanel({
         rowsRemaining?: number;
       };
       if (res.ok && data.ok) {
-        setNote(data.note ?? "Your Google account is disconnected.");
+        const removed = typeof data.rowsDeleted === "number" ? data.rowsDeleted : 0;
+        const remaining = typeof data.rowsRemaining === "number" ? data.rowsRemaining : null;
+        const disconnectNote = data.note ?? "Your Google account is disconnected.";
         // A disconnect that removed 0 rows while products showed
         // connected is not a disconnect, even if the status
         // re-read looks clean (Dec 3, 2026: the disconnect
@@ -306,11 +365,41 @@ export default function GoogleConnectionsPanel({
         // used the same client as the delete and saw the same
         // empty result). The deleted count is the check the
         // re-read cannot replace.
-        if (anyConnected && data.rowsDeleted === 0) {
+        if (anyConnected && removed === 0) {
           setNote(
             "Disconnect may not have completed — no stored connection rows were removed. Try disconnecting again."
           );
+        } else if (remaining === 0 && removed > 0) {
+          // VERIFIED disconnect: the rows are gone, so the panel
+          // state comes from THIS response — not from a later
+          // re-read. Dec 3, 2026: the panel kept showing
+          // Connected after a verified 3→0 delete, because the
+          // re-read served a stale pre-disconnect response and
+          // the panel trusted it over the disconnect result. The
+          // re-read below is only a confirmation: it runs with
+          // cache: no-store, and only a FRESH connected re-read
+          // can contradict the verified delete.
+          applyDisconnected(disconnectNote);
+          const after = await loadStatus();
+          if (after?.some((c) => c.status === "connected")) {
+            // A fresh re-read shows connected — the rows really
+            // remain. loadStatus already restored the connected
+            // state; say so instead of trusting the success note.
+            setNote(
+              "Disconnect may not have completed — your Google account still shows connected. Try disconnecting again."
+            );
+          } else if (after === null) {
+            // The confirmation re-read failed — keep the verified
+            // disconnect result, not the read failure: the rows
+            // were verified deleted.
+            applyDisconnected(disconnectNote);
+          }
+          // A fresh not-connected re-read: loadStatus already set
+          // the not-connected state and its note; nothing more.
         } else {
+          // ok:true but the counts do not verify a removal (the
+          // route fails closed, so this should not happen) — fall
+          // back to trusting the re-read.
           const after = await loadStatus();
           // Verify the disconnect actually took: if the reloaded
           // status still shows a connected product, the stored rows
@@ -321,6 +410,8 @@ export default function GoogleConnectionsPanel({
             setNote(
               "Disconnect may not have completed — your Google account still shows connected. Try disconnecting again."
             );
+          } else {
+            setNote(disconnectNote);
           }
         }
       } else {
