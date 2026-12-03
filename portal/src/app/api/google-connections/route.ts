@@ -24,6 +24,7 @@ import {
   getBearerToken,
   getGoogleServiceKeyProblem,
   googleAuthenticatedClient,
+  googleDisconnectCheck,
   googleOAuthConfig,
   googleServiceClient,
   revokeGoogleToken,
@@ -238,12 +239,21 @@ export async function POST(req: Request) {
   // Bearer-verified; the account id comes from the token. The
   // delete runs AS THE CALLER (owner-only delete policy), so it
   // does not depend on the service key (Dec 3, 2026 — same reason
-  // as the status read).
+  // as the status read). The delete is VERIFIED through the SAME
+  // shared check as the standalone disconnect route
+  // (deleteGoogleConnectionRows + googleDisconnectCheck): the
+  // exact deleted count is compared against the rows the load
+  // found and the remaining rows are re-read with both clients —
+  // this branch used to return ok:true unconditionally, which
+  // reported success while rows remained (Dec 3, 2026, re-test
+  // #4). It fails closed here now, exactly like the standalone
+  // route, and never revokes while rows may remain.
   if (action === "disconnect") {
     const caller = await resolveDiyCaller(req);
     if (!caller.ok) {
       return NextResponse.json({ error: caller.error }, { status: caller.status });
     }
+    const serviceKeyProblem = getGoogleServiceKeyProblem();
     const service = googleAuthenticatedClient(getBearerToken(req)) ?? googleServiceClient();
     if (!service) {
       return NextResponse.json(
@@ -251,17 +261,57 @@ export async function POST(req: Request) {
         { status: 501 }
       );
     }
-    const { refreshToken, rowsDeleted, loadError } = await deleteGoogleConnectionRows(service, caller.accountId);
+    let result: Awaited<ReturnType<typeof deleteGoogleConnectionRows>>;
+    try {
+      result = await deleteGoogleConnectionRows(service, caller.accountId, googleServiceClient());
+    } catch {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Your Google connection could not be removed (database error). Nothing was revoked and nothing was claimed disconnected. Try disconnecting again.",
+          rowsLoaded: null,
+          rowsDeleted: 0,
+          rowsRemaining: null,
+          serviceKeyProblem,
+        },
+        { status: 500 }
+      );
+    }
+    const check = googleDisconnectCheck(result);
+    if (!check.ok) {
+      console.error("google-connections disconnect incomplete", {
+        accountId: caller.accountId,
+        rowsLoaded: result.rowsLoaded,
+        rowsDeleted: result.rowsDeleted,
+        rowsRemaining: result.rowsRemaining,
+        serviceKeyProblem,
+      });
+      return NextResponse.json(
+        {
+          ok: false,
+          error: check.error,
+          rowsLoaded: result.rowsLoaded,
+          rowsDeleted: result.rowsDeleted,
+          rowsRemaining: result.rowsRemaining,
+          serviceKeyProblem,
+        },
+        { status: 500 }
+      );
+    }
     let revoked = false;
-    if (refreshToken) revoked = await revokeGoogleToken(refreshToken);
+    if (result.refreshToken) revoked = await revokeGoogleToken(result.refreshToken);
     return NextResponse.json({
       ok: true,
       disconnected: true,
-      rowsDeleted,
+      rowsLoaded: result.rowsLoaded,
+      rowsDeleted: result.rowsDeleted,
+      rowsRemaining: 0,
       revokedAtGoogle: revoked,
+      serviceKeyProblem,
       note:
         "Your Google account is disconnected." +
-        (loadError ? ` ${loadError}` : ""),
+        (result.loadError ? ` ${result.loadError}` : ""),
     });
   }
 

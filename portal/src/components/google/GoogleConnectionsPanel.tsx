@@ -268,19 +268,38 @@ export default function GoogleConnectionsPanel({
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = (await res.json()) as { ok?: boolean; error?: string; note?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        note?: string;
+        rowsDeleted?: number;
+        rowsRemaining?: number;
+      };
       if (res.ok && data.ok) {
         setNote(data.note ?? "Your Google account is disconnected.");
-        const after = await loadStatus();
-        // Verify the disconnect actually took: if the reloaded
-        // status still shows a connected product, the stored rows
-        // were not removed — say so instead of trusting the success
-        // note (live-test defect, Dec 1, 2026 — the token was
-        // revoked at Google but the rows stayed 'connected').
-        if (after?.some((c) => c.status === "connected")) {
+        // A disconnect that removed 0 rows while products showed
+        // connected is not a disconnect, even if the status
+        // re-read looks clean (Dec 3, 2026: the disconnect
+        // reported success while 3 rows remained — the re-read
+        // used the same client as the delete and saw the same
+        // empty result). The deleted count is the check the
+        // re-read cannot replace.
+        if (anyConnected && data.rowsDeleted === 0) {
           setNote(
-            "Disconnect may not have completed — your Google account still shows connected. Try disconnecting again."
+            "Disconnect may not have completed — no stored connection rows were removed. Try disconnecting again."
           );
+        } else {
+          const after = await loadStatus();
+          // Verify the disconnect actually took: if the reloaded
+          // status still shows a connected product, the stored rows
+          // were not removed — say so instead of trusting the success
+          // note (live-test defect, Dec 1, 2026 — the token was
+          // revoked at Google but the rows stayed 'connected').
+          if (after?.some((c) => c.status === "connected")) {
+            setNote(
+              "Disconnect may not have completed — your Google account still shows connected. Try disconnecting again."
+            );
+          }
         }
       } else {
         setNote(data.error ?? "Google could not be disconnected. Nothing was changed.");

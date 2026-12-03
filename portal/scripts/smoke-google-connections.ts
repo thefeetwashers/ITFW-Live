@@ -68,8 +68,8 @@
 //      the setup steps name the OWN Cloud project and forbid reusing
 //      the Florida project 478171819242; step 6 says the token
 //      exchange is BUILT.
-//  17. (Locked prices check lives at §22 — renumbered when §19
-//      and §21 were added.)
+//  17. (Locked prices check lives at §24 — renumbered when §19,
+//      §21 and §23 were added.)
 //  18. Status flap + reconnect + disconnect (Dec 1, 2026 —
 //      live-test defects): the status endpoint read "Not connected"
 //      on most fresh loads and "Connected" only after the page sat
@@ -94,8 +94,8 @@
 //      panel shows it with a Check again button; after a
 //      ?google=connected redirect the panel re-checks once when
 //      the first read still shows nothing connected.
-//  20. (Locked prices check lives at §22 — renumbered when §19
-//      and §21 were added.)
+//  20. (Locked prices check lives at §24 — renumbered when §19,
+//      §21 and §23 were added.)
 //  21. Identity mismatch — failed reads surface + the resolved id
 //      is shown (Dec 1, 2026 — final re-test #3 defect): the panel
 //      said "Not connected (0 rows found)" for
@@ -142,7 +142,20 @@
 //      builder reports Connected + tokenValid true through the
 //      caller client; the key-role check names an anon key, clears
 //      a service-role key, and cannot judge an opaque key.
-//  23. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
+//  23. Disconnect row cleanup (Dec 3, 2026 — re-test #4
+//      defect): disconnect reported success while 3 connected
+//      rows remained, because the verify re-read used the same
+//      client as the delete and saw the same empty result. Fix:
+//      the exact deleted count is compared against the rows the
+//      load found, the delete is retried with the service client
+//      when the count is short, the final re-read uses both
+//      clients, and both disconnect routes fail closed on the
+//      same shared check. Executed here with mocks: a normal
+//      disconnect, a delete that silently removes nothing
+//      (detected, fails the check), the service-client retry
+//      recovering it, and a blind read (detected by the service
+//      verify, recovered by the service retry).
+//  24. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
@@ -433,6 +446,7 @@ async function main() {
   const disconnectRoute = file("../src/app/api/google-connections/disconnect/route.ts");
   check("disconnect route revokes at Google and deletes the rows",
     disconnectRoute.includes("revokeGoogleToken") && disconnectRoute.includes("deleteGoogleConnectionRows"));
+  const googleLib = file("../src/lib/googleOAuth.ts");
   const driveRoute = file("../src/app/api/google-connections/drive/route.ts");
   check("drive route uploads via Google and checks ownership",
     driveRoute.includes("uploadGoogleDriveFile") &&
@@ -516,13 +530,16 @@ async function main() {
     callbackRoute.includes("loadGoogleConnectionRows") &&
     callbackRoute.includes('r.status === "connected"') &&
     callbackRoute.includes('"error", "save"'));
-  check("disconnect route re-reads the rows after the delete and retries once",
-    disconnectRoute.includes("loadGoogleConnectionRows") &&
-    disconnectRoute.includes("remaining.length > 0") &&
-    disconnectRoute.includes("rowsRemaining"));
-  check("disconnect route refuses to claim success while rows remain (and does not revoke then)",
-    disconnectRoute.includes("could not be fully removed") &&
-    disconnectRoute.includes("Nothing was revoked"));
+  check("disconnect verifies the delete through the shared helper (count check + dual-client re-read)",
+    disconnectRoute.includes("deleteGoogleConnectionRows") &&
+    disconnectRoute.includes("googleDisconnectCheck") &&
+    googleLib.includes("rowsDeleted < rowsLoaded") &&
+    googleLib.includes("rowsRemaining"));
+  check("disconnect refuses to claim success while rows remain (shared fail-closed check, no revoke then)",
+    googleLib.includes("could not be fully removed") &&
+    googleLib.includes("Nothing was revoked") &&
+    disconnectRoute.includes("googleDisconnectCheck") &&
+    legacyRoute.includes("googleDisconnectCheck"));
   check("panel keeps loading distinct from not-connected (no false 'Not connected' on fresh loads)",
     panel.includes('"Checking your Google connection…"') &&
     panel.includes('statusState') &&
@@ -611,7 +628,6 @@ async function main() {
     wrongIdStatus.connections.every((c) => c.status === "not_connected") && wrongIdStatus.rowsFound === 0);
   check("defaults carry no scopes (a not-connected product claims nothing)",
     defaultGoogleConnections().every((c) => c.scopes.length === 0));
-  const googleLib = file("../src/lib/googleOAuth.ts");
   check("status builder returns the resolved id, rows found and a diagnosis",
     googleLib.includes("resolvedAccountId") && googleLib.includes("rowsFound") && googleLib.includes("diagnosis"));
   check("status route returns the checked login email",
@@ -921,7 +937,137 @@ async function main() {
   check("callback save keeps the service client (no user token exists there)",
     callbackRoute.includes("googleServiceClient()") && !callbackRoute.includes("googleAuthenticatedClient"));
 
-  // 23. Locked prices untouched.
+  // 23. Disconnect row cleanup (Dec 3, 2026 — re-test #4
+  //     defect). Disconnect reported success ("Your Google
+  //     account is disconnected and the token was revoked at
+  //     Google") while the 3 google_connections rows stayed
+  //     'connected' in the database. The load HAD found the rows
+  //     (the token WAS revoked), the delete ran without error,
+  //     and the verify re-read found 0 rows — because the re-read
+  //     used the SAME client as the delete and saw the same empty
+  //     result. The fix: the exact deleted count is compared
+  //     against the rows the load found (a count cannot be fooled
+  //     by a blind read), the delete is retried with the service
+  //     client when the count is short, and the final re-read
+  //     uses BOTH clients; both disconnect routes fail closed on
+  //     the same shared check, and the panel warns when a
+  //     disconnect removes 0 rows while products showed
+  //     connected. Executed here with the in-memory fake
+  //     Supabase: the identity store still holds the 3 rows saved
+  //     under IDENTITY_ACCOUNT_ID in §21.
+  const verifiedDelete = await google.deleteGoogleConnectionRows(
+    identityClient as never,
+    IDENTITY_ACCOUNT_ID,
+    identityClient as never
+  );
+  check("verified disconnect deletes the 3 rows (rowsLoaded 3, rowsDeleted 3, rowsRemaining 0)",
+    verifiedDelete.rowsLoaded === 3 && verifiedDelete.rowsDeleted === 3 &&
+    verifiedDelete.rowsRemaining === 0 && verifiedDelete.loadError === null &&
+    verifiedDelete.refreshToken === "fake-refresh-token" && identityStore.size === 0);
+  check("verified disconnect passes the shared fail-closed check",
+    google.googleDisconnectCheck(verifiedDelete).ok === true);
+  // The live defect, reproduced with mocks: a delete that
+  // silently removes nothing while the load found 3 rows. The
+  // mock's select sees the rows (like the live load did); its
+  // delete is a no-op returning count 0.
+  const fakeTokens = {
+    refresh_token: "fake-refresh-token",
+    access_token: "fake-access-token",
+    access_token_expires_at: Date.now() + 3600 * 1000,
+    scope: google.GOOGLE_REQUESTED_SCOPES.join(" "),
+    token_type: "Bearer",
+  };
+  await google.saveGoogleTokens(
+    identityClient as never,
+    IDENTITY_ACCOUNT_ID,
+    fakeTokens,
+    "nipteiapp@gmail.com",
+    google.GOOGLE_REQUESTED_SCOPES.join(" ")
+  );
+  const blindDeleteClient = {
+    from: () => ({
+      select: () => ({
+        eq: async (_col: string, val: string) => ({
+          data: [...identityStore.values()].filter((r) => r.account_id === val),
+          error: null,
+        }),
+      }),
+      delete: () => ({
+        eq: async () => ({ error: null, count: 0 }),
+      }),
+    }),
+  };
+  const blindResult = await google.deleteGoogleConnectionRows(
+    blindDeleteClient as never,
+    IDENTITY_ACCOUNT_ID,
+    null
+  );
+  check("a delete that removes nothing is DETECTED (rowsLoaded 3, rowsDeleted 0, rowsRemaining 3) — the route must fail closed on this",
+    blindResult.rowsLoaded === 3 && blindResult.rowsDeleted === 0 &&
+    blindResult.rowsRemaining === 3 && identityStore.size === 3);
+  check("the detected failure fails the shared check (no revoke, no success)",
+    google.googleDisconnectCheck(blindResult).ok === false &&
+    (google.googleDisconnectCheck(blindResult) as { ok: false; error: string }).error.includes("could not be fully removed"));
+  // The same blind delete, WITH a service client to retry
+  // through: the retry removes the rows and the disconnect is
+  // verified instead of failing.
+  const recovered = await google.deleteGoogleConnectionRows(
+    blindDeleteClient as never,
+    IDENTITY_ACCOUNT_ID,
+    identityClient as never
+  );
+  check("the service-client retry recovers a filtered delete (rowsDeleted 3, rowsRemaining 0)",
+    recovered.rowsDeleted === 3 && recovered.rowsRemaining === 0 && identityStore.size === 0);
+  check("the recovered delete passes the shared fail-closed check",
+    google.googleDisconnectCheck(recovered).ok === true);
+  // A blind READ (load finds 0 rows) must not read as a clean
+  // disconnect either: the service-client verify sees the rows
+  // the caller client cannot, and the service retry removes them.
+  await google.saveGoogleTokens(
+    identityClient as never,
+    IDENTITY_ACCOUNT_ID,
+    fakeTokens,
+    "nipteiapp@gmail.com",
+    google.GOOGLE_REQUESTED_SCOPES.join(" ")
+  );
+  const blindReadClient = {
+    from: () => ({
+      select: () => ({
+        eq: async () => ({ data: [], error: null }),
+      }),
+      delete: () => ({
+        eq: async () => ({ error: null, count: 0 }),
+      }),
+    }),
+  };
+  const blindRead = await google.deleteGoogleConnectionRows(
+    blindReadClient as never,
+    IDENTITY_ACCOUNT_ID,
+    identityClient as never
+  );
+  check("a blind read does not produce a false clean disconnect (service verify finds the rows, service retry removes them)",
+    blindRead.rowsLoaded === 0 && blindRead.rowsDeleted === 3 &&
+    blindRead.rowsRemaining === 0 && identityStore.size === 0);
+  // Static wiring: both routes share the check, log the counts,
+  // and the panel warns on a 0-row delete.
+  check("both disconnect routes use the shared fail-closed check and report the delete counts",
+    disconnectRoute.includes("googleDisconnectCheck") &&
+    legacyRoute.includes("googleDisconnectCheck") &&
+    disconnectRoute.includes("rowsDeleted") &&
+    legacyRoute.includes("rowsDeleted") &&
+    disconnectRoute.includes("rowsRemaining") &&
+    legacyRoute.includes("rowsRemaining"));
+  check("both disconnect routes log the delete counts for diagnosis",
+    disconnectRoute.includes('console.error("google-connections disconnect incomplete"') &&
+    legacyRoute.includes('console.error("google-connections disconnect incomplete"'));
+  check("the verified delete compares the deleted count against the rows the load found",
+    googleLib.includes("rowsDeleted < rowsLoaded"));
+  check("the verified delete retries with the service client when the count is short and re-reads with both clients",
+    googleLib.includes("verifyWith") && googleLib.includes("rowsRemaining"));
+  check("panel warns when a disconnect removes 0 rows while products showed connected",
+    panel.includes("rowsDeleted") && panel.includes("no stored connection rows were removed"));
+
+  // 24. Locked prices untouched.
   check("locked Stripe price count is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
 
   console.log(`\n${passed} checks passed.`);

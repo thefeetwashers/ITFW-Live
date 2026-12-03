@@ -652,16 +652,50 @@ export async function saveGoogleTokens(
   }
 }
 
-/** Delete every google_connections row for the account (disconnect).
- *  Returns the refresh token that was stored, so the caller can
- *  revoke it at Google first. A failed LOAD does not block the
- *  delete — the rows are still removed (the token dies with them)
- *  — but the refresh token is then unknown, so Google revocation
- *  is skipped and loadError says so honestly. */
+/** Result of a verified disconnect delete (see
+ *  deleteGoogleConnectionRows below). rowsLoaded is null when the
+ *  load failed and the expected count is unknown. */
+export interface GoogleDisconnectDeleteResult {
+  refreshToken: string | null;
+  rowsLoaded: number | null;
+  rowsDeleted: number;
+  rowsRemaining: number | null;
+  loadError: string | null;
+}
+
+/** Delete every google_connections row for the account (disconnect),
+ *  VERIFIED. Returns the refresh token that was stored, so the
+ *  caller can revoke it at Google, how many rows the load found,
+ *  how many the delete calls actually removed, and how many rows
+ *  are still present afterwards.
+ *
+ *  Dec 3, 2026 — why the deleted COUNT is checked, not just a
+ *  re-read: the disconnect reported success ("Your Google account
+ *  is disconnected and the token was revoked at Google") while 3
+ *  connected rows remained in the database. The load HAD found
+ *  the rows (the token WAS revoked), the delete ran without
+ *  error, and the verify re-read found 0 rows — because the
+ *  re-read used the SAME client as the delete and saw the same
+ *  empty result. A re-read can only confirm a delete when its
+ *  client can actually see the rows; the exact deleted count
+ *  cannot be fooled the same way — the load found N rows, so
+ *  the delete must report at least N removals. A smaller count
+ *  is proof the delete did not take, whatever any re-read says.
+ *
+ *  `verifyWith` is a second client for the delete + verify (the
+ *  service client, which bypasses RLS): when the caller-client
+ *  delete removes fewer rows than the load found, the delete is
+ *  retried with it, and the final re-read is done with BOTH
+ *  clients — either one seeing rows means the disconnect is not
+ *  verified. A failed LOAD does not block the delete — the rows
+ *  are still removed (the token dies with them) — but the refresh
+ *  token is then unknown, so Google revocation is skipped and
+ *  loadError says so honestly. */
 export async function deleteGoogleConnectionRows(
   supabase: SupabaseClient,
-  accountId: string
-): Promise<{ refreshToken: string | null; rowsDeleted: number; loadError: string | null }> {
+  accountId: string,
+  verifyWith?: SupabaseClient | null
+): Promise<GoogleDisconnectDeleteResult> {
   let rows: GoogleConnectionRow[] = [];
   let loadError: string | null = null;
   try {
@@ -670,17 +704,106 @@ export async function deleteGoogleConnectionRows(
     loadError =
       "The stored Google credentials could not be read, so the token could not be revoked at Google — the stored rows were still deleted, so the token can never be used again.";
   }
+  const rowsLoaded: number | null = loadError ? null : rows.length;
   let refreshToken: string | null = null;
   for (const row of rows) {
     const tokens = unpackGoogleTokens(row.enc_tokens);
     if (tokens?.refresh_token) refreshToken = tokens.refresh_token;
   }
-  const { error, count } = await supabase
-    .from("google_connections")
-    .delete({ count: "exact" })
-    .eq("account_id", accountId);
-  if (error) throw new Error("The Google connection could not be removed.");
-  return { refreshToken, rowsDeleted: count ?? 0, loadError };
+
+  const deleteWith = async (client: SupabaseClient): Promise<number | null> => {
+    const { error, count } = await client
+      .from("google_connections")
+      .delete({ count: "exact" })
+      .eq("account_id", accountId);
+    if (error) return null;
+    return count ?? 0;
+  };
+  const countWith = async (client: SupabaseClient): Promise<number | null> => {
+    try {
+      return (await loadGoogleConnectionRows(client, accountId)).length;
+    } catch {
+      return null;
+    }
+  };
+
+  // The primary delete, with the caller's client.
+  const first = await deleteWith(supabase);
+  if (first === null) throw new Error("The Google connection could not be removed.");
+  let rowsDeleted = first;
+
+  // Count check: the load found rowsLoaded rows, so the delete
+  // must report at least that many removals. Fewer means the
+  // delete was filtered (RLS / wrong client) — retry once with
+  // the service client, which bypasses RLS. A service delete
+  // that errors is not thrown: the verify below is the
+  // authority, and it fails closed if rows remain.
+  if (rowsLoaded !== null && rowsDeleted < rowsLoaded && verifyWith) {
+    const serviceDelete = await deleteWith(verifyWith);
+    if (serviceDelete !== null) rowsDeleted += serviceDelete;
+  }
+
+  // Verify with BOTH clients. Either one seeing rows means the
+  // disconnect is not verified — a re-read with only the client
+  // that performed the delete can repeat the same blind empty
+  // result the Dec 3 defect showed.
+  const remainingWith = async (): Promise<number | null> => {
+    const callerRemaining = await countWith(supabase);
+    if (!verifyWith) return callerRemaining;
+    const serviceRemaining = await countWith(verifyWith);
+    if (callerRemaining === null) return serviceRemaining;
+    if (serviceRemaining === null) return callerRemaining;
+    return Math.max(callerRemaining, serviceRemaining);
+  };
+  let rowsRemaining = await remainingWith();
+  // One retry of the delete when rows remain, then a final
+  // re-read — the retry the Dec 1 fix added, now verified
+  // against both clients.
+  if (rowsRemaining !== null && rowsRemaining > 0) {
+    const retry = await deleteWith(supabase);
+    if (retry !== null) rowsDeleted += retry;
+    if (verifyWith) {
+      const serviceRetry = await deleteWith(verifyWith);
+      if (serviceRetry !== null) rowsDeleted += serviceRetry;
+    }
+    rowsRemaining = await remainingWith();
+  }
+  return { refreshToken, rowsLoaded, rowsDeleted, rowsRemaining, loadError };
+}
+
+/** Fail-closed decision for a verified disconnect (shared by BOTH
+ *  disconnect routes, so the base route can never again report
+ *  success unconditionally — Dec 3, 2026: the base route's
+ *  disconnect returned ok:true with no verify at all, while the
+ *  standalone route at least re-read). Success is claimed only
+ *  when the deleted count covers the rows the load found AND no
+ *  client sees rows remaining. A verify that could not run at all
+ *  (rowsRemaining null) is also a failure — the removal cannot be
+ *  verified, so nothing is revoked and nothing is claimed
+ *  disconnected. */
+export function googleDisconnectCheck(
+  result: GoogleDisconnectDeleteResult
+): { ok: true } | { ok: false; error: string } {
+  if (result.rowsRemaining !== null && result.rowsRemaining > 0) {
+    return {
+      ok: false,
+      error: `Your Google connection could not be fully removed — ${result.rowsRemaining} stored connection row(s) remain. Nothing was revoked and nothing was claimed disconnected. Try disconnecting again.`,
+    };
+  }
+  if (result.rowsLoaded !== null && result.rowsDeleted < result.rowsLoaded) {
+    return {
+      ok: false,
+      error: `Your Google connection could not be fully removed — the stored rows could not all be deleted (${result.rowsDeleted} of ${result.rowsLoaded} removed). Nothing was revoked and nothing was claimed disconnected. Try disconnecting again.`,
+    };
+  }
+  if (result.rowsRemaining === null) {
+    return {
+      ok: false,
+      error:
+        "Your Google connection could not be verified as removed — the stored rows could not be read. Nothing was revoked and nothing was claimed disconnected. Try disconnecting again.",
+    };
+  }
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------
