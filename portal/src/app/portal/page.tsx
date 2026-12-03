@@ -712,6 +712,37 @@ export default function PortalPage() {
           <NvcDualTrackChecklist />
           <InterviewReadinessTracker />
           <PostArrivalTracker />
+          {/* Post-filing journey (Stream C, Dec 3, 2026): the 8
+              stage-gated steps after filing, the guided RFE flow, and
+              the oath + post-approval checklists — on /post-filing,
+              driven by the real case. */}
+          <section
+            aria-labelledby="post-filing-link-heading"
+            className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+          >
+            <h2 id="post-filing-link-heading" className="text-base font-semibold">
+              After filing — your journey, step by step
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Biometrics, interview, oath, Green Card, SSN, state ID, and
+              passport — each step appears only when your case reaches it.
+              A Request for Evidence has its own guided flow, with the
+              deadline taken from your letter.
+            </p>
+            <p className="mt-2 text-sm">
+              <a href="/post-filing" className="font-semibold text-blue-700 underline">
+                See your post-filing journey →
+              </a>{" "}
+              ·{" "}
+              <a href="/rfe" className="font-semibold text-blue-700 underline">
+                Guided RFE response →
+              </a>{" "}
+              ·{" "}
+              <a href="/interview-simulator" className="font-semibold text-blue-700 underline">
+                Timed interview simulator →
+              </a>
+            </p>
+          </section>
           <DeadlineRadar />
           <TranslationPhotoTracker />
           <FamilyTreeRoster />
@@ -779,18 +810,19 @@ export default function PortalPage() {
               U.S. Department of Homeland Security and are never combined
               into the service total.
             </p>
-            <button
-              type="button"
-              className="mt-2 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              onClick={() =>
-                alert("Example only — agreement download is a placeholder until the signed-agreement vault is wired.")
+            <Link
+              href={
+                hasRealCases && myCases
+                  ? `/service-agreement?caseId=${encodeURIComponent(myCases.cases[0].id)}`
+                  : "/service-agreement"
               }
+              className="mt-2 block w-full rounded border border-slate-300 px-3 py-2 text-center text-sm"
             >
-              Download Signed Service Agreement (PDF)
-            </button>
+              Service Agreement — review &amp; sign online
+            </Link>
             <p className="mt-1 text-xs text-slate-500">
-              Example button — agreement download is a placeholder until the
-              signed-agreement vault is wired.
+              Opens the online Service Agreement for your case. If you
+              already signed, your signed copy is shown there.
             </p>
             <p className="mt-2 text-sm">
               Assigned Law Student (if any):{" "}

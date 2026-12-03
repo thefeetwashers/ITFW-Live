@@ -34,10 +34,19 @@
 // No step is invented, no price is invented, no approval is promised.
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import SmartIntakeCalculator from "@/components/SmartIntakeCalculator";
+import { getSupabase } from "@/lib/supabase";
+import {
+  SPOUSE_MEDICAL_FLAG_QUESTION_EN,
+  SPOUSE_MEDICAL_FLAG_QUESTION_ES,
+  SPOUSE_MEDICAL_FLAG_QUESTION_HT,
+  SPOUSE_MEDICAL_FLAG_STORAGE_KEY,
+  SPOUSE_MEDICAL_FLAG_YES_COPY,
+} from "@/lib/spouseMedicalFlag";
+import type { QualifierResultSummary } from "@/lib/qualifierResults";
 import {
   INTAKE_FREE_PAID_BOUNDARY,
   INTAKE_STEPS,
@@ -62,6 +71,55 @@ function IntakePageContent() {
     params.get("provider")?.trim() ||
     params.get("slug")?.trim() ||
     null;
+  // Saved qualifier result attached to this intake (Dec 3, 2026,
+  // Stream A): ?qr=<result id> from the save button's intake link.
+  // The id travels in the URL; the FIGURES never do — they are read
+  // from the server (GET /api/qualifier-results?id=) under the
+  // visitor's own session, so a stranger's id shows nothing.
+  const qualifierResultId = params.get("qr")?.trim() || null;
+  const [qualifier, setQualifier] = useState<QualifierResultSummary | null>(null);
+  const [qualifierState, setQualifierState] = useState<
+    "none" | "loading" | "signed-out" | "loaded" | "unavailable"
+  >(qualifierResultId ? "loading" : "none");
+  useEffect(() => {
+    if (!qualifierResultId) return;
+    const sb = getSupabase();
+    if (!sb) {
+      setQualifierState("unavailable");
+      return;
+    }
+    let cancelled = false;
+    void sb.auth.getSession().then(({ data }) => {
+      const token = data.session?.access_token;
+      if (cancelled) return;
+      if (!token) {
+        setQualifierState("signed-out");
+        return;
+      }
+      void fetch(`/api/qualifier-results?id=${encodeURIComponent(qualifierResultId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then(async (res) => {
+          if (cancelled) return;
+          const body = (await res.json().catch(() => ({}))) as {
+            ok?: boolean;
+            results?: QualifierResultSummary[];
+          };
+          if (res.ok && body.ok && body.results?.[0]) {
+            setQualifier(body.results[0]);
+            setQualifierState("loaded");
+          } else {
+            setQualifierState("unavailable");
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setQualifierState("unavailable");
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [qualifierResultId]);
   const [templateId, setTemplateId] = useState("family-adjustment");
   const template = useMemo(
     () => getTemplate(templateId) ?? FORM_CHECKLIST_TEMPLATES[0],
@@ -71,6 +129,34 @@ function IntakePageContent() {
     () => checklistPreview(template.checklist, 2),
     [template]
   );
+  // Spouse / beneficiary in medical care or living with a disability
+  // (founder, Dec 3, 2026 ~4:18 PM). Answered here, saved to
+  // localStorage so the register / pay flow can carry it into case
+  // creation (confirm-intake-order reads spouseMedicalFlag and the two
+  // medical items are added to the case's document checklist).
+  const [spouseMedical, setSpouseMedical] = useState<boolean | null>(null);
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(
+        SPOUSE_MEDICAL_FLAG_STORAGE_KEY
+      );
+      if (saved === "yes") setSpouseMedical(true);
+      else if (saved === "no") setSpouseMedical(false);
+    } catch {
+      // Storage unavailable — the question still works in-memory.
+    }
+  }, []);
+  const answerSpouseMedical = (value: boolean) => {
+    setSpouseMedical(value);
+    try {
+      window.localStorage.setItem(
+        SPOUSE_MEDICAL_FLAG_STORAGE_KEY,
+        value ? "yes" : "no"
+      );
+    } catch {
+      // Storage unavailable — the answer still applies to this visit.
+    }
+  };
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8">
@@ -85,6 +171,103 @@ function IntakePageContent() {
           approval.
         </p>
       </header>
+
+      {/* Service Agreement (Dec 3, 2026): once your case is created,
+          review and sign the Service Agreement online — in English,
+          Español, or Kreyòl Ayisyen — from your case. The agreement
+          is the office's live contract. If you do not have a case
+          yet, the link asks you to pick one (or finish intake
+          first); it never creates a second intake. */}
+      <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="text-base font-semibold">Service Agreement — sign it online</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          After your case opens, complete and sign the Service Agreement
+          online in the language you understand best. The signed copy is
+          stored in your case vault and sent to the office.
+        </p>
+        <Link
+          href="/service-agreement"
+          className="mt-2 inline-block rounded bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
+        >
+          Review &amp; sign the Service Agreement →
+        </Link>
+      </section>
+
+      {/* Saved qualifier result attached to this intake (Stream A):
+          household size / income / shortfall / assets come from the
+          SERVER-saved result, never from the URL — so the case the
+          intake creates carries the same numbers the visitor saved,
+          and the checklist can show the sponsor-evidence need. */}
+      {qualifierResultId && qualifierState === "loaded" && qualifier && (
+        <section
+          aria-labelledby="intake-qualifier-heading"
+          className="mt-6 rounded-lg border border-green-600 bg-green-50 p-4 shadow-sm"
+        >
+          <h2 id="intake-qualifier-heading" className="text-base font-semibold text-green-900">
+            Your saved sponsor check is attached to this intake
+          </h2>
+          <p className="mt-1 text-sm text-green-900">{qualifier.summaryLine}</p>
+          <dl className="mt-2 space-y-1 text-sm text-green-900">
+            {qualifier.householdSize !== null && (
+              <div className="flex gap-2">
+                <dt className="font-semibold">Household size:</dt>
+                <dd>{qualifier.householdSize}</dd>
+              </div>
+            )}
+            {qualifier.annualHouseholdIncome !== null && (
+              <div className="flex gap-2">
+                <dt className="font-semibold">Annual household income:</dt>
+                <dd>${qualifier.annualHouseholdIncome.toLocaleString("en-US")}</dd>
+              </div>
+            )}
+            {qualifier.shortfall !== null && (
+              <div className="flex gap-2">
+                <dt className="font-semibold">Sponsor shortfall:</dt>
+                <dd>${qualifier.shortfall.toLocaleString("en-US")}</dd>
+              </div>
+            )}
+            {qualifier.totalCountableAssets > 0 && (
+              <div className="flex gap-2">
+                <dt className="font-semibold">Countable assets:</dt>
+                <dd>${qualifier.totalCountableAssets.toLocaleString("en-US")}</dd>
+              </div>
+            )}
+          </dl>
+          <p className="mt-2 text-sm text-green-900">
+            When your case is created below, this result attaches to it —
+            no retyping. Your document checklist will show the sponsor
+            evidence the shortfall needs.{" "}
+            <Link href="/portal" className="font-semibold underline">
+              Open the Client Portal →
+            </Link>
+          </p>
+        </section>
+      )}
+      {qualifierResultId && qualifierState === "signed-out" && (
+        <section className="mt-6 rounded-lg border border-blue-700 bg-blue-50 p-4 shadow-sm">
+          <h2 className="text-base font-semibold text-blue-900">
+            A saved sponsor check is waiting for this intake
+          </h2>
+          <p className="mt-1 text-sm text-blue-900">
+            Sign in to attach it — your household size, income, shortfall
+            and assets will pre-fill your case, with no retyping.
+          </p>
+          <Link
+            href={`/login?returnTo=${encodeURIComponent(`/intake?qr=${qualifierResultId}`)}`}
+            className="mt-2 inline-block rounded bg-blue-700 px-3 py-2 text-sm font-semibold text-white"
+          >
+            Sign in to attach my saved result →
+          </Link>
+        </section>
+      )}
+      {qualifierResultId && qualifierState === "unavailable" && (
+        <p className="mt-6 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Your saved sponsor check could not be loaded for this intake
+          (it may belong to a different account, or the save service is
+          not connected yet). You can still complete intake — nothing
+          else is blocked.
+        </p>
+      )}
 
       {/* Progress indicator — rendered from INTAKE_STEPS, with the
           free / paid boundary marked. */}
@@ -138,7 +321,10 @@ function IntakePageContent() {
           separate lines.
         </p>
         <div className="mt-3">
-          <SmartIntakeCalculator providerSlug={providerSlug ?? undefined} />
+          <SmartIntakeCalculator
+            providerSlug={providerSlug ?? undefined}
+            qualifierResultId={qualifierResultId ?? undefined}
+          />
         </div>
       </section>
 
@@ -204,6 +390,77 @@ function IntakePageContent() {
         <p className="mt-2 text-xs text-slate-500">
           {template.summary}
         </p>
+      </section>
+
+      {/* Spouse / beneficiary in medical care or living with a disability
+          (founder, Dec 3, 2026 ~4:18 PM). The flag only collects
+          documents and tells the client up front what the doctor's
+          letter must list. No medical advice, no diagnosis, no
+          eligibility decision. When YES, the two medical items are
+          added to the case's document checklist automatically at case
+          creation (see spouseMedicalFlag.ts). */}
+      <section
+        aria-labelledby="intake-spouse-medical-heading"
+        className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+      >
+        <h2 id="intake-spouse-medical-heading" className="text-base font-semibold">
+          One more question — medical care or disability
+        </h2>
+        <p className="mt-1 text-sm text-slate-700">
+          {SPOUSE_MEDICAL_FLAG_QUESTION_EN}
+        </p>
+        <p className="mt-1 text-sm text-slate-600">
+          {SPOUSE_MEDICAL_FLAG_QUESTION_ES}
+        </p>
+        <p className="mt-1 text-sm text-slate-600">
+          {SPOUSE_MEDICAL_FLAG_QUESTION_HT}
+        </p>
+        <div className="mt-3 flex gap-2" role="group" aria-label="Spouse or person being filed for in medical care or living with a disability">
+          <button
+            type="button"
+            onClick={() => answerSpouseMedical(true)}
+            aria-pressed={spouseMedical === true}
+            className={`rounded px-4 py-2 text-sm font-semibold ${spouseMedical === true ? "bg-slate-900 text-white" : "border border-slate-300"}`}
+          >
+            Yes
+          </button>
+          <button
+            type="button"
+            onClick={() => answerSpouseMedical(false)}
+            aria-pressed={spouseMedical === false}
+            className={`rounded px-4 py-2 text-sm font-semibold ${spouseMedical === false ? "bg-slate-900 text-white" : "border border-slate-300"}`}
+          >
+            No
+          </button>
+        </div>
+        {spouseMedical === true && (
+          <div className="mt-3 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-semibold">What we will need — please read this now:</p>
+            <p className="mt-1">{SPOUSE_MEDICAL_FLAG_YES_COPY.en.upFront}</p>
+            <p className="mt-2">{SPOUSE_MEDICAL_FLAG_YES_COPY.en.n648}</p>
+            <p className="mt-2">{SPOUSE_MEDICAL_FLAG_YES_COPY.en.waiver}</p>
+            <p className="mt-2">{SPOUSE_MEDICAL_FLAG_YES_COPY.en.noAdvice}</p>
+            <p className="mt-2 font-semibold">En español:</p>
+            <p className="mt-1">{SPOUSE_MEDICAL_FLAG_YES_COPY.es.upFront}</p>
+            <p className="mt-2">{SPOUSE_MEDICAL_FLAG_YES_COPY.es.n648}</p>
+            <p className="mt-2">{SPOUSE_MEDICAL_FLAG_YES_COPY.es.waiver}</p>
+            <p className="mt-2 font-semibold">An Kreyòl Ayisyen:</p>
+            <p className="mt-1">{SPOUSE_MEDICAL_FLAG_YES_COPY.ht.upFront}</p>
+            <p className="mt-2">{SPOUSE_MEDICAL_FLAG_YES_COPY.ht.n648}</p>
+            <p className="mt-2">{SPOUSE_MEDICAL_FLAG_YES_COPY.ht.waiver}</p>
+            <p className="mt-3 font-semibold">
+              These two items are now added to your document checklist
+              automatically: (1) ALL medical records for the condition. (2)
+              A letter from the doctor listing the condition, the diagnosis,
+              the treatment, and how it affects daily life.
+            </p>
+          </div>
+        )}
+        {spouseMedical === false && (
+          <p className="mt-3 text-sm text-slate-600">
+            Thank you — no extra medical documents are needed for this case.
+          </p>
+        )}
       </section>
 
       {/* Steps 4–6: register -> pay -> case created. */}

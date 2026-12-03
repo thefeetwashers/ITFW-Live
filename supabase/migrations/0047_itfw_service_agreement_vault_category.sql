@@ -1,0 +1,14 @@
+-- 0047 — Service Agreement vault category (Dec 3, 2026).
+--
+-- The online signable Service Agreement files its signed copy as a
+-- `documents` row so the preparer sees it in the case vault. The
+-- `vault_category` enum (migration 0001) had no agreement value, so
+-- the signed copy could not be filed honestly under any existing
+-- category ("USCIS Notices" would be wrong). This adds it.
+--
+-- NOTE: ALTER TYPE ... ADD VALUE cannot run inside a transaction
+-- block (same note as migration 0003). If `supabase db push` wraps
+-- this migration in a transaction and it fails, run this single
+-- statement in the Supabase SQL Editor instead, then re-run the
+-- push — the IF NOT EXISTS guard makes it safe to retry.
+alter type public.vault_category add value if not exists 'Service Agreement';
