@@ -123,12 +123,18 @@ export function deriveNextStep(input: {
 }
 
 // Which cases the caller may see, by role. The route enforces this
-// server-side; the client never chooses it. Founder/admin full-case
-// visibility is deliberately NOT here — the §7a decision (migration
-// 0003) is still open, so an admin gets an honest 403, not a list.
+// server-side; the client never chooses it.
+//
+// §7a DECIDED Dec 3, 2026 (founder routing build): admin/founder
+// see ALL cases — full visibility, matching the founder/admin full
+// reads migration 0003 §7a already permits in RLS. This is the
+// policy switch, not a migration: no RLS change was needed.
+// Clients still see only their own cases; professionals still see
+// only cases assigned to them.
 export type MyCasesScope =
   | { kind: "client"; column: "client_id" }
   | { kind: "provider"; column: "assigned_provider_id" }
+  | { kind: "admin" }
   | { kind: "denied"; reason: string };
 
 export function myCasesScope(role: string): MyCasesScope {
@@ -136,12 +142,7 @@ export function myCasesScope(role: string): MyCasesScope {
     return { kind: "client", column: "client_id" };
   if (role === "preparer" || role === "attorney" || role === "nonprofit")
     return { kind: "provider", column: "assigned_provider_id" };
-  if (role === "admin")
-    return {
-      kind: "denied",
-      reason:
-        "Admin case access is not enabled — the founder/admin visibility decision (migration 0003 §7a) is still open. The admin verification queue stays the only admin view.",
-    };
+  if (role === "admin" || role === "founder") return { kind: "admin" };
   return {
     kind: "denied",
     reason: `Unknown role "${role}" — no cases are shown.`,

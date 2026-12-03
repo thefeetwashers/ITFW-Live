@@ -43,7 +43,9 @@ export type AuditAction =
   | "translation_order_placed"
   | "invoice_receipt_viewed"
   | "case_exported"
-  | "case_status_synced";
+  | "case_status_synced"
+  | "password_changed"
+  | "password_reset_completed";
 
 export interface AuditLogInput {
   actorId?: string | null;

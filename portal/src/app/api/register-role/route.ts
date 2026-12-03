@@ -46,6 +46,10 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getLockedPriceByKey } from "@/lib/stripePrices";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
+import {
+  FOUNDER_EXEMPTION_LABEL,
+  isFounderExempt,
+} from "@/lib/founderExemption";
 //   * Password: 12+ characters, enforced here and by the live strength
 //     meter on the register form.
 
@@ -335,6 +339,14 @@ export async function POST(req: Request) {
 
   // Role profile rows. is_published stays false for every role here —
   // listing flips only via the Stripe webhook (see header).
+  // FOUNDER EXEMPTION (Dec 3, 2026): a preparer registration with
+  // the founder's email never starts at subscription_status 'none'
+  // — her status is 'active' by exemption, not by payment, so no
+  // $49/mo checkout is ever required for her. is_published still
+  // stays false until verification is approved (exemption is not
+  // verification). Every other preparer still starts at 'none'.
+  const founderExemptPreparer =
+    role === "preparer" && isFounderExempt(undefined, email);
   if (role === "preparer" || role === "attorney" || role === "nonprofit") {
     const plan =
       role === "nonprofit"
@@ -359,7 +371,7 @@ export async function POST(req: Request) {
           : null,
       accreditation_expiry: role === "nonprofit" ? accreditationExpiry : null,
       subscription_plan: plan,
-      subscription_status: "none",
+      subscription_status: founderExemptPreparer ? "active" : "none",
     });
     if (profileError) {
       return NextResponse.json(
@@ -531,17 +543,27 @@ export async function POST(req: Request) {
       isVerified: false,
       isListed: false,
       confirmationEmail,
-      plan: `${plan} (${PLAN_PRICE[plan] ?? "price not locked"})`,
+      plan: founderExemptPreparer
+        ? `${plan} — ${FOUNDER_EXEMPTION_LABEL}`
+        : `${plan} (${PLAN_PRICE[plan] ?? "price not locked"})`,
       publicProfile: `https://immigration.niptei.com/p/${slug ?? ""}`,
-      next: {
-        type: "stripe_checkout",
-        priceId: lockedPrice?.priceId ?? null,
-        priceKey,
-        status: stripeConfigured ? "awaiting_checkout_session" : "not_configured",
-        note: stripeConfigured
-          ? "Stripe is configured — POST /api/checkout with this Price ID to start a Checkout Session (subscription mode). Nothing is charged until checkout completes, and your directory listing stays off until the Stripe webhook confirms an active subscription AND verification is approved."
-          : "Stripe is not connected — STRIPE_SECRET_KEY is not set, so /api/checkout returns 501 and no checkout session was created. Nothing was charged. Your directory listing (is_published) stays off until the Stripe webhook confirms an active subscription AND verification is approved.",
-      },
+      // FOUNDER EXEMPTION: no checkout is ever required for her —
+      // the response says so and offers no Stripe Checkout step.
+      // Every other paid role keeps the stripe_checkout next below.
+      next: founderExemptPreparer
+        ? {
+            type: "founder_exempt",
+            note: `${FOUNDER_EXEMPTION_LABEL}. No checkout is required — your directory listing activates once verification is approved.`,
+          }
+        : {
+            type: "stripe_checkout",
+            priceId: lockedPrice?.priceId ?? null,
+            priceKey,
+            status: stripeConfigured ? "awaiting_checkout_session" : "not_configured",
+            note: stripeConfigured
+              ? "Stripe is configured — POST /api/checkout with this Price ID to start a Checkout Session (subscription mode). Nothing is charged until checkout completes, and your directory listing stays off until the Stripe webhook confirms an active subscription AND verification is approved."
+              : "Stripe is not connected — STRIPE_SECRET_KEY is not set, so /api/checkout returns 501 and no checkout session was created. Nothing was charged. Your directory listing (is_published) stays off until the Stripe webhook confirms an active subscription AND verification is approved.",
+          },
       ...(role === "student" && supervisorConfirmationEmail
         ? { supervisorConfirmationEmail }
         : {}),

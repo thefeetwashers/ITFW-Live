@@ -223,6 +223,13 @@ const TOOL_USED_IDS: readonly string[] = [
   "interview_question",
   "sponsor_income",
   "visa_bulletin",
+  // Public scanner (/scanner) — posts leads with toolUsed "scanner"
+  // (Dec 3, 2026). Not a free-tools hub card; see EXTRA_TOOL_USED_IDS
+  // in freeTools.ts. NOTE: the database CHECK on
+  // preparer_leads.tool_used (migration 0033) still lists only the
+  // five hub ids — a migration must add 'scanner' there before a live
+  // lead with toolUsed "scanner" can save.
+  "scanner",
 ];
 // Single source of truth for the tool ids lives in freeTools.ts
 // (TOOL_USED_IDS there); this list mirrors it so leadScoring stays
@@ -238,6 +245,11 @@ const ARRIVAL_CHANNEL_VALUES: readonly string[] = [
   "storefront",
   "other",
 ];
+// "scanner" is deliberately NOT an arrival channel: the scanner
+// sends arrivalChannel "other" and its attribution is carried by
+// tool_used = "scanner". The database CHECK on
+// preparer_leads.arrival_channel (migration 0028) also lists only
+// the values above.
 
 const LANGUAGE_CODES: readonly string[] = ["en", "es", "ht", "fr", "pt", "zh", "ar"];
 const SERVICE_CODES: readonly string[] = [

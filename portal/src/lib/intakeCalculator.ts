@@ -60,6 +60,7 @@
 
 import { FAMILY_ADJUSTMENT_BUNDLE } from "./bundles";
 import { SINGLE_FORM_TIER_PRICES } from "./serviceTiers";
+import { FOUNDER_SLUG } from "./founder";
 import { getTemplate, lockedGovFeeCents, type FormChecklistTemplate } from "./formChecklists";
 import { splitInvoices } from "./stripe";
 import type { PaymentPlanType } from "./order";
@@ -628,6 +629,10 @@ export interface IntakeOrderInput {
 }
 
 export interface ValidatedIntakeOrder {
+  /** The provider slug the order is for — the founder slug when the
+   *  caller gave none (founder default, Dec 3, 2026). Callers must
+   *  use this value, not the raw input, for the profile lookup. */
+  providerSlug: string;
   determination: IntakeDetermination;
   prep: PrepTotal;
   lockedGovFeeCents: number;
@@ -636,9 +641,14 @@ export interface ValidatedIntakeOrder {
 
 export function validateIntakeOrder(input: IntakeOrderInput): ValidatedIntakeOrder {
   const errors: string[] = [];
-  if (!input.providerSlug || typeof input.providerSlug !== "string") {
-    errors.push("providerSlug is required — the professional's storefront slug (immigration.niptei.com/p/<slug>).");
-  }
+  // Founder default (Dec 3, 2026): an empty providerSlug means the
+  // order goes to the founder — she is the named default, never a
+  // guessed preparer. A slug that IS present is kept as-is; the
+  // confirm route still 404s when it matches no profile.
+  const providerSlug =
+    !input.providerSlug || typeof input.providerSlug !== "string" || !input.providerSlug.trim()
+      ? FOUNDER_SLUG
+      : input.providerSlug.trim();
   if (!INTAKE_GOALS.some((g) => g.id === input.goal)) errors.push(`Unknown immigration goal: ${String(input.goal)}.`);
   if (input.goal === "family" && input.beneficiaryLocation !== "inside_us" && input.beneficiaryLocation !== "outside_us") {
     errors.push("For a family green card, say where the beneficiary is: inside the US (adjustment) or outside the US (consular / NVC).");
@@ -671,6 +681,7 @@ export function validateIntakeOrder(input: IntakeOrderInput): ValidatedIntakeOrd
   }
   const lockedGovFeeCents = lockedGovSubtotalCents(determination.govFees);
   return {
+    providerSlug,
     determination,
     prep,
     lockedGovFeeCents,

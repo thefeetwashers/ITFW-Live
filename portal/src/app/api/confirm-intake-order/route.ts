@@ -72,6 +72,7 @@ import {
 } from "@/lib/intakeCalculator";
 import { insertChecklistRows } from "@/lib/formChecklists";
 import type { LanguageCode } from "@/lib/i18n";
+import { FOUNDER_SLUG } from "@/lib/founder";
 
 export const runtime = "nodejs";
 
@@ -155,7 +156,12 @@ export async function POST(req: Request) {
   const clientEmail = asString(body.clientEmail);
   const clientName = asString(body.clientName);
   const clientPhone = asString(body.clientPhone) || null;
-  const providerSlug = asString(body.providerSlug);
+  // The validated slug — validateIntakeOrder defaults an empty slug
+  // to the founder (FOUNDER_SLUG). A slug that was present is kept
+  // as-is, and the profile lookup below still 404s when it matches
+  // no professional. Never fall back to the raw body slug here.
+  const providerSlug = validated.providerSlug;
+  const routedToFounder = providerSlug === FOUNDER_SLUG;
 
   // Reject tier picks for prep items that do not exist in this intake —
   // the server must not accept junk the calculator never offered.
@@ -491,6 +497,7 @@ export async function POST(req: Request) {
         clientAccountId,
         clientCreated,
         providerSlug,
+        routedToFounder,
         providerIsPublished: provider.is_published,
         packageTitle,
         orderedForms: determination.forms,

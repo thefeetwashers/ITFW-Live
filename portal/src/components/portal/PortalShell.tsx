@@ -139,6 +139,13 @@ export default function PortalShell({
                 >
                   Today — daily home
                 </Link>
+                <Link
+                  href="/account/settings"
+                  onClick={() => setMenuOpen(false)}
+                  className="block px-3 py-2 hover:bg-slate-100"
+                >
+                  Account settings
+                </Link>
                 <button
                   type="button"
                   disabled={signingOut}

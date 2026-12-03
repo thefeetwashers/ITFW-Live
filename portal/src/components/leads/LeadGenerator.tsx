@@ -25,6 +25,7 @@ import {
   type LeadUrgency,
 } from "@/lib/leadScoring";
 import { referralLink } from "@/lib/referrals";
+import { FOUNDER_PREPARER_NAME, FOUNDER_PROFILE_PATH, FOUNDER_SLUG } from "@/lib/founder";
 
 const SERVICE_OPTIONS = (
   Object.keys(SERVICE_REQUESTED_LABELS) as ServiceRequested[]
@@ -68,6 +69,15 @@ export default function LeadGenerator({
   const [notice, setNotice] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
+  // Founder default (Dec 3, 2026): on a provider-less entry point
+  // (no slug and no referral code) the enquiry goes to the founder.
+  // A referral code is never overridden — when one is present the
+  // slug stays null so /api/leads resolves the referrer. A slug that
+  // is present is never overridden either.
+  const effectiveProviderSlug =
+    providerSlug ?? (referralCode ? null : FOUNDER_SLUG);
+  const routedToFounder = effectiveProviderSlug === FOUNDER_SLUG && !providerSlug && !referralCode;
+
   // Instant fee estimate from the LOCKED prices only — the browser
   // never computes a price the server would not. Government fees are
   // separate and are never added to this estimate.
@@ -96,7 +106,7 @@ export default function LeadGenerator({
           interviewDate,
           urgency: urgency === "" ? null : urgency,
           referralCode,
-          providerSlug,
+          providerSlug: effectiveProviderSlug,
         }),
       });
       const data = (await res.json()) as { error?: string; ok?: boolean };
@@ -131,6 +141,19 @@ export default function LeadGenerator({
         language. Nothing is filed and no fee is due at this stage.
         Clerical help only — not a law firm, no approval guarantee.
       </p>
+      {routedToFounder && (
+        <p className="mt-3 rounded border border-slate-200 bg-slate-50 p-3 text-sm">
+          Your enquiry goes to {FOUNDER_PREPARER_NAME} — NIPTEI founder (
+          <a className="text-blue-700 underline" href={FOUNDER_PROFILE_PATH}>
+            /p/ernaj
+          </a>
+          ). You can pick a different professional on{" "}
+          <a className="text-blue-700 underline" href="/professionals">
+            the professionals page
+          </a>
+          .
+        </p>
+      )}
 
       {myReferralCode && (
         <p className="mt-3 rounded border border-slate-200 bg-slate-50 p-3 text-sm">

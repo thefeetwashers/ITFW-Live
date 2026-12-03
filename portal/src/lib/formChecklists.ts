@@ -281,6 +281,95 @@ export function requiredSponsorIncome(
   return table.household[8][idx] + (size - 8) * table.extra[idx];
 }
 
+// ---------------------------------------------------------------------------
+// 2026 Federal Poverty Guidelines — 100% / 125% / 150% / 400% (Dec 3, 2026).
+// VERIFIED in portal/docs/uscis-phase0-verification-2026-12-03.md §12
+// against the HHS 2026 guidelines (effective Jan 13, 2026; Federal
+// Register Vol 91 No 10, Jan 15, 2026) and the USCIS Poverty Guidelines
+// page's fee-waiver (150%) / reduced-fee (400%) tables
+// (https://www.uscis.gov/forms/filing-fees/poverty-guidelines).
+//   * 100% = HHS base (contiguous HH1 $15,960; Alaska $19,950; Hawaii
+//     $18,360), HH1–8 + per-extra person.
+//   * 125% for HH2–8 is the LOCKED I-864P table above, reused exactly
+//     (never recomputed — the official table rounds, e.g. Hawaii HH3
+//     $39,275, not the formula's $39,276). HH1 125% is the HHS base
+//     × 1.25 rounded (19,950 / 24,938 / 22,950).
+//   * 150% / 400% are exact multiples of the 100% base and match the
+//     USCIS fee-waiver / reduced-fee tables cell for cell.
+//   * The USCIS page's FIRST table (150% HH1 $21,870) is a stale
+//     prior-year table and is NOT used here.
+// Uses: N-400 fee-waiver (150%) and reduced-fee (400%) lines, and the
+// scanner (src/lib/scanner.ts). Household sizes above 8 add the
+// per-extra amount; sizes below 1 are treated as 1.
+// ---------------------------------------------------------------------------
+
+export type FpgPercent = 100 | 125 | 150 | 400;
+
+export interface FpgRow {
+  p100: number;
+  p125: number;
+  p150: number;
+  p400: number;
+}
+
+export const FPG_2026: Record<
+  SponsorRegion,
+  { household: Record<number, FpgRow>; extra: FpgRow }
+> = {
+  contiguous: {
+    household: {
+      1: { p100: 15960, p125: 19950, p150: 23940, p400: 63840 },
+      2: { p100: 21640, p125: 27050, p150: 32460, p400: 86560 },
+      3: { p100: 27320, p125: 34150, p150: 40980, p400: 109280 },
+      4: { p100: 33000, p125: 41250, p150: 49500, p400: 132000 },
+      5: { p100: 38680, p125: 48350, p150: 58020, p400: 154720 },
+      6: { p100: 44360, p125: 55450, p150: 66540, p400: 177440 },
+      7: { p100: 50040, p125: 62550, p150: 75060, p400: 200160 },
+      8: { p100: 55720, p125: 69650, p150: 83580, p400: 222880 },
+    },
+    extra: { p100: 5680, p125: 7100, p150: 8520, p400: 22720 },
+  },
+  alaska: {
+    household: {
+      1: { p100: 19950, p125: 24938, p150: 29925, p400: 79800 },
+      2: { p100: 27050, p125: 33813, p150: 40575, p400: 108200 },
+      3: { p100: 34150, p125: 42688, p150: 51225, p400: 136600 },
+      4: { p100: 41250, p125: 51563, p150: 61875, p400: 165000 },
+      5: { p100: 48350, p125: 60438, p150: 72525, p400: 193400 },
+      6: { p100: 55450, p125: 69313, p150: 83175, p400: 221800 },
+      7: { p100: 62550, p125: 78188, p150: 93825, p400: 250200 },
+      8: { p100: 69650, p125: 87063, p150: 104475, p400: 278600 },
+    },
+    extra: { p100: 7100, p125: 8875, p150: 10650, p400: 28400 },
+  },
+  hawaii: {
+    household: {
+      1: { p100: 18360, p125: 22950, p150: 27540, p400: 73440 },
+      2: { p100: 24890, p125: 31113, p150: 37335, p400: 99560 },
+      3: { p100: 31420, p125: 39275, p150: 47130, p400: 125680 },
+      4: { p100: 37950, p125: 47438, p150: 56925, p400: 151800 },
+      5: { p100: 44480, p125: 55600, p150: 66720, p400: 177920 },
+      6: { p100: 51010, p125: 63763, p150: 76515, p400: 204040 },
+      7: { p100: 57540, p125: 71925, p150: 86310, p400: 230160 },
+      8: { p100: 64070, p125: 80088, p150: 96105, p400: 256280 },
+    },
+    extra: { p100: 6530, p125: 8163, p150: 9795, p400: 26120 },
+  },
+};
+
+/** 2026 Federal Poverty Guideline for a household size + region + percent. */
+export function fpgThreshold(
+  householdSize: number,
+  region: SponsorRegion,
+  percent: FpgPercent
+): number {
+  const table = FPG_2026[region];
+  const key = percent === 100 ? "p100" : percent === 125 ? "p125" : percent === 150 ? "p150" : "p400";
+  const size = Math.max(1, Math.floor(householdSize));
+  if (size <= 8) return table.household[size][key];
+  return table.household[8][key] + (size - 8) * table.extra[key];
+}
+
 /**
  * Sponsor math from the qualifier: shortfall, assets needed at 3x
  * (spouse / minor child of a U.S. citizen) or 5x (most other cases).
@@ -496,7 +585,7 @@ const N400_TEMPLATE: FormChecklistTemplate = {
       label: "USCIS fee — N-400",
       amountCents: null,
       locked: false,
-      note: "$710 online / $760 paper / $380 reduced are all UNVERIFIED — TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+      note: "VERIFIED Dec 3, 2026 (Phase 0, uscis.gov/n-400): $710 online / $760 paper / $380 reduced (N-400 Part 10) / $0 waiver (Form I-912). Confirm at uscis.gov/fees before paying.",
     },
   ],
   govTotalNote:

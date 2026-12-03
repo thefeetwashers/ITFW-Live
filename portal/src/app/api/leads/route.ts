@@ -11,10 +11,14 @@
 // list is bought, nothing is scraped, no SSN is asked for or stored.
 //
 // The preparer must be identified by the link the visitor used:
-// providerSlug (/p/[slug]) or referralCode (/r/[code]). Without either,
-// the route refuses with 400 — it never assigns a lead to a guessed
-// preparer. Returns 501 / notConfigured when Supabase env vars are
-// missing, and creates NOTHING then.
+// providerSlug (/p/[slug]) or referralCode (/r/[code]). Without
+// either, the lead goes to the FOUNDER (src/lib/founder.ts — Erna
+// Julien, slug 'ernaj'): she is the named default for provider-less
+// intake, never a guessed preparer. The route still refuses with 400
+// when the founder's own profile cannot be found (fail closed), and
+// when a slug / code is given but matches nothing. Returns 501 /
+// notConfigured when Supabase env vars are missing, and creates
+// NOTHING then.
 //
 // GET: returns only rows visible to the caller's session (the request's
 // Authorization header is forwarded to the anon client, so RLS
@@ -36,8 +40,13 @@ import {
   rateLimitKey,
   rateLimitResponse,
 } from "@/lib/rateLimit";
-import { isMissingSchemaError, safeDbError } from "@/lib/apiErrors";
+import { isCheckViolationError, isMissingSchemaError, safeDbError } from "@/lib/apiErrors";
 import { writeAuditLog } from "@/lib/auditLog";
+import {
+  FOUNDER_ACCOUNT_ID,
+  FOUNDER_ROUTED_NOTE,
+  FOUNDER_SLUG,
+} from "@/lib/founder";
 
 export const runtime = "nodejs";
 
@@ -60,9 +69,20 @@ function notConfigured() {
 }
 
 type PreparerResolution =
-  | { ok: true; preparerId: string; referrerAccountId: string | null }
+  | {
+      ok: true;
+      preparerId: string;
+      referrerAccountId: string | null;
+      /** True only when the lead was routed to the founder because
+       *  no provider slug or referral code was given. */
+      routedToFounder?: boolean;
+    }
   | { ok: false; error: string };
 
+/** Resolve the preparer for a lead. The route passes the service
+ *  client; the smoke test drives the POST handler itself with a
+ *  stubbed fetch, so this stays internal to the route module (Next.js
+ *  route files may only export handlers). */
 async function resolvePreparer(
   admin: SupabaseClient,
   providerSlug: string | null,
@@ -130,10 +150,32 @@ async function resolvePreparer(
       referrerAccountId: referrer.id,
     };
   }
+  // Founder default (Dec 3, 2026): no slug and no referral code
+  // means the lead goes straight to the founder — she is the named
+  // default, never a guessed preparer. Fail closed: the founder's
+  // own profile must exist in professional_profiles, otherwise the
+  // lead is refused (400) and nothing is saved.
+  const { data: founder, error: founderError } = await admin
+    .from("professional_profiles")
+    .select("account_id")
+    .eq("slug", FOUNDER_SLUG)
+    .maybeSingle();
+  if (founderError) {
+    return { ok: false, error: "Could not look up the founder's profile. Try again." };
+  }
+  const founderRow = founder as { account_id: string } | null;
+  if (!founderRow || founderRow.account_id !== FOUNDER_ACCOUNT_ID) {
+    return {
+      ok: false,
+      error:
+        "The founder's profile could not be found, so this lead cannot be routed. Nothing was saved.",
+    };
+  }
   return {
-    ok: false,
-    error:
-      "No professional was identified — open this form from a professional's page (/p/[slug]) or a referral link (/r/[code]). A lead is never assigned to a guessed preparer.",
+    ok: true,
+    preparerId: FOUNDER_ACCOUNT_ID,
+    referrerAccountId: null,
+    routedToFounder: true,
   };
 }
 
@@ -176,6 +218,7 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
+  const routedToFounder = resolved.routedToFounder === true;
 
   const quote = resolveQuotedFee(input.serviceRequested, input.serviceTier);
   const score = scoreLead({
@@ -208,6 +251,9 @@ export async function POST(req: Request) {
       // notes too, so the arrival is recorded even before migration
       // 0033 (tool_used column) has run. Never a guessed tool.
       input.toolUsed ? `Arrived via free tool: ${input.toolUsed}.` : null,
+      // Founder default (Dec 3, 2026): mark the lead so the
+      // founder's pipeline shows it arrived with no provider link.
+      routedToFounder ? FOUNDER_ROUTED_NOTE : null,
     ]
       .filter((n): n is string => n !== null)
       .join(" "),
@@ -221,7 +267,11 @@ export async function POST(req: Request) {
   // Full row adds the migration 0021 scoring columns + 0028 arrival
   // channel + 0033 tool_used. If a migration has not been run yet the
   // insert fails on an unknown column — retry without them and say so
-  // honestly instead of failing the lead.
+  // honestly instead of failing the lead. A CHECK violation (23514,
+  // e.g. a tool id a newer migration has not added to the tool_used
+  // CHECK yet — migration 0042 adds 'scanner') retries the same way:
+  // the base insert carries no tool_used column, so the lead still
+  // saves and the tool id survives in the notes.
   const fullInsert: Record<string, unknown> = {
     ...baseInsert,
     beneficiary_location: input.beneficiaryLocation,
@@ -244,8 +294,9 @@ export async function POST(req: Request) {
   if (fullError) {
     // Missing-column detection by Postgres error CODE (42P01/42703),
     // not by matching the message text — the message can name the
-    // schema and must not reach the caller.
-    if (isMissingSchemaError(fullError)) {
+    // schema and must not reach the caller. A CHECK violation (23514)
+    // retries the same way: see the fullInsert comment above.
+    if (isMissingSchemaError(fullError) || isCheckViolationError(fullError)) {
       migration0021Pending = true;
       const { data: baseRow, error: baseError } = await admin
         .from("preparer_leads")
@@ -297,6 +348,8 @@ export async function POST(req: Request) {
     {
       ok: true,
       leadId,
+      preparerId: resolved.preparerId,
+      routedToFounder,
       pipelineStage: "new_lead",
       followUpDate: defaultFollowUpDate(),
       quotedFeeCents: quote.amountCents,

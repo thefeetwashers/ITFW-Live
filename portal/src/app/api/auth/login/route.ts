@@ -179,12 +179,16 @@ export async function POST(req: Request) {
     }
   }
 
+  // Purpose 'login' (migration 0041): a forgot-password code can
+  // never be spent here, and this login code can never reset a
+  // password — both paths filter by purpose.
   const code = generateLoginCode();
   const { error: codeError } = await admin.from("login_codes").insert({
     account_id: (account as { id: string }).id,
     email,
     code_hash: hashLoginCode(code),
     expires_at: loginCodeExpiresAt().toISOString(),
+    purpose: "login",
   });
   if (codeError) {
     return NextResponse.json(

@@ -6,6 +6,11 @@
 //      requesterEmail?, mode (phone/video/in_person), lengthMinutes
 //      (15 free / 30 $99), preferredTime?, timePreference
 //      (weekday/evening/weekend/any), language?, timezone? }.
+//      preparerId is OPTIONAL: when absent the request goes to the
+//      FOUNDER (src/lib/founder.ts — Erna Julien, slug 'ernaj'), the
+//      named default for provider-less intake (Dec 3, 2026), and the
+//      response says so (routedToFounder: true). GET keeps requiring
+//      preparerId — a list must be scoped.
 //      Stored in preparer_appointments (0012) + the decision columns
 //      from migration 0017. Price is locked: 15 min = $0, 30 min = $99.
 //      The 30-min consultation is NOT legal advice unless it comes
@@ -22,6 +27,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
 import { bookingPriceCents, type ConsultationMode, type TimePreference } from "@/lib/booking";
 import { resolveVideoMeeting } from "@/lib/expertTools";
+import { FOUNDER_ACCOUNT_ID, FOUNDER_BOOKING_NOTE } from "@/lib/founder";
 
 function notConfigured() {
   return NextResponse.json(
@@ -68,12 +74,20 @@ export async function POST(req: Request) {
   const admin = serviceClient();
   if (!admin) return notConfigured();
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const preparerId = body.preparerId as string | undefined;
+  // Founder default (Dec 3, 2026): preparerId is optional — when
+  // absent the request goes to the founder. A preparerId that IS
+  // present is never overridden. GET still requires preparerId.
+  const rawPreparerId =
+    typeof body.preparerId === "string" && body.preparerId.trim()
+      ? body.preparerId.trim()
+      : null;
+  const preparerId = rawPreparerId ?? FOUNDER_ACCOUNT_ID;
+  const routedToFounder = rawPreparerId === null;
   const requesterName = typeof body.requesterName === "string" ? body.requesterName.trim() : "";
   const mode = body.mode as string | undefined;
   const lengthMinutes = body.lengthMinutes as number | undefined;
-  if (!preparerId || !requesterName) {
-    return NextResponse.json({ error: "preparerId and requesterName are required." }, { status: 400 });
+  if (!requesterName) {
+    return NextResponse.json({ error: "requesterName is required." }, { status: 400 });
   }
   if (!mode || !MODES.includes(mode as ConsultationMode)) {
     return NextResponse.json({ error: "mode must be phone, video, or in_person." }, { status: 400 });
@@ -113,7 +127,11 @@ export async function POST(req: Request) {
     {
       ok: true,
       id: data.id,
-      note: "Request collected — no calendar event was created. The professional confirms the time by message.",
+      preparerId,
+      routedToFounder,
+      note: routedToFounder
+        ? `${FOUNDER_BOOKING_NOTE} Request collected — no calendar event was created. The founder confirms the time by message.`
+        : "Request collected — no calendar event was created. The professional confirms the time by message.",
     },
     { status: 201 }
   );

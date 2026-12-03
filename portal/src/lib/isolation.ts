@@ -5,16 +5,13 @@
 // these helpers make the UI hide what the database already refuses,
 // so a user never sees a button for something they cannot do.
 //
-// KNOWN CONFLICT (do not hide it): migration 0003 §7a grants
-// Founder/Admin a SELECT policy on every case-scoped table, so in the
-// database today a founder CAN read a client's documents. The task
-// rule is stricter — Founder/Admin sees the verification queue +
-// audit log ONLY, never a client's documents unless they are the
-// assigned provider. The UI in this layer enforces the stricter rule
-// (canViewCase() returns false for founder_admin on case content).
-// Closing the database gap needs a founder decision + a follow-up
-// migration (drop/replace the 0003 select_founder_admin_* policies);
-// it is NOT silently fixed here, and docs/permissions-matrix.md flags it.
+// §7a DECIDED Dec 3, 2026 (founder routing build): Founder/Admin see
+// ALL cases. Migration 0003 §7a already grants Founder/Admin a SELECT
+// policy on every case-scoped table, and the founder approved full
+// admin case visibility — so canViewCase() now returns true for
+// founder_admin, matching the database instead of contradicting it.
+// The old stricter UI rule (verification queue + audit log only) is
+// retired with that decision; docs/permissions-matrix.md §4 records it.
 export type IsolationRole =
   | "client"
   | "preparer"
@@ -47,7 +44,8 @@ export interface Viewer {
 
 /** Can this viewer see this case AT ALL (its existence, status, thread)? */
 export function canViewCase(viewer: Viewer, c: CaseRef): boolean {
-  if (viewer.role === "founder_admin") return false; // verification queue + audit log only (UI rule; see header conflict note)
+  // §7a decided Dec 3, 2026: Founder/Admin see ALL cases.
+  if (viewer.role === "founder_admin") return true;
   if (viewer.role === "teacher") return false; // teaching only — no cases
   if (viewer.role === "client") return c.clientId === viewer.accountId;
   if (viewer.role === "family") {

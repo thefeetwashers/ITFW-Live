@@ -17,7 +17,9 @@
 //   Fix 3 — /portal empty state + ONE readiness number:
 //     6. /portal shows "No cases on file yet" + a labelled
 //        "See an example case" action for a signed-in client with
-//        zero cases (role from /api/me, cases from /api/today).
+//        zero cases (real cases from /api/my-cases — Dec 1, 2026
+//        real-case wiring replaced the earlier /api/today read;
+//        the smoke check was updated Dec 3, 2026 to match).
 //     7. The audit-weight score is 88 for the example audit items.
 //     8. CaseCommandPanel passes that ONE score to both the colour
 //        checklist and the case tracker.
@@ -75,7 +77,7 @@ async function main() {
   const portal = src("src/app/portal/page.tsx");
   check("portal shows the empty state for a client with no cases", portal.includes("No cases on file yet"));
   check("portal offers the example case behind an explicit labelled action", portal.includes("See an example case (example data — not your case)"));
-  check("portal checks role via /api/me and cases via /api/today", portal.includes('fetch("/api/me"') && portal.includes('fetch("/api/today"'));
+  check("portal lists real cases via /api/my-cases (Dec 1, 2026 real-case wiring)", portal.includes('fetch("/api/my-cases"'));
   check("portal example view is labelled when shown to a no-case client", portal.includes("Hide the example"));
   const auditScore = computePacketReadiness(EXAMPLE_AUDIT_ITEMS).score;
   check("example audit score is 88 (computed, not hardcoded)", auditScore === 88);

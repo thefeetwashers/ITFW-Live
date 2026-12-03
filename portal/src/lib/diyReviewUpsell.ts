@@ -18,6 +18,11 @@
 // without any review still unlocks print.
 
 import { getLockedPriceByKey } from "./stripePrices";
+import {
+  FOUNDER_PREPARER_NAME,
+  FOUNDER_PROFILE_PATH,
+  FOUNDER_SLUG,
+} from "./founder";
 
 export type DiyReviewOptionKey = "review_form" | "review_human" | "review_bundle";
 
@@ -89,3 +94,32 @@ export const DIY_REVIEW_UPSELL_NOTE =
   "Optional add-on — you do not need a review to print. " +
   "Review $99/form · Review + Human Review $199 · Review Bundle $399 (locked prices). " +
   "A review does not unlock printing, and printing does not require a review.";
+
+/** Who does a DIY review when the buyer picks one. Founder default
+ *  (Dec 3, 2026): a review bought without a provider link is done by
+ *  the founder — Erna Julien, NIPTEI founder — with the option to
+ *  pick a different professional from the directory. This changes
+ *  nothing about pricing or unlocks: the review options above are
+ *  untouched, and the attorney option stays available on every
+ *  form/package (Find Attorney / DOJ + Review $99 / Human Review
+ *  $199) — nothing here removes it. */
+export interface DiyReviewPreparer {
+  name: string;
+  slug: string;
+  /** The founder's storefront — the default reviewer. */
+  profilePath: string;
+  /** Pick a different professional. */
+  directoryPath: string;
+}
+
+export function diyReviewPreparer(): DiyReviewPreparer {
+  return {
+    name: FOUNDER_PREPARER_NAME,
+    slug: FOUNDER_SLUG,
+    profilePath: FOUNDER_PROFILE_PATH,
+    directoryPath: "/professionals",
+  };
+}
+
+export const DIY_REVIEW_PREPARER_NOTE =
+  "Your review will be done by Erna Julien — NIPTEI founder. You can pick a different professional instead.";

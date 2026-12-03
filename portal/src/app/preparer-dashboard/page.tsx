@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import PreparerDashboard from "@/components/preparer/PreparerDashboard";
 import RoleCheatsheet from "@/components/cheatsheets/RoleCheatsheet";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
+import StripeConnectSettings from "@/components/comms/StripeConnectSettings";
+import FounderExemptionBanner from "@/components/FounderExemptionBanner";
 import { getSupabase } from "@/lib/supabase";
 
 export const metadata: Metadata = {
@@ -67,6 +69,18 @@ export default function PreparerDashboardPage() {
           case. */}
       <div className="mt-6">
         <AssignedCasesSection />
+      </div>
+
+      {/* Founder exemption label (shows only to the signed-in
+          founder) + Stripe Connect onboarding entry point (rail
+          (b), Dec 3, 2026). The dashboard previously had no way to
+          start or complete Connect onboarding — the settings panel
+          only lived on the demo back-office page. The founder
+          completes onboarding on Stripe's own pages (ID + bank);
+          the portal never sees those details. */}
+      <div className="mt-6 space-y-6">
+        <FounderExemptionBanner />
+        <StripeConnectSettings profileLabel="Document Preparer — your own Stripe account (BYO)." />
       </div>
 
       <div className="mt-6">

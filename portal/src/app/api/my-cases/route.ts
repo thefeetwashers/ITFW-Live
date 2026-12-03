@@ -9,10 +9,10 @@
 // A client NEVER sees another client's case, and a professional
 // NEVER sees a case that is not assigned to them.
 //
-// Founder/admin full-case visibility is deliberately NOT here: the
-// §7a decision (migration 0003) is still open, so an admin gets an
-// honest 403, not a list. The admin verification queue stays the
-// only admin view.
+// §7a DECIDED Dec 3, 2026 (founder routing build): admin/founder
+// see ALL cases (myCasesScope kind "admin" — no column filter).
+// That matches the founder/admin full reads migration 0003 §7a
+// already permits in RLS; this is the policy switch, not a migration.
 //
 // Readiness is the canonical score: packet_audit_items rows for the
 // case scored by computePacketReadiness() (lib/caseReadiness.ts) —
@@ -22,7 +22,7 @@
 // Responses:
 //   200 { ok, role, accountId, cases: MyCaseSummary[] }
 //   401 not signed in / token invalid
-//   403 no Immigration account, or admin (see above)
+//   403 no Immigration account, or unknown role
 //   501 Supabase not configured — fail closed
 //
 // No DOB / A-Number / SSN / passport number is read, logged, or
@@ -91,13 +91,19 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: scope.reason }, { status: 403 });
   }
 
-  const { data: caseData, error: caseError } = await admin
+  // Admin scope has no column filter: every case is read. Client /
+  // professional scopes filter on their own column (see
+  // myCasesScope in lib/caseReadiness.ts).
+  const casesQuery = admin
     .from("cases")
     .select(
       "id, client_id, assigned_provider_id, assigned_provider_role, case_for, help_needed, service_option, forms, status, assigned_at, created_at, updated_at"
-    )
-    .eq(scope.column, accountId)
-    .order("created_at", { ascending: false });
+    );
+  const { data: caseData, error: caseError } = await (
+    scope.kind === "admin"
+      ? casesQuery
+      : casesQuery.eq(scope.column, accountId)
+  ).order("created_at", { ascending: false });
   if (caseError) {
     return NextResponse.json(
       { ok: false, error: "Your cases could not be read." },
@@ -139,13 +145,16 @@ export async function GET(req: Request) {
 
   // The other side of each case: the client (for professionals) or
   // the assigned provider (for clients). Names + contact only — no
-  // DOB, A-Number, SSN or passport number is ever selected.
+  // DOB, A-Number, SSN or passport number is ever selected. An admin
+  // sees both sides of every case.
   const otherIds = Array.from(
     new Set(
       cases.flatMap((c) =>
-        scope.kind === "provider"
-          ? [str(c.client_id)]
-          : [str(c.assigned_provider_id)]
+        scope.kind === "admin"
+          ? [str(c.client_id), str(c.assigned_provider_id)]
+          : scope.kind === "provider"
+            ? [str(c.client_id)]
+            : [str(c.assigned_provider_id)]
       ).filter(Boolean)
     )
   );
@@ -185,9 +194,21 @@ export async function GET(req: Request) {
     ).length;
     const status = str(c.status);
     const other =
-      scope.kind === "provider"
+      scope.kind === "admin"
         ? others.get(str(c.client_id))
-        : others.get(str(c.assigned_provider_id));
+        : scope.kind === "provider"
+          ? others.get(str(c.client_id))
+          : others.get(str(c.assigned_provider_id));
+    // Admin sees both sides of a case; a professional sees the
+    // client; a client sees the assigned provider.
+    const clientRow =
+      scope.kind === "provider" || scope.kind === "admin" ? other : null;
+    const providerRow =
+      scope.kind === "admin"
+        ? others.get(str(c.assigned_provider_id))
+        : scope.kind === "client"
+          ? other
+          : null;
     return {
       id: caseId,
       forms: strArr(c.forms),
@@ -199,23 +220,21 @@ export async function GET(req: Request) {
       assignedAt: str(c.assigned_at) || null,
       createdAt: str(c.created_at),
       updatedAt: str(c.updated_at),
-      client:
-        scope.kind === "provider" && other
-          ? {
-              id: str(other.id),
-              fullName: str(other.full_name),
-              email: str(other.email),
-              phone: str(other.phone) || null,
-            }
-          : null,
-      provider:
-        scope.kind === "client" && other
-          ? {
-              id: str(other.id),
-              fullName: str(other.full_name),
-              role: str(other.role),
-            }
-          : null,
+      client: clientRow
+        ? {
+            id: str(clientRow.id),
+            fullName: str(clientRow.full_name),
+            email: str(clientRow.email),
+            phone: str(clientRow.phone) || null,
+          }
+        : null,
+      provider: providerRow
+        ? {
+            id: str(providerRow.id),
+            fullName: str(providerRow.full_name),
+            role: str(providerRow.role),
+          }
+        : null,
       readiness,
       documents: {
         total: caseDocs.length,

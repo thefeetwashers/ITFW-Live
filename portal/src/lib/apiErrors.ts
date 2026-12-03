@@ -40,6 +40,19 @@ export function isMissingSchemaError(error: unknown): boolean {
 }
 
 /**
+ * True when the failure is a CHECK constraint violation (23514).
+ * Used only where the caller retries without the newest optional
+ * columns: a CHECK widened by a newer migration (e.g. the
+ * preparer_leads.tool_used list gaining 'scanner' in migration
+ * 0042) must degrade to "saved without that column", never to a
+ * lost lead. The retry still fails honestly if the violation came
+ * from a base column, because the base insert carries it too.
+ */
+export function isCheckViolationError(error: unknown): boolean {
+  return dbErrorCode(error) === "23514";
+}
+
+/**
  * Honest, leak-free message for a failed database read/write.
  * `fallback` says what the user tried to do and that nothing was
  * saved/returned; `migrationHint` (e.g. "Migration 0029 may not have

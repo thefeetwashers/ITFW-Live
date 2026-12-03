@@ -116,11 +116,14 @@ export async function POST(req: Request) {
   const accountId = (account as { id: string }).id;
   const role = (account as { role: string }).role;
 
-  // Latest unused code only — requesting a new code kills the old one.
+  // Latest unused LOGIN code only (migration 0041, purpose 'login'):
+  // requesting a new code kills the old one, and a forgot-password
+  // reset code can never be spent as a login code.
   const { data: row, error: rowError } = await admin
     .from("login_codes")
     .select("id, code_hash, expires_at, wrong_attempts, locked_until, used_at, created_at")
     .eq("account_id", accountId)
+    .eq("purpose", "login")
     .is("used_at", null)
     .order("created_at", { ascending: false })
     .limit(1)

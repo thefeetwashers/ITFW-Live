@@ -23,6 +23,25 @@ export const LOGIN_CODE_TTL_MINUTES = 10;
 export const LOGIN_CODE_MAX_WRONG = 3;
 export const LOGIN_CODE_LOCK_MINUTES = 15;
 
+/**
+ * What a login_codes row is for (migration 0041). A code is single
+ * purpose: a 'login' code can never reset a password and a
+ * 'password_reset' code can never log anyone in. Both API paths
+ * filter by purpose — /api/auth/verify-code only reads purpose
+ * 'login', /api/auth/reset-password only reads purpose
+ * 'password_reset' — so a reset code sitting in the table cannot be
+ * spent as a login code (or the other way round) even though they
+ * share the table, the hash rule, the 10-minute expiry, the one-use
+ * rule and the 3-wrong lock. Rows written before migration 0041
+ * default to 'login'.
+ */
+export const LOGIN_CODE_PURPOSES = ["login", "password_reset"] as const;
+export type LoginCodePurpose = (typeof LOGIN_CODE_PURPOSES)[number];
+
+export function isLoginCodePurpose(v: string): v is LoginCodePurpose {
+  return (LOGIN_CODE_PURPOSES as readonly string[]).includes(v);
+}
+
 /** A 6-digit code as a string, "100000"–"999999" (never leading-zero). */
 export function generateLoginCode(): string {
   // randomInt is uniform; 900000 values, first digit never 0.
@@ -50,6 +69,8 @@ export type LoginCodeRow = {
   locked_until: string | null;
   used_at: string | null;
   created_at: string;
+  /** Migration 0041. Rows written before it default to 'login'. */
+  purpose: LoginCodePurpose;
 };
 
 /** Why a code cannot be verified right now, if anything. */
@@ -74,6 +95,34 @@ export function loginCodeLockSecondsLeft(
     0,
     Math.ceil((new Date(row.locked_until).getTime() - now.getTime()) / 1000)
   );
+}
+
+/**
+ * Pure mirror of the route query: the latest unused code row for one
+ * purpose, or the reason there is none usable. The API routes run
+ * the same selection in SQL (account_id + purpose + used_at IS NULL,
+ * created_at desc, limit 1); this function exists so the smoke test
+ * can prove the purpose gate with fake rows — a 'login' row must
+ * never satisfy a 'password_reset' check and vice versa, and an
+ * expired / locked / used row must never be picked. A row of the
+ * wrong purpose is invisible here, exactly as in SQL.
+ */
+export function pickLatestUnusedCode(
+  rows: LoginCodeRow[],
+  purpose: LoginCodePurpose,
+  now: Date = new Date()
+): { row: LoginCodeRow } | { block: "none" | "expired" | "locked" | "used" } {
+  const candidates = rows
+    .filter((r) => r.purpose === purpose && !r.used_at)
+    .sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  const latest = candidates[0];
+  if (!latest) return { block: "none" };
+  const block = loginCodeBlockReason(latest, now);
+  if (block) return { block };
+  return { row: latest };
 }
 
 /** Where a role lands after login. Teacher has its own dashboard

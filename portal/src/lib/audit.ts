@@ -1,9 +1,10 @@
 // Pre-Filing Packet Audit & Readiness Score (Build C)
 // Rules: missing signature, expired passport, untranslated foreign
-// document, missing document, incomplete form section.
+// document, missing document, incomplete form section, n648_clock.
 // Score = earned weight / total weight * 100. Filing cannot be marked
 // ready until score = 100 AND every blocking item is cleared.
 // This is a checklist calculation, not a legal determination.
+import { n648ClockStatus } from "./n648";
 export type AuditCheckStatus = "pass" | "fail" | "warning";
 
 export interface AuditItem {
@@ -13,7 +14,8 @@ export interface AuditItem {
     | "expired_passport"
     | "untranslated_foreign_document"
     | "missing_document"
-    | "incomplete_form_section";
+    | "incomplete_form_section"
+    | "n648_clock";
   label: string;
   weight: number;
   status: AuditCheckStatus;
@@ -43,8 +45,59 @@ export function computePacketReadiness(items: AuditItem[]): {
   };
 }
 
-// How the example 88% is derived: weights sum to 100, passed = 88.
-// Blocking fails: 5-year address gap (6) + blurry bank statement (6) = 12.
+// ---------------------------------------------------------------------------
+// N-648 180-day clock (Dec 3, 2026, Phase 3 small addition).
+// The doctor must sign Form N-648 no more than 180 days before the N-400
+// is filed (Phase 0 §7, VERIFIED — N-648 Instructions 09/25/24).
+// Thresholds follow src/lib/n648.ts n648ClockStatus: elapsed ≤150 days
+// passes; 151–165 days is a warning; >165 days is a red alert / blocking
+// fail (inside the final 15 days); >180 days is expired (blocking fail).
+// The caller builds this item from the case's doctor-signature date and
+// passes it to computePacketReadiness with the other items — no other
+// audit gate is added here.
+// ---------------------------------------------------------------------------
+
+export type N648ClockAuditStatus = AuditCheckStatus;
+
+export function makeN648ClockAuditItem(args: {
+  doctorSignatureDateIso: string | null;
+  asOfIso: string | null;
+  weight?: number;
+}): AuditItem {
+  const clock = n648ClockStatus(args.doctorSignatureDateIso, args.asOfIso);
+  const weight = args.weight ?? 10;
+  if (clock.status === "expired" || clock.status === "red") {
+    return {
+      id: "a-n648-clock",
+      rule: "n648_clock",
+      label: "Form N-648 signed within 180 days of filing",
+      weight,
+      status: "fail",
+      blocking: true,
+      detail: clock.note,
+    };
+  }
+  if (clock.status === "warning") {
+    return {
+      id: "a-n648-clock",
+      rule: "n648_clock",
+      label: "Form N-648 signed within 180 days of filing",
+      weight,
+      status: "warning",
+      blocking: false,
+      detail: clock.note,
+    };
+  }
+  return {
+    id: "a-n648-clock",
+    rule: "n648_clock",
+    label: "Form N-648 signed within 180 days of filing",
+    weight,
+    status: "pass",
+    blocking: false,
+    detail: clock.note,
+  };
+}
 export const EXAMPLE_AUDIT_ITEMS: AuditItem[] = [
   { id: "a-sig", rule: "missing_signature", label: "I-130 draft signed", weight: 10, status: "pass", blocking: true },
   { id: "a-passport", rule: "expired_passport", label: "Petitioner passport not expired", weight: 10, status: "pass", blocking: true },

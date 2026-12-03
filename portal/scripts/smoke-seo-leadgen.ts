@@ -48,6 +48,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   FREE_TOOLS,
+  EXTRA_TOOL_USED_IDS,
   TOOL_LEAD_CAPTURE_NOTE,
   TOOL_USED_IDS,
   shareLinks,
@@ -205,9 +206,9 @@ ok(
   FREE_TOOLS.every((t) => t.limit !== null && t.limit.length > 0)
 );
 ok(
-  "tool ids match the validated list exactly",
+  "tool ids match the validated list exactly (hub tools + scanner)",
   JSON.stringify([...TOOL_USED_IDS].sort()) ===
-    JSON.stringify(FREE_TOOLS.map((t) => t.id).sort())
+    JSON.stringify([...FREE_TOOLS.map((t) => t.id), ...EXTRA_TOOL_USED_IDS].sort())
 );
 const howTo = buildHowToJsonLd();
 ok(
@@ -235,14 +236,10 @@ ok(
 );
 const withoutEither = toolLeadCaptureTarget({ referralCode: null, providerSlug: null });
 ok(
-  "with no professional identified there is no route (never a guessed preparer)",
-  withoutEither.postTo === null
-);
-ok(
-  "the no-route reason says how to reach a professional",
-  withoutEither.postTo === null &&
-    withoutEither.reason.includes("professional") &&
-    withoutEither.reason.includes("/p/[slug]")
+  "with no professional identified the capture goes to the founder, never a guessed preparer (Dec 3, 2026)",
+  withoutEither.postTo === "/api/leads" &&
+    withoutEither.postTo !== null &&
+    (withoutEither as { providerSlug: string | null }).providerSlug === "ernaj"
 );
 ok(
   "capture note states what happens next (one follow-up, never spam, never sold)",
@@ -278,6 +275,11 @@ try {
   rejectedUnknownTool = true;
 }
 ok("validateLeadCapture rejects an unknown tool id", rejectedUnknownTool);
+ok(
+  "validateLeadCapture accepts toolUsed 'scanner' (public scanner, Dec 3, 2026)",
+  validateLeadCapture({ ...baseLead, toolUsed: "scanner", arrivalChannel: "other" }).toolUsed ===
+    "scanner"
+);
 let rejectedUnknownChannel = false;
 try {
   validateLeadCapture({ ...baseLead, arrivalChannel: "watched_searchers" });

@@ -226,6 +226,7 @@ export const PUBLIC_SITEMAP_PATHS: string[] = [
   "/free-tools",
   "/free-tools/sponsor-income",
   "/free-tools/visa-bulletin",
+  "/scanner",
   "/professionals",
   "/for-professionals",
   "/glossary",
@@ -504,6 +505,11 @@ export const PUBLIC_PAGE_META: Record<string, PublicPageMeta> = {
     title: "Free Visa Bulletin date checker | Immigration with NIPTEI",
     description:
       "Check a priority date against a cutoff from the official Visa Bulletin. No cutoff dates are stored here — you enter the cutoff from travel.state.gov and the matcher checks it.",
+  },
+  "/scanner": {
+    title: "Free USCIS Eligibility & Savings Scanner | Immigration with NIPTEI",
+    description:
+      "Six quick questions: estimate your N-400 USCIS fee ($0 waiver, $380 reduced, or $710 online / $760 paper), your earliest filing date, and the traps to check before you file. Free, no account — every result is an ESTIMATE, not legal advice.",
   },
   "/professionals": {
     title: "Find a verified immigration professional — Immigration with NIPTEI",

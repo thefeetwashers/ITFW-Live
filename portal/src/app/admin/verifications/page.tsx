@@ -33,9 +33,23 @@ export default function AdminVerificationsPage() {
 
       {!supabaseLive && (
         <p className="mb-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Example data — not live. Supabase is not connected in this build.
+          Supabase is not connected in this build, so the queue cannot load.
         </p>
       )}
+      <nav className="mb-6 flex flex-wrap gap-2 text-sm" aria-label="Admin views">
+        <Link href="/admin/verifications" className="rounded-full border border-blue-600 bg-blue-600 px-3 py-1.5 font-medium text-white">
+          Verification Queue
+        </Link>
+        <Link href="/admin/clients" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
+          Clients
+        </Link>
+        <Link href="/admin/payments" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
+          Payments &amp; Subscriptions
+        </Link>
+        <Link href="/admin/cases" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
+          All Cases
+        </Link>
+      </nav>
       <p className="mb-6 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-600">
         Immigration with NIPTEI is not a law firm and is not affiliated with
         USCIS. We provide clerical and educational help only — no approval is

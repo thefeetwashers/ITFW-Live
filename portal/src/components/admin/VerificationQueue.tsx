@@ -1,10 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import {
-  EXAMPLE_VERIFICATIONS,
-  type VerificationRow,
-} from "@/lib/example-data";
+import { useEffect, useMemo, useState } from "react";
+import { getSupabase } from "@/lib/supabase";
+import type { VerificationQueueRow } from "@/lib/adminVerifications";
 import EoirRosterLinks from "@/components/EoirRosterLinks";
 
 type Filter = "all" | "pending" | "verified" | "rejected" | "expired";
@@ -18,23 +16,10 @@ interface AuditEntry {
   timestamp: string;
 }
 
-interface RowState extends VerificationRow {
+type RowState = VerificationQueueRow & {
   rejectReason?: string;
   moreInfoNote?: string;
-}
-
-// Local example row demonstrating the self-verification block.
-// Not a real person and not a real admin identity.
-const SELF_ROW: RowState = {
-  id: "ver-self",
-  name: "Example Admin (you)",
-  role: "attorney",
-  submitted: "2026-11-19",
-  barNumber: "FL-000002 (example)",
-  barStates: ["Florida"],
-  status: "pending",
-  notes:
-    "Example row for the signed-in admin. Self-approval is blocked — see the notice below.",
+  deciding?: boolean;
 };
 
 const FILTERS: { id: Filter; label: string }[] = [
@@ -45,19 +30,86 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "expired", label: "Expired" },
 ];
 
+type LoadState =
+  | { kind: "loading" }
+  | { kind: "signed_out" }
+  | { kind: "error"; message: string }
+  | { kind: "ready" };
+
+function roleLabel(role: VerificationQueueRow["role"]): string {
+  if (role === "attorney") return "Licensed Attorney";
+  if (role === "nonprofit") return "DOJ-Accredited Nonprofit";
+  return "Document Preparer";
+}
+
 export default function VerificationQueue() {
-  const [rows, setRows] = useState<RowState[]>([
-    ...EXAMPLE_VERIFICATIONS,
-    SELF_ROW,
-  ]);
+  const [load, setLoad] = useState<LoadState>({ kind: "loading" });
+  const [rows, setRows] = useState<RowState[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [infoId, setInfoId] = useState<string | null>(null);
+  const [infoNote, setInfoNote] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const sb = getSupabase();
+      if (!sb) {
+        if (!cancelled)
+          setLoad({
+            kind: "error",
+            message:
+              "Supabase is not connected in this build, so the verification queue cannot be read.",
+          });
+        return;
+      }
+      const { data } = await sb.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        if (!cancelled) setLoad({ kind: "signed_out" });
+        return;
+      }
+      try {
+        const res = await fetch("/api/admin/verifications", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const body = (await res.json()) as {
+          ok?: boolean;
+          rows?: VerificationQueueRow[];
+          error?: string;
+        };
+        if (cancelled) return;
+        if (!res.ok || !body.ok) {
+          setLoad({
+            kind: "error",
+            message:
+              body.error ?? "The verification queue could not be read.",
+          });
+          return;
+        }
+        setRows((body.rows ?? []) as RowState[]);
+        setLoad({ kind: "ready" });
+      } catch {
+        if (!cancelled)
+          setLoad({
+            kind: "error",
+            message: "The verification queue could not be read — the request failed.",
+          });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const visibleRows = useMemo(
     () =>
-      filter === "all" ? rows : rows.filter((r) => r.status === filter),
+      filter === "all"
+        ? rows
+        : rows.filter((r) => r.verificationStatus === filter),
     [filter, rows]
   );
 
@@ -69,7 +121,11 @@ export default function VerificationQueue() {
       rejected: 0,
       expired: 0,
     };
-    for (const r of rows) c[r.status] += 1;
+    for (const r of rows) {
+      if (r.verificationStatus in c) {
+        c[r.verificationStatus as Filter] += 1;
+      }
+    }
     return c;
   }, [rows]);
 
@@ -77,9 +133,9 @@ export default function VerificationQueue() {
     setAudit((prev) => [
       {
         id: prev.length + 1,
-        actor: "Example Admin",
+        actor: "Admin",
         action,
-        rowName: row.name,
+        rowName: row.fullName,
         reason,
         timestamp: new Date().toLocaleString(),
       },
@@ -87,55 +143,122 @@ export default function VerificationQueue() {
     ]);
   };
 
-  const updateRow = (
-    id: string,
-    patch: Partial<RowState>,
-    action: string,
-    reason: string
-  ) => {
-    setRows((prev) => {
-      const row = prev.find((r) => r.id === id);
-      if (row) log(action, row, reason);
-      return prev.map((r) => (r.id === id ? { ...r, ...patch } : r));
-    });
-  };
+  async function decide(
+    row: RowState,
+    action: "approve" | "reject" | "request_more_info",
+    notes: string | null
+  ) {
+    setActionError(null);
+    const sb = getSupabase();
+    if (!sb) {
+      setActionError("Supabase is not connected — nothing was changed.");
+      return;
+    }
+    const { data } = await sb.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) {
+      setActionError("Your session ended — sign in again. Nothing was changed.");
+      return;
+    }
+    setRows((prev) =>
+      prev.map((r) => (r.id === row.id ? { ...r, deciding: true } : r))
+    );
+    try {
+      const res = await fetch("/api/admin/verifications", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ accountId: row.id, action, notes }),
+      });
+      const body = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        account?: { verificationStatus?: string; verificationNotes?: string | null };
+      };
+      if (!res.ok || !body.ok) {
+        setActionError(body.error ?? "The decision could not be saved. Nothing was changed.");
+        return;
+      }
+      const nextStatus = body.account?.verificationStatus ?? row.verificationStatus;
+      setRows((prev) =>
+        prev.map((r) =>
+          r.id === row.id
+            ? {
+                ...r,
+                deciding: false,
+                verificationStatus: nextStatus,
+                isVerified: nextStatus === "verified",
+                notes: body.account?.verificationNotes ?? r.notes,
+                rejectReason:
+                  action === "reject" ? (notes ?? undefined) : r.rejectReason,
+                moreInfoNote:
+                  action === "request_more_info"
+                    ? "More info requested by Admin."
+                    : r.moreInfoNote,
+              }
+            : r
+        )
+      );
+      log(
+        action === "approve"
+          ? "Approve"
+          : action === "reject"
+            ? "Reject"
+            : "Request more info",
+        row,
+        notes ?? "—"
+      );
+      setRejectingId(null);
+      setRejectReason("");
+      setInfoId(null);
+      setInfoNote("");
+    } catch {
+      setActionError("The decision could not be saved — the request failed. Nothing was changed.");
+    } finally {
+      setRows((prev) =>
+        prev.map((r) => (r.id === row.id ? { ...r, deciding: false } : r))
+      );
+    }
+  }
 
-  const approve = (row: RowState) =>
-    updateRow(row.id, { status: "verified" }, "Approve", "—");
-  const requestMoreInfo = (row: RowState) =>
-    updateRow(
-      row.id,
-      { moreInfoNote: "More info requested by Example Admin." },
-      "Request more info",
-      "—"
+  if (load.kind === "loading") {
+    return <p className="text-sm text-slate-600">Loading the verification queue…</p>;
+  }
+  if (load.kind === "signed_out") {
+    return (
+      <p className="rounded border border-slate-300 bg-white px-4 py-6 text-sm text-slate-600">
+        Sign in as the admin to see the verification queue.{" "}
+        <a className="font-semibold text-blue-700 underline" href="/login">
+          Sign in →
+        </a>
+      </p>
     );
-  const confirmReject = (row: RowState) => {
-    const reason = rejectReason.trim();
-    if (!reason) return;
-    updateRow(
-      row.id,
-      { status: "rejected", rejectReason: reason },
-      "Reject",
-      reason
+  }
+  if (load.kind === "error") {
+    return (
+      <p className="rounded border border-red-300 bg-red-50 px-4 py-6 text-sm text-red-800">
+        {load.message}
+      </p>
     );
-    setRejectingId(null);
-    setRejectReason("");
-  };
+  }
 
   return (
     <div className="space-y-6">
-      <div className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-        Example queue — no real verification is performed in this build.
-        Approvals here update local state only until wired to Supabase.
+      <div className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+        <strong>Self-verification is blocked.</strong> You cannot approve
+        your own account — the server refuses any decision on the
+        signed-in admin&apos;s own account, and the database trigger in
+        migration 0001 blocks non-admin verification changes. Your own
+        account never appears in this queue.
       </div>
 
-      <div className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
-        <strong>Self-verification is blocked.</strong> You cannot approve your
-        own account — the database trigger in migration 0001 blocks non-admin
-        verification changes and an admin cannot self-approve. The Approve
-        button on the “Example Admin (you)” row below is disabled for this
-        reason.
-      </div>
+      {actionError && (
+        <p className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+          {actionError}
+        </p>
+      )}
 
       <div>
         <p className="mb-2 text-sm font-medium text-slate-700">
@@ -169,13 +292,14 @@ export default function VerificationQueue() {
 
       {visibleRows.length === 0 ? (
         <p className="rounded border border-slate-300 bg-white px-4 py-6 text-sm text-slate-500">
-          No rows match this filter.
+          No pending verifications. The queue lists preparer, attorney and
+          DOJ nonprofit accounts waiting for review — when there are none,
+          there is nothing to decide.
         </p>
       ) : (
         <ul className="space-y-4">
           {visibleRows.map((row) => {
-            const isSelf = row.id === SELF_ROW.id;
-            const isPending = row.status === "pending";
+            const isPending = row.verificationStatus === "pending";
             return (
               <li
                 key={row.id}
@@ -184,28 +308,27 @@ export default function VerificationQueue() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="text-base font-semibold text-slate-900">
-                      {row.name}
+                      {row.fullName}
                     </h3>
                     <p className="text-sm text-slate-600">
-                      {row.role === "attorney"
-                        ? "Licensed Attorney"
-                        : "DOJ-Accredited Nonprofit"}{" "}
-                      · Submitted {row.submitted}
+                      {roleLabel(row.role)} · Submitted{" "}
+                      {row.submitted ? row.submitted.slice(0, 10) : "—"}
                     </p>
+                    <p className="text-sm text-slate-600">{row.email}</p>
                   </div>
                   <span
                     className={
                       "rounded-full px-2.5 py-1 text-xs font-semibold " +
-                      (row.status === "verified"
+                      (row.verificationStatus === "verified"
                         ? "bg-green-100 text-green-800"
-                        : row.status === "rejected"
+                        : row.verificationStatus === "rejected"
                           ? "bg-red-100 text-red-800"
-                          : row.status === "expired"
+                          : row.verificationStatus === "expired"
                             ? "bg-slate-200 text-slate-700"
                             : "bg-amber-100 text-amber-800")
                     }
                   >
-                    {row.status}
+                    {row.verificationStatus}
                   </span>
                 </div>
 
@@ -218,7 +341,7 @@ export default function VerificationQueue() {
                       </div>
                       <div className="flex gap-2">
                         <dt className="font-medium">State(s):</dt>
-                        <dd>{(row.barStates ?? []).join(", ")}</dd>
+                        <dd>{row.barStates.join(", ")}</dd>
                       </div>
                     </>
                   )}
@@ -238,10 +361,12 @@ export default function VerificationQueue() {
                       </div>
                     </>
                   )}
-                  <div className="flex gap-2">
-                    <dt className="font-medium">Notes:</dt>
-                    <dd>{row.notes}</dd>
-                  </div>
+                  {row.notes && (
+                    <div className="flex gap-2">
+                      <dt className="font-medium">Notes:</dt>
+                      <dd>{row.notes}</dd>
+                    </div>
+                  )}
                   {row.rejectReason && (
                     <div className="flex gap-2 text-red-800">
                       <dt className="font-medium">Rejection reason:</dt>
@@ -261,43 +386,35 @@ export default function VerificationQueue() {
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        disabled={isSelf}
-                        title={
-                          isSelf
-                            ? "You cannot approve your own account — the database trigger in migration 0001 blocks non-admin verification changes and an admin cannot self-approve."
-                            : undefined
-                        }
-                        onClick={() => approve(row)}
+                        disabled={row.deciding}
+                        onClick={() => decide(row, "approve", null)}
                         className="rounded bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Approve
                       </button>
                       <button
                         type="button"
+                        disabled={row.deciding}
                         onClick={() => {
                           setRejectingId(row.id);
                           setRejectReason("");
                         }}
-                        className="rounded bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
+                        className="rounded bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Reject
                       </button>
                       <button
                         type="button"
-                        onClick={() => requestMoreInfo(row)}
-                        className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                        disabled={row.deciding}
+                        onClick={() => {
+                          setInfoId(row.id);
+                          setInfoNote("");
+                        }}
+                        className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Request more info
                       </button>
                     </div>
-                    {isSelf && (
-                      <p className="text-xs text-red-700">
-                        Approve is disabled: you cannot approve your own
-                        account — the database trigger in migration 0001 blocks
-                        non-admin verification changes and an admin cannot
-                        self-approve.
-                      </p>
-                    )}
                     {rejectingId === row.id && (
                       <div className="space-y-2 rounded border border-red-200 bg-red-50 p-3">
                         <label className="block text-sm font-medium text-slate-700">
@@ -312,8 +429,8 @@ export default function VerificationQueue() {
                         <div className="flex gap-2">
                           <button
                             type="button"
-                            disabled={!rejectReason.trim()}
-                            onClick={() => confirmReject(row)}
+                            disabled={!rejectReason.trim() || row.deciding}
+                            onClick={() => decide(row, "reject", rejectReason.trim())}
                             className="rounded bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             Confirm rejection
@@ -321,6 +438,36 @@ export default function VerificationQueue() {
                           <button
                             type="button"
                             onClick={() => setRejectingId(null)}
+                            className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {infoId === row.id && (
+                      <div className="space-y-2 rounded border border-amber-200 bg-amber-50 p-3">
+                        <label className="block text-sm font-medium text-slate-700">
+                          What do you need from them? (required)
+                          <input
+                            className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm"
+                            value={infoNote}
+                            onChange={(e) => setInfoNote(e.target.value)}
+                            placeholder="e.g. Please upload a clearer copy of your bar card"
+                          />
+                        </label>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={!infoNote.trim() || row.deciding}
+                            onClick={() => decide(row, "request_more_info", infoNote.trim())}
+                            className="rounded bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Send request
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setInfoId(null)}
                             className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700"
                           >
                             Cancel
@@ -339,8 +486,9 @@ export default function VerificationQueue() {
       <section aria-label="Audit log" className="rounded-lg border border-slate-300 bg-white p-4">
         <h2 className="mb-2 text-lg font-semibold text-slate-900">Audit Log</h2>
         <p className="mb-3 text-xs text-slate-500">
-          Local state only in this build — entries are not saved to Supabase
-          until the dashboard is wired to it.
+          Actions taken in this visit only — this list is not saved to
+          the database. The decision itself is saved on the account
+          (verified by, verified at, notes).
         </p>
         {audit.length === 0 ? (
           <p className="text-sm text-slate-500">

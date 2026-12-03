@@ -1,0 +1,596 @@
+// Admin surface — shared server logic for the founder-routing build
+// (Dec 3, 2026, Step 6 + §7a admin read views).
+//
+// What lives here:
+//   * resolveAdminCaller() — the /api/me pattern: Bearer token
+//     verified with the anon client, account row (id + role) read
+//     with the service-role client. A role in the request is never
+//     trusted. Admin login itself is email + password + 6-digit code
+//     only — Google is refused server-side for founder/admin accounts
+//     in /api/auth/login (see the Step 0 verification in the report).
+//   * listVerificationQueue() / decideVerification() — the real
+//     verification queue: accounts where role IN
+//     ('preparer','attorney','nonprofit') AND verification_status =
+//     'pending', read with the service role; approve/reject writes
+//     verification_status / is_verified / verified_at / verified_by /
+//     verification_notes with the service role — the only path the
+//     triggers allow (migrations 0001 block_self_verification +
+//     0019 block_role_escalation: a JWT caller can never change
+//     their own role or verification fields).
+//   * listAdminClients() / listAdminPayments() — read-only admin
+//     views. No admin write actions exist beyond verification.
+//
+// Self-verification block: an admin cannot approve (or reject, or
+// request more info on) their own account. The database trigger does
+// NOT enforce this by itself — it only checks that the CALLER's
+// role is admin/founder, not whether the target is the caller — so
+// this lib enforces it explicitly (target id === caller id → 403)
+// and the API surfaces the error honestly.
+//
+// Every function takes the minimal AdminClient shape (the same
+// pattern as src/lib/webhookRecords.ts): the real service-role
+// client satisfies it, and the smoke test passes an in-memory fake
+// with the same shape. No live Supabase call is made here except
+// through the client passed in. No DOB / A-Number / SSN / passport
+// number is read, logged, or returned anywhere in this lib.
+import { createClient } from "@supabase/supabase-js";
+
+export interface DbResult {
+  data: unknown;
+  error: { message: string } | null;
+}
+
+/** Minimal Supabase client shape this lib needs. The real
+ *  service-role client satisfies it (routes cast it); the smoke
+ *  test passes an in-memory fake with the same shape. */
+export interface AdminQuery {
+  insert(
+    rows: Record<string, unknown> | Record<string, unknown>[]
+  ): Promise<DbResult>;
+  update(values: Record<string, unknown>): AdminQuery;
+  select(columns?: string): AdminQuery;
+  eq(column: string, value: unknown): AdminQuery;
+  in(column: string, values: unknown[]): AdminQuery;
+  order(
+    column: string,
+    options?: { ascending?: boolean; nullsFirst?: boolean }
+  ): AdminQuery;
+  limit(n: number): AdminQuery;
+  single(): Promise<DbResult>;
+  maybeSingle(): Promise<DbResult>;
+  then<TResult1 = DbResult, TResult2 = never>(
+    onfulfilled?:
+      | ((value: DbResult) => TResult1 | PromiseLike<TResult1>)
+      | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
+  ): Promise<TResult1 | TResult2>;
+}
+
+export interface AdminClient {
+  from(table: string): AdminQuery;
+}
+
+export type AdminCaller = {
+  accountId: string;
+  role: string;
+};
+
+export type AdminResolve =
+  | { ok: true; accountId: string; role: string }
+  | { ok: false; status: number; error: string };
+
+/** Resolve the signed-in caller the /api/me way. Fails closed:
+ *  501 when Supabase is not configured, 401 with no/invalid token,
+ *  403 when no Immigration account exists for the login. */
+export async function resolveAdminCaller(req: Request): Promise<AdminResolve> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !anonKey || !serviceKey) {
+    return {
+      ok: false,
+      status: 501,
+      error:
+        "Supabase is not connected, so your role cannot be verified. Nothing is unlocked.",
+    };
+  }
+  const authHeader = req.headers.get("authorization") ?? "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+  if (!token) {
+    return {
+      ok: false,
+      status: 401,
+      error: "Sign in first — no access token was sent.",
+    };
+  }
+  const anon = createClient(url, anonKey, { auth: { persistSession: false } });
+  const { data: userData, error: userError } = await anon.auth.getUser(token);
+  if (userError || !userData.user) {
+    return {
+      ok: false,
+      status: 401,
+      error: "Your login could not be verified. Sign in again.",
+    };
+  }
+  const admin = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: account, error: accountError } = await admin
+    .from("accounts")
+    .select("id, role")
+    .eq("auth_user_id", userData.user.id)
+    .maybeSingle();
+  if (accountError || !account) {
+    return {
+      ok: false,
+      status: 403,
+      error: "No Immigration account exists for this login.",
+    };
+  }
+  const row = account as { id: string; role: string };
+  return { ok: true, accountId: row.id, role: row.role };
+}
+
+/** The admin gate. Only role 'admin' passes: the admin account is
+ *  nipteiapp@gmail.com (role 'admin'). The founder serves clients
+ *  as a preparer (role 'preparer', slug 'ernaj') and does not get
+ *  admin powers from that account; a stored 'founder' role is not
+ *  granted here either — admin work is done from the admin login. */
+export function requireAdmin(caller: AdminCaller | null): string | null {
+  if (!caller) return "Sign in first — no access token was sent.";
+  if (caller.role !== "admin")
+    return "Admin access only — this view is for the platform admin account.";
+  return null;
+}
+
+function gateResult(caller: AdminCaller | null): {
+  status: number;
+  body: { ok: false; error: string };
+} | null {
+  const error = requireAdmin(caller);
+  if (!error) return null;
+  return { status: caller ? 403 : 401, body: { ok: false, error } };
+}
+
+type Row = Record<string, unknown>;
+const asRows = (data: unknown): Row[] =>
+  Array.isArray(data) ? (data as Row[]) : [];
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const strOrNull = (v: unknown): string | null =>
+  typeof v === "string" && v ? v : null;
+const strArr = (v: unknown): string[] =>
+  Array.isArray(v) ? v.map(String).filter(Boolean) : [];
+
+/** Roles that appear in the verification queue. */
+export const VERIFIABLE_ROLES = ["preparer", "attorney", "nonprofit"] as const;
+
+export type VerificationQueueRow = {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  role: "preparer" | "attorney" | "nonprofit";
+  verificationStatus: string;
+  isVerified: boolean;
+  submitted: string;
+  notes: string | null;
+  barNumber: string | null;
+  barStates: string[];
+  eoirNumber: string | null;
+  accreditationLevel: string | null;
+  accreditationExpiry: string | null;
+};
+
+function toQueueRow(account: Row, profile: Row | undefined): VerificationQueueRow {
+  return {
+    id: str(account.id),
+    fullName: str(account.full_name),
+    email: str(account.email),
+    phone: strOrNull(account.phone),
+    role: (str(account.role) || "preparer") as VerificationQueueRow["role"],
+    verificationStatus: str(account.verification_status),
+    isVerified: account.is_verified === true,
+    submitted: str(account.created_at),
+    notes: strOrNull(account.verification_notes),
+    barNumber: strOrNull(profile?.bar_number),
+    barStates: strArr(profile?.bar_states),
+    eoirNumber: strOrNull(profile?.eoir_number),
+    accreditationLevel: strOrNull(profile?.accreditation_level),
+    accreditationExpiry: strOrNull(profile?.accreditation_expiry),
+  };
+}
+
+/** GET /api/admin/verifications — the real pending queue, admin
+ *  only. Returns every pending preparer / attorney / nonprofit
+ *  account (oldest first) with its professional-profile evidence
+ *  (bar number / EOIR number). No example rows: an empty queue is
+ *  an empty list. */
+export async function listVerificationQueue(
+  admin: AdminClient,
+  caller: AdminCaller | null
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const gated = gateResult(caller);
+  if (gated) return gated;
+  const { data, error } = await admin
+    .from("accounts")
+    .select(
+      "id, full_name, email, phone, role, verification_status, is_verified, verification_notes, created_at"
+    )
+    .in("role", [...VERIFIABLE_ROLES])
+    .eq("verification_status", "pending")
+    .order("created_at", { ascending: true });
+  if (error) {
+    return {
+      status: 502,
+      body: { ok: false, error: "The verification queue could not be read." },
+    };
+  }
+  const accounts = asRows(data);
+  let profiles: Row[] = [];
+  if (accounts.length > 0) {
+    const { data: profileData } = await admin
+      .from("professional_profiles")
+      .select(
+        "account_id, bar_number, bar_states, eoir_number, accreditation_level, accreditation_expiry"
+      )
+      .in(
+        "account_id",
+        accounts.map((a) => str(a.id)).filter(Boolean)
+      );
+    profiles = asRows(profileData);
+  }
+  const byAccount = new Map(profiles.map((p) => [str(p.account_id), p]));
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      rows: accounts.map((a) => toQueueRow(a, byAccount.get(str(a.id)))),
+    },
+  };
+}
+
+export type VerificationAction = "approve" | "reject" | "request_more_info";
+
+/** The five verification fields a decision writes. Approve and
+ *  reject set all five; request_more_info only updates the notes
+ *  (the status stays 'pending') — it is not a verification
+ *  decision, so it does not touch the other four fields. */
+export function buildVerificationUpdate(args: {
+  action: VerificationAction;
+  adminAccountId: string;
+  notes: string | null;
+  nowIso: string;
+}): Record<string, unknown> | { error: string } {
+  if (args.action === "approve") {
+    return {
+      verification_status: "verified",
+      is_verified: true,
+      verified_at: args.nowIso,
+      verified_by: args.adminAccountId,
+      verification_notes: args.notes,
+    };
+  }
+  if (args.action === "reject") {
+    if (!args.notes || !args.notes.trim()) {
+      return { error: "A reason is required to reject an account." };
+    }
+    return {
+      verification_status: "rejected",
+      is_verified: false,
+      verified_at: null,
+      verified_by: args.adminAccountId,
+      verification_notes: args.notes.trim(),
+    };
+  }
+  // request_more_info
+  if (!args.notes || !args.notes.trim()) {
+    return { error: "A note is required when requesting more information." };
+  }
+  return { verification_notes: args.notes.trim() };
+}
+
+/** POST /api/admin/verifications — decide one pending account.
+ *  Admin only; an admin cannot decide their own account (403,
+ *  self-verification is blocked); the target must be a preparer /
+ *  attorney / nonprofit account; approve/reject write all five
+ *  verification fields via the service role. */
+export async function decideVerification(
+  admin: AdminClient,
+  caller: AdminCaller | null,
+  input: { accountId?: unknown; action?: unknown; notes?: unknown },
+  nowIso: string = new Date().toISOString()
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const gated = gateResult(caller);
+  if (gated) return gated;
+  const adminAccountId = (caller as AdminCaller).accountId;
+  const accountId = str(input.accountId);
+  const action = str(input.action) as VerificationAction;
+  const notes = typeof input.notes === "string" ? input.notes : null;
+  if (!accountId) {
+    return { status: 400, body: { ok: false, error: "accountId is required." } };
+  }
+  if (action !== "approve" && action !== "reject" && action !== "request_more_info") {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        error: "action must be 'approve', 'reject' or 'request_more_info'.",
+      },
+    };
+  }
+  // Self-verification block (enforced here, not by the trigger —
+  // see the header note): the admin's own account is never a
+  // decision target, whatever its role.
+  if (accountId === adminAccountId) {
+    return {
+      status: 403,
+      body: {
+        ok: false,
+        error:
+          "You cannot approve your own account — self-verification is blocked. Another admin must review it.",
+      },
+    };
+  }
+  const { data: target, error: targetError } = await admin
+    .from("accounts")
+    .select("id, full_name, email, role, verification_status, is_verified")
+    .eq("id", accountId)
+    .maybeSingle();
+  if (targetError || !target) {
+    return {
+      status: 404,
+      body: { ok: false, error: "No account was found with that id." },
+    };
+  }
+  const targetRow = target as Row;
+  if (!(VERIFIABLE_ROLES as readonly string[]).includes(str(targetRow.role))) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        error: `Only preparer, attorney and nonprofit accounts can be verified here — this account is a ${str(targetRow.role)}.`,
+      },
+    };
+  }
+  if (action === "approve" && str(targetRow.verification_status) === "verified") {
+    return {
+      status: 400,
+      body: { ok: false, error: "This account is already verified." },
+    };
+  }
+  if (
+    action === "reject" &&
+    (str(targetRow.verification_status) === "verified" ||
+      str(targetRow.verification_status) === "rejected")
+  ) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        error: `This account is already ${str(targetRow.verification_status)} — it cannot be rejected.`,
+      },
+    };
+  }
+  if (action === "request_more_info" && str(targetRow.verification_status) !== "pending") {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        error: "More information can only be requested on a pending account.",
+      },
+    };
+  }
+  const update = buildVerificationUpdate({
+    action,
+    adminAccountId,
+    notes,
+    nowIso,
+  });
+  if ("error" in update) {
+    return { status: 400, body: { ok: false, error: update.error } };
+  }
+  const { data: updated, error: updateError } = await admin
+    .from("accounts")
+    .update(update)
+    .eq("id", accountId)
+    .select(
+      "id, full_name, email, role, verification_status, is_verified, verified_at, verified_by, verification_notes"
+    );
+  if (updateError) {
+    return {
+      status: 502,
+      body: {
+        ok: false,
+        error: `The verification could not be saved: ${updateError.message}`,
+      },
+    };
+  }
+  const updatedRow = asRows(updated)[0];
+  if (!updatedRow) {
+    return {
+      status: 502,
+      body: { ok: false, error: "The verification could not be saved." },
+    };
+  }
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      action,
+      account: {
+        id: str(updatedRow.id),
+        fullName: str(updatedRow.full_name),
+        email: str(updatedRow.email),
+        role: str(updatedRow.role),
+        verificationStatus: str(updatedRow.verification_status),
+        isVerified: updatedRow.is_verified === true,
+        verifiedAt: strOrNull(updatedRow.verified_at),
+        verifiedBy: strOrNull(updatedRow.verified_by),
+        verificationNotes: strOrNull(updatedRow.verification_notes),
+      },
+    },
+  };
+}
+
+export type AdminClientRow = {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  role: string;
+  verificationStatus: string;
+  isVerified: boolean;
+  isActive: boolean;
+  createdAt: string;
+};
+
+/** GET /api/admin/clients — read-only admin list of accounts.
+ *  Names + contact + role + verification only: DOB, addresses and
+ *  any ID numbers are never selected. Newest first, 100 max. */
+export async function listAdminClients(
+  admin: AdminClient,
+  caller: AdminCaller | null
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const gated = gateResult(caller);
+  if (gated) return gated;
+  const { data, error } = await admin
+    .from("accounts")
+    .select(
+      "id, full_name, email, phone, role, verification_status, is_verified, is_active, created_at"
+    )
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) {
+    return {
+      status: 502,
+      body: { ok: false, error: "The client list could not be read." },
+    };
+  }
+  const rows: AdminClientRow[] = asRows(data).map((a) => ({
+    id: str(a.id),
+    fullName: str(a.full_name),
+    email: str(a.email),
+    phone: strOrNull(a.phone),
+    role: str(a.role),
+    verificationStatus: str(a.verification_status),
+    isVerified: a.is_verified === true,
+    isActive: a.is_active !== false,
+    createdAt: str(a.created_at),
+  }));
+  return { status: 200, body: { ok: true, rows } };
+}
+
+export type AdminSubscriptionRow = {
+  id: string;
+  accountId: string;
+  accountName: string | null;
+  accountEmail: string | null;
+  priceKey: string;
+  plan: string;
+  status: string;
+  stripeSubscriptionId: string | null;
+  stripeCustomerId: string | null;
+  currentPeriodEnd: string | null;
+  paidAt: string | null;
+};
+
+export type AdminPaidInvoiceRow = {
+  id: string;
+  caseId: string | null;
+  clientId: string | null;
+  description: string;
+  formCode: string | null;
+  serviceFeeCents: number;
+  uscisFeeCents: number;
+  paidAt: string | null;
+};
+
+/** GET /api/admin/payments — read-only admin view of payments.
+ *  Subscriptions come from public.subscriptions (migration 0037 —
+ *  one row per paid Stripe subscription, written by the webhook
+ *  from a verified Stripe event only) with the account's name/email
+ *  joined for display; recent paid invoices come from
+ *  public.invoices (status 'paid'). No Stripe API call is made
+ *  here and no admin write action exists on this view. Amounts
+ *  shown are the stored invoice cents — no price is invented. */
+export async function listAdminPayments(
+  admin: AdminClient,
+  caller: AdminCaller | null
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const gated = gateResult(caller);
+  if (gated) return gated;
+  const { data: subData, error: subError } = await admin
+    .from("subscriptions")
+    .select(
+      "id, account_id, price_key, price_id, plan, status, stripe_subscription_id, stripe_customer_id, stripe_checkout_session_id, current_period_end, paid_at, created_at"
+    )
+    .order("paid_at", { ascending: false })
+    .limit(100);
+  if (subError) {
+    return {
+      status: 502,
+      body: { ok: false, error: "Subscriptions could not be read." },
+    };
+  }
+  const subs = asRows(subData);
+  const accountIds = Array.from(
+    new Set(subs.map((s) => str(s.account_id)).filter(Boolean))
+  );
+  const byAccount = new Map<string, Row>();
+  if (accountIds.length > 0) {
+    const { data: accountData } = await admin
+      .from("accounts")
+      .select("id, full_name, email")
+      .in("id", accountIds);
+    for (const a of asRows(accountData)) byAccount.set(str(a.id), a);
+  }
+  const counts: Record<string, number> = {};
+  for (const s of subs) {
+    const status = str(s.status) || "unknown";
+    counts[status] = (counts[status] ?? 0) + 1;
+  }
+  const subscriptions: AdminSubscriptionRow[] = subs.map((s) => {
+    const account = byAccount.get(str(s.account_id));
+    return {
+      id: str(s.id),
+      accountId: str(s.account_id),
+      accountName: account ? strOrNull(account.full_name) : null,
+      accountEmail: account ? strOrNull(account.email) : null,
+      priceKey: str(s.price_key),
+      plan: str(s.plan),
+      status: str(s.status),
+      stripeSubscriptionId: strOrNull(s.stripe_subscription_id),
+      stripeCustomerId: strOrNull(s.stripe_customer_id),
+      currentPeriodEnd: strOrNull(s.current_period_end),
+      paidAt: strOrNull(s.paid_at),
+    };
+  });
+  const { data: invoiceData, error: invoiceError } = await admin
+    .from("invoices")
+    .select(
+      "id, case_id, client_id, description, form_code, service_fee_cents, uscis_fee_cents, status, paid_at"
+    )
+    .eq("status", "paid")
+    .order("paid_at", { ascending: false })
+    .limit(50);
+  if (invoiceError) {
+    return {
+      status: 502,
+      body: { ok: false, error: "Paid invoices could not be read." },
+    };
+  }
+  const paidInvoices: AdminPaidInvoiceRow[] = asRows(invoiceData).map((i) => ({
+    id: str(i.id),
+    caseId: strOrNull(i.case_id),
+    clientId: strOrNull(i.client_id),
+    description: str(i.description),
+    formCode: strOrNull(i.form_code),
+    serviceFeeCents: typeof i.service_fee_cents === "number" ? i.service_fee_cents : 0,
+    uscisFeeCents: typeof i.uscis_fee_cents === "number" ? i.uscis_fee_cents : 0,
+    paidAt: strOrNull(i.paid_at),
+  }));
+  return {
+    status: 200,
+    body: { ok: true, subscriptions, subscriptionCounts: counts, paidInvoices },
+  };
+}

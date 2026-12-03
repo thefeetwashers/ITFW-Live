@@ -41,6 +41,83 @@ import { FAMILY_ADJUSTMENT_BUNDLE } from "./bundles";
 
 export { ATTORNEY_REVIEW_LABEL, DIY_COVER_LETTER_LABEL };
 
+// ---------------------------------------------------------------------------
+// USCIS lockbox routing — VERIFIED in Phase 0 only for Form N-400
+// (portal/docs/uscis-phase0-verification-2026-12-03.md §4, USCIS Direct
+// Filing Addresses for Form N-400, updated 01/24/2025).
+// The route depends on the state of residence. Florida files N-400 to
+// Elgin — NOT Dallas or Phoenix (the paste's "Dallas/Phoenix" list was
+// wrong). Military N-400 uses a separate Chicago address and is NOT
+// covered here — it returns the verify placeholder.
+// The I-130+I-485 concurrent-filing (Attn: AOS) addresses were NOT
+// confirmed against the official family-based chart in Phase 0, so they
+// are NEVER printed: coverLetterLockboxNote() returns the
+// [VERIFY BEFORE MAILING] placeholder for them instead of a guessed
+// address. Always re-check uscis.gov before mailing.
+// ---------------------------------------------------------------------------
+
+export const LOCKBOX_VERIFY_PLACEHOLDER =
+  "[VERIFY BEFORE MAILING — confirm the current lockbox address for your state at uscis.gov before mailing. Do not mail to an address from memory.]";
+
+interface N400Lockbox {
+  name: string;
+  states: string[];
+  usps: string;
+  courier: string;
+}
+
+const N400_LOCKBOXES: N400Lockbox[] = [
+  {
+    name: "USCIS Elgin Lockbox",
+    states: ["CT", "DE", "DC", "FL", "GA", "ME", "MD", "MA", "NH", "NJ", "NY", "NC", "PA", "RI", "SC", "VT", "VA", "WV"],
+    usps: "USCIS, Attn: N-400, P.O. Box 4060, Carol Stream, IL 60197-4060",
+    courier: "USCIS, Attn: N-400 (Box 4060), 2500 Westfield Drive, Elgin, IL 60124-7836",
+  },
+  {
+    name: "USCIS Phoenix Lockbox",
+    states: ["AL", "AK", "AS", "AZ", "CA", "CO", "MP", "GU", "HI", "ID", "KS", "KY", "MH", "FM", "MN", "MS", "MT", "NE", "NV", "NM", "ND", "OR", "PW", "PR", "SD", "TN", "VI", "UT", "WA", "WY"],
+    usps: "USCIS, Attn: N-400, P.O. Box 21251, Phoenix, AZ 85036-1251",
+    courier: "USCIS, Attn: N-400 (Box 21251), 2108 E. Elliot Rd., Tempe, AZ 85284-1806",
+  },
+  {
+    name: "USCIS Dallas Lockbox",
+    states: ["AR", "LA", "OK", "TX"],
+    usps: "USCIS, Attn: N-400, P.O. Box 660060, Dallas, TX 75266-0060",
+    courier: "USCIS, Attn: N-400 (Box 660060), 2501 S State Hwy 121 Business, Suite 400, Lewisville, TX 75067-8003",
+  },
+  {
+    name: "USCIS Chicago Lockbox",
+    states: ["IL", "IN", "IA", "MI", "MO", "OH", "WI"],
+    usps: "USCIS, Attn: N-400, P.O. Box 4380, Chicago, IL 60680-4380",
+    courier: "USCIS, Attn: N-400 (Box 4380), 131 S. Dearborn, 3rd Floor, Chicago, IL 60603-5517",
+  },
+];
+
+/** Verified N-400 lockbox for a state abbreviation, or null when unknown. */
+export function n400LockboxForState(stateAbbr: string | null): N400Lockbox | null {
+  if (!stateAbbr) return null;
+  const s = stateAbbr.trim().toUpperCase();
+  return N400_LOCKBOXES.find((b) => b.states.includes(s)) ?? null;
+}
+
+/**
+ * Lockbox note for a cover letter. N-400 + a known state → the verified
+ * address (USPS + courier). Anything else — including every I-130+I-485
+ * concurrent filing — → the [VERIFY BEFORE MAILING] placeholder.
+ */
+export function coverLetterLockboxNote(formCodes: string[], stateAbbr: string | null): string {
+  if (formCodes.length === 1 && formCodes[0] === "N-400") {
+    const box = n400LockboxForState(stateAbbr);
+    if (box) {
+      return (
+        `Mail this packet to the ${box.name} (verified Dec 3, 2026 against the USCIS Direct Filing Addresses page — re-check uscis.gov before mailing):\n` +
+        `USPS: ${box.usps}\nCourier (FedEx/UPS/DHL): ${box.courier}`
+      );
+    }
+  }
+  return LOCKBOX_VERIFY_PLACEHOLDER;
+}
+
 /** The Family Adjustment Bundle's forms, from the locked bundle def. */
 export const FAMILY_ADJUSTMENT_FORM_CODES: string[] = [
   ...FAMILY_ADJUSTMENT_BUNDLE.forms,
@@ -117,6 +194,8 @@ export interface ProfessionalCoverLetterInput {
   formCodes: string[];
   govPaymentMethod?: string | null;
   dateIso?: string | null;
+  /** State of residence (abbreviation, e.g. "FL") for the lockbox note. */
+  mailingState?: string | null;
 }
 
 /**
@@ -193,6 +272,9 @@ export function renderCoverLetter(
   lines.push("");
   lines.push("Government fees for the enclosed forms (from the locked checklist — never combined into one total):");
   for (const line of feeLines) lines.push(`- ${line}`);
+  lines.push("");
+  lines.push("Where to mail this packet:");
+  lines.push(coverLetterLockboxNote(formCodes, input.mailingState ?? null));
   lines.push("");
   lines.push(diyBody);
   lines.push("");

@@ -36,6 +36,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getStripe } from "@/lib/stripeClient";
+import { isFounderExempt } from "@/lib/founderExemption";
 import {
   getLockedPriceById,
   getLockedPriceByKey,
@@ -141,6 +142,27 @@ export async function POST(req: Request) {
     prices = [price];
   }
   const single = prices.length === 1 ? prices[0] : null;
+
+  // --- FOUNDER EXEMPTION (Dec 3, 2026) --------------------------------
+  // The founder's own preparer account is never charged the $49/mo
+  // preparer subscription — no Checkout Session is ever created for
+  // her for it. This guard denies only; the accountId / email here
+  // are client-supplied, so they are never trusted to GRANT
+  // anything, only to refuse a charge for the founder's account.
+  // Every other preparer keeps the exact behaviour below.
+  if (
+    single?.key === "subscription_preparer" &&
+    isFounderExempt(accountId || null, email || null)
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Founder — exempt from the $49/month preparer fee. No checkout session was created and nothing was charged.",
+        founderExempt: true,
+      },
+      { status: 400 }
+    );
+  }
 
   // --- Never charge twice for the same DIY unlock ------------------------
   // A DIY checkout (diy_form $25 / diy_bundle $99) with a case id,

@@ -246,16 +246,19 @@ export default function BackOfficePage() {
 
       {/* =============================================================== */}
       {/* UNIFIED LAYER — one thread per case + daily command + case tools */}
-      {/* Founder/Admin sees the verification queue + audit log ONLY —    */}
-      {/* never a client's thread, documents, or tools (see the matrix).  */}
+      {/* §7a decided Dec 3, 2026: Founder/Admin sees ALL cases (see    */}
+      {/* /admin/cases). This demo page still shows the admin the      */}
+      {/* verification queue + audit log only; the real admin views live  */}
+      {/* under /admin.                                                  */}
       {/* =============================================================== */}
       {isAdmin ? (
         <div className="mt-6">
           <PermissionsPanel role="founder_admin" />
           <p className="mt-2 text-sm font-semibold">
-            Founder / Admin: verification queue + audit log only. No client thread, documents,
-            messages, or invoices are shown here — see docs/permissions-matrix.md §4 for the
-            open database gap (migration 0003 §7a) that still needs a founder decision.
+            Founder / Admin: this demo page shows the verification queue +
+            audit log only. The real admin surface — all cases, clients,
+            payments — lives under /admin (see /admin/cases; §7a decided
+            Dec 3, 2026, docs/permissions-matrix.md §4).
           </p>
         </div>
       ) : (

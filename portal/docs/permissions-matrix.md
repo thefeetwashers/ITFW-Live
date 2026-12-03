@@ -80,8 +80,9 @@ USCIS government fees are ALWAYS separate, never in the service price.
   invite explicitly allows messages — default is hidden), never
   invoices unless `can_view_invoices` is true. Family access goes
   through the token-gated family portal, not RLS (see 0011 header).
-- Founder/Admin sees the verification queue + audit log only — never a
-  client's documents unless they are the assigned provider. See §4.
+- Founder/Admin sees all cases (decision Dec 3, 2026, §7a — see §4),
+  the verification queue, the client list, and payments/subscriptions
+  read views.
 
 ---
 
@@ -136,28 +137,24 @@ translate route when connected — never a fake translation).
   returns 501 / "translation not configured" until set, and shows the
   original untranslated text with a label.
 
-## 4. KNOWN CONFLICT — Founder/Admin database access (needs a decision)
+## 4. §7a DECIDED Dec 3, 2026 — Founder/Admin sees all cases
 
-The task rule is: Founder/Admin sees the verification queue + audit log
-ONLY, never a client's documents unless they are the assigned provider.
-The UI in this layer enforces that (`src/lib/isolation.ts`
-`canViewCase()` returns false for `founder_admin` on case content, and
-the back-office hides the thread/tools from the admin view).
+The old task rule was: Founder/Admin sees the verification queue +
+audit log ONLY, never a client's documents unless they are the
+assigned provider. The UI in this layer enforced that
+(`src/lib/isolation.ts` `canViewCase()` returned false for
+`founder_admin` on case content).
 
-**But migration 0003 §7a grants Founder/Admin a SELECT policy on every
-case-scoped table** (cases, messages, documents, invoices, …), so in the
-database today a founder CAN read a client's documents. This layer does
-NOT extend that pattern to any new table (no founder SELECT on any
-0014 table — `provider_settings`, `message_sends`,
-`case_contact_preferences`, `case_renewals`, `case_referrals`,
-`appointment_reminders`), but it cannot close the
-0003 gap by itself: closing it means dropping/replacing the 0003
-`select_founder_admin_*` policies in a follow-up migration, after the
-founder decides. Do NOT wire Supabase Auth live until this is decided.
-The same gap existed for `accounts_update_own` (0001), which let an
-owner change any column on their own row, including role — that one
-is FIXED by migration 0019 (BEFORE UPDATE trigger, founder/admin
-only). Do NOT wire Supabase Auth live until 0019 has run either.
+The founder decided Dec 3, 2026 (founder routing build, §7a): the
+admin sees ALL cases. That matches migration 0003 §7a, which already
+grants Founder/Admin a SELECT policy on every case-scoped table
+(cases, messages, documents, invoices, …) — the database and the UI
+no longer contradict each other. `canViewCase()` now returns true
+for `founder_admin`, and GET /api/my-cases returns every case for an
+admin/founder account (client and professional scoping is unchanged:
+clients see only their own cases, professionals only cases assigned
+to them). No migration was needed for this switch, and no new table
+gets a founder SELECT from it.
 
 ## 5. BYO integrations (summary)
 

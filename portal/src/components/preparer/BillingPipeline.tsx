@@ -14,6 +14,7 @@ import {
 import { splitInvoices } from "@/lib/stripe";
 import { FAMILY_ADJUSTMENT_BUNDLE } from "@/lib/bundles";
 import { NUDGE_INTERVAL_HOURS, shouldNudge } from "@/lib/nudges";
+import { getSupabase } from "@/lib/supabase";
 
 const PIPELINE_BUCKETS = [
   "Paid in Full",
@@ -52,6 +53,54 @@ export default function BillingPipeline() {
 
   const [queue, setQueue] = useState<string[]>([]);
 
+  // Real payment link (Dec 3, 2026, founder-routing Step 7 rail
+  // (a)): POST /api/invoices/[id]/checkout creates a one-time
+  // Stripe Checkout Session (platform account) for the invoice's
+  // own total. The invoice id comes from the preparer's real
+  // invoice list (GET /api/invoices?providerId=...) — the rows
+  // above are examples and have no real ids. The caller is
+  // identified by their signed-in session, never by a pasted id.
+  const [invoiceId, setInvoiceId] = useState("");
+  const [paymentLink, setPaymentLink] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const createPaymentLink = async () => {
+    const id = invoiceId.trim();
+    if (!id) {
+      setPaymentError("Enter the invoice id from your invoice list first.");
+      return;
+    }
+    setPaymentBusy(true);
+    setPaymentError(null);
+    setPaymentLink(null);
+    setCopied(false);
+    try {
+      const sb = getSupabase();
+      const { data } = (await sb?.auth.getSession()) ?? { data: { session: null } };
+      const token = data.session?.access_token;
+      if (!token) {
+        setPaymentError("Sign in first — the payment link is created for your signed-in account.");
+        return;
+      }
+      const res = await fetch(`/api/invoices/${encodeURIComponent(id)}/checkout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const body = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok || !body.url) {
+        setPaymentError(body.error ?? "The payment link could not be created. Nothing was charged.");
+        return;
+      }
+      setPaymentLink(body.url);
+    } catch {
+      setPaymentError("The payment link could not be created — the route could not be reached. Nothing was charged.");
+    } finally {
+      setPaymentBusy(false);
+    }
+  };
+
   const nudgeCheck = shouldNudge({
     actionItemCleared: false,
     notificationPreference: "sms",
@@ -64,11 +113,6 @@ export default function BillingPipeline() {
     setQueue((q) => [
       ...q,
       "Payment reminder queued (logic only) — not sent. Next nudge check: every 48h while a Priority Action Item is open.",
-    ]);
-  const queuePaymentLink = () =>
-    setQueue((q) => [
-      ...q,
-      "Payment arrangement link queued (skeleton only) — no invoice was sent and no charge was made.",
     ]);
 
   return (
@@ -167,6 +211,60 @@ export default function BillingPipeline() {
         Nudge check ({NUDGE_INTERVAL_HOURS}h interval): {nudgeCheck.reason}
       </p>
 
+      <h3 className="mt-5 text-sm font-semibold">
+        Send a payment link (real — Stripe Checkout)
+      </h3>
+      <p className="mt-1 text-xs text-slate-600">
+        Enter a real invoice id from your invoice list. This creates a
+        one-time Stripe Checkout payment link for that invoice&apos;s
+        total (platform account) — the client pays through Stripe,
+        and the webhook marks the invoice paid. The invoice rows
+        above are examples and have no real ids.
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <label className="sr-only" htmlFor="billing-invoice-id">
+          Invoice id
+        </label>
+        <input
+          id="billing-invoice-id"
+          type="text"
+          value={invoiceId}
+          onChange={(e) => setInvoiceId(e.target.value)}
+          placeholder="Invoice id (e.g. 3f2a…)"
+          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-2 text-sm"
+        />
+        <button
+          type="button"
+          disabled={paymentBusy}
+          onClick={() => void createPaymentLink()}
+          className="rounded bg-slate-700 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+        >
+          {paymentBusy ? "Creating…" : "Send payment link"}
+        </button>
+      </div>
+      {paymentLink && (
+        <div className="mt-2 rounded border border-green-300 bg-green-50 p-3 text-sm">
+          <p className="font-semibold text-green-900">
+            Payment link created — send this URL to the client:
+          </p>
+          <p className="mt-1 break-all font-mono text-xs text-green-900">{paymentLink}</p>
+          <button
+            type="button"
+            onClick={() => {
+              void navigator.clipboard?.writeText(paymentLink).then(() => setCopied(true)).catch(() => setCopied(false));
+            }}
+            className="mt-2 rounded border border-green-600 px-2 py-1 text-xs font-semibold text-green-900"
+          >
+            {copied ? "Copied" : "Copy link"}
+          </button>
+        </div>
+      )}
+      {paymentError && (
+        <p role="status" className="mt-2 rounded border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
+          {paymentError}
+        </p>
+      )}
+
       <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
@@ -175,18 +273,12 @@ export default function BillingPipeline() {
         >
           Send SMS / Email Reminder
         </button>
-        <button
-          type="button"
-          onClick={queuePaymentLink}
-          className="rounded bg-slate-700 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          Send Payment Arrangement Link
-        </button>
       </div>
       <p className="mt-2 text-xs text-slate-600">
         Reminder logic ready — sending needs Twilio (not connected).
-        Payment link skeleton — Stripe not connected. Nothing above
-        actually sends a message or an invoice.
+        Payment links are wired (above): a link is a real Stripe
+        Checkout session for a real invoice. Nothing above sends a
+        message — the reminder button only queues locally.
       </p>
 
       {queue.length > 0 && (

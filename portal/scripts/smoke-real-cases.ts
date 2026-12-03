@@ -18,9 +18,9 @@
 //   2. deriveNextStep: intake / missing docs / blocking items /
 //      RFE / filed / denied each give the honest next step.
 //   3. myCasesScope: client + law_student -> client_id; preparer /
-//      attorney / nonprofit -> assigned_provider_id; admin -> denied
-//      with the §7a reason (no blanket admin SELECT); unknown role
-//      -> denied.
+//      attorney / nonprofit -> assigned_provider_id; admin/founder
+//      -> full scope (§7a DECIDED Dec 3, 2026 — admin sees all
+//      cases); unknown role -> denied.
 //   4. Route auth: GET /api/my-cases with no Authorization header
 //      -> 401; with a garbage Bearer token -> 401 (before any DB
 //      read). The route never trusts an account id from the request.
@@ -145,9 +145,10 @@ async function main() {
   check("nonprofit -> assigned_provider_id", myCasesScope("nonprofit").kind === "provider");
   const adminScope = myCasesScope("admin");
   check(
-    "admin -> denied with the §7a reason (no blanket admin SELECT)",
-    adminScope.kind === "denied" && (adminScope as { reason: string }).reason.includes("§7a")
+    "admin -> full scope (§7a decided Dec 3, 2026 — admin sees all cases)",
+    adminScope.kind === "admin"
   );
+  check("founder -> full scope", myCasesScope("founder").kind === "admin");
   check("unknown role -> denied", myCasesScope("ghost").kind === "denied");
 
   // 4) Route auth (fake env — no live call).
@@ -198,7 +199,7 @@ async function main() {
   check("back-office messaging panel drops 'Example profile only'", backOffice.includes("your own messaging accounts (BYO).`}"));
   check("back-office ByoSettings keeps its example label (local-state demo)", backOffice.includes("your own accounts (BYO). Example profile only.`}"));
   const myCasesRoute = file("../src/app/api/my-cases/route.ts");
-  check("my-cases route denies admins with the §7a reason", myCasesRoute.includes("§7a"));
+  check("my-cases route records the §7a decision (admin sees all cases)", myCasesRoute.includes("§7a DECIDED Dec 3, 2026"));
   const casesSelect = myCasesRoute.match(/\.select\("([^"]+)"\)/);
   check(
     "my-cases select lists only safe columns (no DOB/SSN/passport/A-number)",

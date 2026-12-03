@@ -15,7 +15,9 @@ import { diyFormMeta } from "@/lib/diy";
 import { questionGroupsForForm } from "@/lib/diyQuestionHelp";
 import {
   DIY_REVIEW_UPSELL_NOTE,
+  DIY_REVIEW_PREPARER_NOTE,
   diyReviewOptions,
+  diyReviewPreparer,
   reviewAddOnTotalCents,
   type DiyReviewOptionKey,
 } from "@/lib/diyReviewUpsell";
@@ -205,6 +207,10 @@ export function DiyReviewUpsell(props: {
 }) {
   const options = diyReviewOptions();
   const total = reviewAddOnTotalCents(props.selected);
+  // Founder default (Dec 3, 2026): a review bought without a
+  // provider link is done by the founder, with the option to pick a
+  // different professional. Prices and unlocks are untouched.
+  const reviewer = diyReviewPreparer();
   const toggle = (key: DiyReviewOptionKey) => {
     props.onChange(
       props.selected.includes(key)
@@ -216,6 +222,12 @@ export function DiyReviewUpsell(props: {
     <section aria-label="Optional review">
       <h3>Want a second pair of eyes before you print? (Optional)</h3>
       <p>{DIY_REVIEW_UPSELL_NOTE}</p>
+      <p>
+        {DIY_REVIEW_PREPARER_NOTE}{" "}
+        <a href={reviewer.profilePath}>{reviewer.name} — /p/{reviewer.slug}</a>{" "}
+        or{" "}
+        <a href={reviewer.directoryPath}>pick a different professional</a>.
+      </p>
       <ul>
         {options.map((option) => (
           <li key={option.key}>

@@ -76,8 +76,8 @@ export const CAPABILITIES: Capability[] = [
   },
   {
     id: "view_assigned_cases", label: "See cases assigned to you (professional dashboard)",
-    allowed: { client: false, preparer: true, attorney: true, doj_standard: true, doj_full: true, law_student: "conditional", teacher: false, founder_admin: false },
-    condition: { law_student: "Only cases explicitly assigned by the verified supervisor, with a confirmed student profile (migration 0011 is_assigned_student)." },
+    allowed: { client: false, preparer: true, attorney: true, doj_standard: true, doj_full: true, law_student: "conditional", teacher: false, founder_admin: true },
+    condition: { law_student: "Only cases explicitly assigned by the verified supervisor, with a confirmed student profile (migration 0011 is_assigned_student).", founder_admin: "§7a decided Dec 3, 2026: the admin sees ALL cases, not only assigned ones — GET /api/my-cases returns every case for admin/founder." },
   },
   {
     id: "message_client", label: "Message a client in the unified thread",
@@ -91,8 +91,8 @@ export const CAPABILITIES: Capability[] = [
   },
   {
     id: "view_documents", label: "See case documents",
-    allowed: { client: true, preparer: true, attorney: true, doj_standard: true, doj_full: true, law_student: "conditional", teacher: false, founder_admin: false },
-    condition: { client: "Only your own cases.", law_student: "Only assigned cases (0011 documents_select_assigned_student).", founder_admin: "LOCKED in the UI — verification queue + audit log only. NOTE: migration 0003 §7a still grants founder SELECT in the database; closing that needs a founder decision + follow-up migration." },
+    allowed: { client: true, preparer: true, attorney: true, doj_standard: true, doj_full: true, law_student: "conditional", teacher: false, founder_admin: true },
+    condition: { client: "Only your own cases.", law_student: "Only assigned cases (0011 documents_select_assigned_student).", founder_admin: "§7a decided Dec 3, 2026: the admin sees all cases, including their documents (read-only admin view, /admin/cases)." },
   },
   {
     id: "upload_documents", label: "Upload documents to a case",
@@ -116,8 +116,8 @@ export const CAPABILITIES: Capability[] = [
   },
   {
     id: "view_invoices", label: "See invoices",
-    allowed: { client: true, preparer: true, attorney: true, doj_standard: true, doj_full: true, law_student: false, teacher: false, founder_admin: false },
-    condition: { client: "Only your own cases.", law_student: "LOCKED — billing is locked for law students at every tier." },
+    allowed: { client: true, preparer: true, attorney: true, doj_standard: true, doj_full: true, law_student: false, teacher: false, founder_admin: true },
+    condition: { client: "Only your own cases.", law_student: "LOCKED — billing is locked for law students at every tier.", founder_admin: "§7a decided Dec 3, 2026: read-only via /api/my-cases summaries and /api/admin/payments." },
   },
   {
     id: "manage_billing", label: "Manage billing / retainer-trust tools",

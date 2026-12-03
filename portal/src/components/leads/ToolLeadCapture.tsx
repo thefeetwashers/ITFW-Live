@@ -9,11 +9,11 @@
 // follow-up email or call, never spam, details never sold).
 //
 // Storage: the EXISTING /api/leads route, with toolUsed +
-// arrivalChannel from src/lib/freeTools.ts. That route deliberately
-// refuses when no professional is identified (no ?provider=<slug>
-// or ?ref=<code>) — toolLeadCaptureTarget() is the gate, and this
-// component shows that reason honestly with links to pick a
-// professional instead of pretending the enquiry was saved.
+// arrivalChannel from src/lib/freeTools.ts. Founder default
+// (Dec 3, 2026): toolLeadCaptureTarget() routes a provider-less
+// capture to the founder (slug 'ernaj') — the named default, never a
+// guessed preparer. The `postTo === null` branch below is kept only
+// as a defensive shape; it is never returned today.
 // No DOB, A-Number, SSN, or passport number is asked for here.
 "use client";
 
@@ -26,6 +26,7 @@ import {
   freeToolById,
   toolLeadCaptureTarget,
 } from "@/lib/freeTools";
+import { FOUNDER_SLUG } from "@/lib/founder";
 
 const SERVICE_OPTIONS = (
   Object.keys(SERVICE_REQUESTED_LABELS) as ServiceRequested[]
@@ -35,6 +36,13 @@ export default function ToolLeadCapture({ toolId }: { toolId: string }) {
   const params = useSearchParams();
   const referralCode = params.get("ref");
   const providerSlug = params.get("provider");
+  // Founder default (Dec 3, 2026): with neither param present the
+  // capture defaults to the founder slug. A referral code is never
+  // overridden, and a slug that is present is never overridden.
+  // toolLeadCaptureTarget() applies the same default server-side in
+  // spirit — this is the explicit entry-point default.
+  const effectiveProviderSlug =
+    providerSlug ?? (referralCode ? null : FOUNDER_SLUG);
   const tool = freeToolById(toolId);
 
   const [fullName, setFullName] = useState("");
@@ -45,7 +53,7 @@ export default function ToolLeadCapture({ toolId }: { toolId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
-  const target = toolLeadCaptureTarget({ referralCode, providerSlug });
+  const target = toolLeadCaptureTarget({ referralCode, providerSlug: effectiveProviderSlug });
 
   async function submit() {
     setNotice(null);

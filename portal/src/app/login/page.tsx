@@ -336,6 +336,11 @@ export default function LoginPage() {
             <button type="submit" className={btnCls} disabled={busy}>
               {busy ? "Checking password…" : "Send login code"}
             </button>
+            <p className="text-sm">
+              <Link href="/forgot-password" className="text-blue-600 underline">
+                Forgot your password?
+              </Link>
+            </p>
           </form>
         ) : (
           <form className="space-y-4" onSubmit={verifyCode}>

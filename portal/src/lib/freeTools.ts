@@ -38,16 +38,13 @@
 // (src/components/leads/ToolLeadCapture.tsx). What happens next is
 // stated on the form (TOOL_LEAD_CAPTURE_NOTE): one follow-up email
 // or call about their enquiry, never spam, details never sold.
-// The capture posts to the EXISTING /api/leads route — but that
-// route deliberately refuses when no professional is identified
-// (no ?provider=<slug> or ?ref=<code>): a lead is never assigned
-// to a guessed preparer. toolLeadCaptureTarget() is the honest
-// gate for that rule: with a referral/provider it returns the
-// route; without one it returns null + the reason, and the form
-// shows the visitor how to reach a professional instead of
-// pretending the enquiry was saved. See the report / DEPLOY.md
-// for the founder decision this leaves open (a platform intake
-// fallback so search traffic can convert without a link).
+// The capture posts to the EXISTING /api/leads route — with a
+// referral/provider it carries them; without either one it goes to
+// the FOUNDER (src/lib/founder.ts — slug 'ernaj'), the named default
+// for provider-less intake (Dec 3, 2026). toolLeadCaptureTarget() is
+// the gate for that rule: it always returns a route now, with the
+// founder slug when no slug or code was given. See the report
+// portal/docs/founder-routing-leads-intake-2026-12-03.md.
 //
 // HONEST BOUNDARIES (do not weaken):
 //   * SEO / free tools make the platform findable. They do NOT
@@ -59,6 +56,7 @@
 //   * No DOB, A-Number, SSN, or passport number is asked for by any
 //     tool here, stored, logged, or put in an email subject.
 import { SITE_URL } from "./seo";
+import { FOUNDER_SLUG } from "./founder";
 
 /** The five free tools. `arrivalChannel` is the value stored on the
  *  lead (migration 0028 check values): the two tools with their own
@@ -143,10 +141,23 @@ export function freeToolById(id: string): FreeTool | null {
   return FREE_TOOLS.find((t) => t.id === id) ?? null;
 }
 
-/** The tool ids /api/leads accepts as `toolUsed`. Anything else is
- *  rejected by validateLeadCapture — a made-up tool id never lands
- *  on a lead. */
-export const TOOL_USED_IDS: readonly string[] = FREE_TOOLS.map((t) => t.id);
+/** The tool ids /api/leads accepts as `toolUsed`. The five hub tools
+ *  above, PLUS the public scanner (/scanner) — the scanner posts
+ *  leads with toolUsed "scanner" (Dec 3, 2026). The scanner is NOT
+ *  a free-tools hub card, so its id lives in EXTRA_TOOL_USED_IDS,
+ *  not in FREE_TOOLS. Anything else is rejected by
+ *  validateLeadCapture — a made-up tool id never lands on a lead.
+ *  NOTE: the database CHECK on preparer_leads.tool_used (migration
+ *  0033, widened by 0042 to include 'scanner') lists the accepted
+ *  ids. If a future tool id is added here before its migration
+ *  runs, /api/leads degrades gracefully (saves without tool_used,
+ *  id kept in the notes) instead of losing the lead. */
+export const EXTRA_TOOL_USED_IDS: readonly string[] = ["scanner"];
+
+export const TOOL_USED_IDS: readonly string[] = [
+  ...FREE_TOOLS.map((t) => t.id),
+  ...EXTRA_TOOL_USED_IDS,
+];
 
 /** What happens next, shown on every follow-up capture form.
  *  Never softened into a spam promise. */
@@ -154,13 +165,13 @@ export const TOOL_LEAD_CAPTURE_NOTE =
   "If you leave your details, we will contact you once by email or phone about this enquiry — to answer your question and, if you want it, send you a written quote. That is all: no daily emails, never spam, and your details are never sold or shared. You can ask us to delete them at any time.";
 
 /**
- * Where a tool follow-up capture goes. /api/leads deliberately
- * refuses when no professional is identified (no provider slug and
- * no referral code) — a lead is never assigned to a guessed
- * preparer. With either one, the capture posts to /api/leads with
- * the tool id and arrival channel; without one, there is no route
- * and the caller must show the visitor how to reach a
- * professional instead of pretending the enquiry was saved.
+ * Where a tool follow-up capture goes. Founder default (Dec 3,
+ * 2026): with a referral code or provider slug the capture posts to
+ * /api/leads with them; without either one it posts to /api/leads
+ * with the founder slug — the founder is the named default for
+ * provider-less intake, never a guessed preparer. The `postTo: null`
+ * branch is kept only as a defensive shape for callers; it is never
+ * returned by this function today.
  */
 export function toolLeadCaptureTarget(args: {
   referralCode: string | null;
@@ -176,9 +187,9 @@ export function toolLeadCaptureTarget(args: {
     };
   }
   return {
-    postTo: null,
-    reason:
-      "No professional was identified — open this tool from a professional's page (/p/[slug]) or a referral link (/r/[code]), or pick a verified professional first. A lead is never assigned to a guessed preparer, so this enquiry cannot be saved yet.",
+    postTo: "/api/leads",
+    referralCode: null,
+    providerSlug: FOUNDER_SLUG,
   };
 }
 

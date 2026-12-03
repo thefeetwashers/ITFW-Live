@@ -4,6 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { STRIPE_ENV_VARS } from "@/lib/stripe";
 import { LOCKED_PRICE_BY_KEY } from "@/lib/stripePrices";
+import {
+  FOUNDER_EXEMPTION_LABEL,
+  isFounderExempt,
+} from "@/lib/founderExemption";
 import CheckoutButton from "@/components/CheckoutButton";
 import type { RoleId } from "./RoleForms";
 
@@ -75,13 +79,23 @@ const CHECKOUT_MESSAGE =
 export default function CheckoutSummary({
   role,
   formSubmitted,
+  email,
 }: {
   role: RoleId;
   formSubmitted: boolean;
+  /** The registrant's email, when the form holds it. When it is the
+   *  founder's email and the role is preparer, no $49/mo checkout
+   *  is ever shown — the founder is exempt (server-side too:
+   *  /api/register-role and /api/checkout refuse the charge). */
+  email?: string;
 }) {
   const [message, setMessage] = useState<string | null>(null);
   const plan = PLANS[role];
   const isPaid = role === "preparer" || role === "attorney" || role === "nonprofit" || role === "student";
+  // FOUNDER EXEMPTION (Dec 3, 2026): the founder's own preparer
+  // account never pays the $49/mo — no checkout button, ever.
+  const founderExempt =
+    role === "preparer" && Boolean(email) && isFounderExempt(undefined, email ?? null);
 
   return (
     <aside
@@ -116,16 +130,23 @@ export default function CheckoutSummary({
 
       {isPaid && (
         <div className="mt-4 space-y-2">
-          {(() => {
-            const price = LOCKED_PRICE_BY_KEY[ROLE_PRICE_KEY[role] ?? ""];
-            return price ? (
-              <CheckoutButton
-                priceId={price.priceId}
-                label={`Pay ${price.label} — secure Stripe checkout`}
-                disabled={!formSubmitted}
-              />
-            ) : null;
-          })()}
+          {founderExempt ? (
+            <p className="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
+              {FOUNDER_EXEMPTION_LABEL}. No checkout is required — your
+              listing activates once verification is approved.
+            </p>
+          ) : (
+            (() => {
+              const price = LOCKED_PRICE_BY_KEY[ROLE_PRICE_KEY[role] ?? ""];
+              return price ? (
+                <CheckoutButton
+                  priceId={price.priceId}
+                  label={`Pay ${price.label} — secure Stripe checkout`}
+                  disabled={!formSubmitted}
+                />
+              ) : null;
+            })()
+          )}
           <button
             type="button"
             onClick={() => setMessage(CHECKOUT_MESSAGE)}

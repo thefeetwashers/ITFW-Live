@@ -23,6 +23,7 @@ import {
   type TierId,
   type PaymentPlanType,
 } from "@/lib/intakeCalculator";
+import { FOUNDER_PREPARER_NAME, FOUNDER_PROFILE_PATH, FOUNDER_SLUG } from "@/lib/founder";
 
 // ---------------------------------------------------------------------------
 // Smart Guided Intake & Instant Fee Calculator.
@@ -57,14 +58,19 @@ const pickBtn = (active: boolean) =>
 
 export interface SmartIntakeCalculatorProps {
   /** Professional's storefront slug (immigration.niptei.com/p/<slug>).
-   *  Omit when embedding without a storefront (e.g. /portal): the
-   *  confirm step then explains that the order must start from the
-   *  professional's storefront link. */
+   *  Omit when embedding without a storefront (e.g. /portal or
+   *  /intake): the order then goes to the FOUNDER (slug 'ernaj') —
+   *  the named default for provider-less intake (Dec 3, 2026). */
   providerSlug?: string;
   providerName?: string;
 }
 
 export default function SmartIntakeCalculator({ providerSlug, providerName }: SmartIntakeCalculatorProps) {
+  // Founder default (Dec 3, 2026): no slug means the founder. A slug
+  // that is present is never overridden.
+  const effectiveProviderSlug =
+    providerSlug && providerSlug.trim() ? providerSlug.trim() : FOUNDER_SLUG;
+  const routedToFounder = effectiveProviderSlug === FOUNDER_SLUG && !providerSlug;
   const [goal, setGoal] = useState<IntakeGoal | null>(null);
   const [location, setLocation] = useState<BeneficiaryLocation | null>(null);
   const [filingMethod, setFilingMethod] = useState<FilingMethod | null>(null);
@@ -97,7 +103,6 @@ export default function SmartIntakeCalculator({ providerSlug, providerName }: Sm
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail.trim());
   const readyToConfirm =
-    Boolean(providerSlug) &&
     Boolean(goal) &&
     (goal !== "family" || Boolean(location)) &&
     Boolean(filingMethod) &&
@@ -111,7 +116,6 @@ export default function SmartIntakeCalculator({ providerSlug, providerName }: Sm
     !submitting;
 
   const missingSteps: string[] = [];
-  if (!providerSlug) missingSteps.push("Open this from your professional's storefront link (immigration.niptei.com/p/<slug>) — this page does not know which professional's storefront you came from.");
   if (!goal) missingSteps.push("Answer question 1 — what is your immigration goal?");
   if (goal === "family" && !location) missingSteps.push("Answer question 2 — where is the beneficiary?");
   if (!filingMethod) missingSteps.push("Answer question 3 — online or paper filing?");
@@ -129,14 +133,14 @@ export default function SmartIntakeCalculator({ providerSlug, providerName }: Sm
   const confirm = async () => {
     setError(null);
     setResult(null);
-    if (!readyToConfirm || !goal || !filingMethod || !speed || !paymentPlan || !prep || prep.prepFeeCents === null || !providerSlug) return;
+    if (!readyToConfirm || !goal || !filingMethod || !speed || !paymentPlan || !prep || prep.prepFeeCents === null) return;
     setSubmitting(true);
     try {
       const res = await fetch("/api/confirm-intake-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          providerSlug,
+          providerSlug: effectiveProviderSlug,
           goal,
           beneficiaryLocation: goal === "family" ? location : null,
           filingMethod,
@@ -182,6 +186,19 @@ export default function SmartIntakeCalculator({ providerSlug, providerName }: Sm
         Answer 4 questions in plain English. Nothing is pre-selected — you choose every step.
         {providerName ? ` Your professional: ${providerName}.` : ""}
       </p>
+      {routedToFounder && (
+        <p className="mt-1 text-sm text-slate-600">
+          Your preparer: {FOUNDER_PREPARER_NAME} — NIPTEI founder (
+          <a className="text-blue-700 underline" href={FOUNDER_PROFILE_PATH}>
+            /p/ernaj
+          </a>
+          ) —{" "}
+          <a className="text-blue-700 underline" href="/professionals">
+            you can pick a different professional
+          </a>
+          .
+        </p>
+      )}
 
       {/* Language selector — all 7 languages. Sets the order language. */}
       <div className="mt-3 flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm">

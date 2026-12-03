@@ -41,6 +41,21 @@
 //   * invoice.paid: the matching invoices row (by stripe_invoice_id)
 //     is marked 'paid'. If no row matches, NO row is invented. A
 //     matching subscriptions row is also flipped to 'active'.
+//   * checkout.session.completed, paid, with invoice_id metadata
+//     (invoice-checkout link, rail (a), Dec 3, 2026): THAT
+//     invoices row is marked 'paid'. The generic case_id /
+//     account_id invoice insert is SKIPPED for these sessions —
+//     otherwise paying one invoice would invent a second paid
+//     invoice row for the same case + amount. If the id matches
+//     no row, NO row is invented.
+//   * FOUNDER EXEMPTION (Dec 3, 2026, lib/founderExemption.ts):
+//     a subscription event for the founder's account never
+//     rewrites her professional_profiles row — her listing comes
+//     from the exemption, not from payment. Her row is re-asserted
+//     (subscription_status 'active', is_published true when
+//     verified) instead. Every other professional keeps the
+//     behaviour above.
+
 //
 // What is NOT written here: the monthly 6/12 stop (that needs the
 // Stripe client and stays in the route), Pay-in-3 instalment
@@ -51,6 +66,10 @@
 
 import { getLockedPriceById, getLockedPriceByKey } from "./stripePrices";
 import { DIY_FORM_CODES } from "./diy";
+import {
+  assertFounderListingActive,
+  isFounderExempt,
+} from "./founderExemption";
 
 export interface DbResult {
   data: unknown;
@@ -160,6 +179,11 @@ export interface CheckoutRecordResult {
   wroteDiyUnlock: boolean;
   wroteSubscription: boolean;
   formCode: string | null;
+  /** True when a checkout for a specific invoice (metadata
+   *  invoice_id, rail (a)) marked THAT invoices row paid. */
+  markedInvoicePaid: boolean;
+  /** The invoice_id from the session metadata, or null. */
+  invoiceId: string | null;
 }
 
 /**
@@ -180,6 +204,8 @@ export async function recordCheckoutCompleted(
     wroteDiyUnlock: false,
     wroteSubscription: false,
     formCode: null,
+    markedInvoicePaid: false,
+    invoiceId: null,
   };
   if (!admin) {
     result.warnings.push(
@@ -207,6 +233,13 @@ export async function recordCheckoutCompleted(
   const plan = meta.plan ?? "";
   const caseId = meta.case_id ?? "";
   const accountId = meta.account_id ?? "";
+  // Invoice-checkout sessions (POST /api/invoices/[id]/checkout,
+  // rail (a)) carry the specific invoice to mark paid. The generic
+  // invoice insert in step 1 is SKIPPED for them — otherwise paying
+  // one invoice would invent a SECOND paid invoice row for the same
+  // case + amount. Step 1b marks the named row instead.
+  const invoiceId = (meta.invoice_id ?? "").trim();
+  result.invoiceId = invoiceId || null;
   const totalCents = Number(meta.total_cents ?? "0") || 0;
   const paid = session.payment_status === "paid";
   const isDiy = priceKeys.includes("diy_form") || priceKeys.includes("diy_bundle");
@@ -221,7 +254,9 @@ export async function recordCheckoutCompleted(
   // invoices.case_id is NOT NULL, so a purchase with no case (a
   // Member / Law Student subscription checkout) records NO invoice
   // row — the subscriptions row in step 3 is its record instead.
-  if (caseId && accountId) {
+  // Skipped when the session names a specific invoice (invoice_id):
+  // step 1b marks that row paid instead of inventing a second row.
+  if (caseId && accountId && !invoiceId) {
     const description = `${priceKeys.join(",") || "service"} — ${plan}`;
     let alreadyRecorded = false;
     try {
@@ -290,6 +325,48 @@ export async function recordCheckoutCompleted(
     result.warnings.push(
       "No case_id in the Checkout Session metadata — no invoice row was recorded (a subscription purchase without a case is recorded as a subscriptions row instead)."
     );
+  }
+
+  // --- 1b) Invoice-checkout session: mark THE named invoice paid ---
+  // Rail (a) (POST /api/invoices/[id]/checkout) writes invoice_id
+  // into the session metadata. On a paid session, flip that one
+  // invoices row to 'paid' — and invent NO row when the id matches
+  // nothing. Idempotent: a row already 'paid' is left alone, so a
+  // replayed event never double-marks it.
+  if (invoiceId && paid) {
+    let existingInvoice: { id: string; status?: string } | null = null;
+    try {
+      const { data } = await admin
+        .from("invoices")
+        .select("id, status")
+        .eq("id", invoiceId)
+        .maybeSingle();
+      existingInvoice = (data as { id: string; status?: string } | null) ?? null;
+    } catch {
+      existingInvoice = null;
+    }
+    if (!existingInvoice) {
+      result.warnings.push(
+        `Invoice ${invoiceId} was paid in Stripe but has no matching public.invoices row — no row was invented.`
+      );
+    } else if (existingInvoice.status === "paid") {
+      result.markedInvoicePaid = true;
+      result.warnings.push(
+        "Invoice was already marked paid for this checkout — the replayed event wrote nothing twice."
+      );
+    } else {
+      const { error } = await admin
+        .from("invoices")
+        .update({ status: "paid", paid_at: new Date().toISOString() })
+        .eq("id", invoiceId);
+      if (error) {
+        result.warnings.push(
+          `Invoice ${invoiceId} could not be marked paid: ${error.message}.`
+        );
+      } else {
+        result.markedInvoicePaid = true;
+      }
+    }
   }
 
   // --- 2) Translation order payment (migration 0033) ------------------
@@ -408,37 +485,50 @@ export async function recordCheckoutCompleted(
       }
     }
 
-    // Professional profile: plan + status. is_published flips to
-    // true ONLY when the account is already verified — payment
-    // alone never lists anyone. Law Students have no
-    // professional_profiles row, so this block is skipped for
-    // them (their status is written to student_profiles below).
-    const planEnum = SUBSCRIPTION_PLAN_BY_PRICE_KEY[subscriptionPriceKey];
-    if (planEnum && subscriptionPriceKey !== "subscription_law_student") {
-      const { data: account } = await admin
-        .from("accounts")
-        .select("verification_status, role")
-        .eq("id", accountId)
-        .maybeSingle();
-      const verified =
-        (account as { verification_status?: string } | null)
-          ?.verification_status === "verified";
-      const { error } = await admin
-        .from("professional_profiles")
-        .update({
-          subscription_plan: planEnum,
-          subscription_status: "active",
-          ...(verified ? { is_published: true } : {}),
-        })
-        .eq("account_id", accountId);
-      if (error) {
-        result.warnings.push(
-          `Subscription status could not be recorded: ${error.message}.`
-        );
-      } else if (!verified) {
-        result.warnings.push(
-          "Subscription is active, but the directory listing stays OFF until verification is approved."
-        );
+    // FOUNDER EXEMPTION (Dec 3, 2026): the founder's listing comes
+    // from the exemption, never from a subscription payment — so a
+    // subscription event for her account must NEVER rewrite her
+    // professional_profiles row to a paid plan or flip it by
+    // payment status. Skip the plan/status update below and
+    // re-assert her listing from the exemption instead (active +
+    // published when verified). Every other preparer keeps the
+    // exact behaviour below.
+    if (isFounderExempt(accountId)) {
+      const asserted = await assertFounderListingActive(admin);
+      if (asserted.warning) result.warnings.push(asserted.warning);
+    } else {
+      // Professional profile: plan + status. is_published flips to
+      // true ONLY when the account is already verified — payment
+      // alone never lists anyone. Law Students have no
+      // professional_profiles row, so this block is skipped for
+      // them (their status is written to student_profiles below).
+      const planEnum = SUBSCRIPTION_PLAN_BY_PRICE_KEY[subscriptionPriceKey];
+      if (planEnum && subscriptionPriceKey !== "subscription_law_student") {
+        const { data: account } = await admin
+          .from("accounts")
+          .select("verification_status, role")
+          .eq("id", accountId)
+          .maybeSingle();
+        const verified =
+          (account as { verification_status?: string } | null)
+            ?.verification_status === "verified";
+        const { error } = await admin
+          .from("professional_profiles")
+          .update({
+            subscription_plan: planEnum,
+            subscription_status: "active",
+            ...(verified ? { is_published: true } : {}),
+          })
+          .eq("account_id", accountId);
+        if (error) {
+          result.warnings.push(
+            `Subscription status could not be recorded: ${error.message}.`
+          );
+        } else if (!verified) {
+          result.warnings.push(
+            "Subscription is active, but the directory listing stays OFF until verification is approved."
+          );
+        }
       }
     }
 

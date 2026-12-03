@@ -61,12 +61,20 @@
 //     account is allowed without payment.
 //   * Admin / founder accounts are allowed (support access), decided
 //     server-side from accounts.role — never from a client claim.
+//   * FOUNDER EXEMPTION (Dec 3, 2026): the founder's own preparer
+//     account (thefeetwashers@gmail.com, slug 'ernaj') bypasses
+//     the $49/mo preparer-subscription gate — decided server-side
+//     from her account id / email (lib/founderExemption.ts),
+//     never from accounts.role (hers is 'preparer', so the
+//     admin/founder role bypass does not cover her). Every other
+//     preparer is still gated exactly as before.
 //
 // Locked prices are NOT changed here. Unlock prices come from
 // src/lib/stripePrices.ts (locked Price IDs) via getLockedPriceByKey.
 
 import { createClient } from "@supabase/supabase-js";
 import { getLockedPriceByKey } from "./stripePrices";
+import { isFounderExempt } from "./founderExemption";
 
 export type PaywallSurface =
   | "interview_prep"
@@ -142,6 +150,13 @@ export interface PaidAccessEvidence {
   /** Number of public.invoices rows with status 'paid' for this account. */
   paidInvoiceCount: number;
   accountVerified: boolean;
+  /** Founder exemption (Dec 3, 2026, lib/founderExemption.ts):
+   *  true only for the founder's own preparer account
+   *  (thefeetwashers@gmail.com / slug 'ernaj'). Her accounts.role
+   *  is 'preparer', so the admin/founder role bypass below does
+   *  NOT cover her — this flag is what bypasses the $49/mo
+   *  preparer-subscription gate for her, and only for her. */
+  isFounderExempt?: boolean;
 }
 
 export interface PaidAccessDecision {
@@ -231,6 +246,25 @@ export function decidePaidAccess(
     return {
       allowed: true,
       reason: "Platform admin / founder access (support).",
+      unlockPriceKey: null,
+      unlockLabel: null,
+      role,
+    };
+  }
+
+  // FOUNDER EXEMPTION (Dec 3, 2026): the founder's own preparer
+  // account bypasses the $49/mo subscription gate — her listing
+  // is active by exemption, not by payment. Her accounts.role is
+  // 'preparer', so the role bypass above does not cover her; this
+  // flag (set server-side from her account id / email in
+  // getPaidAccessForAccount) is the only bypass for a preparer
+  // role. Every other preparer falls through to the subscription
+  // checks below and is still gated exactly as before.
+  if (evidence.isFounderExempt) {
+    return {
+      allowed: true,
+      reason:
+        "Founder — exempt from the $49/month preparer fee. No subscription is required for the founder's own preparer account.",
       unlockPriceKey: null,
       unlockLabel: null,
       role,
@@ -354,7 +388,7 @@ export async function getPaidAccessForAccount(
 
   const { data: account, error: accountError } = await admin
     .from("accounts")
-    .select("id, role, is_verified")
+    .select("id, role, is_verified, email")
     .eq("id", accountId)
     .maybeSingle();
   if (accountError || !account) {
@@ -372,8 +406,12 @@ export async function getPaidAccessForAccount(
     id: string;
     role: string;
     is_verified: boolean;
+    email?: string | null;
   };
   const role = (row.role ?? "client") as PaywallRole;
+  // Founder exemption is decided here, server-side, from the
+  // account id / email read from the database — never from a
+  // client claim.
 
   let professionalSubscriptionStatus: string | null = null;
   let subscriptionCurrentPeriodEnd: string | null = null;
@@ -451,6 +489,7 @@ export async function getPaidAccessForAccount(
       studentSubscriptionStatus,
       paidInvoiceCount,
       accountVerified: row.is_verified,
+      isFounderExempt: isFounderExempt(row.id, row.email ?? null),
     },
     surface
   );
