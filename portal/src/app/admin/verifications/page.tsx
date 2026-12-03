@@ -49,6 +49,9 @@ export default function AdminVerificationsPage() {
         <Link href="/admin/cases" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
           All Cases
         </Link>
+        <Link href="/admin/money-ladder" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
+          Money Ladder (Example)
+        </Link>
       </nav>
       <p className="mb-6 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-600">
         Immigration with NIPTEI is not a law firm and is not affiliated with

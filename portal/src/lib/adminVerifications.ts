@@ -19,6 +19,11 @@
 //     their own role or verification fields).
 //   * listAdminClients() / listAdminPayments() — read-only admin
 //     views. No admin write actions exist beyond verification.
+//   * getMoneyLadderExample() — the "what 100 DIY clients can
+//     become" example ($17,812), served to the admin only. The
+//     example was removed from the public static site on Dec 3, 2026;
+//     it lives in this server-only lib and is returned only after the
+//     admin gate — never in an error body, never in a client bundle.
 //
 // Self-verification block: an admin cannot approve (or reject, or
 // request more info on) their own account. The database trigger does
@@ -150,6 +155,78 @@ function gateResult(caller: AdminCaller | null): {
   const error = requireAdmin(caller);
   if (!error) return null;
   return { status: caller ? 403 : 401, body: { ok: false, error } };
+}
+
+/** Money Ladder example — founder/admin only, served from the server.
+ *
+ *  The "what 100 DIY clients can become" example ($17,812) was removed
+ *  from the public static site on Dec 3, 2026 — the founder is the
+ *  only person who may see it. It lives here, in this server-only lib
+ *  (imported at runtime only by API routes), and is served ONLY by
+ *  GET /api/admin/money-ladder after the admin gate below. No client
+ *  component imports this lib at runtime (all page imports are
+ *  `import type`), so the example text never ships in a browser
+ *  bundle — a signed-in preparer or client cannot read it from page
+ *  source, and the public site no longer contains it at all.
+ *
+ *  The numbers are the same arithmetic the public site used to show,
+ *  using prices already published on the site. This is an EXAMPLE, not
+ *  real records and not a promise: real revenue, client counts, and
+ *  subscription totals live in Reporting (src/lib/reporting.ts) and
+ *  are read from the live database — never typed in by hand. */
+export type MoneyLadderExampleRow = {
+  step: string;
+  math: string;
+  total: string;
+};
+
+export type MoneyLadderExample = {
+  title: string;
+  disclaimer: string;
+  rows: MoneyLadderExampleRow[];
+  totalLabel: string;
+  total: string;
+  notRealRecordsNote: string;
+};
+
+const MONEY_LADDER_EXAMPLE: MoneyLadderExample = {
+  title:
+    "Example — what 100 DIY clients can become, if they choose the next step",
+  disclaimer:
+    "This is an example, not a promise and not a guarantee. Nobody is promised to upgrade, join, or buy anything. It is simple arithmetic using prices that are already on this site — it shows why a $25 start can still build a real business when the help is valuable.",
+  rows: [
+    { step: "100 people start DIY", math: "100 × $25 per form", total: "$2,500" },
+    { step: "30 of them buy a Review", math: "30 × $99 per form", total: "+$2,970" },
+    {
+      step: "20 of them join as members for a year",
+      math: "20 × $9.80/month × 12 months",
+      total: "+$2,352",
+    },
+    {
+      step: "10 of them upgrade to full help",
+      math: "10 × $999 Green Card Bundle (Basic)",
+      total: "+$9,990",
+    },
+  ],
+  totalLabel: "Total from those same 100 people",
+  total: "$17,812 — not $2,500",
+  notRealRecordsNote:
+    "This example is not real revenue and not a promise. Real revenue, client counts, and subscription totals live in Reporting and are read from the live database — never typed in by hand.",
+};
+
+/** Serve the Money Ladder example to the admin only. Non-admins get
+ *  the same 401/403 as every other admin view, and the example is
+ *  never included in an error body. No database read is needed — the
+ *  example is fixed arithmetic, not records. */
+export function getMoneyLadderExample(caller: AdminCaller | null): {
+  status: number;
+  body:
+    | { ok: true; example: MoneyLadderExample }
+    | { ok: false; error: string };
+} {
+  const gated = gateResult(caller);
+  if (gated) return gated;
+  return { status: 200, body: { ok: true, example: MONEY_LADDER_EXAMPLE } };
 }
 
 type Row = Record<string, unknown>;

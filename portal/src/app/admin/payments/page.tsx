@@ -116,6 +116,9 @@ export default function AdminPaymentsPage() {
         <Link href="/admin/cases" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
           All Cases
         </Link>
+        <Link href="/admin/money-ladder" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
+          Money Ladder (Example)
+        </Link>
       </nav>
 
       {load.kind === "loading" && (

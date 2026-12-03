@@ -5,8 +5,10 @@ import { myCasesScope } from "@/lib/caseReadiness";
 import { maskReceiptNumber, validateReceiptNumber } from "@/lib/caseTracking";
 import {
   UscisApiError,
+  extractUscisGovLinks,
   getCaseStatus,
   getUscisConfig,
+  sanitizeUscisText,
   uscisEnvLabel,
 } from "@/lib/uscis";
 
@@ -156,6 +158,14 @@ export async function GET(req: Request) {
 
   try {
     const status = await getCaseStatus(normalized);
+    // SANITISED Dec 3, 2026 (case-status SAVE fix): the Sandbox
+    // API's description contains a real HTML anchor (the
+    // address-change link). Raw API text is never returned to the
+    // UI or stored: tags are stripped (anchors become
+    // "label (URL)"), and the USCIS-owned links are returned
+    // separately so the panel can render them as real anchors.
+    const rawDescEn = status.currentStatusDescEn;
+    const rawDescEs = status.currentStatusDescEs;
     return NextResponse.json({
       ok: true,
       source,
@@ -164,10 +174,16 @@ export async function GET(req: Request) {
       formType: status.formType,
       submittedDate: status.submittedDate,
       modifiedDate: status.modifiedDate,
-      currentStatusTextEn: status.currentStatusTextEn,
-      currentStatusDescEn: status.currentStatusDescEn,
-      currentStatusTextEs: status.currentStatusTextEs,
-      currentStatusDescEs: status.currentStatusDescEs,
+      currentStatusTextEn: sanitizeUscisText(status.currentStatusTextEn),
+      currentStatusDescEn: sanitizeUscisText(rawDescEn),
+      currentStatusTextEs: sanitizeUscisText(status.currentStatusTextEs),
+      currentStatusDescEs: sanitizeUscisText(rawDescEs),
+      links: [
+        ...extractUscisGovLinks(rawDescEn),
+        ...extractUscisGovLinks(rawDescEs),
+      ].filter(
+        (l, i, arr) => arr.findIndex((x) => x.url === l.url) === i
+      ),
       history: status.history,
       message: status.message,
       explanation: status.explanation,

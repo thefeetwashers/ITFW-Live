@@ -41,6 +41,7 @@ import { getDiyUnlockForCase, resolveDiyCaller } from "@/lib/diy";
 import { summarizeDraft as summarizeDraftAnswers } from "@/lib/diyDrafts";
 import { getPaidAccessForAccount } from "@/lib/paywall";
 import {
+  agencyStatusSourceNote,
   buildCaseTimeline,
   buildDailyReminders,
   buildSavedThings,
@@ -127,7 +128,7 @@ export async function GET(req: Request) {
         .in("case_id", caseIds),
       admin
         .from("case_watch")
-        .select("case_id, uscis_status, uscis_status_at")
+        .select("case_id, uscis_status, uscis_status_at, uscis_status_source")
         .in("case_id", caseIds)
         .order("uscis_status_at", { ascending: false }),
       admin
@@ -235,7 +236,7 @@ export async function GET(req: Request) {
         caseId: str(r.case_id),
         at: str(r.uscis_status_at),
         label: "Your provider recorded a new agency status for your case.",
-        detail: `Recorded status: ${str(r.uscis_status)}. This was entered by your provider from a USCIS or NVC letter — it is not a live lookup.`,
+        detail: `Recorded status: ${str(r.uscis_status)}. ${agencyStatusSourceNote(str(r.uscis_status_source) || null)}`,
       });
     }
   }
@@ -296,7 +297,11 @@ export async function GET(req: Request) {
       blocking,
       "en",
       watch && str(watch.uscis_status)
-        ? { status: str(watch.uscis_status), at: str(watch.uscis_status_at) }
+        ? {
+            status: str(watch.uscis_status),
+            at: str(watch.uscis_status_at),
+            source: str(watch.uscis_status_source) || null,
+          }
         : null
     );
   });

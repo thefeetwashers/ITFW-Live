@@ -27,6 +27,21 @@
 //      label in sandbox env, refuses a production label until
 //      USCIS_ENV=production, refuses unknown labels; the sandbox email
 //      body names the sandbox (mock) source, never a live lookup.
+//   6. Draft-email hardening: no token / invalid token returns 401;
+//      the route never reads body.professionalId, verifies the caller
+//      first, enforces participation via myCasesScope, derives the
+//      sender from the caller.
+//   7. CaseStatusSync mount: the panel is mounted on the preparer
+//      dashboard for the open assigned case (real caseId), never for
+//      a case the session cannot see.
+//   8. Case-status SAVE fix (Dec 3, 2026): the save route wrote
+//      nothing under RLS (anon client, no session) yet answered
+//      ok:true — every write now runs on the service-role client
+//      with verified flags, a core failure answers ok:false + 500,
+//      the response re-reads the persisted status, the panel never
+//      renders "Saved" on failure, the USCIS text is sanitised
+//      (its HTML anchor is returned as links), and /today labels a
+//      sandbox status as sandbox, never as a letter.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
@@ -49,6 +64,9 @@ import {
   statusSourceColumn,
 } from "../src/lib/caseStatusSync";
 import { ATTORNEY_REVIEW_LABEL, renderDraft } from "../src/lib/draftedEmails";
+import { agencyStatusSourceNote, caseAtAGlance } from "../src/lib/dailyHome";
+import { extractUscisGovLinks, sanitizeUscisText } from "../src/lib/uscis";
+import { POST as caseStatusPost } from "../src/app/api/case-status/route";
 import { POST as draftEmailPost } from "../src/app/api/case-status/draft-email/route";
 
 async function main() {
@@ -396,6 +414,270 @@ async function main() {
       "panel still keeps its manual-entry behaviour (Save & Sync + draft-email)",
       panelSrc.includes("Save & Sync — send to client") &&
         panelSrc.includes("One-Click Drafted Email")
+    );
+  }
+
+  {
+    // §8. Case-status SAVE fix (Dec 3, 2026). Live evidence: the
+    // sandbox re-test's Step 5 reported "Saved to case filed, stage
+    // 5" while case_watch stayed EMPTY and the cases row was
+    // untouched — every write ran on the anon client with no
+    // session, so RLS rejected the INSERTs and the UPDATE matched
+    // zero rows while returning success. These checks pin the fix:
+    // service-role writes, verified flags, honest 500s, sanitised
+    // USCIS text, and the /today source label.
+    const { readFileSync } = await import("node:fs");
+    const caseStatusSrc = readFileSync(
+      new URL("../src/app/api/case-status/route.ts", import.meta.url),
+      "utf8"
+    );
+    const draftEmailSrc = readFileSync(
+      new URL("../src/app/api/case-status/draft-email/route.ts", import.meta.url),
+      "utf8"
+    );
+    const panelSrc = readFileSync(
+      new URL("../src/components/preparer/CaseStatusSync.tsx", import.meta.url),
+      "utf8"
+    );
+    const uscisGetSrc = readFileSync(
+      new URL("../src/app/api/uscis/case-status/route.ts", import.meta.url),
+      "utf8"
+    );
+    const todaySrc = readFileSync(
+      new URL("../src/app/api/today/route.ts", import.meta.url),
+      "utf8"
+    );
+    const todayHomeSrc = readFileSync(
+      new URL("../src/components/today/TodayHome.tsx", import.meta.url),
+      "utf8"
+    );
+    const shellSrc = readFileSync(
+      new URL("../src/components/portal/PortalShell.tsx", import.meta.url),
+      "utf8"
+    );
+
+    // 8a. The save route no longer touches the anon client at all.
+    check(
+      "case-status route does not import the anon client",
+      !caseStatusSrc.includes('from "@/lib/supabase"')
+    );
+    check(
+      "case-status route writes through the service-role client",
+      caseStatusSrc.includes("const admin = serviceClient()") &&
+        (caseStatusSrc.match(/await admin\s*\n?\s*\.from\(/g) ?? []).length >= 5 &&
+        !caseStatusSrc.includes("supabase.from(")
+    );
+    check(
+      "case-status route still verifies the caller + participation before any write",
+      caseStatusSrc.includes("resolveDiyCaller(req)") && caseStatusSrc.includes("myCasesScope(")
+    );
+    // 8b. A core write failure is a 500 + ok:false, never a "Saved".
+    check(
+      "case-status route collects core-write failures",
+      caseStatusSrc.includes("const coreErrors: string[] = []")
+    );
+    check(
+      "case-status route answers 500 when a core write failed",
+      caseStatusSrc.includes("{ status: coreFailed ? 500 : 200 }") &&
+        caseStatusSrc.includes("ok: !coreFailed")
+    );
+    // 8c. Every write is VERIFIED by a returned row — a 0-row
+    // update can never again read as success ("case yes" was false).
+    check(
+      "cases update selects the row back and checks it",
+      caseStatusSrc.includes('.select("id,status")') &&
+        caseStatusSrc.includes("updatedRow.status !== resolvedStatus")
+    );
+    check(
+      "lifecycle insert selects the row back and checks it",
+      caseStatusSrc.includes('.insert({\n      case_id: caseId,\n      stage: stageForLifecycle,') &&
+        caseStatusSrc.includes("!lifecycleRow?.id")
+    );
+    check(
+      "case_watch upsert selects the row back and checks it",
+      caseStatusSrc.includes('.upsert(watchWithSource, { onConflict: "case_id,receipt_number" })') &&
+        caseStatusSrc.includes("watchRows.length === 0")
+    );
+    check(
+      "notification_logs insert selects the row back and checks it",
+      caseStatusSrc.includes('.from("notification_logs")') &&
+        caseStatusSrc.includes("logRow?.id")
+    );
+    // 8d. The response is the PERSISTED truth, re-read from the DB.
+    check(
+      "case-status response re-reads the persisted case status",
+      caseStatusSrc.includes("persistedStatus") && caseStatusSrc.includes("persistedStage")
+    );
+    // 8e. The client lookup runs on the service client (the anon
+    // read matched zero rows under RLS — "No email address on
+    // file" for a client whose email IS in accounts.email).
+    check(
+      "client accounts read uses the service client",
+      caseStatusSrc.includes('const { data: client } = await admin')
+    );
+    // 8f. Draft-email writes moved to the service client too, and a
+    // draft that delivered nothing is ok:false + 500.
+    check(
+      "draft-email writes use the service client",
+      draftEmailSrc.includes("insertCaseThreadMessage(admin,") &&
+        draftEmailSrc.includes("recordEmailSend(admin,") &&
+        !draftEmailSrc.includes("supabase.from(")
+    );
+    check(
+      "draft-email returns 500 when nothing was delivered",
+      draftEmailSrc.includes("ok: anythingDelivered") &&
+        draftEmailSrc.includes("{ status: anythingDelivered ? 200 : 500 }")
+    );
+    // 8g. The route refuses unsigned calls before touching the DB
+    // (negative check (b) live path: a non-participating caller is
+    // rejected by the same gate — see the report for the API-level
+    // live proof, which needs a second dummy case).
+    {
+      const res = await caseStatusPost(
+        new Request("http://localhost/api/case-status", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            caseId: CASE_ID,
+            statusText: "Test status.",
+            lifecycleStage: 5,
+          }),
+        })
+      );
+      check("case-status POST with no token returns 401", res.status === 401);
+      const bad = await caseStatusPost(
+        new Request("http://localhost/api/case-status", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer invalid" },
+          body: JSON.stringify({
+            caseId: CASE_ID,
+            statusText: "Test status.",
+            lifecycleStage: 5,
+          }),
+        })
+      );
+      check("case-status POST with an invalid token returns 401", bad.status === 401);
+    }
+    // 8h. The panel never renders "Saved" on failure: any non-ok
+    // response or ok:false body is an error, and the result box is
+    // cleared. (The old check `!res.ok && !data.deliveries` let a
+    // 500 WITH deliveries fall through to setResult.)
+    const saveFnSrc = panelSrc.slice(panelSrc.indexOf("async function saveStatus"));
+    check(
+      "panel saveStatus treats any non-ok response or ok:false body as an error",
+      saveFnSrc.includes("if (!res.ok || !data.ok) {")
+    );
+    check(
+      "panel saveStatus clears the result box on failure",
+      saveFnSrc.includes("setResult(null);") && saveFnSrc.includes("setError(")
+    );
+    check(
+      "panel saved box no longer says 'case yes' — it names what was updated/written",
+      panelSrc.includes("case row {result.stored.caseUpdated ? \"updated\" : \"unchanged\"}") &&
+        panelSrc.includes("history row")
+    );
+    check(
+      "panel labels the stage as saved to the case history (the case has no stage field)",
+      panelSrc.includes("The stage is saved to the case history when you save")
+    );
+    // 8i. USCIS text sanitising (the mock status text's
+    // address-change link rendered as literal HTML).
+    const liveText =
+      "If you change your address, please update it at " +
+      '<a href="https://www.uscis.gov/addresschange" target="_blank">Change of Address</a> ' +
+      "within 10 days. <b>Do not</b> mail a paper form &amp; wait.";
+    const clean = sanitizeUscisText(liveText);
+    check(
+      "sanitizeUscisText turns the anchor into 'label (URL)'",
+      clean !== null && clean.includes("Change of Address (https://www.uscis.gov/addresschange)")
+    );
+    check(
+      "sanitizeUscisText strips every tag and leaves no markup",
+      clean !== null && !clean.includes("<") && !clean.includes(">") && clean.includes("Do not mail a paper form & wait.")
+    );
+    check("sanitizeUscisText returns null for null", sanitizeUscisText(null) === null);
+    const decodedTrap = sanitizeUscisText("a &lt;script&gt; b");
+    check(
+      "sanitizeUscisText decodes entities only after stripping tags (no markup is created)",
+      decodedTrap === "a <script> b"
+    );
+    const links = extractUscisGovLinks(liveText);
+    check(
+      "extractUscisGovLinks returns the USCIS link with its label",
+      links.length === 1 &&
+        links[0].url === "https://www.uscis.gov/addresschange" &&
+        links[0].label === "Change of Address"
+    );
+    check(
+      "extractUscisGovLinks ignores non-USCIS hosts",
+      extractUscisGovLinks('<a href="https://evil.example/x">Click</a>').length === 0
+    );
+    check(
+      "extractUscisGovLinks dedupes and returns [] for null",
+      extractUscisGovLinks(null).length === 0 &&
+        extractUscisGovLinks(liveText + " " + liveText).length === 1
+    );
+    check(
+      "USCIS GET route sanitises the four text fields and returns links",
+      uscisGetSrc.includes("sanitizeUscisText(status.currentStatusTextEn)") &&
+        uscisGetSrc.includes("sanitizeUscisText(rawDescEn)") &&
+        uscisGetSrc.includes("links: [") &&
+        uscisGetSrc.includes("extractUscisGovLinks(rawDescEn)")
+    );
+    check(
+      "panel renders the sandbox links as real anchors (never raw HTML)",
+      panelSrc.includes("sandboxResult.links") &&
+        panelSrc.includes('target="_blank"') &&
+        !panelSrc.includes("dangerouslySetInnerHTML")
+    );
+    // 8j. /today labels a sandbox status as sandbox, never as a
+    // letter — the source is plumbed from case_watch to the UI.
+    check(
+      "today route selects uscis_status_source from case_watch",
+      todaySrc.includes('select("case_id, uscis_status, uscis_status_at, uscis_status_source")')
+    );
+    check(
+      "today route passes the source through to caseAtAGlance",
+      todaySrc.includes("source: str(watch.uscis_status_source) || null")
+    );
+    check(
+      "agencyStatusSourceNote names the sandbox as mock data",
+      agencyStatusSourceNote("uscis_sandbox").includes("Sandbox — mock data")
+    );
+    check(
+      "agencyStatusSourceNote keeps the letter wording for manual entry and for null",
+      agencyStatusSourceNote("manual_entry").includes("entered by your provider") &&
+        agencyStatusSourceNote(null).includes("entered by your provider")
+    );
+    {
+      const glance = caseAtAGlance(
+        { id: CASE_ID, status: "filed", forms: ["I-130"], pathfinderRoute: null, createdAt: "", updatedAt: "" },
+        [],
+        [],
+        "en",
+        { status: "Case Approval Was Affirmed", at: "2026-12-03T00:00:00Z", source: "uscis_sandbox" }
+      );
+      check(
+        "caseAtAGlance carries the sandbox source through to the payload",
+        glance.recordedAgencyStatusSource === "uscis_sandbox" &&
+          glance.recordedAgencyStatus === "Case Approval Was Affirmed"
+      );
+    }
+    check(
+      "TodayHome renders the source note instead of the hardcoded letter suffix",
+      todayHomeSrc.includes("agencyStatusSourceNote(c.recordedAgencyStatusSource)") &&
+        !todayHomeSrc.includes("entered by your provider from a USCIS or NVC letter, not a live lookup.")
+    );
+    // 8k. Sign-out can never hang the UI: the global sign-out races
+    // a timer, falls back to a local sign-out, and always navigates.
+    check(
+      "PortalShell sign-out races the global sign-out against a timer",
+      shellSrc.includes("Promise.race([") && shellSrc.includes("setTimeout(resolve, 5000)")
+    );
+    check(
+      "PortalShell sign-out falls back to local scope and always navigates",
+      shellSrc.includes('signOut({ scope: "local" })') &&
+        shellSrc.includes('router.replace("/login")')
     );
   }
 

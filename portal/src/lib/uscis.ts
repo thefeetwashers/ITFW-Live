@@ -362,6 +362,87 @@ export async function getUscisAccessToken(
 }
 
 // ---------------------------------------------------------------------------
+// Sanitising USCIS text for display + storage (Dec 3, 2026 —
+// case-status SAVE fix). The Sandbox API's English description for
+// the documented receipt contains a real HTML anchor (the
+// address-change link, uscis.gov/addresschange). Raw API text must
+// NEVER be rendered as HTML and never be stored/emailed with tags
+// in it: React escapes it, so the panel showed the literal
+// `<a href="...">` markup as text. These helpers are pure (no env,
+// no network) so the smoke test can drive them directly.
+// ---------------------------------------------------------------------------
+
+/** USCIS-owned hosts a link in API text is allowed to point at.
+ *  Anything else is rendered as plain text only, never as a link. */
+const USCIS_LINK_HOSTS = new Set([
+  "www.uscis.gov",
+  "uscis.gov",
+  "egov.uscis.gov",
+]);
+
+export interface UscisTextLink {
+  label: string;
+  url: string;
+}
+
+/**
+ * Plain-text version of USCIS API text. `<a href="URL">label</a>`
+ * becomes `label (URL)` (the address stays visible and copyable);
+ * every other tag is dropped, keeping its text; common entities are
+ * decoded AFTER the tags are gone, so decoded `<` / `>` can only
+ * ever appear as literal text, never as markup. Returns null for
+ * null input. Never throws on odd input.
+ */
+export function sanitizeUscisText(value: string | null): string | null {
+  if (value === null) return null;
+  let out = value.replace(
+    /<a\s[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)<\/a\s*>/gi,
+    (_m, href: string, label: string) => {
+      const cleanLabel = (label ?? "").replace(/<[^>]*>/g, "").trim();
+      const cleanHref = (href ?? "").trim();
+      if (!cleanHref) return cleanLabel;
+      return cleanLabel ? `${cleanLabel} (${cleanHref})` : cleanHref;
+    }
+  );
+  out = out.replace(/<[^>]*>/g, "");
+  out = out
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'");
+  out = out.replace(/\s+/g, " ").trim();
+  return out;
+}
+
+/**
+ * Real links to render as anchors under sanitised USCIS text:
+ * only `<a href>` tags whose host is a USCIS-owned host (above).
+ * Anything else — other hosts, bare URLs, malformed hrefs — is
+ * ignored here (bare URLs stay visible as plain text after
+ * sanitising). Deduplicated by URL, in first-seen order.
+ */
+export function extractUscisGovLinks(value: string | null): UscisTextLink[] {
+  if (!value) return [];
+  const links: UscisTextLink[] = [];
+  const re = /<a\s[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)<\/a\s*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(value)) !== null) {
+    const href = (m[1] ?? "").trim();
+    let host = "";
+    try {
+      host = new URL(href).hostname.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (!USCIS_LINK_HOSTS.has(host)) continue;
+    const label = (m[2] ?? "").replace(/<[^>]*>/g, "").trim() || href;
+    if (!links.some((l) => l.url === href)) links.push({ label, url: href });
+  }
+  return links;
+}
+
+// ---------------------------------------------------------------------------
 // Case status
 // ---------------------------------------------------------------------------
 

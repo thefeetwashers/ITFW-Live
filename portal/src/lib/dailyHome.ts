@@ -120,6 +120,12 @@ export interface CaseAtAGlance {
    *  live lookup. Null when nothing was ever recorded. */
   recordedAgencyStatus: string | null;
   recordedAgencyStatusAt: string | null;
+  /** How the recorded agency status got there (migration 0043).
+   *  "uscis_sandbox" = mock data from the USCIS test system;
+   *  "manual_entry" (or null, for rows written before 0043) =
+   *  entered by the provider from a USCIS/NVC letter. The UI must
+   *  never describe a sandbox check as a letter. */
+  recordedAgencyStatusSource: string | null;
   /** Next step for THIS case, from the existing engine. Null when the
    *  route was never set — the engine says so itself. */
   nextStep: NextStep;
@@ -139,6 +145,18 @@ const CASE_STATUS_LABELS: Record<string, string> = {
   closed: "Closed",
 };
 
+/** Honest source note for a recorded agency status (Dec 3, 2026,
+ *  case-status SAVE fix). A sandbox-checked status is MOCK data from
+ *  the USCIS test system — it must never carry the "entered by your
+ *  provider from a USCIS or NVC letter" suffix, which describes
+ *  manual entry only. */
+export function agencyStatusSourceNote(source: string | null | undefined): string {
+  if (source === "uscis_sandbox") {
+    return "Sandbox — mock data from the USCIS test system, not a live lookup.";
+  }
+  return "entered by your provider from a USCIS or NVC letter, not a live lookup.";
+}
+
 /** One case, at a glance. The next step comes from deriveNextStep with
  *  the case's real route and its real blocking items (passed in by the
  *  API route from the documents table). No blocking items known means
@@ -149,7 +167,7 @@ export function caseAtAGlance(
   lifecycleRows: LifecycleRow[],
   blockingLabels: string[],
   language: "en" | "es" | "ht" | "fr" | "pt" = "en",
-  agencyStatus?: { status: string; at: string } | null
+  agencyStatus?: { status: string; at: string; source?: string | null } | null
 ): CaseAtAGlance {
   const route = parsePathfinderRoute(row.pathfinderRoute);
   const current = lifecycleRows.find((r) => r.caseId === row.id && r.isCurrent);
@@ -182,6 +200,7 @@ export function caseAtAGlance(
     stageLabel,
     recordedAgencyStatus: agencyStatus?.status ?? null,
     recordedAgencyStatusAt: agencyStatus?.at ?? null,
+    recordedAgencyStatusSource: agencyStatus?.source ?? null,
     nextStep,
   };
 }

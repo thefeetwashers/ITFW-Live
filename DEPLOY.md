@@ -586,6 +586,8 @@ public Stripe Price IDs (no secrets).
   which triggers a fresh automatic Production deployment with the saved
   `static-site/` setting.
 
+- Dec 3, 2026 push (this commit): the 'Example — what 100 DIY clients can become' money-ladder block ($17,812) was removed from the public static site in all 4 spots; it now lives only in the portal at `/admin/money-ladder` behind the server-gated admin login — see `portal/docs/money-ladder-privacy-2026-12-03.md`.
+
 ## 7. Open gaps (with reason)
 
 - **Portal not deployed; env vars not in Vercel; Stripe keys + webhook
@@ -1772,3 +1774,80 @@ receipt shows the API error message. Production access is a USCIS
 gate, not a switch: 5+ days of sandbox traffic + affidavit +
 live demo (slots booked through April 2027, next available May
 2027) — see the plan §3/§6.
+
+## §24 Case-status SAVE fix — the save wrote nothing (Dec 3, 2026)
+
+Report: `portal/docs/case-status-save-fix-2026-12-03.md`. Manifest:
+`~/workspace/itfw-case-status-save-fix-push-manifest.txt` (11 paths).
+Pushed in the same commit as the money-ladder privacy build (see the
+Git-connect note above); no migration.
+
+Live evidence (browser re-test Dec 3, 2026, 1:48–2:09 PM EST,
+deployment `3EhMXwWdNeSTNA9dtUhYJuVZDoLc` on `f2ae830f`): Step 4
+PASSED — the mounted panel's "Check live (sandbox)" with receipt
+EAC9999103402 returned the mock I-130 result, correctly labelled
+"Sandbox — mock data from the USCIS test system. Not a live lookup."
+Step 5 FAILED — "Save this sandbox status" reported "Saved to case
+filed, stage 5" but wrote NOTHING: RLS violations on `case_watch`,
+`messages`, `case_lifecycle`, `case_agency_numbers` and
+`notification_logs`, plus "Email: not_configured — No email address
+on file for the client." Supabase confirmed `case_watch` EMPTY (0
+rows for case `8459dcf1`) and the `cases` row UNTOUCHED (status
+still `intake`, `updated_at` = `created_at`). Step 6 FAILED — the
+client portal showed no sandbox status, `/today` said "No stage
+recorded yet", no notification email. Two smaller bugs in the same
+run: the address-change link in the USCIS status text rendered as
+literal HTML instead of a link, and portal sign-out hung on
+"Signing out…" for ~20 seconds.
+
+Root causes (verified in code): (1) POST `/api/case-status` did
+ALL writes with the anon client `getSupabase()` — no session, so
+`auth.uid()` is NULL and every RLS policy keyed on
+`current_account_id()` fails; UPDATEs that match zero rows under
+RLS return SUCCESS with no error, which is why "case yes" was
+false. The route's header claim that writes "stay on the anon
+client (same pattern as /api/dashboard-email)" was FALSE —
+`/api/dashboard-email` uses `serviceClient()` for all DB access.
+The sibling draft-email route had the identical defect. (2) The
+client-email lookup used the same anon client, so it found 0 rows
+for a client whose email IS in `accounts.email`. (3) Dishonest
+reporting: the route answered `ok: true` + HTTP 200
+unconditionally, and the panel let a 500 *with* deliveries fall
+through to the "Saved" box. (4) The USCIS Sandbox text contains a
+real HTML anchor; the panel rendered it as escaped JSX text.
+(5) `PortalShell` sign-out awaited the global sign-out POST with
+no timeout.
+
+What changed (11 files, no migration): every DB access in POST
+`/api/case-status` and POST `/api/case-status/draft-email` now
+runs through `serviceClient()`; participation is still enforced in
+code first (`resolveDiyCaller` + `myCasesScope`) — the service key
+bypasses RLS, so the code gate is what stops a stranger writing to
+a case they do not participate in. Every write is VERIFIED by a
+returned row (`.select()` after update/upsert/insert; a flag is set
+only when the row comes back with the expected values);
+`case_watch` upserts on the real unique constraint
+(`case_id,receipt_number`, migration 0001 line 316). The route
+returns an honest 500 when a core write fails (partial deliveries
+are reported per table, never as "Saved"). USCIS status text is
+sanitised so the address-change link renders as a link. `/today`
+plumbing carries the sandbox source through to the payload instead
+of a hardcoded suffix. `PortalShell` sign-out races the global
+sign-out against a 5-second timer, falls back to local scope, and
+always navigates.
+
+Verified Dec 3, 2026 (combined tree, both builds): `npx tsc
+--noEmit` 0 errors; `npm run build` exit 0;
+`scripts/smoke-status-sync.ts` **107/107** (includes the new save,
+sanitising, /today-source, and sign-out checks);
+`scripts/smoke-founder-routing-admin.ts` 75/75;
+`scripts/smoke-founder-routing-static.ts` 14/14; locked prices
+still 132. No live USCIS call was made, no Supabase data touched.
+
+Live re-test (separate job, after deploy): same dummies + case
+`8459dcf1`, receipt EAC9999103402 — save must write a `case_watch`
+row with `uscis_status_source = 'uscis_sandbox'` + `uscis_checked_at`
+set, the client portal must show it labelled sandbox/mock, and the
+notification email must name the sandbox source. Negative check (b)
+("Case not found" for a case the preparer does not participate in)
+still needs a live proof path — see the report.

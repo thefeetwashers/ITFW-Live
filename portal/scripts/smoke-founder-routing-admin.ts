@@ -58,6 +58,7 @@ import { LOCKED_STRIPE_PRICE_COUNT } from "../src/lib/stripePrices";
 import {
   buildVerificationUpdate,
   decideVerification,
+  getMoneyLadderExample,
   listAdminClients,
   listAdminPayments,
   listVerificationQueue,
@@ -65,8 +66,10 @@ import {
   type AdminClient,
   type AdminCaller,
   type DbResult,
+  type MoneyLadderExample,
 } from "../src/lib/adminVerifications";
 import { GET as verificationsGet, POST as verificationsPost } from "../src/app/api/admin/verifications/route";
+import { GET as moneyLadderGet } from "../src/app/api/admin/money-ladder/route";
 import { GET as myCasesGet } from "../src/app/api/my-cases/route";
 import { GET as meGet } from "../src/app/api/me/route";
 
@@ -211,6 +214,7 @@ const NOW = "2026-12-03T16:00:00.000Z";
 
 const adminCaller: AdminCaller = { accountId: ADMIN_ID, role: "admin" };
 const preparerCaller: AdminCaller = { accountId: PREPARER_ID, role: "preparer" };
+const clientCaller: AdminCaller = { accountId: CLIENT_ID, role: "client" };
 
 function baseStore(): Record<string, Row[]> {
   return {
@@ -541,6 +545,8 @@ async function main() {
     const noAuthReq = new Request("http://localhost/api/admin/verifications");
     const res501 = await verificationsGet(noAuthReq);
     check("GET /api/admin/verifications with Supabase unconfigured -> 501", res501.status === 501);
+    const ladder501 = await moneyLadderGet(noAuthReq);
+    check("GET /api/admin/money-ladder with Supabase unconfigured -> 501", ladder501.status === 501);
     const post501 = await verificationsPost(
       new Request("http://localhost/api/admin/verifications", {
         method: "POST",
@@ -575,6 +581,95 @@ async function main() {
   // 8) Locked prices untouched.
   console.log("locked prices");
   check("LOCKED_STRIPE_PRICE_COUNT is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
+
+  // 9) Money Ladder example — admin only, served from the server.
+  // The example was removed from the public static site on Dec 3,
+  // 2026; only the admin login may see it, at /admin/money-ladder,
+  // fetched from GET /api/admin/money-ladder after the server gate.
+  console.log("money ladder example: admin-only gate");
+  {
+    // Lib level: the gate is EXECUTED with fake callers.
+    const admin = getMoneyLadderExample(adminCaller);
+    check("admin money-ladder -> 200", admin.status === 200);
+    const ex = (admin.body as { ok: boolean; example?: MoneyLadderExample })
+      .example;
+    check(
+      "admin money-ladder returns the four ladder rows with the locked figures",
+      !!ex &&
+        ex.rows.length === 4 &&
+        ex.rows[0].total === "$2,500" &&
+        ex.rows[1].total === "+$2,970" &&
+        ex.rows[2].total === "+$2,352" &&
+        ex.rows[3].total === "+$9,990" &&
+        ex.total === "$17,812 — not $2,500"
+    );
+    check(
+      "admin money-ladder example is labelled example, not a promise, not real records",
+      !!ex &&
+        ex.disclaimer.includes("not a promise and not a guarantee") &&
+        ex.notRealRecordsNote.includes("not real revenue")
+    );
+    const prepBlocked = getMoneyLadderExample(preparerCaller);
+    check("preparer money-ladder -> 403", prepBlocked.status === 403);
+    check(
+      "preparer money-ladder body carries no example",
+      !("example" in prepBlocked.body)
+    );
+    const clientBlocked = getMoneyLadderExample(clientCaller);
+    check("client money-ladder -> 403", clientBlocked.status === 403);
+    check(
+      "client money-ladder body carries no example",
+      !("example" in clientBlocked.body)
+    );
+    const anonBlocked = getMoneyLadderExample(null);
+    check("signed-out money-ladder -> 401", anonBlocked.status === 401);
+    // Route level: no token / garbage token -> 401 (fake env is set
+    // by section 7, so the token check fails offline, before any
+    // read — same pattern as the verifications route checks).
+    const noToken = new Request("http://localhost/api/admin/money-ladder");
+    const res401 = await moneyLadderGet(noToken);
+    check("GET /api/admin/money-ladder with no token -> 401", res401.status === 401);
+    const garbage = new Request("http://localhost/api/admin/money-ladder", {
+      headers: { Authorization: "Bearer <redacted>" },
+    });
+    const res401b = await moneyLadderGet(garbage);
+    check(
+      "GET /api/admin/money-ladder with a garbage token -> 401",
+      res401b.status === 401
+    );
+    // The page never holds the example: it fetches it, and its source
+    // contains no example figure — nothing leaks through the bundle.
+    const pageSrc = file("../src/app/admin/money-ladder/page.tsx");
+    check(
+      "money-ladder page fetches the example from the API route",
+      pageSrc.includes('fetch("/api/admin/money-ladder"')
+    );
+    check(
+      "money-ladder page source holds no example figure",
+      !pageSrc.includes("17,812") &&
+        !pageSrc.includes("$2,970") &&
+        !pageSrc.includes("$2,352") &&
+        !pageSrc.includes("$9,990")
+    );
+    check(
+      "money-ladder page imports the example type only, never the data",
+      pageSrc.includes("import type { MoneyLadderExample }") &&
+        !pageSrc.includes("getMoneyLadderExample")
+    );
+    // The public static site no longer contains the example at all,
+    // but keeps the honest-earnings list that follows it.
+    const staticSite = file("../../static-site/index.html");
+    check(
+      "public static site has no money-ladder example",
+      !staticSite.includes("what 100 DIY clients can become") &&
+        !staticSite.includes("17,812") &&
+        !staticSite.includes("laddertable")
+    );
+    check(
+      "public static site keeps the honest-earnings list",
+      staticSite.includes("Every honest way this platform earns")
+    );
+  }
 
   console.log(`\n${passed} checks passed.`);
 }

@@ -16,6 +16,19 @@
 // sandbox status", which saves the checked status with the
 // uscis_sandbox source label. Nothing here is a live USCIS lookup.
 //
+// SAVE-FIX Dec 3, 2026: the save route used to answer ok:true /
+// 200 even when every write failed under RLS, and this panel
+// rendered "Saved" for a save that wrote nothing. The route now
+// answers ok:false + 500 with the failing table named, and
+// saveStatus treats any non-ok response or ok:false body as an
+// error — the result box is never set on failure. The "Stored:"
+// line now reads the route's VERIFIED flags (a flag is true only
+// when the write returned a row), and the stage is labelled as
+// saved to the case history, because the cases table has no stage
+// column. The sandbox API text is sanitised server-side (its HTML
+// anchor is returned separately as links, rendered as real
+// anchors here) — raw API text is never rendered as HTML.
+//
 // HONEST LABELS (shown in the UI, do not remove):
 //   * A manually-entered status / receipt number is NOT a live USCIS
 //     lookup — USCIS live status needs a Production key, not connected.
@@ -63,6 +76,10 @@ interface SandboxCheckResult {
   modifiedDate: string | null;
   currentStatusTextEn: string | null;
   currentStatusDescEn: string | null;
+  // USCIS-owned links found in the API text (uscis.gov only) — the
+  // API text itself is returned sanitised (no HTML), so links are
+  // rendered from this list as real anchors.
+  links?: { label: string; url: string }[] | null;
   explanation: {
     known: boolean;
     plainEnglish: string;
@@ -173,8 +190,21 @@ export default function CaseStatusSync({
         }),
       });
       const data = (await res.json()) as CaseStatusSyncResponse & { error?: string };
-      if (!res.ok && !data.deliveries) {
-        setError(data.error ?? "Case-status sync failed.");
+      // SAVE-FIX Dec 3, 2026: the route now answers ok:false + 500
+      // when a core write failed. The old check (`!res.ok &&
+      // !data.deliveries`) was WRONG here — a 500 WITH deliveries
+      // fell through to setResult(data) and the panel rendered the
+      // "Saved" box for a save that did not persist. Any non-ok
+      // response, or any ok:false body, is an error: show the
+      // route's own error (it names the failing table) and NEVER
+      // set the result.
+      if (!res.ok || !data.ok) {
+        setResult(null);
+        setError(
+          data.error ??
+            data.warnings?.[0] ??
+            "The update could not be saved — nothing was stored and nothing was sent."
+        );
         return;
       }
       setResult(data);
@@ -346,6 +376,11 @@ export default function CaseStatusSync({
               <option key={s.n} value={s.n}>{s.label}</option>
             ))}
           </select>
+          <span className="mt-1 block text-xs text-slate-500">
+            The stage is saved to the case history when you save — the
+            case itself has no stage field, so a stage shown here is
+            only a choice until the save succeeds.
+          </span>
         </label>
         {lifecycleStage === 5 && (
           <label className="block text-sm">
@@ -428,6 +463,23 @@ export default function CaseStatusSync({
               {sandboxResult.currentStatusDescEn && (
                 <p className="text-slate-600">{sandboxResult.currentStatusDescEn}</p>
               )}
+              {sandboxResult.links && sandboxResult.links.length > 0 && (
+                <p className="text-slate-600">
+                  {sandboxResult.links.map((l, i) => (
+                    <span key={l.url}>
+                      {i > 0 ? " · " : ""}
+                      <a
+                        className="text-slate-900 underline"
+                        href={l.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {l.label}
+                      </a>
+                    </span>
+                  ))}
+                </p>
+              )}
               <p className="text-slate-600">{sandboxResult.explanation.plainEnglish}</p>
               <p className="text-slate-600">{sandboxResult.explanation.nextStep}</p>
               {(sandboxResult.submittedDate || sandboxResult.modifiedDate) && (
@@ -465,13 +517,13 @@ export default function CaseStatusSync({
         {result && (
           <div className="rounded border border-slate-200 bg-slate-50 p-3">
             <p className="text-sm">
-              Saved to case <strong>{result.caseStatus ?? "—"}</strong>
-              {result.lifecycleStage ? `, stage ${result.lifecycleStage}` : ""}.
-              Stored: case {result.stored.caseUpdated ? "yes" : "no"}, lifecycle{" "}
-              {result.stored.lifecycleRow ? "yes" : "no"}, receipt{" "}
-              {result.stored.receiptRecorded ? "yes" : "not given"}, in-app{" "}
-              {result.stored.inAppMessage ? "yes" : "no"}, email log{" "}
-              {result.stored.emailLog ? "yes" : "no"}.
+              Saved — case status <strong>{result.caseStatus ?? "unchanged"}</strong>
+              {result.lifecycleStage ? `, stage ${result.lifecycleStage} (in the case history)` : ""}.
+              Stored: case row {result.stored.caseUpdated ? "updated" : "unchanged"}, history row{" "}
+              {result.stored.lifecycleRow ? "written" : "not written"}, receipt{" "}
+              {result.stored.receiptRecorded ? "recorded" : "not given"}, in-app message{" "}
+              {result.stored.inAppMessage ? "sent" : "not sent"}, email log{" "}
+              {result.stored.emailLog ? "written" : "not written"}.
             </p>
             <DeliveryList deliveries={result.deliveries} />
             {result.warnings.map((w) => (

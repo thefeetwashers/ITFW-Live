@@ -53,11 +53,36 @@ export default function PortalShell({
   // Sign out (Nov 30, 2026 fix): the user menu used to be a dead
   // button with no sign-out option. It now opens a menu with Sign
   // out, which clears the Supabase session and returns to /login.
+  //
+  // SIGN-OUT HANG FIX (Dec 3, 2026, case-status SAVE fix): the old
+  // code did `await sb.auth.signOut()` with no timeout — the global
+  // sign-out POST to the Auth server can stall (live: ~20s on
+  // "Signing out…" before completing), and nothing ever navigated
+  // until it resolved. Now the global sign-out races a 5s timer;
+  // on timeout it falls back to a local-scope sign-out (clears the
+  // browser session without the server round-trip) and ALWAYS
+  // navigates to /login — the user is never stuck on the button.
   const signOut = async () => {
     setSigningOut(true);
     const sb = getSupabase();
     if (sb) {
-      await sb.auth.signOut();
+      try {
+        await Promise.race([
+          sb.auth.signOut(),
+          new Promise((resolve) => setTimeout(resolve, 5000)),
+        ]);
+      } catch {
+        // Global sign-out failed — fall through to local below.
+      }
+      // If the session is still there (global sign-out timed out or
+      // failed), clear it locally so the user is signed out for
+      // real on this device.
+      try {
+        const { data } = await sb.auth.getSession();
+        if (data.session) await sb.auth.signOut({ scope: "local" });
+      } catch {
+        // Local sign-out is best-effort; navigation still happens.
+      }
     }
     router.replace("/login");
   };

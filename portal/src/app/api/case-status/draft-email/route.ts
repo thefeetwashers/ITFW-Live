@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { getSupabase } from "@/lib/supabase";
 import { resolveDiyCaller } from "@/lib/diy";
 import { myCasesScope } from "@/lib/caseReadiness";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
@@ -62,12 +61,16 @@ const SENSITIVE_FIELDS = ["aNumber", "a_number", "alienRegistrationNumber", "ssn
 
 const LANGUAGE_CODES: readonly LanguageCode[] = ["en", "es", "ht", "fr", "pt", "zh", "ar"];
 
-// Service-role DB client (server-only), for the case + role reads:
-// the case + participation reads must see the real rows regardless
-// of RLS. The WRITES below stay on the anon client (getSupabase)
-// exactly as /api/case-status does — only the caller verification +
-// participation decision + reads are new. (Same pattern as
-// /api/dashboard-email and /api/case-status.)
+// Service-role DB client (server-only). EVERY database access in
+// this route — reads AND writes — runs through it. (Dec 3, 2026,
+// case-status SAVE fix: the header used to say writes stay on the
+// anon client "exactly as /api/case-status does" — that was the
+// same defect. The anon client has no session in a server route,
+// so auth.uid() is NULL, every RLS policy keyed on
+// current_account_id() fails, INSERTs fail hard with RLS
+// violations and UPDATEs silently match zero rows. The service key
+// bypasses RLS, so participation is enforced in CODE first —
+// resolveDiyCaller + myCasesScope, below.)
 function serviceClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -137,28 +140,30 @@ export async function POST(req: Request) {
       ? (body.language as LanguageCode)
       : "en";
 
-  const supabase = getSupabase();
-  if (!supabase) {
+  // Service-role client for EVERYTHING below (see header): the
+  // anon client with no session sees zero rows under RLS and cannot
+  // write at all. resolveDiyCaller already requires the service
+  // key, so this is defensive only — a missing key is a 501, never
+  // a silent no-op write.
+  const admin = serviceClient();
+  if (!admin) {
     return NextResponse.json(
       {
         ok: false,
         caseId,
         templateId,
         deliveries: [
-          { channel: "portal_chat", status: "not_configured", detail: "Supabase is not connected — the draft cannot be stored in the thread." },
-          { channel: "email", status: "not_configured", detail: "Supabase is not connected — the client could not be loaded." },
+          { channel: "portal_chat", status: "not_configured", detail: "The server database key is not set — the draft cannot be stored in the thread." },
+          { channel: "email", status: "not_configured", detail: "The server database key is not set — the client could not be loaded." },
         ] satisfies ChannelDelivery[],
-        error: "Drafted email not configured — Supabase is not connected. Nothing was stored and nothing was sent.",
+        error: "Drafted email not configured — the server database key (SUPABASE_SERVICE_ROLE_KEY) is not set. Nothing was stored and nothing was sent.",
       },
       { status: 501 }
     );
   }
-  // Load the case with the service client — the anon client with no
-  // session sees zero rows under RLS (see header). A missing case, a
-  // client, or a stranger all get the same "Case not found" (never a
-  // leak that the case exists).
-  const admin = serviceClient();
-  const caseReader = admin ?? supabase;
+  // Load the case — a missing case, a client, or a stranger all get
+  // the same "Case not found" (never a leak that the case exists).
+  const caseReader = admin;
   const { data: caseRow, error: caseError } = await caseReader
     .from("cases")
     .select("id, client_id, forms, assigned_provider_id")
@@ -248,7 +253,7 @@ export async function POST(req: Request) {
   // messages table always has a real sender now (the old "no
   // professionalId given" branch is gone with the hardening).
   {
-    const inApp = await insertCaseThreadMessage(supabase, {
+    const inApp = await insertCaseThreadMessage(admin, {
       caseId,
       senderId: professionalId,
       senderRole: actorRole,
@@ -287,25 +292,32 @@ export async function POST(req: Request) {
   }
   deliveries.push({ channel: "email", status: emailStatus, detail: emailDetail });
   if (messageId) {
-    await recordEmailSend(supabase, {
+    await recordEmailSend(admin, {
       messageId,
       status: emailStatus,
       providerMessageId: sesMessageId,
       errorMessage: emailStatus === "sent" ? null : emailDetail,
     });
   }
-  const { error: logError } = await supabase.from("notification_logs").insert({
-    case_id: caseId,
-    recipient_account_id: clientId,
-    channel: "email",
-    stage_key: `draft_email:${templateId}`,
-    language: draft.language,
-    status: emailStatus,
-    sent_at: emailStatus === "sent" ? new Date().toISOString() : null,
-  });
-  if (logError) warnings.push(`Email delivery could not be logged to notification_logs: ${logError.message}`);
+  // VERIFIED by the returned row (Dec 3, 2026, case-status SAVE
+  // fix): this insert is part of the delivery — the client's
+  // notification inbox reads these rows.
+  const { data: draftLogRow, error: logError } = await admin
+    .from("notification_logs")
+    .insert({
+      case_id: caseId,
+      recipient_account_id: clientId,
+      channel: "email",
+      stage_key: `draft_email:${templateId}`,
+      language: draft.language,
+      status: emailStatus,
+      sent_at: emailStatus === "sent" ? new Date().toISOString() : null,
+    })
+    .select("id")
+    .single();
+  if (logError || !draftLogRow?.id) warnings.push(`Email delivery could not be logged to notification_logs: ${logError?.message ?? "insert returned no row"}`);
   try {
-    await supabase.from("audit_log").insert({
+    await admin.from("audit_log").insert({
       actor_id: professionalId,
       actor_role: actorRole,
       action: "draft_email_sent",
@@ -325,18 +337,26 @@ export async function POST(req: Request) {
     // Audit logging is best-effort.
   }
 
-  return NextResponse.json({
-    ok: true,
-    caseId,
-    clientId,
-    templateId,
-    subject,
-    attorneyReviewLabel: draft.attorneyReviewLabel,
-    translationNote: draft.translationNote,
-    deliveries,
-    warnings,
-    ...(deliveries.some((d) => d.status === "sent")
-      ? {}
-      : { error: "Nothing was delivered — see deliveries for the per-channel reason." }),
-  });
+  // HONEST RESPONSE (Dec 3, 2026, case-status SAVE fix): when
+  // NOTHING was delivered (in-app message failed AND no email was
+  // sent), the draft did not land anywhere — ok:false + 500, never
+  // an ok:true with an error footnote the panel may not surface.
+  const anythingDelivered = deliveries.some((d) => d.status === "sent");
+  return NextResponse.json(
+    {
+      ok: anythingDelivered,
+      caseId,
+      clientId,
+      templateId,
+      subject,
+      attorneyReviewLabel: draft.attorneyReviewLabel,
+      translationNote: draft.translationNote,
+      deliveries,
+      warnings,
+      ...(anythingDelivered
+        ? {}
+        : { error: "Nothing was delivered — see deliveries for the per-channel reason." }),
+    },
+    { status: anythingDelivered ? 200 : 500 }
+  );
 }

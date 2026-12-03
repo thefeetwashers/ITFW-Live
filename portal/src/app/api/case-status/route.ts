@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { getSupabase } from "@/lib/supabase";
 import { resolveDiyCaller } from "@/lib/diy";
 import { myCasesScope } from "@/lib/caseReadiness";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
@@ -87,11 +86,29 @@ function bad(message: string, status = 400) {
   return NextResponse.json({ ok: false, error: message }, { status });
 }
 
-// Service-role DB client (server-only), for the participation check:
-// the case + role reads must see the real rows regardless of RLS.
-// The WRITES below stay on the anon client (getSupabase) exactly as
-// before — only the caller verification + participation decision are
-// new. (Same pattern as /api/dashboard-email and /api/my-cases.)
+// Service-role DB client (server-only). EVERY database access in
+// this route — reads AND writes — runs through it.
+//
+// WHY (Dec 3, 2026, case-status SAVE fix — the USCIS sandbox build
+// claimed "reads/writes moved to the service-role client", but only
+// the case + role reads had moved; the writes stayed on the anon
+// client, and the comment below used to say so): getSupabase() is
+// an ANON client with NO session in a server route, so auth.uid()
+// is NULL and public.current_account_id() is NULL, and every RLS
+// policy keyed on it fails. INSERTs fail hard with "new row
+// violates row-level security policy" (case_watch, messages,
+// case_lifecycle, case_agency_numbers, notification_logs — all five
+// failed live Dec 3, 2026). UPDATEs are worse: an UPDATE that
+// matches zero rows under RLS returns SUCCESS with no error, so
+// the route reported "case yes" while the cases row was untouched.
+// The client accounts read failed the same way (accounts_select_own
+// needs id = current_account_id()), so the route reported "No email
+// address on file" for a client whose email IS in accounts.email.
+// The fix is the real /api/dashboard-email pattern (service client
+// for everything) with participation enforced in CODE first
+// (resolveDiyCaller + myCasesScope, below) — the service key
+// bypasses RLS, so the code gate is what stops a stranger writing
+// to a case they do not participate in.
 function serviceClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -195,11 +212,16 @@ export async function POST(req: Request) {
     );
   }
 
-  const supabase = getSupabase();
-  if (!supabase) {
+  // Service-role client for EVERYTHING below (see header): the
+  // anon client with no session sees zero rows under RLS and cannot
+  // write at all. resolveDiyCaller already requires the service
+  // key, so this is defensive only — a missing key is a 501, never
+  // a silent no-op write.
+  const admin = serviceClient();
+  if (!admin) {
     const deliveries: ChannelDelivery[] = [
-      { channel: "portal_chat", status: "not_configured", detail: "Portal Chat not configured — Supabase is not connected, so the update cannot be stored or shown in the client portal. Nothing was sent." },
-      { channel: "email", status: "not_configured", detail: "Email not configured — Supabase is not connected, so the client could not be loaded. Nothing was sent." },
+      { channel: "portal_chat", status: "not_configured", detail: "Portal Chat not configured — the server database key is not set, so the update cannot be stored or shown in the client portal. Nothing was sent." },
+      { channel: "email", status: "not_configured", detail: "Email not configured — the server database key is not set, so the client could not be loaded. Nothing was sent." },
     ];
     return NextResponse.json(
       {
@@ -213,18 +235,17 @@ export async function POST(req: Request) {
         deliveries,
         stored: { caseUpdated: false, lifecycleRow: false, receiptRecorded: false, inAppMessage: false, emailLog: false },
         warnings,
-        error: "Case-status sync not configured — Supabase is not connected. Nothing was stored and nothing was sent.",
+        error: "Case-status sync not configured — the server database key (SUPABASE_SERVICE_ROLE_KEY) is not set. Nothing was stored and nothing was sent.",
       } satisfies CaseStatusSyncResponse,
       { status: 501 }
     );
   }
 
-  // Load the case with the service client — this is what links the
-  // update to the client account, and what the participation decision
-  // reads. A missing case, a client, or a stranger all get the same
-  // "Case not found" (never a leak that the case exists).
-  const admin = serviceClient();
-  const caseReader = admin ?? supabase;
+  // Load the case — this is what links the update to the client
+  // account, and what the participation decision reads. A missing
+  // case, a client, or a stranger all get the same "Case not found"
+  // (never a leak that the case exists).
+  const caseReader = admin;
   const { data: caseRow, error: caseError } = await caseReader
     .from("cases")
     .select("id, client_id, forms, status, assigned_provider_id")
@@ -260,7 +281,11 @@ export async function POST(req: Request) {
   const formLabel = formCode ?? forms[0] ?? "Immigration with NIPTEI";
 
   // Load the client account for the email + greeting (first name only).
-  const { data: client } = await supabase
+  // Service client: the anon read matched zero rows under RLS
+  // (accounts_select_own needs id = current_account_id()), which is
+  // why the route used to report "No email address on file" for a
+  // client whose email IS in accounts.email.
+  const { data: client } = await admin
     .from("accounts")
     .select("full_name, email, preferred_language, notification_preference")
     .eq("id", clientId)
@@ -278,36 +303,63 @@ export async function POST(req: Request) {
     inAppMessage: false,
     emailLog: false,
   };
+  // Core-write failures: any entry here means the save did NOT
+  // fully persist, so the route answers ok:false + 500 (never a
+  // "Saved" claim). Email send failures are NOT core — a stored
+  // update with a failed email is still saved, and the delivery
+  // list says so honestly.
+  const coreErrors: string[] = [];
   const deliveries: ChannelDelivery[] = [];
 
   // (i) cases.status — explicit status wins, else the stage mapping.
+  // VERIFIED, not assumed: an UPDATE that matches zero rows under
+  // RLS returns success with no error, so "no error" used to mean
+  // "updated" while the row was untouched. The update selects the
+  // row back and the flag is set only when the returned status is
+  // the new one.
   const nextStatus = resolvedStatus ?? (caseRow.status as CaseStatusEnum);
   if (resolvedStatus) {
-    const { error } = await supabase
+    const { data: updatedRows, error } = await admin
       .from("cases")
       .update({ status: resolvedStatus })
-      .eq("id", caseId);
-    if (error) warnings.push(`Case status could not be updated: ${error.message}`);
-    else stored.caseUpdated = true;
+      .eq("id", caseId)
+      .select("id,status");
+    const updatedRow = (updatedRows as { id: string; status: string }[] | null)?.[0];
+    if (error) {
+      const msg = `Case status could not be updated: ${error.message}`;
+      warnings.push(msg);
+      coreErrors.push(msg);
+    } else if (!updatedRow || updatedRow.status !== resolvedStatus) {
+      const msg = "Case status could not be updated — the case row was not changed.";
+      warnings.push(msg);
+      coreErrors.push(msg);
+    } else stored.caseUpdated = true;
   }
 
   // (i) case_lifecycle — flip the old current row, insert the new one.
   const stageForLifecycle =
     resolvedStage ?? lifecycleStageForCaseStatus(nextStatus);
-  const { error: flipError } = await supabase
+  const { error: flipError } = await admin
     .from("case_lifecycle")
     .update({ is_current: false })
     .eq("case_id", caseId)
     .eq("is_current", true);
   if (flipError) warnings.push(`Previous lifecycle row could not be closed: ${flipError.message}`);
-  const { error: lifecycleError } = await supabase.from("case_lifecycle").insert({
-    case_id: caseId,
-    stage: stageForLifecycle,
-    sub_stage: stageForLifecycle === 5 ? stage5SubStage : null,
-    stage_changed_by: changedBy ?? null,
-  });
-  if (lifecycleError) warnings.push(`Lifecycle history could not be written: ${lifecycleError.message}`);
-  else stored.lifecycleRow = true;
+  const { data: lifecycleRow, error: lifecycleError } = await admin
+    .from("case_lifecycle")
+    .insert({
+      case_id: caseId,
+      stage: stageForLifecycle,
+      sub_stage: stageForLifecycle === 5 ? stage5SubStage : null,
+      stage_changed_by: changedBy ?? null,
+    })
+    .select("id")
+    .single();
+  if (lifecycleError || !lifecycleRow?.id) {
+    const msg = `Lifecycle history could not be written: ${lifecycleError?.message ?? "insert returned no row"}`;
+    warnings.push(msg);
+    coreErrors.push(msg);
+  } else stored.lifecycleRow = true;
 
   // (i) Receipt number — the SOURCE label travels with it: manual
   // entry, or a sandbox / production check the professional chose to
@@ -331,11 +383,16 @@ export async function POST(req: Request) {
       uscis_checked_at:
         statusSource === "manual_entry" ? null : new Date().toISOString(),
     };
-    let watchError = (
-      await supabase
-        .from("case_watch")
-        .upsert(watchWithSource, { onConflict: "case_id,receipt_number" })
-    ).error;
+    // The upsert is VERIFIED by the row it returns: an upsert that
+    // violates RLS errors, but a silent no-op would not — the flag
+    // is set only when a row comes back.
+    const firstTry = await admin
+      .from("case_watch")
+      .upsert(watchWithSource, { onConflict: "case_id,receipt_number" })
+      .select("id");
+    let watchRows: { id: string }[] | null =
+      (firstTry.data as { id: string }[] | null) ?? null;
+    let watchError = firstTry.error;
     if (
       watchError &&
       (watchError.message.includes("uscis_status_source") ||
@@ -344,15 +401,23 @@ export async function POST(req: Request) {
       warnings.push(
         "Status source could not be saved — migration 0043 has not run yet. The status itself was saved; run 0043 so sandbox-checked statuses keep their label."
       );
-      watchError = (
-        await supabase
-          .from("case_watch")
-          .upsert(watchBase, { onConflict: "case_id,receipt_number" })
-      ).error;
+      const retry = await admin
+        .from("case_watch")
+        .upsert(watchBase, { onConflict: "case_id,receipt_number" })
+        .select("id");
+      watchError = retry.error;
+      watchRows = (retry.data as { id: string }[] | null) ?? null;
     }
-    if (watchError) warnings.push(`Receipt could not be saved to case_watch: ${watchError.message}`);
-    else stored.receiptRecorded = true;
-    const { data: existing } = await supabase
+    if (watchError) {
+      const msg = `Receipt could not be saved to case_watch: ${watchError.message}`;
+      warnings.push(msg);
+      coreErrors.push(msg);
+    } else if (!watchRows || watchRows.length === 0) {
+      const msg = "Receipt could not be saved to case_watch — no row was written.";
+      warnings.push(msg);
+      coreErrors.push(msg);
+    } else stored.receiptRecorded = true;
+    const { data: existing } = await admin
       .from("case_agency_numbers")
       .select("id")
       .eq("case_id", caseId)
@@ -360,19 +425,33 @@ export async function POST(req: Request) {
       .eq("case_number", receiptNumber)
       .limit(1);
     if (existing && existing.length > 0) {
-      await supabase
+      const { data: agencyUpdated, error: agencyUpdateError } = await admin
         .from("case_agency_numbers")
         .update({ agency_status: statusText.slice(0, 500) })
-        .eq("id", (existing[0] as { id: string }).id);
+        .eq("id", (existing[0] as { id: string }).id)
+        .select("id");
+      if (agencyUpdateError || !agencyUpdated || agencyUpdated.length === 0) {
+        warnings.push(
+          `Receipt could not be saved to case_agency_numbers: ${agencyUpdateError?.message ?? "no row was changed"}`
+        );
+      }
     } else {
-      const { error: agencyError } = await supabase.from("case_agency_numbers").insert({
-        case_id: caseId,
-        agency,
-        form_or_stage: formLabel,
-        case_number: receiptNumber,
-        agency_status: statusText.slice(0, 500),
-      });
-      if (agencyError) warnings.push(`Receipt could not be saved to case_agency_numbers: ${agencyError.message}`);
+      const { data: agencyRow, error: agencyError } = await admin
+        .from("case_agency_numbers")
+        .insert({
+          case_id: caseId,
+          agency,
+          form_or_stage: formLabel,
+          case_number: receiptNumber,
+          agency_status: statusText.slice(0, 500),
+        })
+        .select("id")
+        .single();
+      if (agencyError || !agencyRow?.id) {
+        warnings.push(
+          `Receipt could not be saved to case_agency_numbers: ${agencyError?.message ?? "insert returned no row"}`
+        );
+      }
     }
   }
 
@@ -396,7 +475,7 @@ export async function POST(req: Request) {
   });
   const emailSubject = buildStatusSubject(formLabel);
   let messageId: string | null = null;
-  const inApp = await insertCaseThreadMessage(supabase, {
+  const inApp = await insertCaseThreadMessage(admin, {
     caseId,
     senderId: changedBy,
     senderRole: actorRole,
@@ -410,9 +489,12 @@ export async function POST(req: Request) {
     stored.inAppMessage = true;
     deliveries.push({ channel: "portal_chat", status: "sent", detail: "Update is in the client's portal thread." });
   } else {
-    deliveries.push({ channel: "portal_chat", status: "failed", detail: `In-app message could not be stored: ${inApp.error ?? "unknown error"}` });
+    const msg = `In-app message could not be stored: ${inApp.error ?? "unknown error"}`;
+    deliveries.push({ channel: "portal_chat", status: "failed", detail: msg });
+    warnings.push(msg);
+    coreErrors.push(msg);
   }
-  if (inApp.error) warnings.push(inApp.error);
+  if (inApp.error && inApp.ok) warnings.push(inApp.error);
 
   // (iii) Email via SES — honours the client's notification preference.
   // The notification_logs row records the attempt (email channel only).
@@ -444,7 +526,7 @@ export async function POST(req: Request) {
   deliveries.push({ channel: "email", status: emailStatus, detail: emailDetail });
   if (messageId) {
     // Per-channel delivery row for the email (message_sends, 0014).
-    await recordEmailSend(supabase, {
+    await recordEmailSend(admin, {
       messageId,
       status: emailStatus,
       providerMessageId: sesMessageId,
@@ -452,22 +534,32 @@ export async function POST(req: Request) {
     });
   }
   // notification_logs (0010): email only, status sent/failed/not_configured.
-  const { error: logError } = await supabase.from("notification_logs").insert({
-    case_id: caseId,
-    recipient_account_id: clientId,
-    channel: "email",
-    stage_key: notificationStage ?? "case_status_update",
-    language,
-    status: emailStatus,
-    sent_at: emailStatus === "sent" ? new Date().toISOString() : null,
-  });
-  if (!logError) stored.emailLog = true;
-  else warnings.push(`Email delivery could not be logged to notification_logs: ${logError.message}`);
+  // VERIFIED by the returned row — this insert is part of the save:
+  // the client portal's notification inbox reads these rows.
+  const { data: logRow, error: logError } = await admin
+    .from("notification_logs")
+    .insert({
+      case_id: caseId,
+      recipient_account_id: clientId,
+      channel: "email",
+      stage_key: notificationStage ?? "case_status_update",
+      language,
+      status: emailStatus,
+      sent_at: emailStatus === "sent" ? new Date().toISOString() : null,
+    })
+    .select("id")
+    .single();
+  if (!logError && logRow?.id) stored.emailLog = true;
+  else {
+    const msg = `Email delivery could not be logged to notification_logs: ${logError?.message ?? "insert returned no row"}`;
+    warnings.push(msg);
+    coreErrors.push(msg);
+  }
 
   // Audit trail (best-effort; never contains identifiers — the payload
   // was already rejected above if it held an A-Number / SSN).
   try {
-    await supabase.from("audit_log").insert({
+    await admin.from("audit_log").insert({
       actor_id: changedBy ?? null,
       actor_role: actorRole,
       action: "case_status_synced",
@@ -490,21 +582,57 @@ export async function POST(req: Request) {
     // Audit logging is best-effort.
   }
 
+  // HONEST RESPONSE (Dec 3, 2026, case-status SAVE fix): the returned
+  // caseStatus / lifecycleStage are RE-READ from the database — the
+  // persisted truth, never the intended values. And ok is false
+  // with a 500 whenever a core write failed, so the panel can never
+  // render "Saved" for a save that did not persist. Email send
+  // failures are NOT core (a stored update with a failed email is
+  // still saved); the delivery list says so honestly.
+  const { data: persistedCase } = await admin
+    .from("cases")
+    .select("status")
+    .eq("id", caseId)
+    .maybeSingle();
+  const persistedStatus =
+    (persistedCase?.status as CaseStatusEnum | undefined) ?? null;
+  const { data: persistedLifecycle } = await admin
+    .from("case_lifecycle")
+    .select("stage, sub_stage")
+    .eq("case_id", caseId)
+    .eq("is_current", true)
+    .order("stage_changed_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const persistedStage =
+    persistedLifecycle && typeof persistedLifecycle.stage === "number"
+      ? Number(persistedLifecycle.stage)
+      : null;
+  const persistedSubStage =
+    persistedStage === 5
+      ? ((persistedLifecycle?.sub_stage as Stage5SubStage | null) ?? null)
+      : null;
+
+  const coreFailed = coreErrors.length > 0;
   const sent = deliveries.some((d) => d.status === "sent");
   return NextResponse.json(
     {
-      ok: true,
+      ok: !coreFailed,
       caseId,
       clientId,
-      caseStatus: nextStatus,
-      lifecycleStage: stageForLifecycle,
-      stage5SubStage: stageForLifecycle === 5 ? stage5SubStage : null,
+      caseStatus: persistedStatus,
+      lifecycleStage: persistedStage,
+      stage5SubStage: persistedSubStage,
       statusSource,
       deliveries,
       stored,
       warnings,
-      ...(sent ? {} : { error: "Nothing was delivered — see deliveries for the per-channel reason." }),
+      ...(coreFailed
+        ? { error: coreErrors[0] }
+        : sent
+          ? {}
+          : { error: "Nothing was delivered — see deliveries for the per-channel reason." }),
     } satisfies CaseStatusSyncResponse,
-    { status: 200 }
+    { status: coreFailed ? 500 : 200 }
   );
 }

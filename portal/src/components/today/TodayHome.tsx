@@ -15,6 +15,7 @@
 //     recorded and what is next, never when it will happen.
 import Link from "next/link";
 import type { DailyHomePayload } from "@/lib/dailyHome";
+import { agencyStatusSourceNote } from "@/lib/dailyHome";
 import { LIVE_FEED_NOTICE } from "@/lib/dailyNews";
 
 function Section({
@@ -125,7 +126,7 @@ export default function TodayHome({
                   <p className="mt-1 text-sm text-slate-600">
                     Agency status as recorded in your file
                     {c.recordedAgencyStatusAt ? ` (${c.recordedAgencyStatusAt.slice(0, 10)})` : ""}:{" "}
-                    {c.recordedAgencyStatus} — entered by your provider from a USCIS or NVC letter, not a live lookup.
+                    {c.recordedAgencyStatus} — {agencyStatusSourceNote(c.recordedAgencyStatusSource)}
                   </p>
                 ) : null}
                 <p className="mt-1 text-xs text-slate-500">{c.statusNote}</p>
