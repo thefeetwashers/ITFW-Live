@@ -63,9 +63,15 @@ export interface SmartIntakeCalculatorProps {
    *  the named default for provider-less intake (Dec 3, 2026). */
   providerSlug?: string;
   providerName?: string;
+  /** Saved qualifier result to attach to the new case
+   *  (Dec 3, 2026, Stream A): the id from /intake?qr=<id>. The
+   *  server attaches it only when the row belongs to the client
+   *  account created for this order — a stranger's id never
+   *  attaches, and a failed attach never fails the order. */
+  qualifierResultId?: string;
 }
 
-export default function SmartIntakeCalculator({ providerSlug, providerName }: SmartIntakeCalculatorProps) {
+export default function SmartIntakeCalculator({ providerSlug, providerName, qualifierResultId }: SmartIntakeCalculatorProps) {
   // Founder default (Dec 3, 2026): no slug means the founder. A slug
   // that is present is never overridden.
   const effectiveProviderSlug =
@@ -152,6 +158,9 @@ export default function SmartIntakeCalculator({ providerSlug, providerName }: Sm
           clientEmail: clientEmail.trim(),
           clientPhone: clientPhone.trim() || undefined,
           preferredLanguage: language,
+          // Saved qualifier result (Stream A): attached by the
+          // server only when it belongs to this client.
+          qualifierResultId: qualifierResultId ?? undefined,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;

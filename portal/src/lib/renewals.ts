@@ -22,6 +22,7 @@ export type RenewalType =
   | "passport" // Passport expiry
   | "advance_parole" // Advance parole / travel document renewal (I-131)
   | "visa" // Visa expiry
+  | "daca" // DACA renewal (I-821D + I-765) — file 120–150 days before expiry (USCIS DACA renewal guidance, uscis.gov)
   | "n400"; // N-400 eligibility date
 
 export const RENEWAL_TYPE_LABEL: Record<RenewalType, string> = {
@@ -32,6 +33,7 @@ export const RENEWAL_TYPE_LABEL: Record<RenewalType, string> = {
   passport: "Passport expiry",
   advance_parole: "Advance parole / travel document renewal (Form I-131)",
   visa: "Visa expiry",
+  daca: "DACA renewal (Form I-821D + I-765)",
   n400: "Citizenship eligibility (Form N-400)",
 };
 
@@ -43,6 +45,7 @@ export const RENEWAL_FORM_TO_FILE: Record<RenewalType, string> = {
   passport: "Renew your passport with your country's passport office",
   advance_parole: "I-131",
   visa: "Check your visa stamp / status with your preparer or attorney — a visa expiry is not renewed by filing a USCIS form",
+  daca: "I-821D + I-765",
   n400: "N-400",
 };
 
@@ -55,6 +58,7 @@ export const RENEWAL_WINDOW_DAYS: Record<RenewalType, number> = {
   passport: 180, // 6 months before expiry — check your travel plans
   advance_parole: 180, // file the I-131 renewal well before the travel document expires
   visa: 180, // 6 months before expiry — check travel / status plans
+  daca: 150, // USCIS: file a DACA renewal 120–150 days before expiry — the window opens 150 days out
   n400: 90, // eligibility date — file from this date, not before
 };
 
@@ -78,6 +82,7 @@ export const RENEWAL_PREP_PRICE_KEY: Record<RenewalType, string | null> = {
   passport: null,
   advance_parole: "i-131_basic",
   visa: null,
+  daca: null, // DACA prep is priced per case (I-821D + I-765 together) — no locked single-form prep price; never invent one
   n400: "n-400_basic",
 };
 

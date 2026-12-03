@@ -1208,6 +1208,14 @@ export interface InsertChecklistArgs {
   providerId?: string | null;
   templateId: string;
   tier?: ServiceTier;
+  /** Extra case-level items appended to the template rows — used by
+   *  the spouse-medical flag (spouseMedicalFlag.ts): the two medical
+   *  items are added automatically when the flag is YES. They are
+   *  counted in insertedInboxItems / insertedAuditItems. */
+  extraItems?: {
+    inbox: InboxItemDraft[];
+    audit: PacketAuditItemDraft[];
+  };
 }
 
 export interface InsertChecklistResult {
@@ -1255,7 +1263,7 @@ export async function insertChecklistRows(
       `Prep fee for "${rows.template.name}" is TO BE CONFIRMED — checklist rows were still inserted, but do NOT create a service order or charge until the prep fee is confirmed.`
     );
   }
-  const inboxPayload = rows.inboxItems.map((item) => ({
+  const inboxPayload = [...rows.inboxItems, ...(args.extraItems?.inbox ?? [])].map((item) => ({
     case_id: args.caseId,
     client_id: args.clientId,
     provider_id: args.providerId ?? null,
@@ -1275,7 +1283,7 @@ export async function insertChecklistRows(
   }
   result.insertedInboxItems = inboxPayload.length;
 
-  const auditPayload = rows.auditItems.map((item) => ({
+  const auditPayload = [...rows.auditItems, ...(args.extraItems?.audit ?? [])].map((item) => ({
     case_id: args.caseId,
     rule: item.rule,
     label: item.label,
