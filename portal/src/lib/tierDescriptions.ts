@@ -1,0 +1,50 @@
+// Tier meanings — the founder's definitions (Dec 3, 2026).
+//
+// The SAME wording is used on the public site (static-site/index.html
+// TIER_DESC / PREMIUM_BOX / "Our Service Fee" card / storefront tier card)
+// and in the portal, so the two surfaces never disagree about what a tier
+// includes. Prices are NOT in this file — they live in stripePrices.ts
+// (locked Stripe prices) and bundles.ts (bundle prices). Do not invent
+// a tier promise here: a tier may only promise what the founder defined.
+//
+// Founder's definitions, in her words:
+//   Basic   = we provide the list of documents and the client gathers
+//             them themselves.
+//   Standard = we file the form and give the client verbal instructions.
+//   Premium = the preparer handles everything — we submit online on the
+//             client's behalf, and if the form is a paper/mailing
+//             application, we gather and send the entire package to
+//             immigration on the client's behalf.
+//
+// Badges (locked): Standard keeps the Gold "Most Popular" badge (most
+// chosen); Premium gets its own distinct "Best option" badge (full
+// service). The two badges mean different things and both stay visible.
+
+export type TierKey = "basic" | "standard" | "premium";
+
+export const TIER_MEANING: Record<TierKey, string> = {
+  basic:
+    "We give you the complete list of documents you need — you gather them yourself. We type the form from your exact answers, check the form edition and blank fields, and give you filing instructions.",
+  standard:
+    "Everything in Basic — plus we assemble the packet and file the form for you, and give you verbal instructions on what happens next.",
+  premium:
+    "Everything in Standard — plus Human Review and the Packet Health Check, priority handling, and follow-up help if USCIS sends an RFE or a notice about that form. Best of all, your document preparer handles everything: we submit your application online on your behalf — and if the form must be mailed, we gather the whole package and send it to immigration for you.",
+};
+
+export const TIER_BADGE: Record<TierKey, string | null> = {
+  basic: null,
+  standard: "Most Popular",
+  premium: "Best option",
+};
+
+export const TIER_SHORT: Record<TierKey, string> = {
+  basic: "We list the documents — you gather them.",
+  standard: "We file the form and tell you what happens next.",
+  premium: "Your preparer handles everything, including sending the application for you.",
+};
+
+export const TIER_ORDER: TierKey[] = ["basic", "standard", "premium"];
+
+/** The completeness promise — the same wording as the public site. */
+export const COMPLETENESS_PROMISE =
+  "Our completeness promise: if USCIS rejects your packet because we used the wrong form edition or the wrong fee, we fix it free. This is a promise about a complete, correct packet — it is not a guarantee of approval.";
