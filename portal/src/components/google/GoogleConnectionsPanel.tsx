@@ -78,6 +78,18 @@ export default function GoogleConnectionsPanel({
   // NOT "not connected", and the panel must say so instead of the
   // Not connected labels.
   const [readError, setReadError] = useState<string | null>(null);
+  // The server's service-key diagnostic (from the status route):
+  // a misconfigured service key silently empties server-side
+  // reads. It was returned by the API since Dec 3, 2026 but never
+  // rendered — the live symptom "no serviceKeyProblem diagnostic"
+  // was vacuous, because the panel could not show it even when
+  // the API reported one.
+  const [serviceKeyProblem, setServiceKeyProblem] = useState<string | null>(null);
+  // True when the primary (browser session) read found zero rows
+  // but a server cross-check found the stored connection — the
+  // status shown comes from the cross-check, and the diagnosis
+  // says so (Dec 3, 2026 — Test Two live regression).
+  const [readCrossChecked, setReadCrossChecked] = useState(false);
   // After a ?google=connected redirect the rows were just saved,
   // but the sign-in may still be settling — re-check once after a
   // short delay when the first read still shows nothing connected.
@@ -119,6 +131,8 @@ export default function GoogleConnectionsPanel({
         diagnosis?: string;
         readError?: string;
         resolvedAccountId?: string;
+        serviceKeyProblem?: string | null;
+        readCrossChecked?: boolean;
       };
       if (res.ok && data.connections) {
         setConnections(data.connections);
@@ -131,6 +145,8 @@ export default function GoogleConnectionsPanel({
         setRowsFound(typeof data.rowsFound === "number" ? data.rowsFound : null);
         setReadError(typeof data.readError === "string" && data.readError ? data.readError : null);
         setResolvedAccountId(typeof data.resolvedAccountId === "string" ? data.resolvedAccountId : null);
+        setServiceKeyProblem(typeof data.serviceKeyProblem === "string" && data.serviceKeyProblem ? data.serviceKeyProblem : null);
+        setReadCrossChecked(data.readCrossChecked === true);
         return data.connections;
       }
       if (res.status === 401) {
@@ -139,6 +155,8 @@ export default function GoogleConnectionsPanel({
         setDiagnosis(null);
         setReadError(null);
         setResolvedAccountId(null);
+        setServiceKeyProblem(null);
+        setReadCrossChecked(false);
         return null;
       }
       setStatusState("loaded");
@@ -146,6 +164,8 @@ export default function GoogleConnectionsPanel({
       setDiagnosis(null);
       setReadError(null);
       setResolvedAccountId(null);
+      setServiceKeyProblem(null);
+      setReadCrossChecked(false);
       return null;
     } catch {
       setStatusState("loaded");
@@ -153,6 +173,8 @@ export default function GoogleConnectionsPanel({
       setDiagnosis(null);
       setReadError(null);
       setResolvedAccountId(null);
+      setServiceKeyProblem(null);
+      setReadCrossChecked(false);
       return null;
     }
   }, []);
@@ -440,7 +462,7 @@ export default function GoogleConnectionsPanel({
           </button>
         ) : null}
       </div>
-      {statusState === "loaded" && !anyConnected && !setupNotDone && diagnosis ? (
+      {statusState === "loaded" && !setupNotDone && diagnosis && (!anyConnected || readCrossChecked) ? (
         <div className="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           <p>
             {statusAccountEmail ? `Status checked for ${statusAccountEmail}. ` : ""}
@@ -465,6 +487,12 @@ export default function GoogleConnectionsPanel({
           >
             Check again
           </button>
+        </div>
+      ) : null}
+      {serviceKeyProblem ? (
+        <div className="mt-3 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+          <p className="font-medium">Server configuration problem — connection status may be incomplete.</p>
+          <p className="mt-1">{serviceKeyProblem}</p>
         </div>
       ) : null}
       {setupNotDone ? (

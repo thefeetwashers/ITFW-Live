@@ -99,7 +99,11 @@ export async function GET(req: Request) {
     );
   }
   try {
-    const status = await buildGoogleConnectionStatus(supabase, accountId);
+    // Cross-check a zero-row read with the service client (see
+    // buildGoogleConnectionStatus): a single-client blind read must
+    // never again report a stored connection as "Not connected
+    // (0 rows found)" (Dec 3, 2026 — Test Two live regression).
+    const status = await buildGoogleConnectionStatus(supabase, accountId, googleServiceClient());
     return NextResponse.json(
       { serviceKeyProblem, ...status },
       { status: 200, headers: { "Cache-Control": "no-store" } }

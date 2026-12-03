@@ -156,6 +156,20 @@
 //      recovering it, and a blind read (detected by the service
 //      verify, recovered by the service retry).
 //  24. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
+//  25. Status-read cross-check (Dec 3, 2026 — Test Two live
+//      regression): a fresh dummy preparer connected Google and
+//      3 connected rows existed under the checked account id,
+//      yet the panel persistently read "Not connected (0 rows
+//      found)" while the read code was byte-identical to the
+//      version that had proved Connected hours earlier (the
+//      95899c0 disconnect fix touched only the disconnect path).
+//      The status builder now cross-checks a zero-row primary
+//      read with a second (service) client — rows found there
+//      prove the primary read was blind, so the verify client's
+//      rows are used and the diagnosis says so; both clients
+//      agreeing on zero rows is genuinely not connected. The
+//      panel also renders serviceKeyProblem now (returned by the
+//      API since Dec 3 but never displayed).
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
@@ -930,8 +944,8 @@ async function main() {
   check("dashboard-email Gmail branch reads + sends as the caller",
     dashboardEmailRoute.includes("googleCallerClient ?? googleServiceClient()") &&
     dashboardEmailRoute.includes('getGoogleAccessToken(professionalId, "gmail", googleCallerClient)'));
-  check("status builder passes its client through to the token check",
-    googleLib.includes('getGoogleAccessToken(accountId, "gmail", supabase)'));
+  check("status builder passes the client that saw the rows through to the token check",
+    googleLib.includes('getGoogleAccessToken(accountId, "gmail", effectiveClient)'));
   check("getGoogleAccessToken accepts an optional caller client",
     googleLib.includes("client?: SupabaseClient | null"));
   check("callback save keeps the service client (no user token exists there)",
@@ -1069,6 +1083,116 @@ async function main() {
 
   // 24. Locked prices untouched.
   check("locked Stripe price count is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
+
+  // 25. Status-read cross-check (Dec 3, 2026 — Test Two live
+  //     regression). A fresh dummy preparer connected Google and
+  //     3 connected rows existed under the checked account id,
+  //     yet the panel persistently read "Not connected (0 rows
+  //     found)", even though the read code was byte-identical to
+  //     the version that had proved Connected hours earlier
+  //     (diff 5df5d74 -> 95899c0 touches only the disconnect
+  //     path — the disconnect fix did NOT regress the read). A
+  //     single-client zero-row read has no way to tell "not
+  //     connected" from "blind read". Fix: the status builder
+  //     cross-checks a zero-row primary read with a second
+  //     (service) client — rows found there prove the primary
+  //     read was blind, so the verify client's rows are used,
+  //     the diagnosis says so, and the token check runs through
+  //     the client that saw the rows. Both clients agreeing on
+  //     zero rows is genuinely not connected. The panel also
+  //     renders serviceKeyProblem now (it was returned by the API
+  //     since Dec 3 but never displayed, so "no serviceKeyProblem
+  //     diagnostic" told nothing). Executed here with the
+  //     in-memory fake Supabase: the identity store is empty
+  //     after §23, so the 3 rows are saved again first.
+  await google.saveGoogleTokens(
+    identityClient as never,
+    IDENTITY_ACCOUNT_ID,
+    fakeTokens,
+    "nipteiapp@gmail.com",
+    google.GOOGLE_REQUESTED_SCOPES.join(" ")
+  );
+  check("§25 setup: 3 rows saved again under the preparer's accounts.id",
+    identityStore.size === 3);
+  // The live defect, reproduced with mocks: the primary
+  // (caller) client reads 0 rows with no error while the rows
+  // exist; the service client sees them.
+  const blindCallerClient = {
+    from: () => ({
+      select: () => ({
+        eq: async () => ({ data: [], error: null }),
+      }),
+    }),
+  };
+  const realFetch25 = globalThis.fetch;
+  (globalThis as unknown as { fetch: typeof fetch }).fetch = (async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ expires_in: "3500", scope: "https://www.googleapis.com/auth/gmail.readonly" }),
+  })) as typeof fetch;
+  try {
+    const crossChecked = await google.buildGoogleConnectionStatus(
+      blindCallerClient as never,
+      IDENTITY_ACCOUNT_ID,
+      identityClient as never
+    );
+    check("a blind primary read + a service read that sees the rows reports Connected (rows from the verify read)",
+      crossChecked.connections.every((c) => c.status === "connected"));
+    check("the cross-checked status reports rowsFound 3, no readError, tokenValid true",
+      crossChecked.rowsFound === 3 && crossChecked.readError === null && crossChecked.tokenValid === true);
+    check("the cross-checked status flags readCrossChecked",
+      crossChecked.readCrossChecked === true);
+    check("the cross-checked diagnosis names the blind read and never says '0 rows found'",
+      crossChecked.diagnosis.includes("server check found 3 connected") &&
+      !crossChecked.diagnosis.includes("0 rows found"));
+    // Both clients agree on zero rows: genuinely not connected.
+    const bothEmpty = await google.buildGoogleConnectionStatus(
+      blindCallerClient as never,
+      OTHER_ACCOUNT_ID,
+      identityClient as never
+    );
+    check("both clients agreeing on zero rows is genuinely not connected (rowsFound 0, no cross-check)",
+      bothEmpty.connections.every((c) => c.status === "not_connected") &&
+      bothEmpty.rowsFound === 0 && bothEmpty.readCrossChecked === false &&
+      bothEmpty.readError === null);
+    check("the genuinely-not-connected diagnosis still says '0 rows found'",
+      bothEmpty.diagnosis.includes("0 rows found"));
+    // The primary read finds the rows itself: no cross-check.
+    const directStatus = await google.buildGoogleConnectionStatus(
+      identityClient as never,
+      IDENTITY_ACCOUNT_ID,
+      identityClient as never
+    );
+    check("a primary read that finds the rows does not cross-check (readCrossChecked false)",
+      directStatus.connections.every((c) => c.status === "connected") &&
+      directStatus.readCrossChecked === false && directStatus.diagnosis === "");
+  } finally {
+    globalThis.fetch = realFetch25;
+  }
+  // No verify client at all: the old behaviour stands (a
+  // zero-row read with no second opinion is still reported as
+  // not connected) — documented limitation, not a silent fix.
+  const noVerifyStatus = await google.buildGoogleConnectionStatus(
+    blindCallerClient as never,
+    IDENTITY_ACCOUNT_ID
+  );
+  check("with no verify client a blind read still reports 0 rows found (no second opinion available)",
+    noVerifyStatus.rowsFound === 0 && noVerifyStatus.readCrossChecked === false &&
+    noVerifyStatus.diagnosis.includes("0 rows found"));
+  // Static wiring: both status routes pass the service client
+  // as the verify client; the panel renders the service-key
+  // problem and the cross-check diagnosis.
+  check("both status routes cross-check a zero-row read with the service client",
+    statusRoute.includes("buildGoogleConnectionStatus(supabase, caller.accountId, googleServiceClient())") &&
+    legacyRoute.includes("buildGoogleConnectionStatus(supabase, accountId, googleServiceClient())"));
+  check("the status builder cross-checks a zero-row read and threads the effective client to the token check",
+    googleLib.includes("readCrossChecked") &&
+    googleLib.includes("verifyWith") &&
+    googleLib.includes('getGoogleAccessToken(accountId, "gmail", effectiveClient)'));
+  check("panel renders the service-key problem when the API reports one",
+    panel.includes("serviceKeyProblem") && panel.includes("Server configuration problem"));
+  check("panel shows the cross-check diagnosis even when products read connected",
+    panel.includes("readCrossChecked"));
 
   console.log(`\n${passed} checks passed.`);
 }

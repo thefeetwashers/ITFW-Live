@@ -910,6 +910,21 @@ export async function getGoogleAccessToken(
 // (refresh when expired, then tokeninfo). A stored 'connected'
 // whose token Google refuses is reported as tokenValid: false with
 // a "reconnect" note — never as a plain "Connected".
+//
+// `verifyWith` is a second client for the read (the service
+// client, which bypasses RLS) — the same dual-client pattern as
+// the verified disconnect delete (Dec 3, 2026): a zero-row read
+// from the primary client is only "not connected" when the verify
+// client agrees. When the primary read finds nothing but the
+// verify read finds rows, the primary read was blind — the verify
+// client's rows are used, the diagnosis says so (readCrossChecked),
+// and the live token check runs through the client that actually
+// saw the rows. A single-client zero-row read must never again
+// report a stored connection as "Not connected (0 rows found)"
+// (live regression, Dec 3, 2026 — Test Two: 3 connected rows
+// existed under the checked account id while the panel read
+// 0 rows, even though the read code was byte-identical to the
+// version that had proved Connected hours earlier).
 // ---------------------------------------------------------------------------
 
 export interface GoogleStatusConnection {
@@ -924,7 +939,8 @@ export interface GoogleStatusConnection {
 
 export async function buildGoogleConnectionStatus(
   supabase: SupabaseClient,
-  accountId: string
+  accountId: string,
+  verifyWith?: SupabaseClient | null
 ): Promise<{
   connections: GoogleStatusConnection[];
   setupNotDone: boolean;
@@ -952,6 +968,13 @@ export async function buildGoogleConnectionStatus(
    *  must show this instead of the Not connected labels. Null
    *  when the read succeeded (even when it found zero rows). */
   readError: string | null;
+  /** True when the primary read found zero rows but the verify
+   *  read found rows — the primary read was blind and the
+   *  status shown comes from the verify read. The panel shows
+   *  the diagnosis instead of a false "Not connected". False
+   *  when the primary read found the rows itself, or when both
+   *  clients agree on zero rows (genuinely not connected). */
+  readCrossChecked: boolean;
 }> {
   // One retry: a transient database/pooler error must not turn a
   // stored connection into "Not connected". loadGoogleConnectionRows
@@ -968,6 +991,35 @@ export async function buildGoogleConnectionStatus(
     } catch {
       readError =
         "The stored Google connection could not be read (database error). This does not mean you are not connected — use Check again.";
+    }
+  }
+  // Cross-check a zero-row read (Dec 3, 2026 — Test Two live
+  // regression): a primary read can return 0 rows with no error
+  // for rows that exist, and a zero-row read is only "not
+  // connected" when a second client agrees. When a verify client
+  // is supplied and the primary read found nothing, re-read with
+  // it: rows found there prove the primary read was blind, so
+  // the verify client's rows are used and the live token check
+  // below runs through the client that actually saw them. A
+  // verify read that itself fails cannot prove anything — the
+  // zero-row result stands as-is (no false claim either way).
+  // Both clients agreeing on zero rows is genuinely not
+  // connected. The verify read is filtered by the same
+  // server-side account id the caller was verified as — the
+  // caller can only ever see their own rows, so no other
+  // account's data can leak through the cross-check.
+  let readCrossChecked = false;
+  let effectiveClient = supabase;
+  if (!readError && rows.length === 0 && verifyWith) {
+    try {
+      const verifyRows = await loadGoogleConnectionRows(verifyWith, accountId);
+      if (verifyRows.length > 0) {
+        rows = verifyRows;
+        effectiveClient = verifyWith;
+        readCrossChecked = true;
+      }
+    } catch {
+      // Cross-check could not run — zero-row result stands.
     }
   }
   const byProduct = new Map<string, GoogleConnectionRow>();
@@ -1017,6 +1069,13 @@ export async function buildGoogleConnectionStatus(
     // reported as no connection). The panel shows this instead of
     // the Not connected labels.
     diagnosis = readError;
+  } else if (readCrossChecked) {
+    // The primary read was blind (it found 0 rows) and the verify
+    // read found the stored connection — the status shown comes
+    // from the verify read, and the panel must say so instead of
+    // ever showing "Not connected (0 rows found)" for it (Dec 3,
+    // 2026 — Test Two live regression).
+    diagnosis = `Your browser session read found no stored connection, but a server check found ${rowsFound} connected row${rowsFound === 1 ? "" : "s"} — showing the stored connection. If this keeps happening, reconnect your Google account.`;
   } else if (!setupNotDone && !anyConnected) {
     diagnosis =
       rowsFound === 0
@@ -1030,11 +1089,12 @@ export async function buildGoogleConnectionStatus(
   } else if (!anyConnected) {
     note = "Google is not connected yet — connect your own Google account below.";
   } else {
-    // The live token check uses the SAME client as the status read
-    // (the caller's own authenticated client when one was passed
-    // in), so a read that found the rows and a token check that
-    // cannot see them can never disagree.
-    const token = await getGoogleAccessToken(accountId, "gmail", supabase);
+    // The live token check uses the client that actually saw the
+    // rows (the primary client, or the verify client when the
+    // primary read was blind and cross-checked) — a token check
+    // through a blind client would report a stored connection as
+    // refused, the same false negative as the read itself.
+    const token = await getGoogleAccessToken(accountId, "gmail", effectiveClient);
     if (!token.ok) {
       tokenValid = false;
       note =
@@ -1059,6 +1119,7 @@ export async function buildGoogleConnectionStatus(
     rowsFound,
     diagnosis,
     readError,
+    readCrossChecked,
   };
 }
 
