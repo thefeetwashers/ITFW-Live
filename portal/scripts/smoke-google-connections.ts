@@ -117,7 +117,32 @@
 //      reads Not connected; a failing read surfaces readError; a
 //      fail-once read succeeds on retry; disconnect deletes
 //      exactly the rows the save stored.
-//  22. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
+//  22. Caller-authenticated reads (Dec 3, 2026 — re-test #4
+//      defect): the status route already Bearer-verified the
+//      caller and read with the service client, the deployed code
+//      was verified byte-identical to the source on GitHub, and
+//      the panel STILL read "Not connected (0 rows found)" while
+//      3 connected rows existed under exactly the account id the
+//      panel checked, with no read-error state. A service-role
+//      query cannot return 0 rows with no error for existing rows;
+//      the only condition that yields exactly that is the
+//      effective role not being service_role, so the owner-only
+//      RLS policy silently filters every row. Fix: user-facing
+//      reads of the caller's OWN google_connections rows run AS
+//      THE CALLER (their own JWT + the anon key), so the
+//      owner-only policy matches by design and the read no longer
+//      depends on the service key; getGoogleAccessToken takes an
+//      optional client and the status builder passes its client
+//      through to the token check; a misconfigured service key
+//      is named at runtime (getGoogleServiceKeyProblem) instead
+//      of silently emptying a read. The OAuth callback save keeps
+//      the service client (it has no user token). Executed here
+//      with the in-memory fake Supabase (no network): a provided
+//      client serves the token without Supabase env; the status
+//      builder reports Connected + tokenValid true through the
+//      caller client; the key-role check names an anon key, clears
+//      a service-role key, and cannot judge an opaque key.
+//  23. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
@@ -800,7 +825,103 @@ async function main() {
     stripeConnectLib.includes('.eq("auth_user_id", userId)') &&
     stripeConnectLib.includes("accountId: row.id"));
 
-  // 22. Locked prices untouched.
+  // 22. Caller-authenticated reads (Dec 3, 2026 — re-test #4
+  //     defect). The status route already Bearer-verified the
+  //     caller and read with the service client, yet the panel
+  //     read "Not connected (0 rows found)" while 3 connected
+  //     rows existed under the checked account id, with no
+  //     read-error state. The fix: user-facing reads of the
+  //     caller's OWN rows run AS THE CALLER, so the owner-only
+  //     RLS policy matches by design and the read no longer
+  //     depends on the service key.
+  //     Executed with the in-memory fake Supabase (no network, no
+  //     real Google call): the identity store still holds the 3
+  //     rows saved under IDENTITY_ACCOUNT_ID in §21, with
+  //     unexpired tokens.
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const callerToken = await google.getGoogleAccessToken(
+    IDENTITY_ACCOUNT_ID,
+    "gmail",
+    identityClient as never
+  );
+  check("getGoogleAccessToken with a provided caller client returns a token with NO Supabase env set (never touches the service client)",
+    callerToken.ok === true && callerToken.accessToken === "fake-access-token");
+  // The status builder through the caller client: Connected on
+  // all three products, tokenValid true (tokeninfo stubbed
+  // locally — the global stub was restored after §8).
+  const realFetch22 = globalThis.fetch;
+  (globalThis as unknown as { fetch: typeof fetch }).fetch = (async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ expires_in: "3500", scope: "https://www.googleapis.com/auth/gmail.readonly" }),
+  })) as typeof fetch;
+  try {
+    const callerStatus = await google.buildGoogleConnectionStatus(
+      identityClient as never,
+      IDENTITY_ACCOUNT_ID
+    );
+    check("status builder through the caller client reads Connected for all three products",
+      callerStatus.connections.every((c) => c.status === "connected"));
+    check("status builder through the caller client reports rowsFound 3, no readError, tokenValid true",
+      callerStatus.rowsFound === 3 && callerStatus.readError === null && callerStatus.tokenValid === true);
+  } finally {
+    globalThis.fetch = realFetch22;
+  }
+  // Bearer extraction + caller-client construction (pure).
+  check("getBearerToken extracts the token, empty when absent",
+    google.getBearerToken(new Request("https://example.com", { headers: { Authorization: "Bearer abc123" } })) === "abc123" &&
+    google.getBearerToken(new Request("https://example.com")) === "");
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://fake.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "fake-anon-key";
+  check("googleAuthenticatedClient builds a client with URL + anon key + token, null without a token",
+    google.googleAuthenticatedClient("user-jwt-token") !== null &&
+    google.googleAuthenticatedClient("") === null);
+  delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  check("googleAuthenticatedClient is null without the anon key",
+    google.googleAuthenticatedClient("user-jwt-token") === null);
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  // Service-key role inspection (pure — no network, no Supabase).
+  const fakeJwt = (role: string) =>
+    `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${Buffer.from(JSON.stringify({ role, iss: "supabase" })).toString("base64url")}.fakesig`;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = fakeJwt("anon");
+  check("an anon key in SUPABASE_SERVICE_ROLE_KEY is named as the problem",
+    (google.getGoogleServiceKeyProblem() ?? "").includes('"anon"'));
+  process.env.SUPABASE_SERVICE_ROLE_KEY = fakeJwt("service_role");
+  check("a service-role key reports no problem",
+    google.getGoogleServiceKeyProblem() === null);
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_fake-opaque-key";
+  check("an opaque key cannot be inspected (no false problem)",
+    google.getGoogleServiceKeyProblem() === null);
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  check("a missing key reports no problem (routes already 501 on a missing key)",
+    google.getGoogleServiceKeyProblem() === null);
+  // Static wiring: every user-facing Google read runs as the
+  // caller; the callback save keeps the service client (it has
+  // no user token); the token check uses the same client as the
+  // status read.
+  check("status route reads as the caller and reports a service-key problem instead of trusting a silent read",
+    statusRoute.includes("googleAuthenticatedClient(getBearerToken(req))") &&
+    statusRoute.includes("getGoogleServiceKeyProblem") &&
+    statusRoute.includes("serviceKeyProblem"));
+  check("base route reads as the caller when Bearer-verified",
+    legacyRoute.includes("googleAuthenticatedClient(getBearerToken(req))"));
+  check("disconnect deletes as the caller",
+    disconnectRoute.includes("googleAuthenticatedClient(getBearerToken(req))"));
+  check("drive + calendar pass the caller client to getGoogleAccessToken",
+    driveRoute.includes("googleAuthenticatedClient(getBearerToken(req))") &&
+    calendarRoute.includes("googleAuthenticatedClient(getBearerToken(req))"));
+  check("dashboard-email Gmail branch reads + sends as the caller",
+    dashboardEmailRoute.includes("googleCallerClient ?? googleServiceClient()") &&
+    dashboardEmailRoute.includes('getGoogleAccessToken(professionalId, "gmail", googleCallerClient)'));
+  check("status builder passes its client through to the token check",
+    googleLib.includes('getGoogleAccessToken(accountId, "gmail", supabase)'));
+  check("getGoogleAccessToken accepts an optional caller client",
+    googleLib.includes("client?: SupabaseClient | null"));
+  check("callback save keeps the service client (no user token exists there)",
+    callbackRoute.includes("googleServiceClient()") && !callbackRoute.includes("googleAuthenticatedClient"));
+
+  // 23. Locked prices untouched.
   check("locked Stripe price count is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
 
   console.log(`\n${passed} checks passed.`);

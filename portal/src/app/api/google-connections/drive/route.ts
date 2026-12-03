@@ -13,7 +13,9 @@
 import { NextResponse } from "next/server";
 import { resolveDiyCaller } from "@/lib/diy";
 import {
+  getBearerToken,
   getGoogleAccessToken,
+  googleAuthenticatedClient,
   googleServiceClient,
   uploadGoogleDriveFile,
 } from "@/lib/googleOAuth";
@@ -89,7 +91,16 @@ export async function POST(req: Request) {
       note: "This document is already saved to Google Drive — the stored file is returned, no duplicate was uploaded.",
     });
   }
-  const token = await getGoogleAccessToken(caller.accountId, "drive");
+  // The token rows are read AS THE CALLER (owner-only RLS
+  // policy), so the Drive upload does not depend on the service
+  // key (Dec 3, 2026 — same reason as the status read). The
+  // document / case reads above stay on the service client: they
+  // are cross-table reads, not the caller's own token rows.
+  const token = await getGoogleAccessToken(
+    caller.accountId,
+    "drive",
+    googleAuthenticatedClient(getBearerToken(req))
+  );
   if (!token.ok) {
     return NextResponse.json(
       { error: token.error, code: token.code },

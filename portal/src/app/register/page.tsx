@@ -56,21 +56,20 @@ export default function RegisterPage() {
   const [role, setRole] = useState<RoleId | null>(null);
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  // The new accounts.id, filled in when registration succeeds — it
-  // activates the BYO messaging panel below (migration 0038).
-  const [registeredAccountId, setRegisteredAccountId] = useState<string | null>(null);
 
   const selectRole = (id: RoleId) => {
     setRole(id);
     setFormSubmitted(false);
     setNote(null);
-    setRegisteredAccountId(null);
   };
 
-  const handleComplete = (_status: OnboardingStatus, message: string, accountId?: string) => {
+  const handleComplete = (_status: OnboardingStatus, message: string, _accountId?: string) => {
     setFormSubmitted(true);
     setNote(message);
-    if (accountId) setRegisteredAccountId(accountId);
+    // NOTE (Dec 3, 2026): the accounts.id that used to arrive here
+    // is intentionally ignored now — the BYO messaging panel
+    // identifies the caller from the signed-in session (Bearer
+    // token), never from a pasted or prop-drilled account id.
   };
 
   const selected = ROLES.find((r) => r.id === role);
@@ -222,7 +221,6 @@ export default function RegisterPage() {
 
           {(selected.id === "preparer" || selected.id === "attorney" || selected.id === "nonprofit") && (
             <ByoMessagingSettings
-              accountId={registeredAccountId}
               profileLabel={`${selected.title} — your own messaging accounts (BYO). Connect Twilio, SMSGate, TextBee, or WhatsApp at registration, or later in your back office.`}
             />
           )}

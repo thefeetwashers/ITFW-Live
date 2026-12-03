@@ -1,24 +1,34 @@
-// GET /api/byo/messaging/status?accountId=<uuid> — connection
-// status for one account's BYO messaging providers.
+// GET /api/byo/messaging/status — connection status for the
+// SIGNED-IN caller's own BYO messaging providers.
+//
+// AUTH (Dec 3, 2026 — authorization-defect fix): the caller is
+// Bearer-verified with resolveDiyCaller (same pattern as
+// /api/dashboard-email and the Google routes) and the account id is
+// derived server-side from the verified session. The old route read
+// ?accountId= from the query string with no verification, so any
+// caller could read anyone else's provider labels, last-4s and
+// connection status. No account id is accepted in the query any
+// more.
 //
 // Returns status, test status, display label and last-4 ONLY —
 // never a credential, never the encrypted blob. A provider with
 // no row is reported as not_connected.
 import { NextResponse } from "next/server";
+import { resolveDiyCaller } from "@/lib/diy";
 import {
   MESSAGING_PROVIDERS,
   getServiceSupabase,
   type MessagingProvider,
 } from "@/lib/byoMessaging";
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export async function GET(req: Request) {
-  const accountId = new URL(req.url).searchParams.get("accountId") ?? "";
-  if (!accountId || !UUID_RE.test(accountId)) {
-    return NextResponse.json({ error: "accountId must be an accounts.id UUID." }, { status: 400 });
+  // Caller first: no verified session, no status. The account id
+  // below comes from this verified caller and nothing else.
+  const caller = await resolveDiyCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json({ error: caller.error }, { status: caller.status });
   }
+  const accountId = caller.accountId;
   const supabase = getServiceSupabase();
   if (!supabase) {
     return NextResponse.json(

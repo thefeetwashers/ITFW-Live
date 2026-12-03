@@ -204,7 +204,6 @@ export default function LegalBackOfficePage() {
   }
   const role = gate.role;
   const verified = gate.verified;
-  const myAccountId = gate.accountId;
   const [nonprofitTier, setNonprofitTier] = useState<"partial" | "full">("partial");
   const isLive = useMemo(() => getSupabase() !== null, []);
 
@@ -405,7 +404,7 @@ export default function LegalBackOfficePage() {
                 {role !== "student" && (
                   <>
                     <ByoSettings profileLabel={`${ROLE_LABELS[role]} — your own accounts (BYO). Example profile only.`} />
-                    <ByoMessagingSettings accountId={myAccountId} profileLabel={`${ROLE_LABELS[role]} — your own messaging accounts (BYO).`} />
+                    <ByoMessagingSettings profileLabel={`${ROLE_LABELS[role]} — your own messaging accounts (BYO).`} />
                     <StripeConnectSettings profileLabel={`${ROLE_LABELS[role]} — your own Stripe account (BYO).`} />
                     <AskNipteiByoSettings profileLabel={`${ROLE_LABELS[role]} — your own chat AI for Ask NIPTEI (BYO). Example profile only.`} />
                     <AskNipteiChat context="professional" caseId="example-case-1" />

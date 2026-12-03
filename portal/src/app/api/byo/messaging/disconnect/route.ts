@@ -1,27 +1,37 @@
 // POST /api/byo/messaging/disconnect — disconnect one BYO
-// messaging provider for one account.
+// messaging provider for the SIGNED-IN caller's own account.
+//
+// AUTH (Dec 3, 2026 — authorization-defect fix): the caller is
+// Bearer-verified with resolveDiyCaller (same pattern as
+// /api/dashboard-email and the Google routes) and the account id is
+// derived server-side from the verified session. A client-supplied
+// accountId is NEVER read — the old code trusted body.accountId
+// with no verification at all, so any caller could DELETE anyone
+// else's provider connection (and its encrypted credentials).
+// The request body carries provider only.
 //
 // The row (and with it the encrypted credential blob) is deleted
 // outright — disconnecting leaves nothing behind to reuse. A
 // later reconnect needs the credentials entered again.
 import { NextResponse } from "next/server";
+import { resolveDiyCaller } from "@/lib/diy";
 import { MESSAGING_PROVIDER_DEFS, getServiceSupabase } from "@/lib/byoMessaging";
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export async function POST(req: Request) {
-  let body: { accountId?: unknown; provider?: unknown } = {};
+  // Caller first: no verified session, no disconnect. The account
+  // id below comes from this verified caller and nothing else.
+  const caller = await resolveDiyCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json({ error: caller.error }, { status: caller.status });
+  }
+  const accountId = caller.accountId;
+  let body: { provider?: unknown } = {};
   try {
     body = (await req.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
-  const accountId = typeof body.accountId === "string" ? body.accountId : "";
   const provider = typeof body.provider === "string" ? body.provider : "";
-  if (!accountId || !UUID_RE.test(accountId)) {
-    return NextResponse.json({ error: "accountId must be an accounts.id UUID." }, { status: 400 });
-  }
   if (!provider || !(provider in MESSAGING_PROVIDER_DEFS)) {
     return NextResponse.json(
       { error: "provider must be one of: twilio, smsgate, textbee, whatsapp." },

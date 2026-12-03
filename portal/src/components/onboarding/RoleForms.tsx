@@ -136,10 +136,12 @@ export default function RoleForms({
   // nothing is pre-selected here.
   googleMode?: boolean;
   // accountId (3rd arg, optional) is the new accounts.id returned by
-  // the register route — the register page uses it to activate the
-  // BYO messaging connect panel (src/components/comms/
-  // ByoMessagingSettings) once the account exists. Callers that do
-  // not need it ignore it.
+  // the register route. NOTE (Dec 3, 2026): the register page
+  // intentionally IGNORES it now — the BYO messaging panel
+  // identifies the caller from the signed-in session (Bearer
+  // token), never from a pasted or prop-drilled account id. The
+  // arg stays in the signature for other callers; do not wire it
+  // into any messaging call. Callers that do not need it ignore it.
   onComplete: (status: OnboardingStatus, note: string, accountId?: string) => void;
 }) {
   // ---- Client: two-phase (profile, then email verification) ----

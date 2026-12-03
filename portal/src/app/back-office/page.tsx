@@ -73,39 +73,6 @@ export default function BackOfficePage() {
   // Honest live check: getSupabase() returns null when env vars are unset.
   const isLive = useMemo(() => getSupabase() !== null, []);
 
-  // Real account id for the signed-in professional (Nov 30, 2026):
-  // threads the account into the BYO messaging panel so it can
-  // store credentials for real, instead of rendering in
-  // informational mode with no account id. The role preview
-  // switcher below is still a DEMO — the account id here always
-  // comes from the signed-in session, never from the dropdown.
-  const [myAccountId, setMyAccountId] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const sb = getSupabase();
-      if (!sb) return;
-      const { data } = await sb.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) return;
-      try {
-        const res = await fetch("/api/me", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const body = (await res.json()) as { ok?: boolean; accountId?: string };
-        if (!cancelled && res.ok && body.ok && typeof body.accountId === "string") {
-          setMyAccountId(body.accountId);
-        }
-      } catch {
-        // Account id could not be read — the messaging panel keeps
-        // its informational mode rather than guessing.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   // --- Role gates (single source of truth for this page) ---
   const canSeeG28 = role === "attorney" || role === "nonprofit";
   const canSupervise = role === "attorney" || role === "nonprofit";
@@ -341,7 +308,7 @@ export default function BackOfficePage() {
           {!isStudent && (
             <>
               <ByoSettings profileLabel={`${ROLE_LABELS[role]} — your own accounts (BYO). Example profile only.`} />
-              <ByoMessagingSettings accountId={myAccountId} profileLabel={`${ROLE_LABELS[role]} — your own messaging accounts (BYO).`} />
+              <ByoMessagingSettings profileLabel={`${ROLE_LABELS[role]} — your own messaging accounts (BYO).`} />
               <StripeConnectSettings profileLabel={`${ROLE_LABELS[role]} — your own Stripe account (BYO).`} />
               <AskNipteiByoSettings profileLabel={`${ROLE_LABELS[role]} — your own chat AI for Ask NIPTEI (BYO). Example profile only.`} />
               <AskNipteiChat context="professional" caseId="example-case-1" />

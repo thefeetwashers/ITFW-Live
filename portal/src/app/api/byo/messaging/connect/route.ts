@@ -1,6 +1,15 @@
 // POST /api/byo/messaging/connect — connect one BYO messaging
 // provider (Twilio / SMSGate / TextBee / WhatsApp) for one account.
 //
+// AUTH (Dec 3, 2026 — authorization-defect fix): the caller is
+// Bearer-verified with resolveDiyCaller (same pattern as
+// /api/dashboard-email and the Google routes) and the account id is
+// derived server-side from the verified session. A client-supplied
+// accountId is NEVER read — the old code trusted body.accountId
+// with no verification at all, so any caller could store provider
+// credentials on ANYONE ELSE'S account (and then send as them).
+// The request body carries provider + values only.
+//
 // The credentials are first VALIDATED against the provider's own API
 // (read-only verification call — sends nothing) and only then
 // encrypted server-side with AES-256-GCM (MSG_ENCRYPTION_KEY) and
@@ -14,6 +23,7 @@
 // If MSG_ENCRYPTION_KEY is missing, this fails honestly with 501
 // msg_encryption_key_missing — nothing is stored in plaintext.
 import { NextResponse } from "next/server";
+import { resolveDiyCaller } from "@/lib/diy";
 import {
   MESSAGING_PROVIDER_DEFS,
   credsFromRow,
@@ -27,25 +37,25 @@ import {
   type MessagingProvider,
 } from "@/lib/byoMessaging";
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export async function POST(req: Request) {
-  let body: { accountId?: unknown; provider?: unknown; values?: unknown } = {};
+  // Caller first: no verified session, no connect. The account id
+  // below comes from this verified caller and nothing else.
+  const caller = await resolveDiyCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json({ error: caller.error }, { status: caller.status });
+  }
+  const accountId = caller.accountId;
+  let body: { provider?: unknown; values?: unknown } = {};
   try {
     body = (await req.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
-  const accountId = typeof body.accountId === "string" ? body.accountId : "";
   const provider = typeof body.provider === "string" ? body.provider : "";
   const values =
     body.values && typeof body.values === "object" && !Array.isArray(body.values)
       ? (body.values as Record<string, unknown>)
       : null;
-  if (!accountId || !UUID_RE.test(accountId)) {
-    return NextResponse.json({ error: "accountId must be an accounts.id UUID." }, { status: 400 });
-  }
   if (!provider || !(provider in MESSAGING_PROVIDER_DEFS)) {
     return NextResponse.json(
       { error: "provider must be one of: twilio, smsgate, textbee, whatsapp." },

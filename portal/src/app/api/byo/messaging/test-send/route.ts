@@ -2,12 +2,24 @@
 // connected BYO messaging provider, to the professional's OWN
 // phone only. Never to a client.
 //
+// AUTH (Dec 3, 2026 — authorization-defect fix): the caller is
+// Bearer-verified with resolveDiyCaller (same pattern as
+// /api/dashboard-email and the Google routes) and the account id is
+// derived server-side from the verified session. A client-supplied
+// accountId is NEVER read — the old code trusted body.accountId
+// with no verification at all, so any caller could SEND TEST
+// MESSAGES through ANYONE ELSE'S connected Twilio / SMSGate /
+// TextBee / WhatsApp account (spending their money, using their
+// number). The request body carries provider + ownPhone (+ optional
+// templateName for WhatsApp) only.
+//
 // The stored credentials are decrypted in memory, at send time,
 // and never leave the server. The test result updates the
 // connection's test_status + last_tested_at. WhatsApp test-send
 // goes out on the stored approved template (or templateName in
 // the body) — no template, no send.
 import { NextResponse } from "next/server";
+import { resolveDiyCaller } from "@/lib/diy";
 import {
   MESSAGING_PROVIDER_DEFS,
   getServiceSupabase,
@@ -17,23 +29,23 @@ import {
   type MessagingProvider,
 } from "@/lib/byoMessaging";
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export async function POST(req: Request) {
-  let body: { accountId?: unknown; provider?: unknown; ownPhone?: unknown; templateName?: unknown } = {};
+  // Caller first: no verified session, no send. The account id
+  // below comes from this verified caller and nothing else.
+  const caller = await resolveDiyCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json({ error: caller.error, status: "not_configured" }, { status: caller.status });
+  }
+  const accountId = caller.accountId;
+  let body: { provider?: unknown; ownPhone?: unknown; templateName?: unknown } = {};
   try {
     body = (await req.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: "Invalid JSON body.", status: "not_configured" }, { status: 400 });
   }
-  const accountId = typeof body.accountId === "string" ? body.accountId : "";
   const provider = typeof body.provider === "string" ? body.provider : "";
   const ownPhone = typeof body.ownPhone === "string" ? body.ownPhone : "";
   const templateName = typeof body.templateName === "string" ? body.templateName.trim() : "";
-  if (!accountId || !UUID_RE.test(accountId)) {
-    return NextResponse.json({ error: "accountId must be an accounts.id UUID.", status: "not_configured" }, { status: 400 });
-  }
   if (!provider || !(provider in MESSAGING_PROVIDER_DEFS)) {
     return NextResponse.json({ error: "provider must be one of: twilio, smsgate, textbee, whatsapp.", status: "not_configured" }, { status: 400 });
   }

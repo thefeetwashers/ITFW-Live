@@ -74,6 +74,30 @@
 //   exactly like a never-connected account, and the panel reported
 //   "Not connected (0 rows found)" for a connection that existed.
 //
+//   Dec 3, 2026 — the re-test #4 defect, and why the read must not
+//   depend on the service key: the status route already did
+//   everything above (Bearer verification + service-role read +
+//   throw on error + diagnosis), the deployed code was verified
+//   byte-identical to the source on GitHub, and the panel STILL
+//   read "Not connected (0 rows found)" while 3 connected rows
+//   existed under exactly the account id the panel checked — with
+//   NO read-error state. A service-role PostgREST query cannot
+//   return 0 rows with no error for existing rows; the only
+//   condition that yields exactly that is the effective role NOT
+//   being service_role, so the owner-only RLS policy
+//   (account_id = current_account_id(), migration 0030) silently
+//   filters every row (auth.uid() NULL -> current_account_id()
+//   NULL -> no match, no error). So a user-facing read of the
+//   caller's OWN rows must run AS THE CALLER: the caller's own
+//   JWT (role=authenticated, auth.uid() = the caller) satisfies
+//   the owner-only policy BY DESIGN, and the read no longer
+//   depends on the service key being correctly configured. The
+//   service client stays for WRITES that have no user token (the
+//   OAuth callback save) and for cross-account reads. See
+//   googleAuthenticatedClient() below, and
+//   getGoogleServiceKeyProblem(), which names a misconfigured
+//   service key at runtime instead of letting it fail silently.
+//
 // ENV VARS (server-only — never NEXT_PUBLIC_, never in code, never
 // in docs): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
 // GOOGLE_REDIRECT_URI. The redirect URI defaults to
@@ -196,6 +220,72 @@ export function googleServiceClient(): SupabaseClient | null {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+// ---------------------------------------------------------------------------
+// Caller-authenticated DB client. The google_connections RLS
+// policies are owner-only (migration 0030: account_id =
+// public.current_account_id()). A read executed with the CALLER's
+// own JWT runs as role=authenticated with auth.uid() = the caller,
+// so current_account_id() IS the caller and the policy matches the
+// caller's own rows BY DESIGN — the read does not depend on the
+// service key being correctly configured (Dec 3, 2026: the status
+// read already used the service client and still returned 0 rows
+// with no error for rows that existed — the only condition that
+// yields exactly that is the effective role not being service_role,
+// which RLS then silences into an empty result). The caller can
+// read ONLY their own rows this way (the policy enforces it at the
+// database), and tokens stay server-side: the builder never returns
+// enc_tokens to the browser. Writes that have no user token (the
+// OAuth callback save) still use googleServiceClient() above.
+// ---------------------------------------------------------------------------
+
+/** Extract the Bearer token from a request (empty when absent). */
+export function getBearerToken(req: Request): string {
+  const h = req.headers.get("authorization") ?? "";
+  return h.startsWith("Bearer ") ? h.slice(7) : "";
+}
+
+/** A PostgREST client that acts as the caller: the anon key as the
+ *  apikey plus the caller's own JWT as the Authorization bearer.
+ *  Null when the URL, the anon key, or the token is missing — the
+ *  caller then falls back to the service client. */
+export function googleAuthenticatedClient(accessToken: string): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey || !accessToken) return null;
+  return createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+  });
+}
+
+/** Inspect the configured service key WITHOUT using it: Supabase
+ *  service keys are JWTs, and the payload names the role. Returns a
+ *  plain-English problem when the key is a JWT whose role is NOT
+ *  "service_role" (for example the anon key was pasted into
+ *  SUPABASE_SERVICE_ROLE_KEY — every server-side read then runs as
+ *  anon, RLS silently empties it to 0 rows, and the panel reports a
+ *  connection that exists as "Not connected"). Returns null when
+ *  the key is missing, opaque (sb_secret_... — cannot be inspected),
+ *  or a genuine service-role key. Callers log/return the problem
+ *  instead of trusting a silent empty read. */
+export function getGoogleServiceKeyProblem(): string | null {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
+  if (!key) return null;
+  const parts = key.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as {
+      role?: unknown;
+    };
+    if (typeof payload.role === "string" && payload.role !== "service_role") {
+      return `The server's Supabase service key is a "${payload.role}" key, not a service-role key — server-side reads that depend on it return no rows instead of the stored data.`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -606,16 +696,21 @@ const ACCESS_TOKEN_SKEW_MS = 60 * 1000;
 /** Load the stored tokens for one product and return a usable access
  *  token, refreshing it first when expired. A dead refresh token
  *  returns reconnect_needed — never a fake token, never a plaintext
- *  fallback. */
+ *  fallback. The optional client is the caller's own authenticated
+ *  client (see googleAuthenticatedClient): when supplied, the token
+ *  rows are read (and refreshed tokens written back) as the caller
+ *  under the owner-only RLS policy, so the read does not depend on
+ *  the service key; without one, the service client is used. */
 export async function getGoogleAccessToken(
   accountId: string,
-  product: GoogleProduct
+  product: GoogleProduct,
+  client?: SupabaseClient | null
 ): Promise<GoogleAccessTokenResult> {
   const cfg = googleOAuthConfig();
   if (!cfg) {
     return { ok: false, code: "not_configured", error: googleOAuthNotConfiguredError().error };
   }
-  const supabase = googleServiceClient();
+  const supabase = client ?? googleServiceClient();
   if (!supabase) {
     return {
       ok: false,
@@ -812,7 +907,11 @@ export async function buildGoogleConnectionStatus(
   } else if (!anyConnected) {
     note = "Google is not connected yet — connect your own Google account below.";
   } else {
-    const token = await getGoogleAccessToken(accountId, "gmail");
+    // The live token check uses the SAME client as the status read
+    // (the caller's own authenticated client when one was passed
+    // in), so a read that found the rows and a token check that
+    // cannot see them can never disagree.
+    const token = await getGoogleAccessToken(accountId, "gmail", supabase);
     if (!token.ok) {
       tokenValid = false;
       note =

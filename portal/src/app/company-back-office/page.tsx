@@ -109,36 +109,6 @@ export default function CompanyBackOfficePage() {
   const isLive = useMemo(() => getSupabase() !== null, []);
   const [rail, setRail] = useState<RailSection>("command");
 
-  // Real account id for the signed-in professional (Nov 30, 2026):
-  // threads the account into the BYO messaging panel so it can
-  // store credentials for real, instead of rendering in
-  // informational mode with no account id.
-  const [myAccountId, setMyAccountId] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const sb = getSupabase();
-      if (!sb) return;
-      const { data } = await sb.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) return;
-      try {
-        const res = await fetch("/api/me", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const body = (await res.json()) as { ok?: boolean; accountId?: string };
-        if (!cancelled && res.ok && body.ok && typeof body.accountId === "string") {
-          setMyAccountId(body.accountId);
-        }
-      } catch {
-        // Account id could not be read — the messaging panel keeps
-        // its informational mode rather than guessing.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
   const [tool, setTool] = useState<CenterTool>("intake");
   const [stage, setStage] = useState<LifecycleStageId>("active_client");
 
@@ -850,7 +820,7 @@ export default function CompanyBackOfficePage() {
         <AssignedCasesSection />
         <PermissionsPanel role="preparer" />
         <ByoSettings profileLabel="Company back-office — your own accounts (BYO). Example profile only." />
-        <ByoMessagingSettings accountId={myAccountId} profileLabel="Company back-office — your own messaging accounts (BYO)." />
+        <ByoMessagingSettings profileLabel="Company back-office — your own messaging accounts (BYO)." />
         <StripeConnectSettings profileLabel="Company back-office — your own Stripe account (BYO)." />
         <AskNipteiByoSettings profileLabel="Company back-office — your own chat AI for Ask NIPTEI (BYO). Example profile only." />
         <AskNipteiChat context="professional" caseId="example-case-1" />

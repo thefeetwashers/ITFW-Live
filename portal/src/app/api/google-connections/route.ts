@@ -21,6 +21,9 @@ import {
   GOOGLE_OAUTH_STATE_COOKIE,
   buildGoogleConnectionStatus,
   deleteGoogleConnectionRows,
+  getBearerToken,
+  getGoogleServiceKeyProblem,
+  googleAuthenticatedClient,
   googleOAuthConfig,
   googleServiceClient,
   revokeGoogleToken,
@@ -76,7 +79,15 @@ export async function GET(req: Request) {
   if (!accountId) {
     return NextResponse.json(notConnectedPayload(), { status: 200 });
   }
-  const supabase = googleServiceClient();
+  // Read the caller's own rows AS THE CALLER when the caller was
+  // Bearer-verified (see the status route for why — Dec 3, 2026:
+  // the service-client read returned 0 rows with no error for
+  // rows that existed). The legacy ?accountId= fallback has no
+  // caller token, so it keeps the service client.
+  const serviceKeyProblem = getGoogleServiceKeyProblem();
+  const supabase = caller.ok
+    ? (googleAuthenticatedClient(getBearerToken(req)) ?? googleServiceClient())
+    : googleServiceClient();
   if (!supabase) {
     return NextResponse.json(
       {
@@ -88,7 +99,10 @@ export async function GET(req: Request) {
   }
   try {
     const status = await buildGoogleConnectionStatus(supabase, accountId);
-    return NextResponse.json(status, { status: 200, headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(
+      { serviceKeyProblem, ...status },
+      { status: 200, headers: { "Cache-Control": "no-store" } }
+    );
   } catch (e) {
     return NextResponse.json(
       {
@@ -221,13 +235,16 @@ export async function POST(req: Request) {
   }
 
   // Disconnect — revoke at Google, delete the rows. The caller is
-  // Bearer-verified; the account id comes from the token.
+  // Bearer-verified; the account id comes from the token. The
+  // delete runs AS THE CALLER (owner-only delete policy), so it
+  // does not depend on the service key (Dec 3, 2026 — same reason
+  // as the status read).
   if (action === "disconnect") {
     const caller = await resolveDiyCaller(req);
     if (!caller.ok) {
       return NextResponse.json({ error: caller.error }, { status: caller.status });
     }
-    const service = googleServiceClient();
+    const service = googleAuthenticatedClient(getBearerToken(req)) ?? googleServiceClient();
     if (!service) {
       return NextResponse.json(
         { error: "Google could not be disconnected — Supabase is not connected. Nothing was changed." },

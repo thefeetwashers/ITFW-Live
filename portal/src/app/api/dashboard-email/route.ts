@@ -77,7 +77,9 @@ import {
 } from "@/lib/dashboardEmail";
 import { renderCoverLetter } from "@/lib/coverLetters";
 import {
+  getBearerToken,
   getGoogleAccessToken,
+  googleAuthenticatedClient,
   googleServiceClient,
   loadGoogleConnectionRows,
   sendGoogleGmail,
@@ -189,6 +191,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: caller.error }, { status: caller.status });
   }
   const supabase = serviceClient();
+  // The caller's own Google token rows are read AS THE CALLER
+  // below (owner-only RLS policy) — see googleAuthenticatedClient.
+  // professionalId is the verified caller id (set below from
+  // caller.accountId), so the caller's JWT reads exactly the rows
+  // the Gmail branch needs, and the send no longer depends on the
+  // service key being correctly configured (Dec 3, 2026 — the
+  // status read returned 0 rows with no error for rows that
+  // existed). Case / thread / BYO provider reads stay on the
+  // service client above: they are cross-table reads, not the
+  // caller's own token rows.
+  const googleCallerClient = googleAuthenticatedClient(getBearerToken(req));
   if (!supabase) {
     return NextResponse.json(
       {
@@ -362,7 +375,10 @@ export async function POST(req: Request) {
   // unusable for the wrong reason.
   let googleReadError: string | null = null;
   if (senderSource === "byo_google_gmail" && professionalId) {
-    const service = googleServiceClient();
+    // Read the caller's own token rows AS THE CALLER (see the
+    // googleCallerClient note above); the service client is the
+    // fallback only when the caller client cannot be built.
+    const service = googleCallerClient ?? googleServiceClient();
     if (service) {
       try {
         const rows = await loadGoogleConnectionRows(service, professionalId);
@@ -460,7 +476,7 @@ export async function POST(req: Request) {
     if (!professionalId) {
       emailDetail = "Your Gmail is not connected — no professional account id was given. Nothing was sent by email.";
     } else {
-      const token = await getGoogleAccessToken(professionalId, "gmail");
+      const token = await getGoogleAccessToken(professionalId, "gmail", googleCallerClient);
       if (!token.ok) {
         emailStatus = "not_configured";
         emailDetail = token.error;

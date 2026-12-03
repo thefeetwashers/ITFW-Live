@@ -171,6 +171,41 @@ check("fake whatsapp credentials -> rejected by validation", !fakeWa.ok);
 const emptyTwilio = await byo.validateProviderCredentials("twilio", {});
 check("empty twilio credentials -> rejected without a network call", !emptyTwilio.ok);
 
+// 13. FIX (Dec 3, 2026 — authorization defect): the BYO messaging
+//    routes used to trust a client-supplied accountId with NO Bearer
+//    verification — any caller could store, read, delete or send
+//    through ANYONE ELSE'S messaging connection. Every route now
+//    Bearer-verifies the caller with resolveDiyCaller and derives
+//    the account id server-side; the panel sends the session token
+//    and never sends an account id at all.
+const routeSrc = (name: string) =>
+  // Strip // comments first: the header comments describe the OLD
+  // code ("the old code trusted body.accountId") and would trip the
+  // "never reads" checks below. The checks run against code only.
+  readFileSync(`src/app/api/byo/messaging/${name}/route.ts`, "utf8").replace(/^\/\/.*$/gm, "");
+for (const r of ["connect", "status", "disconnect", "test-send"]) {
+  const src = routeSrc(r);
+  check(`${r} route Bearer-verifies the caller`, src.includes("resolveDiyCaller(req)"));
+  check(`${r} route never reads a body accountId`, !src.includes("body.accountId"));
+  check(`${r} route derives the id from the verified caller`, src.includes("const accountId = caller.accountId;"));
+}
+check("status route never reads ?accountId=", !routeSrc("status").includes('searchParams.get("accountId")'));
+check("connect route never reads a query accountId", !routeSrc("connect").includes("searchParams"));
+const panel = readFileSync("src/components/comms/ByoMessagingSettings.tsx", "utf8");
+check("panel sends a Bearer token on every messaging fetch", (panel.match(/Authorization: `Bearer \$\{[^}]+\}`/g) ?? []).length === 4);
+check("panel never sends an accountId in a fetch body or query", !panel.includes("accountId=") && !panel.includes("accountId,") && !panel.includes("accountId }"));
+check("panel has no paste-an-account-id box", !panel.includes("pastedId") && !panel.includes("Use this account id"));
+check("panel takes no accountId prop", !panel.includes("accountId: string | null"));
+for (const page of [
+  "src/app/back-office/page.tsx",
+  "src/app/legal-back-office/page.tsx",
+  "src/app/company-back-office/page.tsx",
+  "src/app/register/page.tsx",
+]) {
+  const src = readFileSync(page, "utf8");
+  check(`${page} no longer passes accountId to the panel`, !src.includes("<ByoMessagingSettings accountId=") && !src.includes("accountId={"));
+}
+
   console.log(`\nBYO MESSAGING SMOKE: ${passed} checks passed.`);
 }
 

@@ -39,7 +39,9 @@ import {
 } from "@/lib/businessTools";
 import {
   createGoogleCalendarEvent,
+  getBearerToken,
   getGoogleAccessToken,
+  googleAuthenticatedClient,
   googleServiceClient,
   loadGoogleConnectionRows,
 } from "@/lib/googleOAuth";
@@ -183,7 +185,16 @@ export async function POST(req: Request) {
       note: "This appointment is already on your Google Calendar — the stored event is returned, no duplicate was created.",
     });
   }
-  const token = await getGoogleAccessToken(caller.accountId, "calendar");
+  // The token rows are read AS THE CALLER (owner-only RLS
+  // policy), so the Calendar sync does not depend on the service
+  // key (Dec 3, 2026 — same reason as the status read). The
+  // appointment read above stays on the service client: it is a
+  // cross-table read, not the caller's own token rows.
+  const token = await getGoogleAccessToken(
+    caller.accountId,
+    "calendar",
+    googleAuthenticatedClient(getBearerToken(req))
+  );
   if (!token.ok) {
     return NextResponse.json(
       { error: token.error, code: token.code, calendarConnected: false },

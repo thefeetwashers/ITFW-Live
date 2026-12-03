@@ -9,6 +9,9 @@ import { NextResponse } from "next/server";
 import { resolveDiyCaller } from "@/lib/diy";
 import {
   buildGoogleConnectionStatus,
+  getBearerToken,
+  getGoogleServiceKeyProblem,
+  googleAuthenticatedClient,
   googleServiceClient,
 } from "@/lib/googleOAuth";
 
@@ -26,7 +29,21 @@ export async function GET(req: Request) {
   if (!caller.ok) {
     return NextResponse.json({ error: caller.error }, { status: caller.status });
   }
-  const supabase = googleServiceClient();
+  // Read the caller's own rows AS THE CALLER (their own JWT): the
+  // owner-only RLS policy matches their rows by design, so this
+  // read does not depend on the service key being correctly
+  // configured (Dec 3, 2026: the service-client read returned 0
+  // rows with no error for rows that existed — the only condition
+  // that yields exactly that is the effective role not being
+  // service_role). The service client is the fallback only when
+  // the caller client cannot be built. A misconfigured service key
+  // is reported as a diagnostic field instead of silently
+  // emptying a read somewhere else.
+  const serviceKeyProblem = getGoogleServiceKeyProblem();
+  if (serviceKeyProblem) {
+    console.error("google-connections status: service key problem:", serviceKeyProblem);
+  }
+  const supabase = googleAuthenticatedClient(getBearerToken(req)) ?? googleServiceClient();
   if (!supabase) {
     return NextResponse.json(
       {
@@ -38,7 +55,13 @@ export async function GET(req: Request) {
   }
   const status = await buildGoogleConnectionStatus(supabase, caller.accountId);
   return NextResponse.json(
-    { ok: true, accountId: caller.accountId, accountEmail: caller.email ?? null, ...status },
+    {
+      ok: true,
+      accountId: caller.accountId,
+      accountEmail: caller.email ?? null,
+      serviceKeyProblem,
+      ...status,
+    },
     { status: 200, headers: { "Cache-Control": "no-store" } }
   );
 }

@@ -16,6 +16,8 @@ import { NextResponse } from "next/server";
 import { resolveDiyCaller } from "@/lib/diy";
 import {
   deleteGoogleConnectionRows,
+  getBearerToken,
+  googleAuthenticatedClient,
   googleServiceClient,
   loadGoogleConnectionRows,
   revokeGoogleToken,
@@ -28,7 +30,13 @@ export async function POST(req: Request) {
   if (!caller.ok) {
     return NextResponse.json({ error: caller.error }, { status: caller.status });
   }
-  const supabase = googleServiceClient();
+  // Delete the caller's own rows AS THE CALLER (owner-only delete
+  // policy), so the disconnect does not depend on the service key
+  // (Dec 3, 2026 — same reason as the status read: a service-
+  // client read returned 0 rows with no error for rows that
+  // existed, which here would have silently skipped the Google
+  // revocation by reporting no stored token).
+  const supabase = googleAuthenticatedClient(getBearerToken(req)) ?? googleServiceClient();
   if (!supabase) {
     return NextResponse.json(
       {
