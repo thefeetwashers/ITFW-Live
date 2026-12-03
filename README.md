@@ -6,8 +6,9 @@ serving families across Florida and the entire United States (all 50 states).
 
 - **Live site (once deployed):** https://immigration.niptei.com/
 - **Vercel project:** `itfw-live` (nipteiapp Vercel account, Hobby)
-- **This repo:** static site only. `index.html` is the exported Live Public
-  webapp (single self-contained HTML file, ~1.1 MB).
+- **This repo:** static site only. `static-site/index.html` is the exported Live Public
+  webapp (single self-contained HTML file, ~1.36 MB), deployed by Vercel project
+  `itfw-live` with Root Directory `static-site/`.
 
 ## What this site is
 

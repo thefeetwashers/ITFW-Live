@@ -528,13 +528,13 @@ public Stripe Price IDs (no secrets).
    git init
    git config user.name "thefeetwashers"
    git config user.email "thefeetwashers@gmail.com"
-   git add index.html README.md vercel.json .env.example .gitignore supabase DEPLOY.md
+   git add static-site/index.html static-site/vercel.json README.md .env.example .gitignore supabase DEPLOY.md
    git commit -m "ITFW Live: static Live Public webapp + Supabase migrations"
    gh repo create thefeetwashers/ITFW-Live --public --source=. --remote=origin --push
    # Expected: https://github.com/thefeetwashers/ITFW-Live
    ```
    Note: the repo currently has 1 commit (`0bac70d`); `portal/` +
-   migrations 0003–0020 are untracked and DEPLOY.md/README.md/index.html
+   migrations 0003–0020 are untracked and DEPLOY.md/README.md/static-site/index.html
    are modified uncommitted. Do NOT commit/push without the founder
    saying so.
 2. **Supabase** — run 0009–0020 in the SQL Editor in order (§3). The
@@ -557,10 +557,22 @@ public Stripe Price IDs (no secrets).
    $1,999 / $2,999). Then verify `immigration.niptei.com` the same way.
    (Note: the v33 redeploy is handled by a separate browser task —
    this pass does not touch it.)
-6. **Static export note** — `index.html` in this repo is the exported
+6. **Static export note** — `static-site/index.html` in this repo is the exported
    Live Public webapp (md5 `b69f4c883971a060061fed26ce1a1f39`, exported
    Nov 19, 2026, 22:31 UTC). The portal in `portal/` is the Next.js app
    that replaces it once deployed.
+
+### Static site — Git connect (Dec 3, 2026)
+
+- Vercel project `itfw-live` → GitHub repo `thefeetwashers/ITFW-Live`,
+  Production Branch `main`, Root Directory `static-site/`, Framework
+  Preset Other (static, no build command). The static site moved from the
+  repo root into `static-site/` (Dec 3, 2026) so the Git-connected project
+  publishes ONLY the static site — never the portal source.
+- The Drop prebuilt deployment `FgLzyTGab` (Nov 24, 2026) is superseded;
+  pushes to `main` now auto-deploy the static site. (A Drop/prebuilt
+  deployment cannot be redeployed from the dashboard — a new deployment
+  via Git connect is the fix.)
 
 ## 7. Open gaps (with reason)
 
@@ -684,7 +696,7 @@ touch GovWin OS Stripe.
   the snapshot push with the regenerated manifest above (message:
   "ITFW Live: v33 public site + portal + Supabase migrations
   0001-0020"), verify with `list_commits` + `get_file_contents` for
-  `index.html`, `portal/package.json`,
+  `static-site/index.html`, `portal/package.json`,
   `supabase/migrations/0020_itfw_login_codes.sql`, and write the sync
   record to `~/workspace/itfw-live.muse-github-snapshot-sync.json`.
 - **Do NOT push to `thefeetwashers/immigration-the-feet-washers`** (the
@@ -700,9 +712,10 @@ signed in as nipteiapp@gmail.com (team nipteiapp-9260):
    `thefeetwashers/ITFW-Live` (do NOT pick any other repo).
 2. Project name: `itfw-portal`. Framework Preset: Next.js (auto-detected).
 3. **Root Directory: `portal/`** (the Next.js app lives in
-   `portal/`; the repo root holds the static v33 `index.html` and must
+   `portal/`; static-site/ holds the static v33 `index.html` and must
    NOT be the root — deploying the repo root would serve the wrong app).
    No `portal/vercel.json` exists; Vercel auto-detects Next.js 14.2.5.
+   The `itfw-live` project uses `static-site/vercel.json` with Root Directory `static-site/`.
    Build Command: `npm run build` (default). Output: default.
 4. Environment variables (names only — values EMPTY here, never in a
    file or in chat; set in Vercel, Production + Preview):

@@ -5,7 +5,7 @@
 // test only, as in scripts/smoke-final-sweep.ts.)
 //
 // FILE-ONLY. No Supabase, Stripe, SES, or USCIS call is made. It reads
-// the static v33 site at the repo root (../../index.html) and proves:
+// the static v33 site in static-site/ (../../static-site/index.html) and proves:
 //   1. Every visitor service-selection CTA points at the founder's
 //      storefront (https://immigration-niptei.vercel.app/p/ernaj) —
 //      24 anchors on 20 lines — and none of them still carries the
@@ -36,7 +36,7 @@ import { BUNDLE_TEMPLATES, FAMILY_ADJUSTMENT_BUNDLE } from "../src/lib/bundles";
 import { LOCKED_ADDONS } from "../src/lib/storefront";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf-8");
+const html = readFileSync(path.join(__dirname, "..", "..", "static-site", "index.html"), "utf-8");
 
 const FOUNDER_URL = "https://immigration-niptei.vercel.app/p/ernaj";
 const FOUNDER_SLUG_URL = "/p/ernaj";

@@ -116,7 +116,7 @@ check("Quick Exit is on every sensitive page (safety x4 + your-rights)", () => {
 });
 
 // --- 2. Hotlines: locked numbers only ------------------------------
-const publicSite = readFileSync(join(ROOT, "index.html"), "utf8");
+const publicSite = readFileSync(join(ROOT, "static-site", "index.html"), "utf8");
 check("every hotline number shown is locked in the frozen public site", () => {
   for (const h of EMERGENCY_HOTLINES) {
     assert.ok(publicSite.includes(h.number), `${h.number} is not in index.html`);
