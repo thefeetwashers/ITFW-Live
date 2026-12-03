@@ -26,6 +26,7 @@ import ReferralCard from "@/components/portal/ReferralCard";
 import PreparerProfileCard from "@/components/preparer/PreparerProfileCard";
 import CommunicationHubPreparer from "@/components/preparer/CommunicationHubPreparer";
 import DashboardEmailComposer from "@/components/comms/DashboardEmailComposer";
+import CaseStatusSync from "@/components/preparer/CaseStatusSync";
 import AttorneyHandoff from "@/components/preparer/AttorneyHandoff";
 import StudentSupervisionGuardrail from "@/components/preparer/StudentSupervisionGuardrail";
 import VisaBulletinManager from "@/components/preparer/VisaBulletinManager";
@@ -169,6 +170,36 @@ export default function PreparerDashboard() {
               chat and checklist links work. Pass a real case id here
               once the command tab loads a real case. */}
           <OneClickActions caseLabel="Example Client A — I-130 (EXAMPLE — no real case id yet)" />
+          {/* Case status sync + USCIS Sandbox check (Dec 3, 2026
+              mount fix): CaseStatusSync was built with the "Check
+              live (sandbox)" button but mounted NOWHERE, so the
+              button was unreachable in the UI — a live test of the
+              cf69b037 deployment found it on no tab. It now mounts
+              here, on the default Command Center tab, for the open
+              assigned case — the same open-case state the email
+              composer uses. The panel derives the professional from
+              the session token (it already Bearer-hardens); no
+              professionalId is passed. Manual entry (Save & Sync +
+              draft-email) and the sandbox labelling
+              (source: uscis_sandbox, mock: true) are unchanged. With
+              no assigned case the panel is not rendered at all — an
+              honest note shows instead, never example content. */}
+          {openCaseId ? (
+            <CaseStatusSync
+              caseId={openCaseId}
+              clientFullName={openCase?.client?.fullName}
+              formLabel={openCase?.forms[0]}
+            />
+          ) : (
+            <p
+              role="status"
+              className="rounded border border-slate-300 bg-white p-3 text-sm text-slate-600"
+            >
+              No open case yet — case status and the USCIS Sandbox check
+              appear here once a case is assigned to you. Nothing here
+              is example data.
+            </p>
+          )}
           <NotificationInbox />
           {/* EXPERT FEATURES, INSIDE THE DASHBOARD (Nov 28, 2026) —
               on the Command Center tab itself (the default tab), never

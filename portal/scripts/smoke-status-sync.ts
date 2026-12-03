@@ -338,6 +338,67 @@ async function main() {
     );
   }
 
+  {
+    // §7. CaseStatusSync mount (Dec 3, 2026): the panel was built
+    // with the "Check live (sandbox)" button but imported by
+    // NOTHING, so the button was unreachable in the UI — a live
+    // test of the cf69b037 deployment found it on no tab. It must
+    // be mounted on the preparer dashboard for the open assigned
+    // case, and never for a case the session cannot see.
+    const { readFileSync } = await import("node:fs");
+    const dashSrc = readFileSync(
+      new URL("../src/components/preparer/PreparerDashboard.tsx", import.meta.url),
+      "utf8"
+    );
+    const panelSrc = readFileSync(
+      new URL("../src/components/preparer/CaseStatusSync.tsx", import.meta.url),
+      "utf8"
+    );
+    check(
+      "preparer dashboard imports CaseStatusSync",
+      dashSrc.includes('import CaseStatusSync from "@/components/preparer/CaseStatusSync"')
+    );
+    check(
+      "panel is mounted for the open assigned case (real caseId, not an example id)",
+      dashSrc.includes("<CaseStatusSync") && dashSrc.includes("caseId={openCaseId}")
+    );
+    check(
+      "panel mount passes the client's name and first form for its labels",
+      dashSrc.includes("clientFullName={openCase?.client?.fullName}") &&
+        dashSrc.includes("formLabel={openCase?.forms[0]}")
+    );
+    const mountAt = dashSrc.indexOf("<CaseStatusSync");
+    const mountSrc = dashSrc.slice(mountAt, mountAt + 400);
+    check(
+      "panel mount passes NO professionalId (the panel derives the sender from the session token)",
+      mountAt >= 0 && !mountSrc.includes("professionalId")
+    );
+    check(
+      "panel is NOT mounted for a signed-out / no-case session — an honest note shows instead",
+      dashSrc.includes("No open case yet") &&
+        dashSrc.includes("{openCaseId ? (") &&
+        dashSrc.includes("<CaseStatusSync")
+    );
+    check(
+      "open case stays null without a session token (no case can load for a guest)",
+      dashSrc.includes("if (!token) return;") && dashSrc.includes("useState<string | null>(null)")
+    );
+    check(
+      "panel still offers the sandbox check with its mock label",
+      panelSrc.includes("Check live (sandbox)") &&
+        panelSrc.includes("Sandbox — mock data from the USCIS test system")
+    );
+    check(
+      "panel still saves a sandbox status with the uscis_sandbox label only",
+      panelSrc.includes('statusSource: "uscis_sandbox"')
+    );
+    check(
+      "panel still keeps its manual-entry behaviour (Save & Sync + draft-email)",
+      panelSrc.includes("Save & Sync — send to client") &&
+        panelSrc.includes("One-Click Drafted Email")
+    );
+  }
+
   console.log(`\n${passed}/${passed} assertions passed — no email was sent, no DB was touched.`);
 }
 
