@@ -11,6 +11,7 @@
 // No DOB / A-Number / SSN / passport number is read, logged, or
 // returned anywhere in this lib.
 import { computePacketReadiness, type AuditItem } from "./audit";
+import type { QualifierResultSummary } from "./qualifierResults";
 
 export const CASE_STATUS_LABELS: Record<string, string> = {
   intake: "Intake",
@@ -185,4 +186,47 @@ export type MyCaseSummary = {
   }[];
   openInvoiceCents: number;
   nextStep: string;
+  /** Saved sponsor-qualifier / scanner result attached to this
+   *  case (Dec 3, 2026, Stream A — migration 0045). Null when no
+   *  result is attached. The summary line is the shortfall line
+   *  the client sees ("Sponsor shortfall $X — … joint sponsor
+   *  (I-864) or household member (I-864A) may be needed"). */
+  qualifier: QualifierResultSummary | null;
+  /** Latest recorded agency status for this case (Dec 3, 2026,
+   *  real-account readiness fix): the most recent case_watch row
+   *  — uscis_status as recorded by the provider (manual entry or
+   *  sandbox check), sanitised server-side, with the date it was
+   *  recorded and the source (uscis_sandbox = mock data, never a
+   *  live lookup). Null when no status has been recorded yet.
+   *  Without this, /portal showed only the stage ("Filed with
+   *  USCIS") while /today showed the status text itself. */
+  agencyStatus: {
+    status: string;
+    at: string | null;
+    source: string | null;
+  } | null;
+  /** Helper view (Dec 3, 2026 — family helper access, migration
+   *  0049): true when this summary was reached through a helper
+   *  invite rather than as the case client. A helper summary is
+   *  REDACTED — invoices is always [], openInvoiceCents is always
+   *  0, client is always null — and helperChecklist carries the
+   *  document checklist (packet audit items) the helper may see.
+   *  Absent (undefined) for ordinary client / provider summaries. */
+  viaHelper?: boolean;
+  helperChecklist?: {
+    label: string;
+    status: string;
+    blocking: boolean;
+  }[];
+  /** Real packet_audit_items rows for this case (Dec 3, 2026,
+   *  Stream 4 — Bundle Completion Check). The completion check
+   *  computes per-form / per-document states from these rows live;
+   *  no readiness flag is stored. Helpers get the same rows their
+   *  helperChecklist already exposes (label/status/blocking only). */
+  auditItems?: {
+    label: string;
+    rule: string;
+    status: string;
+    blocking: boolean;
+  }[];
 };
