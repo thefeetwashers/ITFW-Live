@@ -27,7 +27,15 @@
 //      filters); verified-only search works by language / form /
 //      price; every price is a locked flat price (never a percentage
 //      or per-lead fee); locked Stripe prices are unchanged (132).
+//   6. The /professionals directory page never serves a cached
+//      empty read (Dec 3, 2026 fix): it opts out of the Next.js 14
+//      server fetch Data Cache (revalidate = 0), so a profile
+//      published after the first visit appears on the next load
+//      instead of waiting for a redeploy.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   scopeFamilyCaseView,
   familyMemberCanViewCase,
@@ -266,6 +274,68 @@ console.log("5. Verified professionals, flat prices");
   ok("listing links to the storefront", storefrontUrl(verifiedAttorney) === "/p/fake-attorney-verified");
   ok("locked Stripe price count unchanged (132)", LOCKED_STRIPE_PRICE_COUNT === 132);
   ok("no percentage / per-lead price exists in the locked map", getLockedPriceByKey("addon_packet_rescue")?.kind === "one_time");
+}
+
+// --- 6. /professionals never serves a cached empty directory --------
+// Dec 3, 2026 live defect: the founder's profile was published
+// (is_published + subscription active + verified) and her storefront
+// /p/ernaj — a client component, no server cache — showed her as
+// listed, while /professionals — a Server Component whose supabase-js
+// GET fetch Next.js 14 caches indefinitely by default — kept
+// returning the empty result cached from before publication, through
+// reloads, until a redeploy. The fix is `export const revalidate = 0`
+// on the page. These checks pin that wiring: the export must exist,
+// static rendering must not be forced, and the query source (the
+// 0013 public_profiles view) must be unchanged. A no-filter search
+// must return a listed preparer — the exact shape the stale read hid.
+console.log("6. /professionals directory is never cached stale");
+{
+  const pagePath = path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "src",
+    "app",
+    "professionals",
+    "page.tsx"
+  );
+  const pageSrc = readFileSync(pagePath, "utf8");
+  ok(
+    "professionals page opts out of the Next.js data cache (revalidate = 0)",
+    /export const revalidate = 0;/.test(pageSrc)
+  );
+  ok(
+    "professionals page does not force static rendering",
+    !pageSrc.includes("force-static")
+  );
+  ok(
+    "professionals page still reads the public_profiles view (source unchanged)",
+    pageSrc.includes('.from("public_profiles")')
+  );
+  const listedPreparer: DirectoryProfile = {
+    id: "prof-fake-4",
+    slug: "fake-preparer-listed",
+    fullName: "FAKE Listed Preparer",
+    companyName: null,
+    role: "preparer",
+    bio: null,
+    languagesSpoken: ["en"],
+    acceptingNewClients: true,
+    practiceAreas: ["I-130"],
+    accreditationLevel: null,
+    isPublished: true,
+    subscriptionStatus: "active",
+    isVerified: true,
+    verificationStatus: "verified",
+    formFees: [],
+  };
+  ok(
+    "a listed preparer appears with NO filters (the live defect hid her)",
+    searchVerifiedProfessionals([listedPreparer], {}).results.length === 1
+  );
+  ok(
+    "no-filter search reports the listed total honestly",
+    searchVerifiedProfessionals([listedPreparer], {}).totalListed === 1
+  );
 }
 
 console.log(`\nSMOKE STANDOUT FIVE: ${passed} checks passed.`);

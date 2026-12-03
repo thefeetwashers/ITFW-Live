@@ -8,6 +8,18 @@ export const metadata: Metadata = {
   title: PUBLIC_PAGE_META["/professionals"].title,
   description: PUBLIC_PAGE_META["/professionals"].description,
 };
+
+// LIVE DIRECTORY — DO NOT CACHE (Dec 3, 2026 fix): Next.js 14 caches
+// `fetch` in Server Components indefinitely by default (force-cache),
+// and supabase-js reads PostgREST with plain GET `fetch`, so this page
+// served a stale empty directory after a profile was published — the
+// storefront (/p/[slug], a client component with no server cache) saw
+// the row while /professionals kept showing "0 verified
+// professionals" until the next redeploy. `revalidate = 0` makes every
+// request read the live public_profiles view. `dynamic =
+// "force-dynamic"` alone would NOT fix this: it forces dynamic
+// rendering but leaves the fetch Data Cache in place.
+export const revalidate = 0;
 import {
   searchVerifiedProfessionals,
   profileFlatFeeForForm,
