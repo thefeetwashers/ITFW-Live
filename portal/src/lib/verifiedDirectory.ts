@@ -23,7 +23,7 @@
 //   * ONLY verified professionals are listed. Unverified stay
 //     unlisted: isListedProfile() applies the 0013 view gate exactly,
 //     and searchVerifiedProfessionals() filters to listed profiles
-//     FIRST, before any language / form / price filter. An unverified
+//     FIRST, before any languages / form / price filter. An unverified
 //     profile can never appear in results, whatever the filters are.
 //   * Flat locked prices ONLY — never a percentage, never a per-lead
 //     fee. Every price here is an integer-cents flat amount from the
@@ -170,7 +170,10 @@ export function storefrontUrl(p: DirectoryProfile): string {
 // ---------------------------------------------------------------------------
 
 export interface DirectoryFilters {
-  language?: LanguageCode;
+  /** Service languages to match — MULTI-select (Dec 3, 2026).
+   *  Match-any: a profile matches when it speaks AT LEAST ONE of the
+   *  selected languages. Empty / absent = no language filter. */
+  languages?: LanguageCode[];
   formCode?: string;
   /** Maximum flat price in cents (form fee or locked tier price). */
   maxPriceCents?: number;
@@ -191,10 +194,10 @@ export interface DirectorySearchResult {
 }
 
 /**
- * Find a preparer / attorney by language, form and price.
+ * Find a preparer / attorney by languages, form and price.
  * Order of operations is the rule: (1) keep ONLY listed (verified)
  * profiles — unverified stay unlisted no matter the filters; (2)
- * apply language / form / price / role filters; (3) sort by flat
+ * apply languages / form / price / role filters; (3) sort by flat
  * form fee ascending when a form was asked for (cheapest flat fee
  * first — never a bid, never a per-lead fee).
  */
@@ -208,9 +211,11 @@ export function searchVerifiedProfessionals(
   if (filters.role) {
     results = results.filter((p) => p.role === filters.role);
   }
-  if (filters.language) {
+  if (filters.languages && filters.languages.length > 0) {
+    // Match-any: the profile speaks at least one selected language.
+    const wanted = filters.languages;
     results = results.filter((p) =>
-      p.languagesSpoken.includes(filters.language as LanguageCode)
+      p.languagesSpoken.some((c) => wanted.includes(c))
     );
   }
   if (filters.acceptingNewClientsOnly) {

@@ -78,6 +78,10 @@ import {
 } from "../src/lib/verifiedDirectory";
 import { EXAMPLE_AUDIT_ITEMS } from "../src/lib/audit";
 import {
+  nativeLanguageLabel,
+  parseServiceLanguages,
+} from "../src/lib/i18n";
+import {
   LOCKED_STRIPE_PRICE_COUNT,
   getLockedPriceByKey,
 } from "../src/lib/stripePrices";
@@ -255,14 +259,24 @@ console.log("5. Verified professionals, flat prices");
   ok("preparer with active subscription IS listed", isListedProfile(base) === true);
   ok("verified attorney IS listed", isListedProfile(verifiedAttorney) === true);
 
-  const search = searchVerifiedProfessionals([base, unverifiedAttorney, verifiedAttorney], { language: "es", formCode: "I-130" });
+  const search = searchVerifiedProfessionals([base, unverifiedAttorney, verifiedAttorney], { languages: ["es"], formCode: "I-130" });
   ok("unverified professional never appears in results", search.results.every((p) => p.id !== "prof-fake-2"));
   ok("search returns the 2 listed matches", search.results.length === 2);
   ok("gate exclusion is reported", search.excludedUnverifiedCount === 1);
   ok("cheapest flat fee sorts first", search.results[0].slug === "fake-preparer");
 
-  const none = searchVerifiedProfessionals([unverifiedAttorney], { language: "zh" });
+  const none = searchVerifiedProfessionals([unverifiedAttorney], { languages: ["zh"] });
   ok("no match -> honest empty state, no invented listing", none.results.length === 0 && none.emptyState === NO_VERIFIED_MATCHES_EMPTY_STATE);
+
+  // Multi-select (Dec 3, 2026): a profile matches when it speaks at
+  // least ONE selected language; the listing gate still runs first.
+  const multi = searchVerifiedProfessionals([base, unverifiedAttorney, verifiedAttorney], { languages: ["zh", "en"] });
+  ok("directory multi-select matches any selected language", multi.results.length === 2);
+  const noLangMatch = searchVerifiedProfessionals([base], { languages: ["zh"] });
+  ok("directory multi-select excludes a profile speaking neither language", noLangMatch.results.length === 0 && noLangMatch.emptyState === NO_VERIFIED_MATCHES_EMPTY_STATE);
+  ok("registration accepts two service languages", JSON.stringify(parseServiceLanguages(["en", "es"]).codes) === JSON.stringify(["en", "es"]));
+  ok("unknown service-language code is flagged, never stored", parseServiceLanguages(["en", "xx"]).invalid.length === 1);
+  ok("directory shows native labels, not raw codes", ["en", "es"].map(nativeLanguageLabel).join(" · ") === "English · Español");
 
   ok("Preparer flat $49/mo", subscriptionPriceForRole("preparer")?.amountCents === 4900);
   ok("Attorney flat $99/mo", subscriptionPriceForRole("attorney")?.amountCents === 9900);

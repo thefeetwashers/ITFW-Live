@@ -34,6 +34,7 @@
 // creates nothing. No keys in code; values come from Vercel / .env.local.
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { parseServiceLanguages } from "@/lib/i18n";
 
 export const runtime = "nodejs";
 
@@ -129,6 +130,14 @@ export async function POST(req: Request) {
   const email = asString(body.email);
   const phone = asString(body.phone);
   const preferredLanguage = asString(body.preferredLanguage) || "en";
+  // Service languages (Dec 3, 2026) — same multi-select as
+  // /api/register-role: the languages a professional can serve
+  // clients in, stored on professional_profiles.languages_spoken.
+  // Without this, a Google-registered professional would silently
+  // lose the languages picked on the form (the form sends the same
+  // payload here). An unknown code fails the request below.
+  const { codes: languagesSpoken, invalid: invalidLanguages } =
+    parseServiceLanguages(body.languagesSpoken);
 
   const errors: string[] = [];
   if (!fullName) errors.push("Full name (or organization name) is required.");
@@ -165,6 +174,10 @@ export async function POST(req: Request) {
       errors.push("Public profile slug is required: 3–61 chars, lowercase letters, numbers and hyphens only (immigration.niptei.com/p/<slug>).");
     if (role === "preparer" && body.uplAgreed !== true)
       errors.push("The UPL (Unauthorized Practice of Law) agreement must be accepted.");
+    if (invalidLanguages.length > 0)
+      errors.push(
+        `Unknown language code(s): ${invalidLanguages.join(", ")} — select only from the 7 platform languages (English, Español, Kreyòl Ayisyen, Français, Português, 中文, العربية).`
+      );
   }
   if (role === "attorney") {
     if (!barNumber) errors.push("State Bar # is required for attorneys.");
@@ -262,6 +275,7 @@ export async function POST(req: Request) {
       role,
       company_name: role === "nonprofit" ? orgName : null,
       slug,
+      languages_spoken: languagesSpoken,
       is_published: false,
       bar_number: role === "attorney" ? barNumber : null,
       bar_states: role === "attorney" ? barStates : [],

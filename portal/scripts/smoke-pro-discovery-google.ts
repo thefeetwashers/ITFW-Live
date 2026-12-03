@@ -62,6 +62,10 @@ import {
   vaultShareLink,
 } from "../src/lib/docResend";
 import { buildClientInvite, formatFlatPrice, proSubscriptionPrices } from "../src/lib/proDiscovery";
+import {
+  nativeLanguageLabel,
+  parseServiceLanguages,
+} from "../src/lib/i18n";
 import * as email from "../src/lib/email";
 
 const FAKE_UUID = "11111111-2222-4333-8444-555555555555";
@@ -115,7 +119,7 @@ async function main() {
   check("directory lists only the verified profile", search.results.length === 1 && search.results[0].id === "p1");
   check("directory reports 3 excluded by the listing gate", search.excludedUnverifiedCount === 3);
   check("directory totalListed counts only listed profiles", search.totalListed === 1);
-  const empty = searchVerifiedProfessionals(all, { language: "fr" });
+  const empty = searchVerifiedProfessionals(all, { languages: ["fr"] });
   check("no match -> honest empty state, never an invented listing",
     empty.results.length === 0 && empty.emptyState === NO_VERIFIED_MATCHES_EMPTY_STATE);
 
@@ -137,13 +141,20 @@ async function main() {
     JSON.stringify(GOOGLE_SCOPES.calendar) === JSON.stringify(["https://www.googleapis.com/auth/calendar.events"]));
   check("drive scope is exactly drive.file (least privilege)",
     JSON.stringify(GOOGLE_SCOPES.drive) === JSON.stringify(["https://www.googleapis.com/auth/drive.file"]));
-  check("gmail scope is exactly gmail.send (send only, never inbox read)",
-    JSON.stringify(GOOGLE_SCOPES.gmail) === JSON.stringify(["https://www.googleapis.com/auth/gmail.send"]));
-  check("all API scopes list is exactly the three least-privilege scopes",
+  // CORRECTED Dec 3, 2026 (was: gmail.send only — stale since Dec 1):
+  // the real set is [gmail.send, gmail.readonly]. gmail.readonly was
+  // added Dec 1 for the profile check ONLY (gmail.users.getProfile —
+  // the live status check); the portal never lists or reads mail
+  // (see googleIntegrations.ts:75-79 and googleOAuth.ts:28,514).
+  // Least privilege still holds: no gmail.modify, no full access.
+  check("gmail scopes are send + readonly-for-profile-check only",
+    JSON.stringify(GOOGLE_SCOPES.gmail) === JSON.stringify(["https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.readonly"]));
+  check("all API scopes list is exactly the four least-privilege scopes",
     JSON.stringify(ALL_GOOGLE_API_SCOPES) === JSON.stringify([
       "https://www.googleapis.com/auth/calendar.events",
       "https://www.googleapis.com/auth/drive.file",
       "https://www.googleapis.com/auth/gmail.send",
+      "https://www.googleapis.com/auth/gmail.readonly",
     ]));
   check("google sign-in code path complete, SES change does not affect it",
     GOOGLE_SIGNIN_STATE.codePathComplete === true && GOOGLE_SIGNIN_STATE.sesChangeAffectsIt === false);
@@ -228,8 +239,13 @@ async function main() {
   const sms = resendChannelAvailability("sms", { emailConfigured: true, supabaseConfigured: true });
   check("SMS resend -> 501 not_configured even with SES configured",
     sms.httpStatus === 501 && sms.status === "not_configured");
-  check("SMS 501 names the missing Twilio envs",
-    sms.detail.includes("TWILIO_ACCOUNT_SID") && sms.detail.includes("TWILIO_AUTH_TOKEN"));
+  // CORRECTED Dec 3, 2026 (was: names TWILIO_ACCOUNT_SID /
+  // TWILIO_AUTH_TOKEN — stale since the Nov 29 BYO messaging build,
+  // migration 0038): SMS now goes through the professional's OWN
+  // connected provider (Twilio / SMSGate / TextBee) in their back
+  // office, never platform env keys. The 501 is honest either way.
+  check("SMS 501 names the BYO provider to connect (Twilio / SMSGate / TextBee)",
+    sms.detail.includes("Twilio") && sms.detail.includes("SMSGate") && sms.detail.includes("TextBee"));
   const portalChat = resendChannelAvailability("portal_chat", { emailConfigured: false, supabaseConfigured: false });
   check("in-app resend without Supabase -> 501 not_configured",
     portalChat.httpStatus === 501 && portalChat.status === "not_configured");
@@ -254,6 +270,49 @@ async function main() {
     priceByRole.get("DOJ Nonprofit — Full") === 4950 &&
     priceByRole.get("Law Student (supervised only)") === 3500);
   check("flat price formats as $49.00/mo", formatFlatPrice(prices[0].price) === "$49.00/mo");
+
+  // --- 6. Service languages: multi-select at registration + directory. --
+  // Registration validation (pure helper shared by /api/register-role
+  // and /api/google-profile — the routes store its `codes` on
+  // professional_profiles.languages_spoken and 400 on `invalid`).
+  const two = parseServiceLanguages(["en", "es"]);
+  check("registration accepts two service languages",
+    JSON.stringify(two.codes) === JSON.stringify(["en", "es"]) && two.invalid.length === 0);
+  const dupes = parseServiceLanguages(["en", "en", "es"]);
+  check("duplicate service languages are stored once",
+    JSON.stringify(dupes.codes) === JSON.stringify(["en", "es"]));
+  const bad = parseServiceLanguages(["en", "xx"]);
+  check("unknown language code is flagged, never stored",
+    bad.invalid.length === 1 && bad.invalid[0] === "xx" &&
+    JSON.stringify(bad.codes) === JSON.stringify(["en"]));
+  const noLangs = parseServiceLanguages(undefined);
+  check("no service languages is valid (not listed yet)",
+    noLangs.codes.length === 0 && noLangs.invalid.length === 0);
+  check("native label for es is Español", nativeLanguageLabel("es") === "Español");
+  check("native labels join as English · Español",
+    ["en", "es"].map(nativeLanguageLabel).join(" · ") === "English · Español");
+  check("unknown code falls back to itself, never invents a label",
+    nativeLanguageLabel("xx") === "xx");
+
+  // Directory match-any: a profile matches when it speaks at least
+  // one selected language; the listing gate still runs first.
+  const esSpeaker = listedProfile({ id: "p5", slug: "es-speaker", fullName: "ES Speaker", languagesSpoken: ["es"] });
+  const htSpeaker = listedProfile({ id: "p6", slug: "ht-speaker", fullName: "HT Speaker", languagesSpoken: ["ht"] });
+  const multi = searchVerifiedProfessionals([esSpeaker, htSpeaker], { languages: ["en", "es"] });
+  check("directory multi-select matches any selected language",
+    multi.results.length === 1 && multi.results[0].id === "p5");
+  const noneMatch = searchVerifiedProfessionals([htSpeaker], { languages: ["en", "es"] });
+  check("directory multi-select excludes a profile speaking neither",
+    noneMatch.results.length === 0 && noneMatch.emptyState === NO_VERIFIED_MATCHES_EMPTY_STATE);
+  const gated = searchVerifiedProfessionals(
+    [
+      listedProfile({ id: "p7", slug: "unverified-es", fullName: "Unverified ES", role: "attorney", isVerified: false, languagesSpoken: ["es"] }),
+      esSpeaker,
+    ],
+    { languages: ["es"] }
+  );
+  check("language filter never lists an unverified profile (gate first)",
+    gated.results.length === 1 && gated.results[0].id === "p5");
 
   console.log(`\n${passed}/${passed} assertions passed — no email was sent, no professional was invented, no Google product was claimed connected.`);
 }

@@ -50,6 +50,7 @@ import {
   FOUNDER_EXEMPTION_LABEL,
   isFounderExempt,
 } from "@/lib/founderExemption";
+import { parseServiceLanguages } from "@/lib/i18n";
 //   * Password: 12+ characters, enforced here and by the live strength
 //     meter on the register form.
 
@@ -140,6 +141,14 @@ export async function POST(req: Request) {
   const phone = asString(body.phone);
   const password = typeof body.password === "string" ? body.password : "";
   const preferredLanguage = asString(body.preferredLanguage) || "en";
+  // Service languages (Dec 3, 2026): the languages a professional can
+  // serve clients in — multi-select at registration, stored on
+  // professional_profiles.languages_spoken (preferred_language[] —
+  // already an array column, no migration). NOT
+  // accounts.preferred_language above (the user's OWN language,
+  // single). An unknown code fails the request below — never stored.
+  const { codes: languagesSpoken, invalid: invalidLanguages } =
+    parseServiceLanguages(body.languagesSpoken);
 
   const errors: string[] = [];
   if (!fullName) errors.push("Full name (or organization name) is required.");
@@ -174,6 +183,10 @@ export async function POST(req: Request) {
       errors.push("Public profile slug is required: 3–61 chars, lowercase letters, numbers and hyphens only (immigration.niptei.com/p/<slug>).");
     if (role === "preparer" && body.uplAgreed !== true)
       errors.push("The UPL (Unauthorized Practice of Law) agreement must be accepted.");
+    if (invalidLanguages.length > 0)
+      errors.push(
+        `Unknown language code(s): ${invalidLanguages.join(", ")} — select only from the 7 platform languages (English, Español, Kreyòl Ayisyen, Français, Português, 中文, العربية).`
+      );
   }
   if (role === "attorney") {
     if (!barNumber) errors.push("State Bar # is required for attorneys.");
@@ -359,6 +372,7 @@ export async function POST(req: Request) {
       role,
       company_name: role === "nonprofit" ? orgName : null,
       slug,
+      languages_spoken: languagesSpoken,
       is_published: false,
       bar_number: role === "attorney" ? barNumber : null,
       bar_states: role === "attorney" ? barStates : [],

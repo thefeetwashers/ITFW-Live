@@ -166,6 +166,13 @@ export default function RoleForms({
   const [prepSlug, setPrepSlug] = useState("");
   const [uplAgreed, setUplAgreed] = useState(false);
 
+  // ---- Service languages (Dec 3, 2026): the languages a professional
+  // can SERVE clients in — a multi-select at registration, stored on
+  // professional_profiles.languages_spoken. Shared by preparer /
+  // attorney / nonprofit. NOT the account's own "Preferred language"
+  // (clientLang, single select) — that is the user's own language.
+  const [serviceLangs, setServiceLangs] = useState<LanguageCode[]>([]);
+
   // ---- Licensed Attorney ----
   const [attyName, setAttyName] = useState("");
   const [attyEmail, setAttyEmail] = useState("");
@@ -352,6 +359,41 @@ export default function RoleForms({
     }
   };
 
+  // Shared by the three professional forms: every language the
+  // professional can serve clients in (multi-select, not one).
+  // Same checkbox pattern as the storefront owner edit
+  // (/p/[slug] "Languages you speak"). Shown once per professional
+  // role — never for client / student / teacher.
+  const serviceLanguagesFieldset = (
+    <fieldset>
+      <legend className={labelCls}>Languages you can serve clients in</legend>
+      <div className="mt-1 flex flex-wrap gap-3">
+        {LANGUAGES.map((l) => (
+          <label key={l.code} className="text-sm">
+            <input
+              type="checkbox"
+              checked={serviceLangs.includes(l.code)}
+              onChange={(e) =>
+                setServiceLangs(
+                  e.target.checked
+                    ? [...serviceLangs, l.code]
+                    : serviceLangs.filter((c) => c !== l.code)
+                )
+              }
+              className="mr-1"
+            />
+            {l.label} ({l.native})
+          </label>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-slate-500">
+        Select every language you can serve clients in. You can change this
+        later from your storefront. This is separate from your own preferred
+        language for your account.
+      </p>
+    </fieldset>
+  );
+
   if (role === "client") {
     if (clientPhase === "done") {
       return (
@@ -514,6 +556,7 @@ export default function RoleForms({
               phone: prepPhone,
               password,
               slug: prepSlug,
+              languagesSpoken: serviceLangs,
               uplAgreed,
             });
             if (result.ok) onComplete("profile_completed", result.message, result.accountId);
@@ -555,6 +598,7 @@ export default function RoleForms({
             />
           </span>
         </Field>
+        {serviceLanguagesFieldset}
         <label className="flex items-start gap-2 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
           <input
             type="checkbox"
@@ -596,6 +640,7 @@ export default function RoleForms({
               phone: attyPhone,
               password,
               slug: attySlug,
+              languagesSpoken: serviceLangs,
               barNumber,
               barStates,
             });
@@ -655,6 +700,7 @@ export default function RoleForms({
             onChange={(e) => setBarStates(e.target.value)}
           />
         </Field>
+        {serviceLanguagesFieldset}
         <button type="submit" className={btnCls} disabled={submitting || !passwordValid}>
           {submitting ? "Submitting…" : "Submit for manual/admin approval"}
         </button>
@@ -676,6 +722,7 @@ export default function RoleForms({
               phone: npPhone,
               password,
               slug: npSlug,
+              languagesSpoken: serviceLangs,
               eoirNumber,
               dojRecognitionDate,
               accreditationTier: accLevel.startsWith("Full") ? "full" : "partial",
@@ -772,6 +819,7 @@ export default function RoleForms({
             </label>
           </div>
         </fieldset>
+        {serviceLanguagesFieldset}
         <p className="text-xs text-slate-500">
           Multi-staff seats: your nonprofit can add staff seats under the same
           organization account — seat details are set with the admin after

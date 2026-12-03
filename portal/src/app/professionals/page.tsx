@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PUBLIC_PAGE_META } from "@/lib/seo";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
-import { LANGUAGES, type LanguageCode } from "@/lib/i18n";
+import { LANGUAGES, nativeLanguageLabel, type LanguageCode } from "@/lib/i18n";
 
 export const metadata: Metadata = {
   title: PUBLIC_PAGE_META["/professionals"].title,
@@ -59,11 +59,26 @@ function isLangCode(v: string | undefined): v is LanguageCode {
 export default async function ProfessionalsPage({
   searchParams,
 }: {
-  searchParams: { lang?: string; form?: string; max?: string; role?: string };
+  searchParams: { lang?: string | string[]; form?: string; max?: string; role?: string };
 }) {
   const supabase = getSupabase();
 
-  const lang = isLangCode(searchParams.lang) ? searchParams.lang : undefined;
+  // Languages filter — MULTI-select (Dec 3, 2026): repeated `lang`
+  // params (?lang=en&lang=es) from the checkbox group, or a
+  // comma-separated list. Match-any in searchVerifiedProfessionals.
+  const langs = Array.from(
+    new Set(
+      (Array.isArray(searchParams.lang)
+        ? searchParams.lang
+        : searchParams.lang
+          ? [searchParams.lang]
+          : []
+      )
+        .flatMap((v) => v.split(","))
+        .map((v) => v.trim())
+        .filter(isLangCode)
+    )
+  );
   const formCode = searchParams.form?.trim()
     ? searchParams.form.trim().toUpperCase()
     : undefined;
@@ -141,7 +156,7 @@ export default async function ProfessionalsPage({
   const search = loadError
     ? null
     : searchVerifiedProfessionals(profiles, {
-        language: lang,
+        languages: langs.length > 0 ? langs : undefined,
         formCode,
         maxPriceCents,
         role,
@@ -168,17 +183,26 @@ export default async function ProfessionalsPage({
           method="get"
           className="mt-4 flex flex-wrap gap-2 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
         >
-          <label className="text-sm">
-            Language{" "}
-            <select name="lang" defaultValue={lang ?? ""} className="rounded border border-slate-300 px-2 py-1">
-              <option value="">Any language</option>
+          <fieldset className="text-sm">
+            <legend className="font-medium">Languages</legend>
+            <div className="mt-1 flex flex-wrap gap-2">
               {LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
+                <label key={l.code} className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    name="lang"
+                    value={l.code}
+                    defaultChecked={langs.includes(l.code)}
+                  />
                   {l.native} ({l.label})
-                </option>
+                </label>
               ))}
-            </select>
-          </label>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Tick every language you need — a professional matches when they
+              speak at least one of them.
+            </p>
+          </fieldset>
           <label className="text-sm">
             Form{" "}
             <input
@@ -256,7 +280,12 @@ export default async function ProfessionalsPage({
                         {sub ? ` — ${sub.label}` : ""}
                       </p>
                       <p className="mt-1 text-sm text-slate-700">
-                        Languages: {p.languagesSpoken.join(", ") || "Not listed"}
+                        Languages:{" "}
+                        {p.languagesSpoken.length > 0
+                          ? p.languagesSpoken
+                              .map((c) => nativeLanguageLabel(c))
+                              .join(" · ")
+                          : "Not listed"}
                       </p>
                       {fee !== null && (
                         <p className="mt-1 text-sm font-medium">
