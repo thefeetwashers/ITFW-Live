@@ -31,7 +31,16 @@ import {
   type InterviewQuestion,
 } from "./interviewPrep";
 import { DAILY_NEWS, newsForForms, newsPublishedOn, type DailyNewsPost } from "./dailyNews";
-import { deriveRenewals, RENEWAL_TYPE_LABEL, type RenewalDerived, type RenewalInput } from "./renewals";
+import { type RenewalInput } from "./renewals";
+import {
+  deriveDeadlineReminders,
+  type BiometricsInput,
+  type DeadlineReminder,
+  type DocumentExpiryInput,
+  type InboxTaskInput,
+  type InterviewInput,
+  type WatchSummaryInput,
+} from "./deadlineReminders";
 
 export { DAILY_NEWS, newsForForms, newsPublishedOn };
 export type { DailyNewsPost };
@@ -129,6 +138,11 @@ export interface CaseAtAGlance {
   /** Next step for THIS case, from the existing engine. Null when the
    *  route was never set — the engine says so itself. */
   nextStep: NextStep;
+  /** Saved sponsor-qualifier result line for this case (Dec 3, 2026,
+   *  Stream A — migration 0045). Null when no result is attached.
+   *  Shown under the next step, never merged into it — the engine's
+   *  next step stays exactly what the engine derived. */
+  qualifierNote: string | null;
 }
 
 const CASE_STATUS_LABELS: Record<string, string> = {
@@ -167,7 +181,8 @@ export function caseAtAGlance(
   lifecycleRows: LifecycleRow[],
   blockingLabels: string[],
   language: "en" | "es" | "ht" | "fr" | "pt" = "en",
-  agencyStatus?: { status: string; at: string; source?: string | null } | null
+  agencyStatus?: { status: string; at: string; source?: string | null } | null,
+  qualifierNote?: string | null
 ): CaseAtAGlance {
   const route = parsePathfinderRoute(row.pathfinderRoute);
   const current = lifecycleRows.find((r) => r.caseId === row.id && r.isCurrent);
@@ -202,6 +217,7 @@ export function caseAtAGlance(
     recordedAgencyStatusAt: agencyStatus?.at ?? null,
     recordedAgencyStatusSource: agencyStatus?.source ?? null,
     nextStep,
+    qualifierNote: qualifierNote ?? null,
   };
 }
 
@@ -374,13 +390,23 @@ export interface RfeDeadlineInput {
 }
 
 export interface DailyReminder {
-  kind: "renewal" | "rfe" | "document_retake";
+  kind:
+    | "renewal"
+    | "rfe"
+    | "document_retake"
+    | "biometrics"
+    | "task_due"
+    | "interview"
+    | "document_expiry"
+    | "visa_bulletin_watch";
   caseId: string;
   title: string;
   detail: string;
-  /** YYYY-MM-DD, or null for a retake (no deadline of its own). */
+  /** YYYY-MM-DD, or null for a retake (no deadline of its own) and for a bulletin watch. */
   dueDate: string | null;
   urgency: "overdue" | "due_soon" | "upcoming";
+  /** Where the date came from — table + field (Stream B). */
+  source: string;
 }
 
 export function buildDailyReminders(args: {
@@ -389,37 +415,34 @@ export function buildDailyReminders(args: {
   retakeDocuments: DocumentRow[];
   todayIso: string;
   now?: Date;
+  /** Stream B (Dec 3, 2026): the extra real-date sources. All optional
+   *  — a missing source simply contributes no reminders. */
+  biometrics?: BiometricsInput[];
+  inboxTasks?: InboxTaskInput[];
+  interviews?: InterviewInput[];
+  documentExpiries?: DocumentExpiryInput[];
+  watches?: WatchSummaryInput[];
 }): DailyReminder[] {
-  const out: DailyReminder[] = [];
-  const derived: RenewalDerived[] = deriveRenewals(args.renewals, args.now);
-  for (const r of derived) {
-    if (r.status === "done" || !r.isDue) continue;
-    out.push({
-      kind: "renewal",
+  // Renewals + RFE + biometrics + tasks + interviews + document
+  // expiry + bulletin watches all derive from ONE place
+  // (src/lib/deadlineReminders.ts) so /today, the reminders API and
+  // the daily digest can never disagree about what is due. A
+  // reminder exists only when its source date exists.
+  const out: DailyReminder[] = deriveDeadlineReminders({
+    renewals: args.renewals,
+    rfeDeadlines: args.rfeDeadlines.map((r) => ({
       caseId: r.caseId,
-      title: `${RENEWAL_TYPE_LABEL[r.type]} — ${r.daysUntilDue < 0 ? `overdue by ${-r.daysUntilDue} day${-r.daysUntilDue === 1 ? "" : "s"}` : r.daysUntilDue === 0 ? "due today" : `due in ${r.daysUntilDue} day${r.daysUntilDue === 1 ? "" : "s"}`}`,
-      detail: `File ${r.type === "passport" ? "a passport renewal with your country's passport office" : `Form ${r.type === "green_card" ? "I-90" : r.type === "conditional_green_card" ? "I-751" : r.type === "ead" ? "I-765" : r.type === "tps" ? "I-821 + I-765" : "N-400"}`}. The date below is the real expiry / eligibility date recorded for your case — never a guess.`,
-      dueDate: r.eligibilityOrExpiryDate,
-      urgency:
-        r.daysUntilDue < 0 ? "overdue" : r.daysUntilDue <= 14 ? "due_soon" : "upcoming",
-    });
-  }
-  for (const rfe of args.rfeDeadlines) {
-    const overdue = rfe.deadline < args.todayIso;
-    const soon =
-      !overdue &&
-      Date.parse(`${rfe.deadline}T12:00:00Z`) - Date.parse(`${args.todayIso}T12:00:00Z`) <=
-        14 * 86_400_000;
-    out.push({
-      kind: "rfe",
-      caseId: rfe.caseId,
-      title: `RFE deadline — ${rfe.formLabel}`,
-      detail:
-        "USCIS asked for more evidence. Send only what your provider lists, before the deadline on the letter. An RFE is not a denial — missing its deadline can lead to one.",
-      dueDate: rfe.deadline,
-      urgency: overdue ? "overdue" : soon ? "due_soon" : "upcoming",
-    });
-  }
+      formLabel: r.formLabel,
+      deadline: r.deadline,
+      status: "open",
+    })),
+    biometrics: args.biometrics,
+    inboxTasks: args.inboxTasks,
+    interviews: args.interviews,
+    documentExpiries: args.documentExpiries,
+    watches: args.watches,
+    now: args.now,
+  });
   for (const doc of args.retakeDocuments) {
     out.push({
       kind: "document_retake",
@@ -430,6 +453,7 @@ export function buildDailyReminders(args: {
         "Your provider asked for a clearer copy of this document. Upload a clear photo or scan — a blurry page delays your case.",
       dueDate: null,
       urgency: "due_soon",
+      source: "documents.review_status",
     });
   }
   const rank = { overdue: 0, due_soon: 1, upcoming: 2 } as const;
