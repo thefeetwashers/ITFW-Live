@@ -1,6 +1,21 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Large-print intake (audio intake layer, Dec 3, 2026): scoped to the
+ * intake root only (.intake-large-print on the engine root). Scales
+ * type + touch targets + spacing; never touches the static site
+ * (separate app). rem-based so browser zoom still composes. No
+ * !important — keep it overridable. */
+.intake-large-print { font-size: 1.25rem; line-height: 1.6; }
+.intake-large-print label,
+.intake-large-print p,
+.intake-large-print input,
+.intake-large-print select,
+.intake-large-print textarea,
+.intake-large-print button { font-size: 1.125rem; line-height: 1.6; }
+.intake-large-print input,
+.intake-large-print select,
+.intake-large-print textarea { padding: 0.75rem 1rem; }
+.intake-large-print button { padding: 0.75rem 1.25rem; min-height: 3rem; }
+.intake-large-print .rounded { border-radius: 0.75rem; }
+
 
 body { @apply bg-slate-50 text-slate-900 antialiased; }
 

@@ -74,6 +74,28 @@ import {
 import { validateTimeline, type TimelineEntry } from "@/lib/validator";
 import { getSupabase } from "@/lib/supabase";
 import { LANGUAGES, type LanguageCode } from "@/lib/i18n";
+import { TRANSLATION_PENDING_NOTE } from "@/lib/lockedTranslations";
+import {
+  INTAKE_READ_ALOUD_NOTE,
+  NO_KREYOL_VOICE_NOTE,
+  READ_ALOUD_UNSUPPORTED_NOTE,
+  SPEECH_LANG_TAG,
+  buildSpeakText,
+  hasKreyolVoice,
+  intakeViewKey,
+  parseIntakeViewPreference,
+  readAloudSupported,
+  resolveVoice,
+  speakText,
+  stopSpeaking,
+  type SpeechVoiceLike,
+} from "@/lib/readAloud";
+import {
+  currentStepIsComplete,
+  flattenSteppedQuestions,
+  stepIndexForFieldName,
+  type SteppedQuestion,
+} from "@/lib/steppedIntake";
 import { GetAnAttorneyButtons, UPL_BADGE_TEXT } from "@/components/preparer/UplBadge";
 
 export type IntakeMode = "client_diy" | "preparer_assisted";
@@ -138,6 +160,13 @@ export interface DynamicFormIntakeEngineProps {
    *  to /api/diy/drafts. Values are never logged here — the parent
    *  owns what it sends, and the drafts route sanitizes again. */
   onAnswersChange?: ((answers: Record<string, AnswerValue>) => void) | null;
+  /** Audio intake layer (Dec 3, 2026): optional initial view prefs.
+   *  Absent = read from localStorage (niptei-intake-view-*). Additive
+   *  only — neither caller is required to pass these. */
+  initialSteppedMode?: boolean;
+  initialReadAloud?: boolean;
+  initialAutoReadAloud?: boolean;
+  initialLargePrint?: boolean;
 }
 
 interface AnswerValue {
@@ -202,6 +231,10 @@ export default function DynamicFormIntakeEngine({
   initialAnswers = null,
   initialResumeFieldName = null,
   onAnswersChange = null,
+  initialSteppedMode,
+  initialReadAloud,
+  initialAutoReadAloud,
+  initialLargePrint,
 }: DynamicFormIntakeEngineProps) {
   const isPreparerMode = mode === "preparer_assisted";
   const [selected, setSelected] = useState<string[]>(initialForms);
@@ -224,6 +257,49 @@ export default function DynamicFormIntakeEngine({
   const [generateBusy, setGenerateBusy] = useState(false);
   const [packet, setPacket] = useState<PacketResult | null>(null);
 
+  // --- Audio intake layer: one question at a time + read-aloud + large
+  // print (Dec 3, 2026). Render-only state: answers, entries, selected,
+  // lang, govPayment and all memos are untouched by switching views.
+  // Initial values come from optional props, else from the per-device
+  // localStorage view preference (never from the draft — diy_drafts has
+  // no view column and must not gain one for a display preference).
+  const readStoredViewPreference = () => {
+    if (typeof window === "undefined") return parseIntakeViewPreference(null);
+    try {
+      return parseIntakeViewPreference(
+        window.localStorage.getItem(
+          intakeViewKey(caseId, initialForms[0] ?? "")
+        )
+      );
+    } catch {
+      return parseIntakeViewPreference(null);
+    }
+  };
+  const [steppedMode, setSteppedMode] = useState<boolean>(() =>
+    initialSteppedMode ?? readStoredViewPreference().stepped
+  );
+  const [stepIndex, setStepIndex] = useState(0);
+  const [readAloudOn, setReadAloudOn] = useState<boolean>(() =>
+    initialReadAloud ?? readStoredViewPreference().readAloud
+  );
+  const [autoReadAloud, setAutoReadAloud] = useState<boolean>(() =>
+    initialAutoReadAloud ?? readStoredViewPreference().autoReadAloud
+  );
+  const [largePrint, setLargePrint] = useState<boolean>(() =>
+    initialLargePrint ?? readStoredViewPreference().largePrint
+  );
+  const [speaking, setSpeaking] = useState(false);
+  const [hasSpokenCurrent, setHasSpokenCurrent] = useState(false);
+  const [stepError, setStepError] = useState<string | null>(null);
+  const [availableVoices, setAvailableVoices] = useState<SpeechVoiceLike[]>([]);
+  const speechSupported =
+    typeof window === "undefined" ? false : readAloudSupported();
+  // Voice for the current answer language, resolved from the device
+  // list (empty list = voices not loaded yet — never "no voices").
+  const resolvedVoice = resolveVoice(availableVoices, lang);
+  const kreylVoicePresent = hasKreyolVoice(availableVoices);
+  const voicesLoaded = availableVoices.length > 0;
+
   // Save-and-resume: report every answer change to the parent (which
   // debounces the draft save), and scroll once on mount to the exact
   // question the client left off. The callback is kept in a ref so
@@ -237,6 +313,9 @@ export default function DynamicFormIntakeEngine({
   const resumeScrolledRef = useRef(false);
   useEffect(() => {
     if (resumeScrolledRef.current || !initialResumeFieldName) return;
+    // In stepped mode the resume target only exists once its step
+    // renders — the stepped resume effect below scrolls to it then.
+    if (steppedMode) return;
     resumeScrolledRef.current = true;
     const el = document.getElementById(`dyn-${initialResumeFieldName}`);
     if (el) {
@@ -313,6 +392,96 @@ export default function DynamicFormIntakeEngine({
       }),
     [requiredFields, answers]
   );
+
+  // Stepped questions: same schemas memo, flattened in order (note
+  // fields become unnumbered info cards, timeline fields are steps).
+  const steppedQuestions: SteppedQuestion[] = useMemo(
+    () => flattenSteppedQuestions(schemas),
+    [schemas]
+  );
+  const currentStep: SteppedQuestion | undefined = steppedQuestions[stepIndex];
+  const steppedTotal = steppedQuestions.length;
+
+  // Clamp the step index when the selected forms change mid-flow (a
+  // question disappearing never lands on a blank screen).
+  useEffect(() => {
+    setStepIndex((prev) =>
+      steppedTotal === 0 ? 0 : Math.min(prev, steppedTotal - 1)
+    );
+  }, [steppedTotal]);
+
+  // Resume into stepped mode: initialResumeFieldName -> step index.
+  const resumeSteppedRef = useRef(false);
+  useEffect(() => {
+    if (resumeSteppedRef.current || !initialResumeFieldName) return;
+    resumeSteppedRef.current = true;
+    setStepIndex(stepIndexForFieldName(steppedQuestions, initialResumeFieldName));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialResumeFieldName, steppedQuestions]);
+
+  // In stepped mode, scroll/focus the resume question once its step
+  // has rendered (the mount effect above skips stepped mode, because
+  // the target input does not exist until that step renders).
+  useEffect(() => {
+    if (!steppedMode || resumeScrolledRef.current || !initialResumeFieldName) return;
+    if (currentStep?.key !== initialResumeFieldName) return;
+    resumeScrolledRef.current = true;
+    const el = document.getElementById(`dyn-${initialResumeFieldName}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.focus({ preventScroll: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [steppedMode, stepIndex, initialResumeFieldName]);
+
+  // Persist the view preference (device only, best-effort — a storage
+  // failure must never block answering).
+  const viewPrefKey = intakeViewKey(caseId, selected[0] ?? "");
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        viewPrefKey,
+        JSON.stringify({ stepped: steppedMode, readAloud: readAloudOn, autoReadAloud, largePrint })
+      );
+    } catch {
+      // Best-effort only.
+    }
+  }, [viewPrefKey, steppedMode, readAloudOn, autoReadAloud, largePrint]);
+
+  // Load the device voice list (async on first load in Chrome) and
+  // stop speech on unmount / step change / mode switch.
+  useEffect(() => {
+    if (typeof window === "undefined" || !readAloudSupported()) return;
+    const synth = window.speechSynthesis;
+    const load = () =>
+      setAvailableVoices(
+        synth.getVoices().map((v) => ({ lang: v.lang, name: v.name, default: v.default }))
+      );
+    load();
+    synth.addEventListener("voiceschanged", load);
+    return () => {
+      synth.removeEventListener("voiceschanged", load);
+      stopSpeaking();
+    };
+  }, []);
+  useEffect(() => {
+    stopSpeaking();
+    setSpeaking(false);
+    setHasSpokenCurrent(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepIndex, steppedMode]);
+
+  // Auto-read the new question when the client asked for it (off by
+  // default — surprise audio is a worse failure than one extra tap).
+  useEffect(() => {
+    if (!steppedMode || !readAloudOn || !autoReadAloud || !currentStep) return;
+    speakText(buildSpeakText(currentStep.field), lang, {
+      onDone: () => setSpeaking(false),
+    });
+    setSpeaking(true);
+    setHasSpokenCurrent(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepIndex, steppedMode, lang, readAloudOn, autoReadAloud]);
 
   const preparerDisplayName =
     preparerProfile?.fullName?.trim() ||
@@ -717,186 +886,247 @@ export default function DynamicFormIntakeEngine({
     );
   }
 
-  return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-bold">
-        {isPreparerMode ? "Document Preparer Intake" : "Self-File Intake (DIY)"}
-      </h1>
-      <p className="text-sm text-slate-600">
-        One engine for DIY and preparer-assisted filing. Only the sections for the forms you
-        selected are shown, in order. {DRAFT_SCHEMA_NOTICE}.
-      </p>
-      <p className="rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
-        {UPL_BADGE_TEXT} A preparer prepares forms from your answers and documents — clerical
-        help only, no legal advice, no G-28.
-      </p>
-      {!UUID_RE.test(caseId) ? (
-        <p role="alert" className="rounded border border-red-600 bg-red-50 px-3 py-2 text-sm font-semibold text-red-900">
-          No real case id was provided for this intake. A real cases.id (UUID) is required —
-          do not use a placeholder case id.
+  // --- Stepped view handlers (one question at a time) ----------------
+  // All answers still go through the SAME setAnswer / answers state,
+  // the SAME saveAnswers() and the SAME handleGeneratePacket() gates.
+  // Switching views is render-only; toggling mid-form loses nothing.
+
+  function handleSpeakCurrent() {
+    if (!currentStep || !readAloudSupported()) return;
+    speakText(buildSpeakText(currentStep.field), lang, {
+      onDone: () => setSpeaking(false),
+    });
+    setSpeaking(true);
+    setHasSpokenCurrent(true);
+  }
+
+  function handleStopSpeaking() {
+    stopSpeaking();
+    setSpeaking(false);
+  }
+
+  function focusSteppedHeading() {
+    window.setTimeout(() => {
+      document.getElementById("stepped-question-heading")?.focus();
+    }, 50);
+  }
+
+  function handleStepBack() {
+    if (stepIndex <= 0) return;
+    handleStopSpeaking();
+    setStepError(null);
+    setStepIndex((prev) => Math.max(0, prev - 1));
+    focusSteppedHeading();
+  }
+
+  function handleStepNext() {
+    if (!currentStep) return;
+    if (!currentStepIsComplete(currentStep, answers, { timelineBlocked })) {
+      setStepError(
+        currentStep.field.type === "timeline_5yr"
+          ? "The 5-year timeline has date gaps — add entries to close every gap before continuing."
+          : "This question is required — answer it to continue, or switch back to the full view to come back to it later."
+      );
+      return;
+    }
+    setStepError(null);
+    handleStopSpeaking();
+    if (stepIndex >= steppedTotal - 1) {
+      // Last step: back to the full view to review everything before
+      // Save / Generate (no separate review screen).
+      setSteppedMode(false);
+      window.setTimeout(() => {
+        document
+          .getElementById("intake-save-generate")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 100);
+      return;
+    }
+    setStepIndex((prev) => prev + 1);
+    focusSteppedHeading();
+  }
+
+  /** One-question-per-screen card. Renders ONLY the current step's
+   *  field through the SAME renderField() — same ids, same setAnswer
+   *  wiring, same validation. Timeline steps embed the existing
+   *  Timeline Builder inline. Notes are unnumbered info cards, never
+   *  numbered steps. Never speaks an answer value: buildSpeakText
+   *  takes the field only, never a value. */
+  function renderSteppedCard() {
+    if (!currentStep) {
+      return (
+        <p className="rounded border border-slate-300 bg-white p-4 text-sm">
+          No questions in the selected form(s) yet. Tick at least one form above.
         </p>
-      ) : null}
-
-      {/* Attorney options — shown on EVERY form page, in BOTH modes. */}
-      <AttorneyOptionsBar redFlag={hasRedFlagCase} />
-
-      {/* Form selector — dynamically loads ONLY the selected sections. */}
-      <section aria-labelledby="form-select-heading" className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 id="form-select-heading" className="text-base font-semibold">
-          Choose your forms
+      );
+    }
+    const stepComplete = currentStepIsComplete(currentStep, answers, {
+      timelineBlocked,
+    });
+    const isLastStep = stepIndex >= steppedTotal - 1;
+    const langLabel =
+      LANGUAGES.find((l) => l.code === lang)?.native ?? lang;
+    return (
+      <section
+        aria-labelledby="stepped-question-heading"
+        dir={lang === "ar" ? "rtl" : undefined}
+        lang={lang === "ar" ? "ar" : undefined}
+        className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+      >
+        <h2
+          id="stepped-question-heading"
+          tabIndex={-1}
+          className="text-lg font-semibold outline-none"
+        >
+          Question {stepIndex + 1} of {steppedTotal} — Form{" "}
+          {currentStep.formCode} — {currentStep.sectionHeading}
+          {initialResumeFieldName &&
+          currentStep.key === initialResumeFieldName
+            ? " — you left off here"
+            : ""}
         </h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Only the sections for the forms you tick are shown — nothing irrelevant. I-130A is
-          included free with I-130.
+        <progress
+          className="mt-2 w-full"
+          max={steppedTotal}
+          value={stepIndex + 1}
+          aria-label={`Question ${stepIndex + 1} of ${steppedTotal}`}
+        />
+        <p className="mt-1 text-xs text-slate-600">
+          {unfilledRequired.length} required question(s) still unfilled
+          overall — the packet gate still checks them all at the end.
         </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {ALL_REGISTRY_FORM_CODES.map((code) => {
-            const schema = getRegistrySchema(code);
-            return (
-              <label key={code} className="flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-sm">
-                <input
-                  type="checkbox"
-                  checked={selected.includes(code)}
-                  onChange={() => toggleForm(code)}
-                />
-                <span>
-                  <strong>{code}</strong>
-                  {schema ? ` — ${schema.title}` : ""}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-        {unknown.length > 0 ? (
-          <p className="mt-2 text-sm text-red-700">
-            These form codes have no intake schema and are not shown: {unknown.join(", ")}.
+        {currentStep.sectionNote ? (
+          <p className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+            {currentStep.sectionNote}
           </p>
         ) : null}
-        <label className="mt-3 flex items-center gap-2 text-sm">
-          Red-flag case type (if any):
-          <select
-            value={redFlagCaseType}
-            onChange={(e) => setRedFlagCaseType(e.target.value)}
-            className="rounded border border-slate-300 bg-white px-2 py-1 text-sm"
+        {currentStep.precedingNotes.map((note, i) => (
+          <p
+            key={`pre-${i}`}
+            className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
           >
-            <option value="">None of these</option>
-            {RED_FLAG_CASE_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="mt-3 flex items-center gap-2 text-sm">
-          Answer language:
-          <select
-            value={lang}
-            onChange={(e) => setLang(e.target.value as LanguageCode)}
-            className="rounded border border-slate-300 bg-white px-2 py-1 text-sm"
+            {note}
+          </p>
+        ))}
+        <div className="mt-3">{renderField(currentStep.field)}</div>
+        {currentStep.field.type === "timeline_5yr" ? (
+          <div className="mt-3">{renderTimelineSection()}</div>
+        ) : null}
+        {currentStep.trailingNotes.map((note, i) => (
+          <p
+            key={`trail-${i}`}
+            className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
           >
-            {LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.native}
-              </option>
-            ))}
-          </select>
-        </label>
-      </section>
+            {note}
+          </p>
+        ))}
 
-      {/* Selected form sections — ONLY these render. */}
-      {schemas.length === 0 ? (
-        <p className="rounded border border-slate-300 bg-white p-4 text-sm">
-          No forms selected yet. Tick at least one form above.
-        </p>
-      ) : null}
-      {schemas.map((schema) => (
-        <section
-          key={schema.formCode}
-          aria-labelledby={`form-${schema.formCode}`}
-          className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
-        >
-          <h2 id={`form-${schema.formCode}`} className="text-lg font-semibold">
-            Form {schema.formCode} — {schema.title}
-          </h2>
-          <p className="mt-1 text-xs font-semibold text-slate-700">{schema.draftNotice}</p>
-          {schema.includedFreeWith ? (
-            <p className="mt-1 text-sm text-slate-600">
-              Included free with Form {schema.includedFreeWith}.
-            </p>
-          ) : null}
-          {schema.clericalOnly ? (
-            <p className="mt-1 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
-              Clerical prep only — this is not legal advice and nothing here guarantees any
-              outcome.
-            </p>
-          ) : null}
-
-          {/* Attorney options on EVERY form page, in BOTH modes. */}
-          <div className="mt-3">
-            <AttorneyOptionsBar compact redFlag={schema.redFlag || redFlagCaseType !== ""} formCode={schema.formCode} />
-          </div>
-
-          {schema.sections.map((section) => (
-            <div key={section.id} className="mt-4">
-              <h3 className="text-base font-semibold">{section.heading}</h3>
-              {section.note ? (
-                <p className="mt-1 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-                  {section.note}
-                </p>
-              ) : null}
-              <div className="mt-3 space-y-3">
-                {section.fields.map((field) => renderField(field))}
-              </div>
-            </div>
-          ))}
-
-          {/* Document upload slots for THIS form only (from formChecklists). */}
+        {/* Read aloud for this question. Questions are English-only in
+            the schemas — read-aloud reads the English question; the
+            speech lang tag changes pronunciation, never wording. */}
+        {speechSupported ? (
           <div className="mt-4">
-            <h3 className="text-base font-semibold">
-              Documents for Form {schema.formCode}
-            </h3>
-            <p className="mt-1 text-xs text-slate-600">{schema.checklistCoverageNote}</p>
-            <ul className="mt-2 space-y-2">
-              {schema.documentSlots.map((slot) => (
-                <li key={slot.id} className="rounded border border-slate-200 px-3 py-2 text-sm">
-                  <strong>{slot.title}</strong>
-                  <span className="text-slate-600">
-                    {" "}— assigned to {slot.assignedTo}
-                    {slot.translationRequired ? " — certified English translation required if not in English" : ""}
-                    {slot.blocking ? " — blocking" : ""}
-                    {slot.condition ? ` — ${slot.condition}` : ""}
-                    {slot.source === "draft-intake-slot" ? " — DRAFT slot, verify at uscis.gov" : ""}
-                  </span>
-                  <div className="mt-1">
-                    <label className="text-xs font-semibold">
-                      Upload (file name recorded locally only — vault upload is not wired in
-                      this build; use the portal vault upload)
-                      <input
-                        type="file"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            setUploadNames((prev) => ({ ...prev, [slot.id]: file.name }));
-                          }
-                        }}
-                        className="mt-1 block text-xs"
-                      />
-                    </label>
-                    {uploadNames[slot.id] ? (
-                      <p className="mt-1 text-xs text-slate-600">
-                        Chosen file: {uploadNames[slot.id]} (name only — not uploaded yet).
-                      </p>
-                    ) : null}
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleSpeakCurrent}
+                className="rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+              >
+                {speaking
+                  ? "🔊 Reading…"
+                  : hasSpokenCurrent
+                    ? "🔊 Hear it again"
+                    : "🔊 Hear this question"}
+              </button>
+              {speaking ? (
+                <button
+                  type="button"
+                  onClick={handleStopSpeaking}
+                  className="rounded border border-slate-300 px-4 py-2 text-sm font-semibold"
+                >
+                  Stop
+                </button>
+              ) : null}
+            </div>
+            {lang !== "en" ? (
+              <p className="mt-2 text-xs text-slate-600">
+                {TRANSLATION_PENDING_NOTE} — read aloud reads the English
+                question in a {langLabel} voice (
+                {SPEECH_LANG_TAG[lang]}).
+              </p>
+            ) : null}
+            {lang === "ht" && voicesLoaded && !kreylVoicePresent ? (
+              <p className="mt-2 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+                {NO_KREYOL_VOICE_NOTE}
+              </p>
+            ) : null}
+            {lang !== "ht" && voicesLoaded && !resolvedVoice.hasVoiceForLang ? (
+              <p className="mt-2 text-xs text-slate-600">
+                No {langLabel} voice on this device — reading in the
+                closest available voice. The question is shown above in
+                English.
+              </p>
+            ) : null}
           </div>
-        </section>
-      ))}
+        ) : (
+          <p className="mt-4 text-xs text-slate-600">
+            {READ_ALOUD_UNSUPPORTED_NOTE}
+          </p>
+        )}
 
-      {/* 5-Year Timeline Builder — blocks date gaps (lib/validator.ts). */}
-      {timelineRequired ? (
+        {/* Step navigation. "Next" is the skip for optional questions;
+            required + blank blocks advancing (same predicate as the
+            submit gate's unfilledRequired). */}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleStepBack}
+            disabled={stepIndex === 0}
+            className="rounded border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50"
+          >
+            Back
+          </button>
+          <button
+            type="button"
+            onClick={handleStepNext}
+            className="rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+          >
+            {isLastStep ? "Review my answers" : "Next"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              handleStopSpeaking();
+              setSteppedMode(false);
+            }}
+            className="rounded border border-slate-300 px-4 py-2 text-sm font-semibold"
+          >
+            Exit one-at-a-time
+          </button>
+        </div>
+        {!stepComplete && currentStep.field.required ? (
+          <p className="mt-2 text-xs font-semibold text-amber-900">
+            Required — answer it to continue, or switch back to the full
+            view to come back to it later.
+          </p>
+        ) : null}
+        {stepError ? (
+          <p
+            role="alert"
+            className="mt-2 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900"
+          >
+            {stepError}
+          </p>
+        ) : null}
+      </section>
+    );
+  }
+
+  /** 5-Year Timeline Builder section, extracted verbatim so the stepped
+   *  timeline step can embed the SAME builder inline (one builder, one
+   *  `entries` state, no duplicated UI). */
+  function renderTimelineSection() {
+    return (
         <section aria-labelledby="timeline-heading" className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
           <h2 id="timeline-heading" className="text-base font-semibold">
             5-Year Timeline Builder
@@ -989,11 +1219,299 @@ export default function DynamicFormIntakeEngine({
             Add Timeline Entry
           </button>
         </section>
+    );
+  }
+
+  return (
+    <div className={`space-y-4${largePrint ? " intake-large-print" : ""}`}>
+      <h1 className="text-xl font-bold">
+        {isPreparerMode ? "Document Preparer Intake" : "Self-File Intake (DIY)"}
+      </h1>
+      <p className="text-sm text-slate-600">
+        One engine for DIY and preparer-assisted filing. Only the sections for the forms you
+        selected are shown, in order. {DRAFT_SCHEMA_NOTICE}.
+      </p>
+      <p className="rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+        {UPL_BADGE_TEXT} A preparer prepares forms from your answers and documents — clerical
+        help only, no legal advice, no G-28.
+      </p>
+      {!UUID_RE.test(caseId) ? (
+        <p role="alert" className="rounded border border-red-600 bg-red-50 px-3 py-2 text-sm font-semibold text-red-900">
+          No real case id was provided for this intake. A real cases.id (UUID) is required —
+          do not use a placeholder case id.
+        </p>
+      ) : null}
+
+      {/* Attorney options — shown on EVERY form page, in BOTH modes. */}
+      <AttorneyOptionsBar redFlag={hasRedFlagCase} />
+
+      {/* Audio intake controls — how you want to answer. Engine header
+          so both callers (/diy step 2 + /portal/smart-forms) get them
+          with no per-caller wiring. Render-only: switching views never
+          touches answers, entries, selected, lang or govPayment. */}
+      <section
+        aria-label="Intake view and read-aloud options"
+        className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+      >
+        <h2 className="text-base font-semibold">How you want to answer</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Questions are in English. {TRANSLATION_PENDING_NOTE} Read aloud
+          reads the English question out loud.
+        </p>
+        <div
+          className="mt-3 flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Question view"
+        >
+          <button
+            type="button"
+            aria-pressed={!steppedMode}
+            onClick={() => {
+              handleStopSpeaking();
+              setSteppedMode(false);
+            }}
+            className={`rounded border px-3 py-2 text-sm font-semibold ${!steppedMode ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white"}`}
+          >
+            All questions
+          </button>
+          <button
+            type="button"
+            aria-pressed={steppedMode}
+            onClick={() => setSteppedMode(true)}
+            className={`rounded border px-3 py-2 text-sm font-semibold ${steppedMode ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white"}`}
+          >
+            One question at a time
+          </button>
+        </div>
+        <div className="mt-3 space-y-2 text-sm">
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              checked={readAloudOn}
+              disabled={!speechSupported}
+              onChange={(e) => {
+                const on = e.target.checked;
+                setReadAloudOn(on);
+                if (!on) {
+                  handleStopSpeaking();
+                  setAutoReadAloud(false);
+                }
+              }}
+            />
+            <span>
+              🔊 Read aloud — hear each question out loud
+              {!speechSupported ? " (not available in this browser)" : ""}
+            </span>
+          </label>
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              checked={autoReadAloud}
+              disabled={!speechSupported || !readAloudOn}
+              onChange={(e) => setAutoReadAloud(e.target.checked)}
+            />
+            <span>Read each question aloud automatically</span>
+          </label>
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              checked={largePrint}
+              onChange={(e) => setLargePrint(e.target.checked)}
+            />
+            <span>Large print</span>
+          </label>
+        </div>
+        <p className="mt-2 text-xs text-slate-600">
+          {INTAKE_READ_ALOUD_NOTE}
+        </p>
+        {!speechSupported ? (
+          <p className="mt-1 text-xs text-slate-600">
+            {READ_ALOUD_UNSUPPORTED_NOTE}
+          </p>
+        ) : null}
+        {lang === "ht" && voicesLoaded && !kreylVoicePresent ? (
+          <p className="mt-1 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+            {NO_KREYOL_VOICE_NOTE}
+          </p>
+        ) : null}
+      </section>
+
+      {/* Form selector — dynamically loads ONLY the selected sections. */}
+      <section aria-labelledby="form-select-heading" className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 id="form-select-heading" className="text-base font-semibold">
+          Choose your forms
+        </h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Only the sections for the forms you tick are shown — nothing irrelevant. I-130A is
+          included free with I-130.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {ALL_REGISTRY_FORM_CODES.map((code) => {
+            const schema = getRegistrySchema(code);
+            return (
+              <label key={code} className="flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-sm">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(code)}
+                  onChange={() => toggleForm(code)}
+                />
+                <span>
+                  <strong>{code}</strong>
+                  {schema ? ` — ${schema.title}` : ""}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        {unknown.length > 0 ? (
+          <p className="mt-2 text-sm text-red-700">
+            These form codes have no intake schema and are not shown: {unknown.join(", ")}.
+          </p>
+        ) : null}
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          Red-flag case type (if any):
+          <select
+            value={redFlagCaseType}
+            onChange={(e) => setRedFlagCaseType(e.target.value)}
+            className="rounded border border-slate-300 bg-white px-2 py-1 text-sm"
+          >
+            <option value="">None of these</option>
+            {RED_FLAG_CASE_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          Answer language:
+          <select
+            value={lang}
+            onChange={(e) => setLang(e.target.value as LanguageCode)}
+            className="rounded border border-slate-300 bg-white px-2 py-1 text-sm"
+          >
+            {LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.native}
+              </option>
+            ))}
+          </select>
+        </label>
+      </section>
+
+      {/* Selected form sections — ONLY these render. In stepped mode
+          the one-question card below replaces this whole loop; the
+          timeline builder, date checks, preparer block, gov payment
+          and Save & generate sections after it render unchanged in
+          both views. */}
+      {steppedMode ? (
+        renderSteppedCard()
       ) : (
+        <>
+      {schemas.length === 0 ? (
+        <p className="rounded border border-slate-300 bg-white p-4 text-sm">
+          No forms selected yet. Tick at least one form above.
+        </p>
+      ) : null}
+      {schemas.map((schema) => (
+        <section
+          key={schema.formCode}
+          aria-labelledby={`form-${schema.formCode}`}
+          className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+        >
+          <h2 id={`form-${schema.formCode}`} className="text-lg font-semibold">
+            Form {schema.formCode} — {schema.title}
+          </h2>
+          <p className="mt-1 text-xs font-semibold text-slate-700">{schema.draftNotice}</p>
+          {schema.includedFreeWith ? (
+            <p className="mt-1 text-sm text-slate-600">
+              Included free with Form {schema.includedFreeWith}.
+            </p>
+          ) : null}
+          {schema.clericalOnly ? (
+            <p className="mt-1 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+              Clerical prep only — this is not legal advice and nothing here guarantees any
+              outcome.
+            </p>
+          ) : null}
+
+          {/* Attorney options on EVERY form page, in BOTH modes. */}
+          <div className="mt-3">
+            <AttorneyOptionsBar compact redFlag={schema.redFlag || redFlagCaseType !== ""} formCode={schema.formCode} />
+          </div>
+
+          {schema.sections.map((section) => (
+            <div key={section.id} className="mt-4">
+              <h3 className="text-base font-semibold">{section.heading}</h3>
+              {section.note ? (
+                <p className="mt-1 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                  {section.note}
+                </p>
+              ) : null}
+              <div className="mt-3 space-y-3">
+                {section.fields.map((field) => renderField(field))}
+              </div>
+            </div>
+          ))}
+
+          {/* Document upload slots for THIS form only (from formChecklists). */}
+          <div className="mt-4">
+            <h3 className="text-base font-semibold">
+              Documents for Form {schema.formCode}
+            </h3>
+            <p className="mt-1 text-xs text-slate-600">{schema.checklistCoverageNote}</p>
+            <ul className="mt-2 space-y-2">
+              {schema.documentSlots.map((slot) => (
+                <li key={slot.id} className="rounded border border-slate-200 px-3 py-2 text-sm">
+                  <strong>{slot.title}</strong>
+                  <span className="text-slate-600">
+                    {" "}— assigned to {slot.assignedTo}
+                    {slot.translationRequired ? " — certified English translation required if not in English" : ""}
+                    {slot.blocking ? " — blocking" : ""}
+                    {slot.condition ? ` — ${slot.condition}` : ""}
+                    {slot.source === "draft-intake-slot" ? " — DRAFT slot, verify at uscis.gov" : ""}
+                  </span>
+                  <div className="mt-1">
+                    <label className="text-xs font-semibold">
+                      Upload (file name recorded locally only — vault upload is not wired in
+                      this build; use the portal vault upload)
+                      <input
+                        type="file"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            setUploadNames((prev) => ({ ...prev, [slot.id]: file.name }));
+                          }
+                        }}
+                        className="mt-1 block text-xs"
+                      />
+                    </label>
+                    {uploadNames[slot.id] ? (
+                      <p className="mt-1 text-xs text-slate-600">
+                        Chosen file: {uploadNames[slot.id]} (name only — not uploaded yet).
+                      </p>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      ))}
+        </>
+      )}
+
+      {/* 5-Year Timeline Builder — blocks date gaps (lib/validator.ts).
+          In stepped mode the builder lives inside the timeline step
+          itself (renderTimelineSection, in the stepped branch above),
+          so the standalone section below is suppressed there. */}
+      {!steppedMode && timelineRequired ? (
+        renderTimelineSection()
+      ) : !steppedMode ? (
         <p className="rounded border border-slate-200 bg-white p-4 text-sm text-slate-600">
           No 5-year timeline is required for the selected form(s).
         </p>
-      )}
+      ) : null}
 
       {/* Expanded-form date checks (I-751 window, I-539 I-94 deadline,
           I-129F 2-year meeting rule, I-131 departure date). */}
@@ -1155,7 +1673,10 @@ export default function DynamicFormIntakeEngine({
       </section>
 
       {/* Save + generate. */}
-      <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <section
+        id="intake-save-generate"
+        className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+      >
         <h2 className="text-base font-semibold">Save &amp; generate your packet</h2>
         {unfilledRequired.length > 0 ? (
           <div className="mt-2 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900">
