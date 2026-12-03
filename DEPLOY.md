@@ -573,6 +573,18 @@ public Stripe Price IDs (no secrets).
   pushes to `main` now auto-deploy the static site. (A Drop/prebuilt
   deployment cannot be redeployed from the dashboard — a new deployment
   via Git connect is the fix.)
+- **Connect completed Dec 3, 2026 ~1:47 PM EST** — project shows
+  "thefeetwashers/ITFW-Live — Connected just now", Production Branch
+  `main`; Root Directory `static-site/` saved and confirmed after reload.
+  **First auto-deployment `DNuqEyXZ91QgiyTaVwXHvH39Mjid` (Ready, created
+  1:47:32 PM EST) is EMPTY** — its build started at 1:47:28 PM, before the
+  Root Directory change took effect, so it built from the repo root (where
+  `index.html` no longer exists) and its log says "Skipping cache upload
+  because no files were prepared". `immigration.niptei.com` returned 404
+  NOT_FOUND as of 1:49 PM EST. A dashboard Redeploy of it needs a Vercel
+  authenticator code; the fix used instead is the next push to `main`,
+  which triggers a fresh automatic Production deployment with the saved
+  `static-site/` setting.
 
 ## 7. Open gaps (with reason)
 
