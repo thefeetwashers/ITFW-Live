@@ -8,6 +8,9 @@
 //      the case + case_lifecycle + notification_logs and sends it to the
 //      client (SES email + in-app thread). SES not configured means the
 //      email is honestly reported "not_configured", never claimed sent.
+//      HARDENED Dec 3, 2026: the route Bearer-verifies the caller, so
+//      this action sends the session token; without a sign-in it
+//      reports the problem and sends nothing.
 //   3. Open chat — jumps to the case chat / unified thread.
 //   4. Open checklist — opens the packet audit / document checklist.
 //
@@ -20,6 +23,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { getSupabase } from "@/lib/supabase";
+
+// The case-status route Bearer-verifies the caller (Dec 3, 2026
+// hardening). The status action carries the session token.
+async function sessionToken(): Promise<string | null> {
+  const sb = getSupabase();
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data.session?.access_token ?? null;
+}
 
 export default function OneClickActions(props: {
   caseId?: string | null;
@@ -72,12 +85,20 @@ export default function OneClickActions(props: {
       setStatusResult("Write the status update first — one or two sentences in plain language.");
       return;
     }
+    const token = await sessionToken();
+    if (!token) {
+      setStatusResult("Sign in first — your login could not be verified, so nothing was saved or sent.");
+      return;
+    }
     setBusy("status");
     setStatusResult(null);
     try {
       const res = await fetch("/api/case-status", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ caseId, statusText: statusText.trim() }),
       });
       const body = (await res.json().catch(() => ({}))) as {

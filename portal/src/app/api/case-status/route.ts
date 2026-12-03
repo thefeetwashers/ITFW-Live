@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
+import { resolveDiyCaller } from "@/lib/diy";
+import { myCasesScope } from "@/lib/caseReadiness";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
 import {
   PORTAL_URL,
@@ -8,7 +11,6 @@ import {
 } from "@/lib/notificationTemplates";
 import {
   CASE_STATUSES,
-  UUID_RE,
   buildStatusEmailBody,
   buildStatusSubject,
   containsSensitiveIdentifier,
@@ -17,11 +19,14 @@ import {
   lifecycleStageForCaseStatus,
   recordEmailSend,
   resolveStatusPair,
+  resolveStatusSource,
+  statusSourceColumn,
   type Agency,
   type CaseStatusEnum,
   type CaseStatusSyncResponse,
   type ChannelDelivery,
   type DeliveryStatus,
+  type StatusSource,
 } from "@/lib/caseStatusSync";
 import type { Stage5SubStage } from "@/lib/lifecycle";
 
@@ -31,12 +36,34 @@ import type { Stage5SubStage } from "@/lib/lifecycle";
 // client account (cases.client_id) so it appears in the client portal,
 // and sends it to the client automatically (SES email + in-app thread).
 //
+// HARDENED Dec 3, 2026 (USCIS sandbox build) — the old route took
+// `changedBy` (the professional's account id) from the REQUEST BODY
+// with no Bearer verification, the same class of flaw as the
+// BYO-messaging auth defect fixed Dec 3, 2026. Now:
+//   * The caller is Bearer-verified FIRST (resolveDiyCaller). No
+//     token → 401. A `changedBy` in the body is IGNORED — the verified
+//     caller id is the sender, always.
+//   * Participation is enforced in code (myCasesScope): the caller
+//     must be the case's assigned provider, or an admin/founder. A
+//     client or a stranger gets the same "Case not found" as a missing
+//     case. The in-app copy is always stored now (a verified sender
+//     always exists).
+//   * The saved status carries a source label (statusSource):
+//     manual_entry (default), uscis_sandbox (saved from a Sandbox
+//     check), uscis_production (only with USCIS_ENV=production).
+//     The label is validated against USCIS_ENV and stored on
+//     case_watch (migration 0043); until 0043 runs, the receipt
+//     upsert retries without the new columns and warns honestly.
+//
 // WRITES (existing columns only — migrations 0001–0020, no 0021 needed):
 //   * cases.status (0001 case_status enum)
 //   * case_lifecycle (0010): old current row flipped to false, new row
 //   * case_watch (0001) + case_agency_numbers (0009) when a receipt
-//     number is given — receipt is MANUALLY ENTERED, labelled as such,
-//     never a live USCIS lookup (no Production USCIS key exists)
+//     number is given — the receipt + status carry a SOURCE label
+//     (statusSource): manual entry by default, uscis_sandbox when the
+//     professional saved a Sandbox check, uscis_production only once
+//     production access exists. Manual and sandbox data are NEVER
+//     presented as a live USCIS lookup.
 //   * messages + message_sends (0001/0014): in-app copy, portal_chat
 //   * notification_logs (0010): EMAIL channel only — its CHECK allows
 //     only sms/whatsapp/email and status sent/failed/not_configured, so
@@ -60,7 +87,34 @@ function bad(message: string, status = 400) {
   return NextResponse.json({ ok: false, error: message }, { status });
 }
 
+// Service-role DB client (server-only), for the participation check:
+// the case + role reads must see the real rows regardless of RLS.
+// The WRITES below stay on the anon client (getSupabase) exactly as
+// before — only the caller verification + participation decision are
+// new. (Same pattern as /api/dashboard-email and /api/my-cases.)
+function serviceClient(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
 export async function POST(req: Request) {
+  // Bearer verification FIRST — a changedBy in the body is never
+  // trusted (see header). No token → 401; no account → 403.
+  const caller = await resolveDiyCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json(
+      { ok: false, error: caller.error },
+      { status: caller.status }
+    );
+  }
+  // The verified caller id is the sender, always. A changedBy in the
+  // body is ignored (kept out of the code entirely, not just validated).
+  const changedBy = caller.accountId;
+
   let body: Record<string, unknown>;
   try {
     body = (await req.json()) as Record<string, unknown>;
@@ -122,10 +176,15 @@ export async function POST(req: Request) {
       ? (body.agency as Agency)
       : ("USCIS" as Agency);
   const formCode = typeof body.formCode === "string" ? body.formCode : undefined;
-  const changedBy =
-    typeof body.changedBy === "string" && UUID_RE.test(body.changedBy)
-      ? body.changedBy
-      : undefined;
+  // Source label for the saved status — validated against USCIS_ENV
+  // (a sandbox label needs sandbox env, a production label needs
+  // production env). Default: manual entry.
+  const sourceResult = resolveStatusSource(
+    body.statusSource,
+    process.env.USCIS_ENV
+  );
+  if (!sourceResult.ok) return bad(sourceResult.error);
+  const statusSource: StatusSource = sourceResult.source;
 
   const { caseStatus: resolvedStatus, lifecycleStage: resolvedStage } =
     resolveStatusPair({ lifecycleStage, caseStatus });
@@ -150,6 +209,7 @@ export async function POST(req: Request) {
         caseStatus: resolvedStatus,
         lifecycleStage: resolvedStage,
         stage5SubStage,
+        statusSource,
         deliveries,
         stored: { caseUpdated: false, lifecycleRow: false, receiptRecorded: false, inAppMessage: false, emailLog: false },
         warnings,
@@ -159,15 +219,39 @@ export async function POST(req: Request) {
     );
   }
 
-  // Load the case — this is what links the update to the client account.
-  const { data: caseRow, error: caseError } = await supabase
+  // Load the case with the service client — this is what links the
+  // update to the client account, and what the participation decision
+  // reads. A missing case, a client, or a stranger all get the same
+  // "Case not found" (never a leak that the case exists).
+  const admin = serviceClient();
+  const caseReader = admin ?? supabase;
+  const { data: caseRow, error: caseError } = await caseReader
     .from("cases")
-    .select("id, client_id, forms, status")
+    .select("id, client_id, forms, status, assigned_provider_id")
     .eq("id", caseId)
-    .single();
+    .maybeSingle();
   if (caseError || !caseRow) {
     return NextResponse.json(
-      { ok: false, error: `Case not found: ${caseError?.message ?? caseId}` },
+      { ok: false, error: "Case not found." },
+      { status: 404 }
+    );
+  }
+  const assignedProviderId = (caseRow as { assigned_provider_id?: string | null })
+    .assigned_provider_id ?? null;
+  const { data: accountRow } = await caseReader
+    .from("accounts")
+    .select("role")
+    .eq("id", caller.accountId)
+    .maybeSingle();
+  const callerRole = ((accountRow as { role?: string } | null)?.role ?? "") as string;
+  const scope = myCasesScope(callerRole);
+  const isAssigned =
+    assignedProviderId !== null && assignedProviderId === caller.accountId;
+  const allowedToPost =
+    scope.kind === "admin" || (scope.kind === "provider" && isAssigned);
+  if (!allowedToPost) {
+    return NextResponse.json(
+      { ok: false, error: "Case not found." },
       { status: 404 }
     );
   }
@@ -225,20 +309,47 @@ export async function POST(req: Request) {
   if (lifecycleError) warnings.push(`Lifecycle history could not be written: ${lifecycleError.message}`);
   else stored.lifecycleRow = true;
 
-  // (i) Receipt number — manual entry, labelled as such everywhere it
-  // is shown. case_watch (0001) + case_agency_numbers (0009).
+  // (i) Receipt number — the SOURCE label travels with it: manual
+  // entry, or a sandbox / production check the professional chose to
+  // save (case_watch.uscis_status_source + uscis_checked_at,
+  // migration 0043). Until 0043 runs, the upsert retries without the
+  // new columns instead of 500ing the whole sync — and says so in a
+  // warning, so a sandbox-checked status is never silently stored
+  // without its label.
   if (receiptNumber) {
-    const { error: watchError } = await supabase.from("case_watch").upsert(
-      {
-        case_id: caseId,
-        client_id: clientId,
-        receipt_number: receiptNumber,
-        form_code: formLabel,
-        uscis_status: statusText.slice(0, 500),
-        uscis_status_at: new Date().toISOString(),
-      },
-      { onConflict: "case_id,receipt_number" }
-    );
+    const watchBase = {
+      case_id: caseId,
+      client_id: clientId,
+      receipt_number: receiptNumber,
+      form_code: formLabel,
+      uscis_status: statusText.slice(0, 500),
+      uscis_status_at: new Date().toISOString(),
+    };
+    const watchWithSource = {
+      ...watchBase,
+      uscis_status_source: statusSourceColumn(statusSource),
+      uscis_checked_at:
+        statusSource === "manual_entry" ? null : new Date().toISOString(),
+    };
+    let watchError = (
+      await supabase
+        .from("case_watch")
+        .upsert(watchWithSource, { onConflict: "case_id,receipt_number" })
+    ).error;
+    if (
+      watchError &&
+      (watchError.message.includes("uscis_status_source") ||
+        watchError.message.includes("uscis_checked_at"))
+    ) {
+      warnings.push(
+        "Status source could not be saved — migration 0043 has not run yet. The status itself was saved; run 0043 so sandbox-checked statuses keep their label."
+      );
+      watchError = (
+        await supabase
+          .from("case_watch")
+          .upsert(watchBase, { onConflict: "case_id,receipt_number" })
+      ).error;
+    }
     if (watchError) warnings.push(`Receipt could not be saved to case_watch: ${watchError.message}`);
     else stored.receiptRecorded = true;
     const { data: existing } = await supabase
@@ -265,41 +376,43 @@ export async function POST(req: Request) {
     }
   }
 
-  // (iii) In-app copy — always attempted first, so the client sees the
-  // update in their portal even when email is not configured.
+  // (iii) In-app copy — always attempted: the sender is the VERIFIED
+  // caller id, so the messages table always has a real sender now
+  // (the old "no changedBy given" branch is gone with the hardening).
+  const actorRole =
+    callerRole === "attorney"
+      ? ("attorney" as const)
+      : callerRole === "nonprofit"
+        ? ("nonprofit" as const)
+        : scope.kind === "admin"
+          ? ("admin" as const)
+          : ("preparer" as const);
   const emailBody = buildStatusEmailBody({
     firstName: clientFirstName,
     formLabel,
     statusText,
     receiptNumber,
+    statusSource,
   });
   const emailSubject = buildStatusSubject(formLabel);
   let messageId: string | null = null;
-  if (changedBy) {
-    const inApp = await insertCaseThreadMessage(supabase, {
-      caseId,
-      senderId: changedBy,
-      senderRole: "preparer",
-      recipientId: clientId,
-      recipientRole: "client",
-      body: emailBody,
-      language,
-    });
-    messageId = inApp.messageId;
-    if (inApp.ok) {
-      stored.inAppMessage = true;
-      deliveries.push({ channel: "portal_chat", status: "sent", detail: "Update is in the client's portal thread." });
-    } else {
-      deliveries.push({ channel: "portal_chat", status: "failed", detail: `In-app message could not be stored: ${inApp.error ?? "unknown error"}` });
-    }
-    if (inApp.error) warnings.push(inApp.error);
+  const inApp = await insertCaseThreadMessage(supabase, {
+    caseId,
+    senderId: changedBy,
+    senderRole: actorRole,
+    recipientId: clientId,
+    recipientRole: "client",
+    body: emailBody,
+    language,
+  });
+  messageId = inApp.messageId;
+  if (inApp.ok) {
+    stored.inAppMessage = true;
+    deliveries.push({ channel: "portal_chat", status: "sent", detail: "Update is in the client's portal thread." });
   } else {
-    deliveries.push({
-      channel: "portal_chat",
-      status: "not_configured",
-      detail: "No professional account id (changedBy) was given, so the in-app copy could not be stored — the messages table needs a real sender. The email below was still attempted.",
-    });
+    deliveries.push({ channel: "portal_chat", status: "failed", detail: `In-app message could not be stored: ${inApp.error ?? "unknown error"}` });
   }
+  if (inApp.error) warnings.push(inApp.error);
 
   // (iii) Email via SES — honours the client's notification preference.
   // The notification_logs row records the attempt (email channel only).
@@ -356,7 +469,7 @@ export async function POST(req: Request) {
   try {
     await supabase.from("audit_log").insert({
       actor_id: changedBy ?? null,
-      actor_role: "preparer",
+      actor_role: actorRole,
       action: "case_status_synced",
       entity_type: "case",
       entity_id: caseId,
@@ -367,7 +480,7 @@ export async function POST(req: Request) {
         stage_5_sub_stage: stageForLifecycle === 5 ? stage5SubStage : null,
         form: formLabel,
         receipt_number_given: Boolean(receiptNumber),
-        receipt_source: receiptNumber ? "manual_entry" : null,
+        receipt_source: receiptNumber ? statusSource : null,
         email: emailStatus,
         portal_chat: deliveries.find((d) => d.channel === "portal_chat")?.status ?? "not_configured",
         portal_url: PORTAL_URL,
@@ -386,6 +499,7 @@ export async function POST(req: Request) {
       caseStatus: nextStatus,
       lifecycleStage: stageForLifecycle,
       stage5SubStage: stageForLifecycle === 5 ? stage5SubStage : null,
+      statusSource,
       deliveries,
       stored,
       warnings,

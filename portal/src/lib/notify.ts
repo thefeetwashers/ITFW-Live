@@ -370,6 +370,10 @@ export async function notifyAgencyNumberAdded(
 // account, and sends it automatically (SES email + in-app thread),
 // recording delivery per channel. A manually-entered status is never a
 // live USCIS lookup. Never throws — returns ok:false on failure.
+// HARDENED Dec 3, 2026: the route Bearer-verifies the caller, so a
+// server-side caller must pass its user's access token (accessToken
+// param) — without one the route returns 401 and this returns
+// ok:false honestly. There are no live server-side callers today.
 // ---------------------------------------------------------------------------
 import type {
   CaseStatusUpdateInput,
@@ -378,12 +382,16 @@ import type {
 
 export async function syncCaseStatusUpdate(
   input: CaseStatusUpdateInput,
-  baseUrl = ""
+  baseUrl = "",
+  accessToken?: string
 ): Promise<CaseStatusSyncResponse> {
   try {
     const res = await fetch(`${baseUrl}/api/case-status`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
       body: JSON.stringify(input),
     });
     const data = (await res.json()) as Partial<CaseStatusSyncResponse>;
@@ -394,6 +402,7 @@ export async function syncCaseStatusUpdate(
       caseStatus: data.caseStatus ?? null,
       lifecycleStage: data.lifecycleStage ?? null,
       stage5SubStage: data.stage5SubStage ?? null,
+      statusSource: data.statusSource ?? "manual_entry",
       deliveries: data.deliveries ?? [],
       stored: data.stored ?? {
         caseUpdated: false,
@@ -413,6 +422,7 @@ export async function syncCaseStatusUpdate(
       caseStatus: null,
       lifecycleStage: null,
       stage5SubStage: null,
+      statusSource: "manual_entry",
       deliveries: [],
       stored: {
         caseUpdated: false,

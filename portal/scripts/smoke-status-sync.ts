@@ -22,6 +22,11 @@
 //      missing items filled in, RFE needs a deadline + attorney-review
 //      label, and the single-item general request reuses the existing
 //      7-language nudge.
+//   5. Status source labelling (Dec 3, 2026 — USCIS sandbox build):
+//      resolveStatusSource defaults to manual_entry, accepts a sandbox
+//      label in sandbox env, refuses a production label until
+//      USCIS_ENV=production, refuses unknown labels; the sandbox email
+//      body names the sandbox (mock) source, never a live lookup.
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert";
@@ -40,6 +45,8 @@ import {
   lifecycleStageForCaseStatus,
   planCaseStatusSync,
   resolveStatusPair,
+  resolveStatusSource,
+  statusSourceColumn,
 } from "../src/lib/caseStatusSync";
 import { ATTORNEY_REVIEW_LABEL, renderDraft } from "../src/lib/draftedEmails";
 
@@ -165,6 +172,67 @@ async function main() {
   );
   const unknown = renderDraft("no_such_template", { firstName: "Ana" });
   check("unknown template is refused", unknown.draft === null && (unknown.error ?? "").includes("Unknown template"));
+
+  // 5. Status source labelling (Dec 3, 2026 — USCIS sandbox build).
+  check(
+    "source defaults to manual_entry",
+    resolveStatusSource(undefined, "sandbox").ok === true &&
+      (resolveStatusSource(undefined, "sandbox").ok === true
+        ? (resolveStatusSource(undefined, "sandbox") as { ok: true; source: string }).source
+        : "") === "manual_entry"
+  );
+  const sandboxSource = resolveStatusSource("uscis_sandbox", "sandbox");
+  check(
+    "sandbox label accepted in sandbox env",
+    sandboxSource.ok === true &&
+      (sandboxSource.ok ? sandboxSource.source : "") === "uscis_sandbox"
+  );
+  check(
+    "production label refused in sandbox env",
+    resolveStatusSource("uscis_production", "sandbox").ok === false
+  );
+  const prodSource = resolveStatusSource("uscis_production", "production");
+  check(
+    "production label accepted in production env",
+    prodSource.ok === true && (prodSource.ok ? prodSource.source : "") === "uscis_production"
+  );
+  check(
+    "unknown label refused",
+    resolveStatusSource("live_uscis", "sandbox").ok === false
+  );
+  check(
+    "manual maps to the 'manual' column value",
+    statusSourceColumn("manual_entry") === "manual"
+  );
+  check(
+    "sandbox maps to the 'uscis_sandbox' column value",
+    statusSourceColumn("uscis_sandbox") === "uscis_sandbox"
+  );
+  const sandboxBody = buildStatusEmailBody({
+    firstName: "Ana",
+    formLabel: "I-130",
+    statusText: "Case Approval Was Affirmed",
+    receiptNumber: "EAC9999103402",
+    statusSource: "uscis_sandbox",
+  });
+  check(
+    "sandbox email body names the sandbox (mock) source",
+    sandboxBody.includes("USCIS sandbox test system") && sandboxBody.includes("not a live USCIS lookup")
+  );
+  check(
+    "sandbox email body never claims a live lookup",
+    !sandboxBody.includes("checked live with USCIS")
+  );
+  const manualBody = buildStatusEmailBody({
+    firstName: "Ana",
+    formLabel: "I-130",
+    statusText: "USCIS received your packet.",
+    receiptNumber: "IOE1234567890",
+  });
+  check(
+    "manual email body keeps the manual-entry label",
+    manualBody.includes("manually entered by your preparer")
+  );
 
   console.log(`\n${passed}/${passed} assertions passed — no email was sent, no DB was touched.`);
 }

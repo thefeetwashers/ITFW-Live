@@ -118,10 +118,76 @@ export interface CaseStatusUpdateInput {
   /** Form code the update is about, e.g. "I-130". Defaults to the
    *  case's first form. */
   formCode?: string;
-  /** accounts.id (UUID) of the professional posting the update. When
-   *  omitted / not a UUID, the in-app message cannot be stored (the
-   *  messages table needs a real sender_id) and is skipped honestly. */
+  /** LEGACY — the route IGNORES this field since the Dec 3, 2026
+   *  hardening (it took changedBy from the body with no Bearer
+   *  verification — the same class as the BYO-messaging flaw). The
+   *  verified caller id is used instead. Kept on the type so the pure
+   *  planner (planCaseStatusSync) can still be driven with an explicit
+   *  sender in tests; never sent by a client. */
   changedBy?: string;
+  /** Where the status came from. Default "manual_entry". "uscis_sandbox"
+   *  is set only by the sandbox-check flow (the professional checked
+   *  the receipt against the USCIS Sandbox API and chose to save the
+   *  result); "uscis_production" only once production access exists.
+   *  The route rejects a source that does not match USCIS_ENV. */
+  statusSource?: StatusSource;
+}
+
+/** Where a saved case status came from. The label is what the client
+ *  sees — it must never claim a live lookup for manual or sandbox
+ *  data. The DB column (case_watch.uscis_status_source, migration
+ *  0043) stores the short form: manual | uscis_sandbox |
+ *  uscis_production. */
+export type StatusSource =
+  | "manual_entry"
+  | "uscis_sandbox"
+  | "uscis_production";
+
+/** Maps a StatusSource to the case_watch column value. */
+export function statusSourceColumn(source: StatusSource): string {
+  return source === "manual_entry" ? "manual" : source;
+}
+
+/** Validates a requested status source against the configured USCIS
+ *  env. A sandbox label requires USCIS_ENV=sandbox (default); a
+ *  production label requires USCIS_ENV=production. Mismatches fail
+ *  closed — a status must never carry a label the environment cannot
+ *  have produced. */
+export function resolveStatusSource(
+  raw: unknown,
+  uscisEnv: string | undefined
+): { ok: true; source: StatusSource } | { ok: false; error: string } {
+  if (raw === undefined || raw === null || raw === "") {
+    return { ok: true, source: "manual_entry" };
+  }
+  if (
+    raw !== "manual_entry" &&
+    raw !== "uscis_sandbox" &&
+    raw !== "uscis_production"
+  ) {
+    return {
+      ok: false,
+      error: `Unknown statusSource "${String(raw)}" — must be manual_entry, uscis_sandbox or uscis_production.`,
+    };
+  }
+  const env = (uscisEnv ?? "").trim().toLowerCase() === "production"
+    ? "production"
+    : "sandbox";
+  if (raw === "uscis_production" && env !== "production") {
+    return {
+      ok: false,
+      error:
+        "statusSource uscis_production requires USCIS_ENV=production. Production access is not granted yet — the status was not saved.",
+    };
+  }
+  if (raw === "uscis_sandbox" && env !== "sandbox") {
+    return {
+      ok: false,
+      error:
+        "statusSource uscis_sandbox requires USCIS_ENV=sandbox. The status was not saved.",
+    };
+  }
+  return { ok: true, source: raw };
 }
 
 export interface CaseStatusSyncResponse {
@@ -131,6 +197,8 @@ export interface CaseStatusSyncResponse {
   caseStatus: CaseStatusEnum | null;
   lifecycleStage: number | null;
   stage5SubStage: Stage5SubStage | null;
+  /** Where the saved status came from — the label the client sees. */
+  statusSource: StatusSource;
   /** Per-channel delivery — the professional sees exactly what landed. */
   deliveries: ChannelDelivery[];
   stored: {
@@ -234,15 +302,24 @@ export function buildStatusSubject(formLabel: string): string {
   return emailSubject;
 }
 
-/** Full status email body (English only — translation pending). */
+/** Full status email body (English only — translation pending). The
+ *  receipt line names the source honestly: manual entry, a sandbox
+ *  (mock) check, or a production check — never a live lookup for
+ *  manual or sandbox data. */
 export function buildStatusEmailBody(args: {
   firstName: string;
   formLabel: string;
   statusText: string;
   receiptNumber?: string;
+  statusSource?: StatusSource;
 }): string {
+  const source = args.statusSource ?? "manual_entry";
   const receiptLine = args.receiptNumber
-    ? `Receipt number (manually entered by your preparer — not a live USCIS lookup): ${args.receiptNumber}.\n\n`
+    ? source === "uscis_sandbox"
+      ? `Receipt number (checked just now in the USCIS sandbox test system — mock data, not a live USCIS lookup): ${args.receiptNumber}.\n\n`
+      : source === "uscis_production"
+        ? `Receipt number (checked live with USCIS just now): ${args.receiptNumber}.\n\n`
+        : `Receipt number (manually entered by your preparer — not a live USCIS lookup): ${args.receiptNumber}.\n\n`
     : "";
   const { emailBody } = renderStatusUpdate({
     name: args.firstName,

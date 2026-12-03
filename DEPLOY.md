@@ -1693,3 +1693,57 @@ the panel still shows Connected after reload with an empty table,
 capture the raw status JSON + response headers to settle which
 layer served the stale response. Calendar sync + Drive upload
 tests still outstanding.
+
+## §23 USCIS Sandbox client + case-status hardening (Dec 3, 2026)
+
+Built locally, NOT pushed, NOT deployed. Plan:
+`portal/docs/uscis-live-status-plan-2026-12-03.md` (§5 steps 0–3).
+Report: `portal/docs/uscis-sandbox-build-2026-12-03.md`. Manifest:
+`~/workspace/itfw-uscis-sandbox-push-manifest.txt`.
+
+What it is: the first code in the portal that talks to USCIS at all.
+`portal/src/lib/uscis.ts` (server-only) — OAuth 2.0 client
+credentials against the Sandbox (`https://api-int.uscis.gov`,
+30-min token cache, no refresh token), `GET
+/case-status/{receiptNumber}`, RFC-9457 error handling with
+error.message surfaced verbatim, rate guard (5 TPS / 1,000 per
+day), receipt masking in every log/error. New route `GET
+/api/uscis/case-status` — Bearer-verified, consent-checked (the
+receipt must belong to a case the caller participates in), response
+always labelled `source: uscis_sandbox, mock: true`. Wired into the
+preparer CaseStatusSync panel as "Check live (sandbox)" + "Save this
+sandbox status" (saves through the existing manual route with the
+`uscis_sandbox` source label — never presented as a live lookup).
+Hardening (same class as the Dec 3 BYO-messaging flaw): POST
+/api/case-status now Bearer-verifies the caller, derives changedBy
+server-side (a `changedBy` in the body is ignored), and enforces
+participation (assigned provider or admin/founder). OneClickActions
+and `syncCaseStatusUpdate` (lib/notify.ts) now send the session
+token. Migration 0043 adds `uscis_status_source` +
+`uscis_checked_at` to case_watch (FILE ONLY — not run live).
+
+Verified Dec 3, 2026 (fake data only): tsc exit 0; build exit 0
+(new route `/api/uscis/case-status` in the route table);
+`scripts/smoke-uscis.ts` **56/56** (new); `scripts/smoke-status-sync.ts`
+48/48; all 39 smoke scripts pass; locked prices 132. No live USCIS
+call was made, no Supabase data touched.
+
+Deploy order: (1) set `USCIS_CLIENT_ID` / `USCIS_CLIENT_SECRET` /
+`USCIS_API_BASE_URL` in Vercel project **immigration-niptei** (portal)
+— names + presence only, never values; the static project itfw-live
+already has them, the portal project is unverified. (2) Push + deploy.
+(3) Run migration 0043 in the Supabase SQL Editor (project
+Immigration) — the route retries without the new columns until it
+runs, so the order is not fatal, but run it promptly or
+sandbox-checked statuses save without their label. (4) Founder:
+click "Add key" in the USCIS Developer Portal for the "ITFW Case
+Status" Team App — until then every sandbox call fails honestly
+with 501 (no fake status). Live sandbox test after deploy: dummy
+preparer + dummy client + case, sign in, type a receipt, "Check
+live (sandbox)" with the documented sandbox receipt EAC9999103402
+(mock data expected), "Save this sandbox status", verify the client
+portal shows it labelled sandbox/mock, and verify an invalid
+receipt shows the API error message. Production access is a USCIS
+gate, not a switch: 5+ days of sandbox traffic + affidavit +
+live demo (slots booked through April 2027, next available May
+2027) — see the plan §3/§6.
