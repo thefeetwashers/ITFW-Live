@@ -339,6 +339,15 @@ export async function GET(req: Request) {
             id: str(providerRow.id),
             fullName: str(providerRow.full_name),
             role: str(providerRow.role),
+            // The client sees their own assigned professional's
+            // contact (Dec 3, 2026 — professional dashboards): a
+            // client who cannot reach their preparer cannot get
+            // help. The professional's business contact is public
+            // storefront information; no DOB / A-Number / SSN /
+            // passport number is ever selected (see the query
+            // above — id, role, full_name, email, phone only).
+            email: str(providerRow.email) || null,
+            phone: str(providerRow.phone) || null,
           }
         : null,
       readiness,

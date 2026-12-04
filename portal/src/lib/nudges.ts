@@ -1,10 +1,14 @@
 // Automatic SMS / WhatsApp nudges (Founder check #3)
-// LOGIC + QUEUE ONLY. Twilio is NOT connected, so nothing is actually
-// sent by this code. Label in the UI: "Nudge logic ready — sending
-// needs Twilio." A nudge is due every 48h while a Priority Action Item
-// is open, and stops the moment the item is cleared. It respects the
-// client's notification preference: sms/whatsapp only when the client
-// chose sms or all.
+// LOGIC + QUEUE ONLY for the SMS / WhatsApp leg. Email reminders
+// are sent by POST /api/reminders (platform AWS SES, Dec 3, 2026 —
+// professional dashboards): the email leg is live there, in EN /
+// ES / HT, at most once every 48h per invoice. SMS / WhatsApp
+// sending stays on the BYO model (the provider's own TextBee /
+// WhatsApp connection) — this lib never sends anything itself.
+// A nudge is due every 48h while a Priority Action Item is open,
+// and stops the moment the item is cleared. It respects the
+// client's notification preference: sms/whatsapp only when the
+// client chose sms or all.
 export type NotificationPreference = "in_app" | "email" | "sms" | "all";
 export type NudgeChannel = "sms" | "whatsapp";
 export type NudgeStatus = "scheduled" | "sent" | "stopped_cleared" | "stopped_opted_out";

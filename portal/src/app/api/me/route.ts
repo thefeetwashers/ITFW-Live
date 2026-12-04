@@ -64,10 +64,48 @@ export async function GET(req: Request) {
     role: string;
     verification_status: string | null;
   };
+  // Additive, optional professional profile (Dec 3, 2026 —
+  // professional dashboards): the integrations page shows the
+  // viewing professional's own brand from their profile, fallback
+  // "Your practice" — never a hard-coded brand. Read-only here;
+  // the profile is written at registration (register-role) — a
+  // live profile EDITOR is still not built (PreparerProfileCard is
+  // local-only example), so this field is absent for clients and
+  // for professionals with no profile row yet.
+  let profile: {
+    companyName: string | null;
+    slug: string | null;
+    languages: string[];
+  } | null = null;
+  if (row.role === "preparer" || row.role === "attorney" || row.role === "nonprofit") {
+    const { data: profRow } = await admin
+      .from("professional_profiles")
+      .select("company_name, slug, languages_spoken")
+      .eq("account_id", row.id)
+      .maybeSingle();
+    if (profRow) {
+      const p = profRow as {
+        company_name?: unknown;
+        slug?: unknown;
+        languages_spoken?: unknown;
+      };
+      profile = {
+        companyName:
+          typeof p.company_name === "string" ? p.company_name : null,
+        slug: typeof p.slug === "string" ? p.slug : null,
+        languages: Array.isArray(p.languages_spoken)
+          ? p.languages_spoken.filter(
+              (l): l is string => typeof l === "string"
+            )
+          : [],
+      };
+    }
+  }
   return NextResponse.json({
     ok: true,
     accountId: row.id,
     role: row.role,
     verificationStatus: row.verification_status,
+    ...(profile ? { profile } : {}),
   });
 }

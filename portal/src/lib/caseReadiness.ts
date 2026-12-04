@@ -164,7 +164,13 @@ export type MyCaseSummary = {
   createdAt: string;
   updatedAt: string;
   client: { id: string; fullName: string; email: string; phone: string | null } | null;
-  provider: { id: string; fullName: string; role: string } | null;
+  provider: {
+    id: string;
+    fullName: string;
+    role: string;
+    email: string | null;
+    phone: string | null;
+  } | null;
   readiness: CaseReadiness;
   documents: {
     total: number;

@@ -135,5 +135,16 @@ export const QUOTE_REQUEST_LIMIT = { limit: 10, windowMs: 60_000 };
 // so the limit is deliberately low: 10/minute per account. A bot that
 // somehow holds a valid token still cannot mass-mail from the platform.
 export const NOTIFY_STAGE_LIMIT = { limit: 10, windowMs: 60_000 };
+export const QUALIFIER_RESULT_LIMIT = { limit: 10, windowMs: 60_000 };
 export const LOGIN_CODE_REQUEST_LIMIT = { limit: 5, windowMs: 60_000 };
 export const LOGIN_CODE_VERIFY_LIMIT = { limit: 5, windowMs: 60_000 };
+/** Document review + bundle selection: 20 writes/minute per
+ *  account. A valid token is not a licence to mass-write review
+ *  rows. (Dec 3, 2026 — professional dashboards.) */
+export const DOCUMENT_REVIEW_LIMIT = { limit: 20, windowMs: 60_000 };
+export const BUNDLE_SELECTION_LIMIT = { limit: 20, windowMs: 60_000 };
+
+/** Overdue reminders: 10 sends/minute per account. A valid token is
+ *  not a licence to mass-mail from the platform. (Dec 3, 2026 —
+ *  professional dashboards.) */
+export const OVERDUE_REMINDER_LIMIT = { limit: 10, windowMs: 60_000 };

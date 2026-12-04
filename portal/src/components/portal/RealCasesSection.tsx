@@ -7,6 +7,7 @@
 
 import Link from "next/link";
 import type { MyCaseSummary } from "@/lib/caseReadiness";
+import { agencyStatusSourceNote } from "@/lib/dailyHome";
 import { formatCents } from "@/lib/order";
 import BundleCompletionCheck from "@/components/portal/BundleCompletionCheck";
 import WhatsAppUpdatesOptIn from "@/components/client/WhatsAppUpdatesOptIn";
@@ -61,6 +62,12 @@ export default function RealCasesSection({
               <p className="mt-1 text-sm">
                 Provider: <strong>{c.provider.fullName}</strong> (
                 {c.provider.role})
+                {/* Dec 3, 2026 — professional dashboards: the client
+                    sees their assigned professional's contact, so
+                    they can reach them. The provider's business
+                    contact is public storefront information. */}
+                {c.provider.email ? ` · ${c.provider.email}` : ""}
+                {c.provider.phone ? ` · ${c.provider.phone}` : ""}
               </p>
             )}
             {!isProfessional && !c.provider && (
@@ -72,6 +79,37 @@ export default function RealCasesSection({
             <p className="mt-2 text-sm">
               <strong>Next step:</strong> {c.nextStep}
             </p>
+            {c.agencyStatus ? (
+              <div className="mt-3 rounded border border-blue-600 bg-blue-50 p-3">
+                <p className="text-sm font-semibold text-blue-900">
+                  Latest status recorded in your file
+                  {c.agencyStatus.at
+                    ? ` (${c.agencyStatus.at.slice(0, 10)})`
+                    : ""}
+                  :
+                </p>
+                <p className="mt-1 text-sm text-blue-900">
+                  {c.agencyStatus.status} —{" "}
+                  {agencyStatusSourceNote(c.agencyStatus.source)}
+                </p>
+              </div>
+            ) : null}
+            {c.qualifier ? (
+              <div className="mt-3 rounded border border-green-600 bg-green-50 p-3">
+                <p className="text-sm font-semibold text-green-900">
+                  Sponsor check (Form I-864) — saved{" "}
+                  {c.qualifier.createdAt ? c.qualifier.createdAt.slice(0, 10) : ""}
+                </p>
+                <p className="mt-1 text-sm text-green-900">{c.qualifier.summaryLine}</p>
+                {c.qualifier.needsJointSponsor ? (
+                  <p className="mt-1 text-sm text-green-900">
+                    Your checklist shows the joint-sponsor / household-member
+                    evidence this shortfall needs — upload it from your
+                    document checklist.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {c.readiness.audited ? (
               <div className="mt-3">
                 <p className="text-sm">
@@ -127,6 +165,26 @@ export default function RealCasesSection({
                 </dd>
               </div>
             </dl>
+            {/* Dec 3, 2026 — professional dashboards: the separated
+                payment centre. Prep fee and USCIS government fee are
+                shown per invoice, never combined into one number —
+                the USCIS fee is paid separately via G-1450 (card) or
+                G-1650 (ACH). */}
+            {c.invoices.length > 0 ? (
+              <ul className="mt-2 space-y-1 text-sm">
+                {c.invoices.map((inv) => (
+                  <li key={inv.id} className="rounded border p-2">
+                    {inv.description || inv.formCode || "Invoice"} —{" "}
+                    {inv.status}
+                    <br />
+                    Prep fee: {formatCents(inv.serviceFeeCents)} · USCIS
+                    government fee: {formatCents(inv.uscisFeeCents)}
+                    {inv.dueAt ? ` · due ${inv.dueAt.slice(0, 10)}` : ""}
+                    {inv.paidAt ? ` · paid ${inv.paidAt.slice(0, 10)}` : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <p className="mt-3 text-sm">
               <Link
                 href="/today"

@@ -33,6 +33,7 @@ import DailyCommand from "@/components/preparer/DailyCommand";
 import CaseTodoNotes from "@/components/preparer/CaseTodoNotes";
 import RfeTracker from "@/components/preparer/RfeTracker";
 import MissingItemsTracker from "@/components/preparer/MissingItemsTracker";
+import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
 import InvoiceActions from "@/components/preparer/InvoiceActions";
 import BusinessToolsPanel from "@/components/preparer/BusinessToolsPanel";
 import AppointmentsRenewals from "@/components/preparer/AppointmentsRenewals";
@@ -404,6 +405,13 @@ export default function PreparerDashboard() {
           <ClientIdentityCard />
           <CaseTodoNotes />
           <RfeTracker />
+          {/* Document review queue (Dec 3, 2026 — professional
+              dashboards): the REAL review tool — accept / request a
+              retake (with a trilingual note) / mark under review.
+              MissingItemsTracker stays below as the labelled
+              template browser; this queue is what actually changes
+              review_status. */}
+          <DocumentReviewQueue />
           <MissingItemsTracker />
           <BillingPipeline />
           <InvoiceActions />

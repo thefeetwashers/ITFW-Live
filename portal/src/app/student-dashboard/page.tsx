@@ -29,6 +29,7 @@ import {
 import DashboardTop from "@/components/nextstep/DashboardTop";
 import BundlesCheatsheet from "@/components/cheatsheets/BundlesCheatsheet";
 import { apiUrl } from "@/lib/apiPath";
+import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
 
 interface AssignedCase {
   caseId: string;
@@ -249,6 +250,14 @@ export default function StudentDashboardPage() {
                 ))}
               </ul>
             )}
+          </section>
+
+          {/* Document review queue (Dec 3, 2026 — professional
+              dashboards): the student sees only their assigned
+              cases' uploads and may only mark them under review —
+              accept / retake need the supervisor. */}
+          <section aria-label="Document review queue" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <DocumentReviewQueue />
           </section>
         </>
       )}

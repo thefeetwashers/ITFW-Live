@@ -18,6 +18,7 @@
 import Link from "next/link";
 import AccessStatus from "@/components/paywall/AccessStatus";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
+import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
 import ClientInviteCard from "@/components/pro/ClientInviteCard";
 import ReferralCard from "@/components/portal/ReferralCard";
 import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
@@ -139,6 +140,15 @@ export default function AttorneyDashboardPage() {
           <AssignedCasesSection />
         </div>
       </section>
+
+      {/* Document review queue (Dec 3, 2026 — professional
+          dashboards): the attorney accepts client uploads or asks
+          for a retake with a short note in the client's language.
+          Real rows from GET /api/documents/review, never examples. */}
+      <section aria-label="Document review queue" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <DocumentReviewQueue />
+      </section>
+
 
       {/* EXPERT FEATURES, INSIDE THE DASHBOARD (Nov 28, 2026): the
           renewal radar for every client in your pipeline (soonest
