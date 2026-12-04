@@ -5,6 +5,10 @@
 // (which stays on the page as the labelled template browser — this
 // queue is the tool that actually changes review_status).
 //
+// Optional caseId prop (Dec 4, 2026 — dashboard case workspace):
+// when given, the queue shows only that case's documents. Without
+// it, the whole queue renders, exactly as before.
+//
 // Rules enforced by the server (POST /api/documents/review) and
 // shown here: a law student may only mark under review (accept /
 // retake need the assigned provider or an admin); a retake REQUIRES
@@ -40,7 +44,7 @@ type QueueDocument = {
   clientPreferredLanguage: string;
 };
 
-export default function DocumentReviewQueue() {
+export default function DocumentReviewQueue({ caseId }: { caseId?: string | null } = {}) {
   const [role, setRole] = useState<string>("");
   const [docs, setDocs] = useState<QueueDocument[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,14 +90,18 @@ export default function DocumentReviewQueue() {
           )
         );
       } else {
-        setDocs(Array.isArray(queue.documents) ? queue.documents : []);
+        // Single-case view (Dec 4, 2026 — dashboard case workspace):
+        // when a caseId is given, show only that case's documents.
+        // No caseId = the whole queue, exactly as before.
+        const all = Array.isArray(queue.documents) ? queue.documents : [];
+        setDocs(caseId ? all.filter((d: QueueDocument) => d.caseId === caseId) : all);
       }
     } catch {
       setError("The review queue could not be loaded. Nothing was changed.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [caseId]);
 
   useEffect(() => {
     void load();

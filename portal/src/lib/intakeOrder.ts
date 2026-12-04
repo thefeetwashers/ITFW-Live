@@ -17,7 +17,10 @@
 //       intake answers in cases.pathfinder_route (jsonb).
 //   (4) Creates service_orders + invoices (draft) + order_invoices
 //       + payment_plans + payment_arrangements from the LOCKED
-//       tables. Money is INTEGER CENTS. Gov fees are stored
+//       tables — or, on a professional storefront, from the
+//       provider's own per-form prices where set (professional
+//       pricing, Dec 4, 2026; the founder's orders always use the
+//       locked tables). Money is INTEGER CENTS. Gov fees are stored
 //       separately and NEVER invoiced. NO payment is taken here.
 //   (5) Lead Sheet row (preparer_leads, pipeline_stage
 //       'converted') + case_lifecycle stage 2 + checklist rows
@@ -57,6 +60,7 @@ import { spouseMedicalExtraItems } from "./spouseMedicalFlag";
 import { qualifierSummaryFromRow } from "./qualifierResults";
 import type { LanguageCode } from "./i18n";
 import { FOUNDER_SLUG } from "./founder";
+import type { OwnPriceMap } from "./professionalPricing";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -107,6 +111,13 @@ export interface CreateIntakeOrderInput {
    *  picked from the cheatsheet. Passed through to
    *  validateIntakeOrder, which prices a subset form-by-form. */
   bundleSelectedForms?: string[] | null;
+  /** Professional pricing (Dec 4, 2026): the provider's own
+   *  per-form prices, in cents, keyed by prep-item key. Absent =
+   *  locked prices. The invoice total is derived from this map
+   *  through validateIntakeOrder, so the invoice always matches
+   *  what Stripe charged — never the locked total when the
+   *  professional's price was charged instead. */
+  ownPrices?: OwnPriceMap | null;
 }
 
 export interface IntakeOrderChecklist {
@@ -187,6 +198,7 @@ export async function createIntakeOrder(
       preferredLanguage: input.preferredLanguage,
       installmentDueDates: input.installmentDueDates ?? null,
       bundleSelectedForms: input.bundleSelectedForms ?? null,
+      ownPrices: input.ownPrices ?? null,
     });
   } catch (e) {
     return {

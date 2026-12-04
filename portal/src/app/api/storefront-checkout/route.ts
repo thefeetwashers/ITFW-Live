@@ -63,6 +63,11 @@ import { writeAuditLog } from "@/lib/auditLog";
 import { resolveDiyCaller } from "@/lib/diy";
 import { APP_BASE_PATH } from "@/lib/apiPath";
 import { FOUNDER_SLUG } from "@/lib/founder";
+import {
+  loadOwnFormPrices,
+  sanitizeOwnPrices,
+  type OwnPriceMap,
+} from "@/lib/professionalPricing";
 
 export const runtime = "nodejs";
 
@@ -238,6 +243,16 @@ export async function POST(req: Request) {
   }
   const providerAccountId = (profile as { account_id: string }).account_id;
 
+  // (e2) Professional pricing (Dec 4, 2026): the provider's own
+  // per-form prices, loaded server-side from
+  // professional_form_fees. The founder's map is always empty —
+  // her storefront uses locked prices, never her rows' values.
+  // The map is validated + priced by validateStorefrontCart
+  // below, and STORED in the cart marker so fulfillment
+  // re-validates from the checkout-time prices (a price changed
+  // after checkout never rewrites an order already paid for).
+  const ownPrices: OwnPriceMap = await loadOwnFormPrices(admin, providerAccountId);
+
   // (f) Account resolution — the account must exist BEFORE the
   // Stripe session is created (founder step 5), so the payment is
   // tied to it. In order:
@@ -364,7 +379,10 @@ export async function POST(req: Request) {
 
   // (g) Validate + price the cart against the LOCKED tables
   // (monthly, quoted, unbuyable and missing-tier/plan/speed/
-  // method all fail closed here, before anything is created).
+  // method all fail closed here, before anything is created) —
+  // or, on a professional storefront, against the provider's own
+  // prices where they set one (the map loaded above; the
+  // founder's map is empty, so her cart is always locked).
   let resolution;
   try {
     resolution = validateStorefrontCart({
@@ -378,6 +396,7 @@ export async function POST(req: Request) {
       clientPhone: clientPhone || null,
       preferredLanguage,
       installmentDueDates,
+      ownPrices,
     });
   } catch (e) {
     if (e instanceof StorefrontCheckoutError) {
@@ -428,6 +447,13 @@ export async function POST(req: Request) {
     referralCode,
     referrerAccountId,
     installmentDueDates,
+    // Professional pricing (Dec 4, 2026): the checkout-time own
+    // prices, so fulfillment re-validates from this map and the
+    // invoice is built at the price that was charged. Sanitized
+    // (only valid entries survive); an empty map is omitted.
+    ...(Object.keys(sanitizeOwnPrices(ownPrices)).length > 0
+      ? { ownPrices: sanitizeOwnPrices(ownPrices) }
+      : {}),
   };
   const leadNotesLines = [
     `STOREFRONT_CART ${JSON.stringify(cartMeta)}`,
@@ -500,8 +526,12 @@ export async function POST(req: Request) {
   // priceKey (single Price, quantity 1) only when the whole cart
   // resolves to exactly one locked Price; otherwise the aggregated
   // items list (which carries quantities — two of the same form
-  // must charge twice, never once).
+  // must charge twice, never once). NEVER the fast path when the
+  // cart carries a professional's own price: the single locked
+  // Price would be the speed fee alone, and the own-priced form
+  // would never be charged.
   const singlePriceKey =
+    resolution.stripeCustomItems.length === 0 &&
     resolution.stripeItems.length === 1 &&
     resolution.stripeItems[0].quantity === 1 &&
     resolution.payable.length === 1 &&
@@ -511,15 +541,26 @@ export async function POST(req: Request) {
   const checkout = await createCheckoutSession({
     email: clientEmail,
     accountId,
-    items: singlePriceKey
-      ? undefined
-      : resolution.stripeItems.map((s) => ({ priceId: s.priceId, quantity: s.quantity })),
+    items:
+      singlePriceKey || resolution.stripeItems.length === 0
+        ? undefined
+        : resolution.stripeItems.map((s) => ({ priceId: s.priceId, quantity: s.quantity })),
+    customItems:
+      resolution.stripeCustomItems.length > 0 ? resolution.stripeCustomItems : undefined,
     priceKey: singlePriceKey,
     plan: resolution.checkoutPlan,
     metadataExtra: {
       source: "storefront_checkout",
       lead_id: leadId,
       user_direction_at: cartMeta.userDirectionAt,
+      ...(resolution.hasOwnPrices
+        ? {
+            professional_pricing: "own",
+            own_total_cents: String(
+              resolution.stripeCustomItems.reduce((s, c) => s + c.amountCents, 0)
+            ),
+          }
+        : {}),
     },
     skipPaymentPlanInsert: true,
     installmentBaseCents:

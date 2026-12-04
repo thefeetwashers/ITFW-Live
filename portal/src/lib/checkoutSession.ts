@@ -45,6 +45,14 @@
 //     + speed fee) that Pay-in-3 splits are computed from, instead
 //     of the single locked Price amount. The value is computed
 //     server-side from locked prices, never taken from the client.
+//   * `customItems` — professional pricing (Dec 4, 2026): custom
+//     line items (inline price_data) for a professional's own
+//     prices, charged beside — or instead of — locked Prices.
+//     Validated here ($1–$10,000, 1–10 items, short label); the
+//     amounts are server-computed from professional_form_fees,
+//     never browser-supplied. A cart with no locked Price at all
+//     is valid when customItems are present; Pay in 3 still
+//     splits from installmentBaseCents.
 //   * `skipPaymentPlanInsert` — DO NOT double-record the payment
 //     plan: POST /api/confirm-intake-order (and the popup order
 //     step) ALREADY inserts a payment_plans row for the case+plan
@@ -86,6 +94,17 @@ export interface CheckoutSessionItemInput {
   quantity?: number;
 }
 
+/** One custom line item (a professional's own price) — charged
+ *  with inline price_data, NOT a locked Stripe Price. The amount
+ *  is server-computed from professional_form_fees (never a
+ *  browser-supplied number); the label names the form + tier and
+ *  says it is the professional's price, so the Stripe receipt
+ *  shows whose price it is. */
+export interface CheckoutSessionCustomItem {
+  amountCents: number;
+  label: string;
+}
+
 export interface CreateCheckoutSessionInput {
   email?: string;
   accountId?: string;
@@ -93,6 +112,11 @@ export interface CreateCheckoutSessionInput {
   priceId?: string;
   priceKey?: string;
   items?: CheckoutSessionItemInput[];
+  /** Professional pricing (Dec 4, 2026): custom line items for
+   *  the professional's own prices. May stand alone (a cart
+   *  with no locked Price at all) or beside locked items
+   *  (e.g. an own-priced form + the Rush speed Price). */
+  customItems?: CheckoutSessionCustomItem[];
   plan?: string;
   formCode?: string;
   successPath?: string;
@@ -172,6 +196,40 @@ function getServiceClient(): SupabaseClient | null {
 export async function createCheckoutSession(
   input: CreateCheckoutSessionInput
 ): Promise<CreateCheckoutSessionResult> {
+  // --- Validate the custom items FIRST (professional pricing) --------
+  // A custom item is a server-computed own price: 1–10 items, each
+  // $1–$10,000 (the same range the pricing lib enforces), with a
+  // short honest label. Anything else is a 400 — fail-closed,
+  // before Stripe is even touched, so a bad custom item can never
+  // become a charge.
+  const customItems: CheckoutSessionCustomItem[] = [];
+  if (input.customItems !== undefined) {
+    if (!Array.isArray(input.customItems) || input.customItems.length > 10) {
+      return { ok: false, status: 400, error: "customItems must list 0–10 professional prices." };
+    }
+    for (const raw of input.customItems as unknown[]) {
+      const row = (raw ?? {}) as Record<string, unknown>;
+      const amountCents = row.amountCents;
+      const label = typeof row.label === "string" ? row.label.trim() : "";
+      if (
+        typeof amountCents !== "number" ||
+        !Number.isInteger(amountCents) ||
+        amountCents < 100 ||
+        amountCents > 1_000_000 ||
+        !label ||
+        label.length > 200
+      ) {
+        return {
+          ok: false,
+          status: 400,
+          error:
+            "A professional's price must be $1–$10,000 with a short label. Nothing was created and nothing was charged.",
+        };
+      }
+      customItems.push({ amountCents, label });
+    }
+  }
+
   const stripe = getStripe();
   if (!stripe) {
     return {
@@ -190,37 +248,52 @@ export async function createCheckoutSession(
   // --- Resolve the Price(s) against the locked map -----------------------
   let prices: LockedStripePrice[] = [];
   if (Array.isArray(input.items)) {
-    if (input.items.length === 0 || input.items.length > 10) {
-      return { ok: false, status: 400, error: "items must list 1–10 locked Prices." };
-    }
-    for (const item of input.items as unknown as Record<string, unknown>[]) {
-      const price = getLockedPriceById(asString(item?.priceId));
-      if (!price) {
-        return {
-          ok: false,
-          status: 400,
-          error: `Unknown Price ID "${asString(item?.priceId)}" — not one of the 132 locked Stripe Prices. No checkout session was created.`,
-        };
+    if (input.items.length === 0) {
+      // No locked Prices — allowed ONLY with custom items (a cart
+      // charged entirely at the professional's own prices). An
+      // empty basket either way is a 400.
+      if (customItems.length === 0) {
+        return { ok: false, status: 400, error: "items must list 1–10 locked Prices." };
       }
-      const qty =
-        typeof item?.quantity === "number" && item.quantity > 0
-          ? Math.floor(item.quantity)
-          : 1;
-      prices.push({ ...price, quantity: qty } as LockedStripePrice & { quantity: number });
+      prices = [];
+    } else if (input.items.length > 10) {
+      return { ok: false, status: 400, error: "items must list 1–10 locked Prices." };
+    } else {
+      for (const item of input.items as unknown as Record<string, unknown>[]) {
+        const price = getLockedPriceById(asString(item?.priceId));
+        if (!price) {
+          return {
+            ok: false,
+            status: 400,
+            error: `Unknown Price ID "${asString(item?.priceId)}" — not one of the 132 locked Stripe Prices. No checkout session was created.`,
+          };
+        }
+        const qty =
+          typeof item?.quantity === "number" && item.quantity > 0
+            ? Math.floor(item.quantity)
+            : 1;
+        prices.push({ ...price, quantity: qty } as LockedStripePrice & { quantity: number });
+      }
     }
   } else {
     const price =
       getLockedPriceById(asString(input.priceId)) ??
       getLockedPriceByKey(asString(input.priceKey));
     if (!price) {
-      return {
-        ok: false,
-        status: 400,
-        error:
-          "A locked Price ID (or priceKey) is required — it must be one of the 132 locked Stripe Prices. No checkout session was created.",
-      };
+      // No locked Price — allowed ONLY with custom items (a cart
+      // charged entirely at the professional's own prices).
+      if (customItems.length === 0) {
+        return {
+          ok: false,
+          status: 400,
+          error:
+            "A locked Price ID (or priceKey) is required — it must be one of the 132 locked Stripe Prices. No checkout session was created.",
+        };
+      }
+      prices = [];
+    } else {
+      prices = [price];
     }
-    prices = [price];
   }
   const single = prices.length === 1 ? prices[0] : null;
 
@@ -295,7 +368,7 @@ export async function createCheckoutSession(
       error: `Plan "${effectivePlan}" does not apply to one-time Price ${single.priceId}. Use "full" or "installments_3".`,
     };
   }
-  if (single?.kind !== "one_time" && effectivePlan !== "full") {
+  if (single && single.kind !== "one_time" && effectivePlan !== "full") {
     // Recurring Prices: "full" means "start the subscription".
     // monthly_6/12 is only valid on a bundle monthly Price with cycles.
     if (!(single?.cycles && effectivePlan === `monthly_${single.cycles}`)) {
@@ -326,12 +399,12 @@ export async function createCheckoutSession(
       ? input.installmentBaseCents
       : single?.amountCents ?? 0;
   const totalCents =
-    effectivePlan === "installments_3" && single
+    effectivePlan === "installments_3" && installmentBaseCents > 0
       ? installmentBaseCents
       : prices.reduce(
           (sum, p) => sum + p.amountCents * ((p as LockedStripePrice & { quantity?: number }).quantity ?? 1),
           0
-        );
+        ) + customItems.reduce((sum, c) => sum + c.amountCents, 0);
 
   const appUrl =
     (input.appUrl ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://immigration.niptei.com/app").replace(/\/$/, "");
@@ -349,6 +422,21 @@ export async function createCheckoutSession(
     plan: effectivePlan,
     total_cents: String(totalCents),
   };
+  // Professional pricing (Dec 4, 2026): the audit trail for a
+  // session that charges the professional's own prices — which
+  // items, at what amounts. The webhook + fulfillment re-derive
+  // the same amounts from the stored cart; this metadata only
+  // records why the session total differs from the locked sum.
+  if (customItems.length > 0) {
+    metadata.professional_pricing = "own";
+    metadata.custom_total_cents = String(
+      customItems.reduce((s, c) => s + c.amountCents, 0)
+    );
+    metadata.custom_items = customItems
+      .map((c) => `${c.label}:${c.amountCents}`)
+      .join(";")
+      .slice(0, 500);
+  }
   // FIX (Nov 28, 2026): the webhook needs to know WHICH form a
   // payment was for, so it can write invoices.form_code and the
   // diy_unlocks row. Before this fix no form_code ever reached the
@@ -385,7 +473,11 @@ export async function createCheckoutSession(
     // by the webhook (lib/payIn3Schedule.ts). The card is saved at
     // checkout (payment_method_options.card.setup_future_usage,
     // above) so the schedule can charge it.
-    if (effectivePlan === "installments_3" && single) {
+    // A cart charged entirely at the professional's own prices has
+    // no locked Price at all (single is null) — the instalment is
+    // still split from installmentBaseCents, and the product name
+    // falls back to the first custom item's label.
+    if (effectivePlan === "installments_3" && (single || customItems.length > 0)) {
       const splits = splitInvoices(installmentBaseCents, "installments_3");
       const first = splits[0];
       const warnings: string[] = [];
@@ -432,7 +524,7 @@ export async function createCheckoutSession(
             price_data: {
               currency: "usd",
               unit_amount: first.amountCents,
-              product_data: { name: `${single.label} — Instalment 1 of 3` },
+              product_data: { name: `${single?.label ?? customItems[0].label} — Instalment 1 of 3` },
             },
             quantity: 1,
           },
@@ -460,7 +552,7 @@ export async function createCheckoutSession(
         sessionId: session.id,
         mode: "payment",
         plan: "installments_3",
-        priceId: single.priceId,
+        priceId: single?.priceId ?? "custom",
         chargedNowCents: first.amountCents,
         totalCents: installmentBaseCents,
         remainingInstalments: splits.slice(1).map((s) => ({ label: s.label, amountCents: s.amountCents, dueDate: s.dueDate })),
@@ -472,13 +564,26 @@ export async function createCheckoutSession(
     }
 
     // --- Pay in Full (one or several one-time Prices) / Subscription -----
+    // Locked Prices ride as price IDs; a professional's own prices
+    // ride beside them as inline price_data (the same shape the
+    // Pay-in-3 branch already uses for Instalment 1).
     const session = await stripe.checkout.sessions.create({
       mode: isSubscription ? "subscription" : "payment",
       customer_email: email || undefined,
-      line_items: prices.map((p) => ({
-        price: p.priceId,
-        quantity: (p as LockedStripePrice & { quantity?: number }).quantity ?? 1,
-      })),
+      line_items: [
+        ...prices.map((p) => ({
+          price: p.priceId,
+          quantity: (p as LockedStripePrice & { quantity?: number }).quantity ?? 1,
+        })),
+        ...customItems.map((c) => ({
+          price_data: {
+            currency: "usd",
+            unit_amount: c.amountCents,
+            product_data: { name: c.label },
+          },
+          quantity: 1,
+        })),
+      ],
       metadata,
       success_url: successUrl,
       cancel_url: cancelUrl,
@@ -491,7 +596,9 @@ export async function createCheckoutSession(
         ? `Monthly plan: $${(single.amountCents / 100).toFixed(2)}/mo for ${single.cycles} payments, total $${((single.totalCents ?? single.amountCents * single.cycles) / 100).toFixed(2)}${single.monthlyDriftCents ? ` — Standard monthly totals drift ${single.monthlyDriftCents > 0 ? "+" : ""}${single.monthlyDriftCents}c vs the $1,799 bundle total (founder's exact monthly amounts, not changed).` : ""} The ${single.cycles}-payment stop is applied by the webhook (Subscription Schedule, ${single.cycles} iterations) when checkout completes — until then the subscription would run forever by default.`
         : isSubscription
           ? "Recurring subscription — open-ended (no cycle stop). Cancel anytime."
-          : "Pay in Full — one payment for the full locked amount. USCIS government fees are separate and are never part of this payment.";
+          : customItems.length > 0
+            ? "Pay in Full — one payment for the full amount, including this professional's own price for one or more services. USCIS government fees are separate and are never part of this payment."
+            : "Pay in Full — one payment for the full locked amount. USCIS government fees are separate and are never part of this payment.";
 
     return {
       ok: true,
@@ -499,7 +606,11 @@ export async function createCheckoutSession(
       sessionId: session.id,
       mode: isSubscription ? "subscription" : "payment",
       plan: effectivePlan,
-      priceId: single?.priceId ?? prices.map((p) => p.priceId).join(","),
+      priceId:
+        single?.priceId ??
+        (customItems.length > 0 && prices.length === 0
+          ? "custom"
+          : prices.map((p) => p.priceId).join(",")),
       totalCents,
       note,
       warnings: [],

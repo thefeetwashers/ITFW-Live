@@ -43,6 +43,11 @@ import {
   getLockedPriceByKey,
   type LockedStripePrice,
 } from "./stripePrices";
+import {
+  ownPriceCentsForKey,
+  sanitizeOwnPrices,
+  type OwnPriceMap,
+} from "./professionalPricing";
 import type {
   IntakeDetermination,
   PaymentPlanType,
@@ -100,10 +105,28 @@ export function validateAdditionalFormCodes(
   return out;
 }
 
+export interface PopupCustomPrice {
+  /** Prep-item key (uppercase form code, e.g. "I-130"). */
+  key: string;
+  /** Stripe product name for the custom line item — the form +
+   *  tier + "professional's price", so the receipt shows whose
+   *  price it is. Never the platform's locked price. */
+  label: string;
+  /** The professional's set price, integer cents. */
+  amountCents: number;
+}
+
 export interface PopupPriceResolution {
   /** Locked Prices to charge (1 for a single item, 2–3 for TPS
    *  Pay in Full, 1 bundle-monthly for Monthly). */
   prices: LockedStripePrice[];
+  /** Professional's own prices to charge as custom Stripe line
+   *  items (inline price_data, no locked Price). Empty when every
+   *  item is locked — the founder's resolutions always land here.
+   *  Pay in 3 carries none: the instalment is split from
+   *  installmentBaseCents (own-aware) and the locked Price is
+   *  only its label. */
+  customPrices: PopupCustomPrice[];
   /** Checkout plan (full / installments_3 / monthly_6 / monthly_12). */
   plan: CheckoutPlan;
   /** Pay-in-3 only: the prep total (tier + speed) the first
@@ -144,8 +167,14 @@ export function resolvePopupPrices(args: {
   paymentPlan: PaymentPlanType;
   speed: "standard" | "rush" | "express";
   prepTotalCents: number;
+  /** Professional pricing (Dec 4, 2026): the provider's own
+   *  per-form prices, in cents, keyed by prep-item key. Absent =
+   *  locked prices everywhere. The map must be the SAME map
+   *  computePrepTotal used, so the sum check below holds. */
+  ownPrices?: OwnPriceMap | null;
 }): PopupPriceResolution {
   const { determination, tierSelections, paymentPlan, speed, prepTotalCents } = args;
+  const own = sanitizeOwnPrices(args.ownPrices ?? null);
   const items = determination.prepItems;
 
   const tierFor = (key: string): "basic" | "standard" | "premium" => {
@@ -196,7 +225,7 @@ export function resolvePopupPrices(args: {
     const price = lockedPriceOrThrow(
       `bundle_monthly_${tierFor("family-adjustment-bundle")}_${cycles}`
     );
-    return { prices: [price], plan: checkoutPlan };
+    return { prices: [price], customPrices: [], plan: checkoutPlan };
   }
 
   // Pay in 3: one service at a time (TPS has two prep items).
@@ -208,7 +237,7 @@ export function resolvePopupPrices(args: {
     // installmentBaseCents, never the bundle price.
     if (determination.isBundleSubset) {
       const price = lockedPriceOrThrow(`bundle_${tierFor(items[0].key)}`);
-      return { prices: [price], plan: checkoutPlan, installmentBaseCents: prepTotalCents };
+      return { prices: [price], customPrices: [], plan: checkoutPlan, installmentBaseCents: prepTotalCents };
     }
     if (items.length !== 1) {
       throw new PopupPriceError(
@@ -219,15 +248,30 @@ export function resolvePopupPrices(args: {
     const price = lockedPriceOrThrow(
       tierPriceKeyForPrepItem(items[0].key, tierFor(items[0].key))
     );
-    return { prices: [price], plan: checkoutPlan, installmentBaseCents: prepTotalCents };
+    return { prices: [price], customPrices: [], plan: checkoutPlan, installmentBaseCents: prepTotalCents };
   }
 
   // Pay in Full: every prep item + the speed fee (when not Standard).
+  // A prep item with the professional's OWN price is charged as a
+  // custom line item (its label says so) instead of the locked
+  // Price — the locked Price is never charged alongside it.
   // $0 prep items (I-130A — free with I-130; I-693 — the doctor
   // charges separately) have no locked Price and contribute $0, so
   // they add no line item. Any other item without a locked Price
   // is a price-list gap and still throws.
+  const customPrices: PopupCustomPrice[] = [];
   const prices = items.flatMap((item) => {
+    const ownCents = ownPriceCentsForKey(own, item.key);
+    if (ownCents !== null) {
+      const tier = tierFor(item.key);
+      const tierLabel = tier.charAt(0).toUpperCase() + tier.slice(1);
+      customPrices.push({
+        key: item.key,
+        label: `${item.key} — ${tierLabel} — professional's price`,
+        amountCents: ownCents,
+      });
+      return [];
+    }
     const key = tierPriceKeyForPrepItem(item.key, tierFor(item.key));
     const price = getLockedPriceByKey(key);
     if (price) return [price];
@@ -241,12 +285,14 @@ export function resolvePopupPrices(args: {
   });
   if (speed === "rush") prices.push(lockedPriceOrThrow("speed_rush"));
   if (speed === "express") prices.push(lockedPriceOrThrow("speed_express"));
-  const sumCents = prices.reduce((sum, p) => sum + p.amountCents, 0);
+  const sumCents =
+    prices.reduce((sum, p) => sum + p.amountCents, 0) +
+    customPrices.reduce((sum, c) => sum + c.amountCents, 0);
   if (sumCents !== prepTotalCents) {
     throw new PopupPriceError(
       500,
-      `The locked prices for this selection add up to ${sumCents} cents but the order total is ${prepTotalCents} cents — the amounts do not match, so nothing was charged. Please call the office at (772) 971-6129.`
+      `The prices for this selection add up to ${sumCents} cents but the order total is ${prepTotalCents} cents — the amounts do not match, so nothing was charged. Please call the office at (772) 971-6129.`
     );
   }
-  return { prices, plan: "full" };
+  return { prices, customPrices, plan: "full" };
 }

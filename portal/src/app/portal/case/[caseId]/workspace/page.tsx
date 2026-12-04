@@ -1,0 +1,273 @@
+// Single-case workspace (Dec 4, 2026 — dashboard single-case flow).
+//
+// ONE case, everything about it in one view — the job made easy
+// for the professional and for the client:
+//   1. Case header — the real case (forms, status, client /
+//      provider, balance, readiness) from GET /api/my-cases.
+//   2. Missing documents — the real bundle completion check
+//      (BundleCompletionCheck: every form + every proof-to-gather
+//      document, checked against the real packet audit + the
+//      case's invoices), with the preparer override where the
+//      caller may use it.
+//   3. Client uploads — the real Document Vault for this case
+//      (CaseUploads: list + upload).
+//   4. Document review queue — the real queue, filtered to this
+//      case (DocumentReviewQueue caseId).
+//   5. Email — the in-dashboard composer, scoped to this case
+//      (DashboardEmailComposer caseId).
+//   6. Deadlines & key dates — the case's real dates (opened,
+//      assigned, last USCIS status check) + an honest note that
+//      the return-loop reminders (48h overdue, Visa Bulletin
+//      watch) are not live yet. No example deadlines are shown.
+//   7. Case status — the inline checker on this case
+//      (CaseStatusInlineChecker: the client checks, the assigned
+//      professional / admin can also save).
+//
+// Role gate: the page only ever shows a case GET /api/my-cases
+// returns for THIS caller — the assigned provider, the owning
+// client, an assigned law student, or an admin. Anyone else gets
+// the honest "not your case" state (the API returns 404 the same
+// way for a missing case and a non-participant, so the page never
+// leaks that the case exists).
+//
+// NEW route + NEW components only. The existing dashboards are
+// untouched. MOUNT FOLLOW-UP (not done here): the case cards in
+// RealCasesSection + the Command Center (PreparerDashboard) are
+// owned by the Filing Companion mount coordinator — a
+// "Case workspace →" link belongs on each case card there, in a
+// small follow-up push once that coordinator lands.
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { getSupabase } from "@/lib/supabase";
+import { apiUrl, appPath } from "@/lib/apiPath";
+import type { MyCaseSummary } from "@/lib/caseReadiness";
+import BundleCompletionCheck from "@/components/portal/BundleCompletionCheck";
+import CaseUploads from "@/components/case-workspace/CaseUploads";
+import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
+import DashboardEmailComposer from "@/components/comms/DashboardEmailComposer";
+import CaseStatusInlineChecker from "@/components/case-status/CaseStatusInlineChecker";
+
+function fmt(cents: number): string {
+  return `$${(cents / 100).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export default function CaseWorkspacePage({
+  params,
+}: {
+  params: { caseId: string };
+}) {
+  const caseId = params.caseId;
+  const [loading, setLoading] = useState(true);
+  const [role, setRole] = useState("");
+  const [accountId, setAccountId] = useState("");
+  const [summary, setSummary] = useState<MyCaseSummary | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const sb = getSupabase();
+        if (!sb) {
+          setError("Supabase is not connected in this build, so this case cannot be loaded.");
+          setLoading(false);
+          return;
+        }
+        const { data } = await sb.auth.getSession();
+        const token = data.session?.access_token ?? "";
+        if (!token) {
+          setError("Sign in first — a case workspace is for the people on that case.");
+          setLoading(false);
+          return;
+        }
+        const [meRes, casesRes] = await Promise.all([
+          fetch(apiUrl("/api/me"), { headers: { Authorization: `Bearer ${token}` } }),
+          fetch(apiUrl("/api/my-cases"), { headers: { Authorization: `Bearer ${token}` } }),
+        ]);
+        const me = await meRes.json().catch(() => ({}));
+        if (me?.role) setRole(String(me.role));
+        if (me?.accountId) setAccountId(String(me.accountId));
+        const cases = await casesRes.json().catch(() => ({}));
+        if (!casesRes.ok) {
+          setError(String(cases?.error ?? "Your cases could not be loaded."));
+          setLoading(false);
+          return;
+        }
+        const found = (Array.isArray(cases.cases) ? cases.cases : []).find(
+          (c: MyCaseSummary) => c.id === caseId
+        ) as MyCaseSummary | undefined;
+        if (!found) {
+          setError("This case is not yours to open — it may not exist, or it belongs to someone else.");
+          setLoading(false);
+          return;
+        }
+        setSummary(found);
+      } catch {
+        setError("This case could not be loaded. Try again.");
+      } finally {
+        setLoading(false);
+      }
+    }
+    void load();
+  }, [caseId]);
+
+  if (loading) {
+    return (
+      <main className="mx-auto max-w-4xl p-4">
+        <h1 className="text-xl font-bold">Case workspace</h1>
+        <p className="mt-1 text-sm text-gray-600">Loading this case…</p>
+      </main>
+    );
+  }
+
+  if (error || !summary) {
+    return (
+      <main className="mx-auto max-w-4xl p-4">
+        <h1 className="text-xl font-bold">Case workspace</h1>
+        <p className="mt-2 text-sm text-gray-600">{error || "This case could not be loaded."}</p>
+        <p className="mt-2 text-sm">
+          <Link href={appPath("/portal")} className="font-semibold text-blue-700 underline">
+            Back to the portal →
+          </Link>
+        </p>
+      </main>
+    );
+  }
+
+  const isClient = role === "client";
+  const isProvider = role === "preparer" || role === "attorney" || role === "nonprofit";
+  const isAdmin = role === "admin" || role === "founder";
+  const isAssignedProvider =
+    isProvider && summary.provider?.id === accountId;
+  // canSave on the status checker: the assigned professional /
+  // admin only — the client checks inline but never saves (the
+  // route enforces the same rule server-side).
+  const canSave = isAdmin || isAssignedProvider;
+  // canOverride on the bundle completion: the assigned preparer /
+  // admin only — never the client.
+  const canOverride = isAdmin || isAssignedProvider;
+  const caseLabel = `${summary.forms.join(", ") || "Case"} — ${summary.statusLabel}`;
+
+  return (
+    <main className="mx-auto max-w-4xl space-y-6 p-4">
+      <div>
+        <h1 className="text-xl font-bold">Case workspace</h1>
+        <p className="mt-1 text-sm text-gray-600">
+          {caseLabel} · opened {new Date(summary.createdAt).toLocaleDateString()}
+          {summary.assignedAt ? ` · assigned ${new Date(summary.assignedAt).toLocaleDateString()}` : ""}
+        </p>
+        <p className="mt-2 text-sm">
+          <Link href={appPath("/portal")} className="font-semibold text-blue-700 underline">
+            ← Back to the portal
+          </Link>
+          {" · "}
+          <Link
+            href={appPath(`/portal/filing-companion?caseId=${summary.id}`)}
+            className="font-semibold text-blue-700 underline"
+          >
+            Filing Companion →
+          </Link>
+        </p>
+      </div>
+
+      <section className="rounded border p-4">
+        <h2 className="font-semibold">This case</h2>
+        <dl className="mt-2 space-y-1 text-sm">
+          <div className="flex gap-2">
+            <dt className="text-gray-600">Forms:</dt>
+            <dd>{summary.forms.join(", ") || "Not set yet"}</dd>
+          </div>
+          <div className="flex gap-2">
+            <dt className="text-gray-600">Status:</dt>
+            <dd>{summary.statusLabel}</dd>
+          </div>
+          {summary.client ? (
+            <div className="flex gap-2">
+              <dt className="text-gray-600">Client:</dt>
+              <dd>
+                {summary.client.fullName} — {summary.client.email}
+                {summary.client.phone ? ` · ${summary.client.phone}` : ""}
+              </dd>
+            </div>
+          ) : null}
+          {summary.provider ? (
+            <div className="flex gap-2">
+              <dt className="text-gray-600">Professional:</dt>
+              <dd>
+                {summary.provider.fullName} — {summary.provider.email ?? "no email on file"}
+                {summary.provider.phone ? ` · ${summary.provider.phone}` : ""}
+              </dd>
+            </div>
+          ) : null}
+          <div className="flex gap-2">
+            <dt className="text-gray-600">Open balance:</dt>
+            <dd>{summary.openInvoiceCents > 0 ? fmt(summary.openInvoiceCents) : "Nothing open"}</dd>
+          </div>
+          <div className="flex gap-2">
+            <dt className="text-gray-600">Documents:</dt>
+            <dd>
+              {summary.documents.total} uploaded · {summary.documents.accepted} accepted ·{" "}
+              {summary.documents.underReview} under review · {summary.documents.retakeRequested}{" "}
+              retake requested
+            </dd>
+          </div>
+          {summary.nextStep ? (
+            <div className="flex gap-2">
+              <dt className="text-gray-600">Next step:</dt>
+              <dd>{summary.nextStep}</dd>
+            </div>
+          ) : null}
+        </dl>
+      </section>
+
+      <BundleCompletionCheck caseSummary={summary} canOverride={canOverride} />
+
+      <CaseUploads caseId={summary.id} />
+
+      {isClient ? null : <DocumentReviewQueue caseId={summary.id} />}
+
+      {isClient ? null : (
+        <DashboardEmailComposer
+          caseId={summary.id}
+          professionalId={summary.provider?.id ?? null}
+          caseLabel={caseLabel}
+        />
+      )}
+
+      <section className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+        <h2 className="text-lg font-semibold">Deadlines &amp; key dates</h2>
+        <ul className="mt-2 space-y-1 text-sm">
+          <li>Case opened: {new Date(summary.createdAt).toLocaleDateString()}</li>
+          {summary.assignedAt ? (
+            <li>Assigned: {new Date(summary.assignedAt).toLocaleDateString()}</li>
+          ) : null}
+          {summary.agencyStatus ? (
+            <li>
+              Last USCIS status check: {summary.agencyStatus.status}
+              {summary.agencyStatus.at ? ` — ${new Date(summary.agencyStatus.at).toLocaleDateString()}` : ""}
+              {summary.agencyStatus.source ? ` (${summary.agencyStatus.source})` : ""}
+            </li>
+          ) : (
+            <li>No USCIS status check saved on this case yet.</li>
+          )}
+        </ul>
+        <p className="mt-2 text-sm text-slate-600">
+          No filing deadline is on file for this case yet — deadlines appear here when the case has
+          one (a filing window, an RFE response date, an interview). The return-loop reminders
+          (48-hour overdue, Visa Bulletin watch) are not live yet; until then the professional
+          watches the dates above.
+        </p>
+      </section>
+
+      <CaseStatusInlineChecker
+        caseId={summary.id}
+        formLabel={summary.forms[0] ?? undefined}
+        canSave={canSave}
+      />
+    </main>
+  );
+}

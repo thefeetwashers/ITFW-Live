@@ -60,6 +60,11 @@
 
 import { FAMILY_ADJUSTMENT_BUNDLE } from "./bundles";
 import { SINGLE_FORM_TIER_PRICES } from "./serviceTiers";
+import {
+  ownPriceCentsForKey,
+  sanitizeOwnPrices,
+  type OwnPriceMap,
+} from "./professionalPricing";
 import { FOUNDER_SLUG } from "./founder";
 import { getTemplate, lockedGovFeeCents, type FormChecklistTemplate } from "./formChecklists";
 import { splitInvoices } from "./stripe";
@@ -686,21 +691,41 @@ export interface PrepTotal {
   tierTotalCents: number | null;
   speedFeeCents: number;
   missing: string[];
+  /** Prep-item keys whose fee is the professional's OWN price
+   *  (not the locked tier price). Empty when every item is
+   *  locked — the founder's orders always land here. */
+  ownPricedKeys: string[];
 }
 
 /** Prep total from the client's tier picks + speed. Nothing is assumed:
- *  an unpicked tier (or a TBC-priced item) makes the total null. */
+ *  an unpicked tier (or a TBC-priced item) makes the total null.
+ *  An own price (professional pricing, Dec 4, 2026) replaces the
+ *  locked tier price for that prep item — the tier pick still
+ *  decides the SERVICE LEVEL, but the AMOUNT charged is the
+ *  professional's set price. The whole-bundle prep item
+ *  ("family-adjustment-bundle") never has an own price, so the
+ *  locked bundle price stands. DIY / Review / Human Review and
+ *  the speed fee are never overridden. */
 export function computePrepTotal(
   determination: IntakeDetermination,
   selections: TierSelection[],
-  speed: SpeedId
+  speed: SpeedId,
+  ownPrices?: OwnPriceMap | null
 ): PrepTotal {
   const missing: string[] = [];
   let tierTotal = 0;
+  const ownPricedKeys: string[] = [];
+  const own = sanitizeOwnPrices(ownPrices);
   for (const item of determination.prepItems) {
     const pick = selections.find((s) => s.key === item.key);
     if (!pick) {
       missing.push(`Choose a tier for ${item.label}.`);
+      continue;
+    }
+    const ownCents = ownPriceCentsForKey(own, item.key);
+    if (ownCents !== null) {
+      tierTotal += ownCents;
+      ownPricedKeys.push(item.key);
       continue;
     }
     if (!item.tierPrices) {
@@ -711,9 +736,9 @@ export function computePrepTotal(
   }
   const speedFeeCents = speedOption(speed).feeCents;
   if (missing.length > 0) {
-    return { prepFeeCents: null, tierTotalCents: null, speedFeeCents, missing };
+    return { prepFeeCents: null, tierTotalCents: null, speedFeeCents, missing, ownPricedKeys };
   }
-  return { prepFeeCents: tierTotal + speedFeeCents, tierTotalCents: tierTotal, speedFeeCents, missing };
+  return { prepFeeCents: tierTotal + speedFeeCents, tierTotalCents: tierTotal, speedFeeCents, missing, ownPricedKeys };
 }
 
 export const LOCKED_PAYMENT_PLANS: { id: PaymentPlanType; label: string }[] = [
@@ -834,6 +859,13 @@ export interface IntakeOrderInput {
   /** Family-bundle subset the client picked on the buy page
    *  (form codes). Absent, empty, or all 7 = the whole bundle. */
   bundleSelectedForms?: string[] | null;
+  /** Professional pricing (Dec 4, 2026): the provider's own
+   *  per-form prices, in cents, keyed by prep-item key (uppercase
+   *  form code). Absent = locked prices everywhere. The map is
+   *  loaded server-side from professional_form_fees (the founder's
+   *  map is always empty) and sanitized before use — a browser
+   *  value never reaches here. */
+  ownPrices?: OwnPriceMap | null;
 }
 
 export interface ValidatedIntakeOrder {
@@ -898,7 +930,7 @@ export function validateIntakeOrder(input: IntakeOrderInput): ValidatedIntakeOrd
   if (input.premiumProcessing && !determination.premiumProcessingEligible) {
     throw new Error("Premium Processing (Form I-907) is offered only for OPT / STEM EAD (standalone I-765) and for eligible F/J/M categories on Form I-539 — never for I-130 / I-485 or this goal.");
   }
-  const prep = computePrepTotal(determination, input.tierSelections, input.speed);
+  const prep = computePrepTotal(determination, input.tierSelections, input.speed, input.ownPrices ?? null);
   if (prep.prepFeeCents === null) {
     throw new Error(`The order cannot be priced yet: ${prep.missing.join(" ")}`);
   }

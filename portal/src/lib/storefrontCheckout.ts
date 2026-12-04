@@ -66,6 +66,7 @@ import {
 import {
   PopupPriceError,
   resolvePopupPrices,
+  type PopupCustomPrice,
 } from "./popupOnboarding";
 import {
   createIntakeOrder,
@@ -88,6 +89,10 @@ import {
 import { splitInvoices } from "./stripe";
 import { PORTAL_PUBLIC_URL } from "./apiPath";
 import { FOUNDER_SLUG } from "./founder";
+import {
+  sanitizeOwnPrices,
+  type OwnPriceMap,
+} from "./professionalPricing";
 import type { LanguageCode } from "./i18n";
 
 export type { MailingAddress };
@@ -127,7 +132,9 @@ export interface StorefrontCartAddon {
   priceCents: number;
 }
 
-/** One payable cart item, fully resolved to locked prices. */
+/** One payable cart item, fully resolved to locked prices — or,
+ *  on a professional storefront, to the professional's own price
+ *  where they set one (professional pricing, Dec 4, 2026). */
 export interface ResolvedPayableItem {
   index: number;
   item: StorefrontCartItem;
@@ -138,6 +145,13 @@ export interface ResolvedPayableItem {
   forms: string[];
   prepTotalCents: number;
   prices: LockedStripePrice[];
+  /** The professional's own prices in this item, charged as
+   *  custom Stripe line items (inline price_data). Empty when
+   *  every price is locked — the founder's items always land
+   *  here, and the whole Family Adjustment Bundle always does. */
+  customPrices: PopupCustomPrice[];
+  /** Prep-item keys charged at the professional's own price. */
+  ownPricedForms: string[];
   /** Checkout plan for THIS item (full / installments_3 — the
    *  only two plans offered, founder Dec 4, 2026 ~4:55 AM). */
   checkoutPlan: "full" | "installments_3";
@@ -161,6 +175,14 @@ export interface StorefrontCartResolution {
   /** Aggregated locked Prices for the Stripe session (by priceId,
    *  with quantity — e.g. the Rush speed Price repeats per item). */
   stripeItems: { priceId: string; quantity: number }[];
+  /** Aggregated professional's own prices for the Stripe session
+   *  (custom line items, one per own-priced form). Empty when
+   *  every price is locked. */
+  stripeCustomItems: { amountCents: number; label: string }[];
+  /** True when any payable item carries the professional's own
+   *  price — the session metadata says so, and the single-Price
+   *  fast path in the route is disabled for it. */
+  hasOwnPrices: boolean;
   payableTotalCents: number;
   /** Charged at checkout now: the full total, or Instalment 1 for
    *  Pay in 3. */
@@ -244,6 +266,12 @@ export function validateStorefrontCart(args: {
   preferredLanguage: string;
   /** Pay-in-3 days the client picked (Dec 4, 2026). */
   installmentDueDates?: [string, string] | null;
+  /** Professional pricing (Dec 4, 2026): the provider's own
+   *  per-form prices, in cents, keyed by prep-item key. Absent =
+   *  locked prices everywhere. Loaded server-side from
+   *  professional_form_fees (the founder's map is always empty)
+   *  — never a browser-supplied price. */
+  ownPrices?: OwnPriceMap | null;
 }): StorefrontCartResolution {
   const {
     providerSlug,
@@ -359,7 +387,10 @@ export function validateStorefrontCart(args: {
     }
     // Shared intake validation (provider slug defaults to the
     // founder; a missing tier / plan / speed is rejected here,
-    // never defaulted).
+    // never defaulted). The professional's own prices ride in
+    // here too, so the validated prep total is the amount that
+    // will actually be charged — never the locked total when the
+    // professional's price was set.
     let validated;
     try {
       validated = validateIntakeOrder({
@@ -377,6 +408,7 @@ export function validateStorefrontCart(args: {
         preferredLanguage,
         installmentDueDates: args.installmentDueDates ?? null,
         bundleSelectedForms: item.bundleSelectedForms ?? null,
+        ownPrices: args.ownPrices ?? null,
       });
     } catch (e) {
       throw new StorefrontCheckoutError(
@@ -394,7 +426,11 @@ export function validateStorefrontCart(args: {
     // the selection cannot be charged on — Pay in 3 on TPS — and
     // 500 when a locked price is missing. Monthly is rejected
     // above, before this call, so it never reaches the shared
-    // price resolver.)
+    // price resolver.) The professional's own prices ride in
+    // here too: an own-priced form comes back as a customPrice
+    // (charged as a custom Stripe line item), never as a locked
+    // Price — and the sum check inside still holds, because the
+    // same own-price map priced the total above.
     let resolution;
     try {
       resolution = resolvePopupPrices({
@@ -403,6 +439,7 @@ export function validateStorefrontCart(args: {
         paymentPlan,
         speed,
         prepTotalCents: validated.prep.prepFeeCents,
+        ownPrices: args.ownPrices ?? null,
       });
     } catch (e) {
       if (e instanceof PopupPriceError) {
@@ -423,6 +460,8 @@ export function validateStorefrontCart(args: {
       forms: validated.determination.forms,
       prepTotalCents: validated.prep.prepFeeCents,
       prices: resolution.prices,
+      customPrices: resolution.customPrices,
+      ownPricedForms: validated.prep.ownPricedKeys,
       // Monthly is rejected above, before this call — the shared
       // resolver can only return full / installments_3 here. The
       // check below is fail-closed belt-and-braces (and narrows
@@ -459,7 +498,10 @@ export function validateStorefrontCart(args: {
   }
 
   // Aggregate the locked Prices (by priceId, with quantity — the
-  // Rush / Express speed Price repeats once per payable item).
+  // Rush / Express speed Price repeats once per payable item) and
+  // the professional's own prices (one custom line item per
+  // own-priced form — never aggregated, so two forms at the same
+  // own price still charge twice, never once).
   const byPriceId = new Map<string, number>();
   for (const p of payable) {
     for (const price of p.prices) {
@@ -469,6 +511,13 @@ export function validateStorefrontCart(args: {
   const stripeItems = Array.from(byPriceId.entries()).map(
     ([priceId, quantity]) => ({ priceId, quantity })
   );
+  const stripeCustomItems: { amountCents: number; label: string }[] = [];
+  for (const p of payable) {
+    for (const custom of p.customPrices) {
+      stripeCustomItems.push({ amountCents: custom.amountCents, label: custom.label });
+    }
+  }
+  const hasOwnPrices = stripeCustomItems.length > 0;
   const payableTotalCents = payable.reduce((s, p) => s + p.prepTotalCents, 0);
   const checkoutPlan: StorefrontCartResolution["checkoutPlan"] =
     payable.length > 0
@@ -487,6 +536,8 @@ export function validateStorefrontCart(args: {
     payable,
     leadOnly,
     stripeItems,
+    stripeCustomItems,
+    hasOwnPrices,
     payableTotalCents,
     chargedNowCents,
     checkoutPlan,
@@ -519,6 +570,12 @@ export interface StorefrontCartMeta {
    *  (Dec 4, 2026). Absent = system monthly dates. Stored with the
    *  cart so fulfillment re-validates + creates the same order. */
   installmentDueDates?: [string, string] | null;
+  /** Professional pricing (Dec 4, 2026): the provider's own
+   *  per-form prices, in cents, as loaded by the route at
+   *  checkout time. Fulfillment re-validates from THIS map, never
+   *  re-loads — the checkout-time price is the contract. Absent
+   *  (carts written before this build) = locked prices. */
+  ownPrices?: OwnPriceMap;
 }
 
 export interface FulfilledCase {
@@ -853,7 +910,14 @@ export async function fulfillStorefrontCheckout(args: {
   // Re-validate the cart against the locked tables (prices may
   // have been corrected between checkout and fulfillment). A
   // failure here must NOT silently charge the wrong amount — the
-  // item is recorded as failed and the office fixes it.
+  // item is recorded as failed and the office fixes it. The
+  // professional's own prices come from the CART MARKER (the map
+  // the route loaded at checkout time), NOT re-loaded — the
+  // checkout-time price is the contract; a price the
+  // professional changes after checkout never rewrites an order
+  // already paid for. Carts written before this build carry no
+  // map and re-validate locked, exactly as they were charged.
+  const ownPrices = sanitizeOwnPrices(cart.ownPrices ?? null);
   let resolution: StorefrontCartResolution | null = null;
   try {
     resolution = validateStorefrontCart({
@@ -867,6 +931,7 @@ export async function fulfillStorefrontCheckout(args: {
       clientPhone: lead.phone,
       preferredLanguage: cart.preferredLanguage,
       installmentDueDates: cart.installmentDueDates ?? null,
+      ownPrices,
     });
   } catch (e) {
     warnings.push(
@@ -931,6 +996,11 @@ export async function fulfillStorefrontCheckout(args: {
         mailingAddress: cart.mailingAddress,
         installmentDueDates: resolved.installmentDueDates ?? null,
         bundleSelectedForms: resolved.bundleSelectedForms ?? null,
+        // The checkout-time own-price map (from the stored cart),
+        // so the invoice is built at the price that was actually
+        // charged — never the locked total when the professional's
+        // price was charged instead.
+        ownPrices,
       });
       if (!created.ok) {
         const message = created.error ?? "the case could not be created.";
@@ -986,6 +1056,22 @@ export async function fulfillStorefrontCheckout(args: {
                 installment_amount_cents: String(
                   splitInvoices(resolved.prepTotalCents, "installments_3")[0].amountCents
                 ),
+              }
+            : {}),
+          // Professional pricing (Dec 4, 2026): the audit trail
+          // for a case charged at the professional's own price —
+          // which forms, at what amounts. The invoice itself is
+          // already at the own-aware total (see createIntakeOrder
+          // above); this metadata only records why.
+          ...(resolved.customPrices.length > 0
+            ? {
+                professional_pricing: "own",
+                custom_total_cents: String(
+                  resolved.customPrices.reduce((s, c) => s + c.amountCents, 0)
+                ),
+                custom_items: resolved.customPrices
+                  .map((c) => `${c.key}:${c.amountCents}`)
+                  .join(";"),
               }
             : {}),
         },

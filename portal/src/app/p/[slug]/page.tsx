@@ -19,6 +19,7 @@ import {
 } from "@/lib/tierDescriptions";
 import { splitInvoices } from "@/lib/stripe";
 import { formTierPriceKey, getLockedPriceByKey } from "@/lib/stripePrices";
+import { isFounderAccountId } from "@/lib/founder";
 import type { PaymentPlanType } from "@/lib/order";
 import type { SpeedId } from "@/lib/intakeCalculator";
 import { apiUrl, appPath } from "@/lib/apiPath";
@@ -689,6 +690,21 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   // locked bundle prices; a single form uses its locked tier price
   // (flat forms one flat price). A quoted form has no price and
   // never enters the cart.
+  // Professional pricing (Dec 4, 2026): this professional's OWN
+  // price for a form, in cents — their custom_fee_cents when it
+  // is set (> 0) on an offered, priced form. The founder's rows
+  // carry the locked Basic price and are NEVER read as an own
+  // price (her storefront always uses locked prices); a quoted
+  // form's 0 placeholder is never a price either. The tier still
+  // picks the SERVICE LEVEL; the own price is the AMOUNT charged
+  // at any tier.
+  const ownPriceCents = (formCode: string): number | null => {
+    if (!profile || isFounderAccountId(profile.account_id)) return null;
+    if (isQuotedForm(formCode)) return null;
+    const row = formFees.find((f) => f.form_code === formCode);
+    if (!row || row.custom_fee_cents <= 0) return null;
+    return row.custom_fee_cents;
+  };
   const cartItemTierCents = (item: CartItem): number | null => {
     if (!item.tier) return null;
     if (item.tier === "diy") return DIY_PER_FORM_CENTS;
@@ -696,6 +712,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     if (item.tier === "human_review") return HUMAN_REVIEW_CENTS;
     if (item.kind === "bundle")
       return BUNDLE_TIER_CENTS[item.tier as "basic" | "standard" | "premium"];
+    const own = ownPriceCents(item.form);
+    if (own !== null) return own;
     return levelPriceCents(item.form, item.tier);
   };
   // One speed for the whole cart (chosen in step 2); the speed fee
@@ -728,7 +746,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
       item.tier !== "human_review"
     ) {
       if (!item.companionTier) return null;
-      const comp = levelPriceCents("I-765", item.companionTier);
+      const comp = ownPriceCents("I-765") ?? levelPriceCents("I-765", item.companionTier);
       if (comp == null) return null;
       total += comp;
     }
@@ -745,6 +763,12 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
       : coPayableTotal;
   const cartHasTps = cartPayable.some((it) => it.form === "I-821");
   const cartHasAsylum = cart.some((it) => it.form === "I-589");
+  // Professional pricing (Dec 4, 2026): the cart carries an
+  // own-priced form — the checkout note below says so plainly
+  // instead of claiming the locked tier price.
+  const cartHasOwnPrice = cart.some(
+    (it) => it.kind === "form" && ownPriceCents(it.form) !== null
+  );
   const cartNeedsCompanion = cartPayable.some((it) => it.form === "I-821" && !it.companionTier);
   const cartAllTiersPicked = cart.length > 0 && cart.every((it) => it.tier !== null);
 
@@ -2015,17 +2039,33 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                       <p className="mt-1 text-sm font-semibold text-niptei-navy">
                         {t("requestQuote", lang)}
                       </p>
-                    ) : (
+                    ) : f.custom_fee_cents > 0 ? (
                       <p className="mt-1 text-sm text-slate-600">
                         This professional&apos;s listed prep fee: {formatCents(f.custom_fee_cents)}.
                       </p>
-                    )}
+                    ) : null}
                     {quoted ? null : (() => {
+                      // Professional pricing (Dec 4, 2026): when
+                      // this professional set their own price for
+                      // the form, the card shows THEIR price as
+                      // the charge — the same amount at every tier
+                      // (the tier chooses the service level, not
+                      // the price) — and never the locked tier
+                      // prices as the charge. Otherwise the locked
+                      // tier prices stand, as before.
+                      const own = ownPriceCents(f.form_code);
+                      const diyLine = `DIY ${formatCents(DIY_PER_FORM_CENTS)}/form · Review ${formatCents(REVIEW_PER_FORM_CENTS)}/form · Human Review ${formatCents(HUMAN_REVIEW_CENTS)}`;
+                      if (own !== null) {
+                        return (
+                          <p className="mt-1 text-sm">
+                            Tiers: {diyLine} · This professional&apos;s price {formatCents(own)} at any tier — the tier chooses the service level, not the price.
+                          </p>
+                        );
+                      }
                       const basic = levelPriceCents(f.form_code, "basic");
                       const standard = levelPriceCents(f.form_code, "standard");
                       const premium = levelPriceCents(f.form_code, "premium");
                       if (basic == null && standard == null && premium == null) return null;
-                      const diyLine = `DIY ${formatCents(DIY_PER_FORM_CENTS)}/form · Review ${formatCents(REVIEW_PER_FORM_CENTS)}/form · Human Review ${formatCents(HUMAN_REVIEW_CENTS)}`;
                       if (basic != null && basic === standard && basic === premium) {
                         return (
                           <p className="mt-1 text-sm">
@@ -2147,6 +2187,10 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                         <div className="mt-2 space-y-1">
                           {LEVELS.map((lv) => {
                             const price = cartItemTierCents({ ...it, tier: lv });
+                            const isOwn =
+                              it.kind === "form" &&
+                              (lv === "basic" || lv === "standard" || lv === "premium") &&
+                              ownPriceCents(it.form) !== null;
                             return (
                               <label key={lv} className="block rounded border border-slate-200 px-2 py-1 text-sm">
                                 <input
@@ -2158,7 +2202,10 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                                 />
                                 {LEVEL_LABEL[lv]}
                                 {price != null && (
-                                  <span className="text-slate-500"> — {formatCents(price)}</span>
+                                  <span className="text-slate-500">
+                                    {" "}— {formatCents(price)}
+                                    {isOwn ? " (this professional's price)" : ""}
+                                  </span>
                                 )}
                                 {(lv === "basic" || lv === "standard" || lv === "premium") && (
                                   <span className="mt-0.5 block text-xs text-slate-600">
@@ -2188,7 +2235,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                                 >
                                   {ct === "basic" ? "Basic" : ct === "standard" ? "Standard" : "Premium"}
                                   {" — "}
-                                  {formatCents(levelPriceCents("I-765", ct) ?? 0)}
+                                  {formatCents(ownPriceCents("I-765") ?? levelPriceCents("I-765", ct) ?? 0)}
+                                  {ownPriceCents("I-765") !== null ? " (this professional's price)" : ""}
                                 </button>
                               ))}
                             </div>
@@ -2200,8 +2248,11 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   <p className="text-xs text-slate-500">
                     DIY $25/form, Review $99/form, and Human Review $199 are paid from your case
                     page after a case exists — they are recorded here as a request, never charged
-                    at checkout. Basic / Standard / Premium use the locked tier price. Premium is
-                    our best option — your preparer handles everything, including submitting the
+                    at checkout. Basic / Standard / Premium use{" "}
+                    {cartHasOwnPrice
+                      ? "this professional's price where they set one, otherwise the locked tier price."
+                      : "the locked tier price."}{" "}
+                    Premium is our best option — your preparer handles everything, including submitting the
                     application for you.
                   </p>
                   <p className="text-xs text-slate-500">{COMPLETENESS_PROMISE}</p>
