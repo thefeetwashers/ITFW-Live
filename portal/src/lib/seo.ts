@@ -26,6 +26,7 @@
 //     (src/lib/lifecycle.ts) — the platform's own locked wording —
 //     with the source named on every entry. Nothing here claims
 //     USCIS or any government body adopted or endorsed the platform.
+import type { Metadata } from "next";
 import { BUNDLE_TEMPLATES, type BundleTemplate } from "./bundles";
 import { LIFECYCLE_STAGES } from "./lifecycle";
 import { LANGUAGES, type LanguageCode } from "./i18n";
@@ -95,7 +96,7 @@ export const TOPIC_PAGES: SeoTopic[] = [
       { href: "/forms/I-130", label: "Form I-130 — Petition for Alien Relative" },
       { href: "/forms/I-485", label: "Form I-485 — Adjust Status" },
       { href: "/forms/I-864", label: "Form I-864 — Affidavit of Support" },
-      { href: "/free-tools/sponsor-income", label: "Free sponsor income checker (Form I-864)" },
+      { href: "/free-tools/sponsor-income", label: "Free sponsor qualifier (Form I-864)" },
     ],
     source: "Locked: src/lib/bundles.ts (form catalog) + src/lib/formChecklists.ts (I-864 qualifier)",
   },
@@ -154,11 +155,11 @@ export const TOPIC_PAGES: SeoTopic[] = [
     slug: "affidavit-of-support",
     title: "Affidavit of Support — sponsor income (Form I-864)",
     description:
-      "The Affidavit of Support (Form I-864) and the 2026 sponsor income qualifier: 125% of the Federal Poverty Guidelines (100% for active-duty military). Check your household income against the locked 2026 table with the free sponsor income checker.",
+      "The Affidavit of Support (Form I-864) and the 2026 sponsor qualifier: 125% of the Federal Poverty Guidelines (100% for active-duty military). Check your household income and assets against the locked 2026 table with the free sponsor qualifier.",
     formCodes: ["I-864"],
     related: [
       { href: "/forms/I-864", label: "Form I-864 — Affidavit of Support" },
-      { href: "/free-tools/sponsor-income", label: "Free sponsor income checker" },
+      { href: "/free-tools/sponsor-income", label: "Free sponsor qualifier" },
     ],
     source: "Locked: src/lib/formChecklists.ts (SPONSOR_125_2026, 2026 Form I-864P)",
   },
@@ -225,6 +226,15 @@ export const PUBLIC_SITEMAP_PATHS: string[] = [
   "/leads",
   "/free-tools",
   "/free-tools/sponsor-income",
+  "/free-tools/sponsor-intake",
+  "/free-tools/checklists",
+  "/free-tools/checklists/i-130",
+  "/free-tools/checklists/n-400",
+  "/free-tools/checklists/i-90",
+  "/free-tools/checklists/i-765",
+  "/free-tools/checklists/i-131",
+  "/free-tools/checklists/i-485",
+  "/free-tools/checklists/beneficiary-assets",
   "/free-tools/visa-bulletin",
   "/scanner",
   "/professionals",
@@ -494,12 +504,57 @@ export const PUBLIC_PAGE_META: Record<string, PublicPageMeta> = {
   "/free-tools": {
     title: "Free immigration tools — packet check, fee calculator, Visa Bulletin | Immigration with NIPTEI",
     description:
-      "Five free tools: Packet Health Check, fee calculator, interview question of the day, sponsor income checker, and Visa Bulletin date checker. Free to use — nothing is filed and no fee is due to try them.",
+      "Five free tools: Packet Health Check, fee calculator, interview question of the day, sponsor qualifier, and Visa Bulletin date checker. Free to use — nothing is filed and no fee is due to try them.",
   },
   "/free-tools/sponsor-income": {
-    title: "Free sponsor income checker (Form I-864) | Immigration with NIPTEI",
+    title: "Free sponsor qualifier (Form I-864) — income, assets & fee waiver | Immigration with NIPTEI",
     description:
-      "Check a sponsor's household income against the locked 2026 Form I-864P table (125%, 100% for active-duty military). A checklist check, not legal advice — your income is never stored.",
+      "Check a sponsor's household income and assets against the locked 2026 Form I-864P table (125%, 100% for active-duty military), with the 3×/5× asset calculator, home-country asset rules, the beneficiary's own income and assets, and the I-912 fee-waiver check. A checklist check, not legal advice — your income is never stored.",
+  },
+  "/free-tools/sponsor-intake": {
+    title: "Start intake & upload documents — Sponsor Qualifier | Immigration with NIPTEI",
+    description:
+      "You checked the sponsor qualifier. Next: the guided intake (free steps first), your document checklist, and uploading to the Document Vault. Text or call (772) 971-6129.",
+  },
+  "/free-tools/checklists": {
+    title: "Sponsor qualifier, intake & checklists — Immigration with NIPTEI",
+    description:
+      "One place to start: the free Sponsor Qualifier (Form I-864), intake & document upload, and trilingual checklists for I-130, N-400, I-90, I-485, I-131 and the beneficiary's own assets.",
+  },
+  "/free-tools/checklists/i-130": {
+    title: "I-130 checklist (EN/ES/HT) — Immigration with NIPTEI",
+    description:
+      "Trilingual document checklist for Form I-130, Petition for Alien Relative (+ NVC consular). Print or save as PDF.",
+  },
+  "/free-tools/checklists/n-400": {
+    title: "N-400 checklist (EN/ES/HT) — Immigration with NIPTEI",
+    description:
+      "Trilingual document checklist for Form N-400, Application for Naturalization. Print or save as PDF.",
+  },
+  "/free-tools/checklists/i-90": {
+    title: "I-90 checklist (EN/ES/HT) — Immigration with NIPTEI",
+    description:
+      "Trilingual document checklist for Form I-90, Green Card renewal / replacement. Print or save as PDF.",
+  },
+  "/free-tools/checklists/i-765": {
+    title: "I-765 checklist — pending | Immigration with NIPTEI",
+    description:
+      "The standalone I-765 checklist is pending — no standalone I-765 checklist exists in this codebase yet, so none was invented.",
+  },
+  "/free-tools/checklists/i-131": {
+    title: "I-131 checklist (EN/ES/HT) — Immigration with NIPTEI",
+    description:
+      "Trilingual document checklist for Form I-131, Travel Document / Advance Parole. Print or save as PDF.",
+  },
+  "/free-tools/checklists/i-485": {
+    title: "I-485 checklist (EN/ES/HT) — Immigration with NIPTEI",
+    description:
+      "Trilingual document checklist for Form I-485, Adjustment of Status. Print or save as PDF.",
+  },
+  "/free-tools/checklists/beneficiary-assets": {
+    title: "Beneficiary checklist — your income & assets for the I-864 (EN/ES/HT) | Immigration with NIPTEI",
+    description:
+      "Trilingual 1-page checklist: the beneficiary's own income and assets for Form I-864. Print or save as PDF.",
   },
   "/free-tools/visa-bulletin": {
     title: "Free Visa Bulletin date checker | Immigration with NIPTEI",
@@ -666,4 +721,47 @@ export function metaForPublicPath(path: string): PublicPageMeta | null {
     return REFERRAL_META;
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Full page metadata — title + description + canonical + Open Graph
+// (Dec 3, 2026, SEO findability expansion).
+// ---------------------------------------------------------------------------
+
+/** Complete Next.js metadata for a public path: title + description
+ *  from the locked PUBLIC_PAGE_META / dynamic resolvers, plus a
+ *  canonical URL and Open Graph + Twitter cards built from the same
+ *  locked strings — so the title, description, canonical, and social
+ *  preview can never drift apart. Returns null for private paths
+ *  and for paths with no locked metadata (never invent metadata for
+ *  an unknown page). No ranking promise appears anywhere in it. */
+export function publicMetadata(path: string): Metadata | null {
+  let meta = metaForPublicPath(path);
+  if (!meta) {
+    // Storefront / referral pages are deliberately NOT sitemap URLs
+    // (isPublicSitemapUrl rejects /p/ and /r/ — no slug/code may be
+    // listed without a real one), but a real /p/<slug> or /r/<code>
+    // page still gets generic metadata with its own canonical.
+    if (path.startsWith("/p/") && path.length > 3) meta = STOREFRONT_META;
+    else if (path.startsWith("/r/") && path.length > 3) meta = REFERRAL_META;
+    else return null;
+  }
+  const canonical = `${SITE_URL}${path}`;
+  return {
+    title: meta.title,
+    description: meta.description,
+    alternates: { canonical },
+    openGraph: {
+      title: meta.title,
+      description: meta.description,
+      url: canonical,
+      siteName: SITE_NAME,
+      type: "website",
+    },
+    twitter: {
+      card: "summary",
+      title: meta.title,
+      description: meta.description,
+    },
+  };
 }

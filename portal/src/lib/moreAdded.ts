@@ -448,7 +448,7 @@ export interface SponsorCalculatorInput {
   income: number;
   /** Assets in dollars (only counted as the notice allows). */
   assets: number;
-  /** Spouse or minor child of a U.S. citizen: assets count at 3x, else 5x. */
+  /** Spouse or child (age 18+) of a U.S. citizen: assets count at 3x, else 5x. */
   isSpouseOrMinorChildOfUSC: boolean;
   /** Joint sponsor, if any — judged on THEIR OWN household, never combined. */
   jointSponsor?: {
@@ -465,7 +465,7 @@ export interface SponsorFigureSet {
   required: number;
   income: number;
   shortfall: number;
-  /** Asset multiple: 3 for spouse / minor child of a U.S. citizen, else 5. */
+  /** Asset multiple: 3 for spouse or child (age 18+) of a U.S. citizen, else 5. */
   multiplier: number;
   assetsNeeded: number;
   assets: number;
@@ -482,7 +482,7 @@ export interface SponsorCalculatorResult {
 }
 
 export const SPONSOR_CALCULATOR_NOT_A_DECISION =
-  "This calculator shows arithmetic only: the locked 2026 I-864P 125% figure for the household size, the shortfall, and the asset multiple (3x for a spouse or minor child of a U.S. citizen, 5x otherwise). It does NOT decide whether income or assets are sufficient — only USCIS decides that. Figures change every year: confirm the current Form I-864P at uscis.gov before you file.";
+  "This calculator shows arithmetic only: the locked 2026 I-864P 125% figure for the household size, the shortfall, and the asset multiple (3x for a spouse or child (age 18+) of a U.S. citizen, 5x otherwise). It does NOT decide whether income or assets are sufficient — only USCIS decides that. Figures change every year: confirm the current Form I-864P at uscis.gov before you file.";
 
 function figureSet(args: {
   householdSize: number;

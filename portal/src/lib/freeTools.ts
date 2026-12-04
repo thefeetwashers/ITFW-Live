@@ -18,13 +18,13 @@
 //      in and interview-prep access is confirmed (see dailyHome.ts /
 //      /api/today) — the hub says so instead of promising a free
 //      question to a signed-out visitor.
-//   4. Sponsor income checker — the locked 2026 qualifier
+//   4. Sponsor qualifier — the locked 2026 qualifier
 //      (src/lib/formChecklists.ts SPONSOR_125_2026 +
-//      sponsorShortfallCheck). The LOGIC existed; no public UI
-//      existed, so the UI is new here
-//      (src/app/free-tools/sponsor-income + SponsorIncomeChecker):
-//      it runs entirely in the browser, never stores the income, and
-//      never posts it anywhere.
+//      sponsorShortfallCheck) + the full qualifier in
+//      src/lib/sponsorQualifier.ts. The UI is
+//      (src/app/free-tools/sponsor-income + SponsorQualifier):
+//      it runs entirely in the browser, never stores the income or
+//      assets, and never posts them anywhere.
 //   5. Visa Bulletin date checker — the matcher
 //      (src/lib/visaBulletin.ts matchPriorityDate). The LOGIC existed;
 //      no public UI existed, so the UI is new here
@@ -115,13 +115,13 @@ export const FREE_TOOLS: FreeTool[] = [
   },
   {
     id: "sponsor_income",
-    title: "Sponsor income checker (Form I-864)",
+    title: "Sponsor qualifier (Form I-864)",
     oneLine:
-      "Check a sponsor's household income against the locked 2026 Form I-864P table — 125%, or 100% for active-duty military.",
+      "Check income against the locked 2026 Form I-864P table, ask what assets you have (including home-country property and the beneficiary's own assets), and see how to present it to the USCIS officer — 125%, or 100% for active-duty military.",
     href: "/free-tools/sponsor-income",
-    cta: "Check sponsor income →",
-    reuses: "src/lib/formChecklists.ts SPONSOR_125_2026 + sponsorShortfallCheck() (locked 2026 table; runs in your browser)",
-    limit: "A checklist check, not legal advice. Your income is never stored or sent anywhere — the check runs entirely in your browser.",
+    cta: "Open the sponsor qualifier →",
+    reuses: "src/lib/formChecklists.ts SPONSOR_125_2026 + sponsorShortfallCheck() + FPG_2026 (locked 2026 table; runs in your browser) + src/lib/sponsorQualifier.ts (questionnaire, calculator, examples, checklist)",
+    limit: "A checklist check, not legal advice. Your income and assets are never stored or sent anywhere — the check runs entirely in your browser.",
     arrivalChannel: "other",
   },
   {

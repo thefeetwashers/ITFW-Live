@@ -372,7 +372,7 @@ export function fpgThreshold(
 
 /**
  * Sponsor math from the qualifier: shortfall, assets needed at 3x
- * (spouse / minor child of a U.S. citizen) or 5x (most other cases).
+ * (spouse or child (age 18+) of a U.S. citizen) or 5x (most other cases).
  */
 export function sponsorShortfallCheck(args: {
   householdSize: number;
@@ -677,7 +677,7 @@ const I864_TEMPLATE: FormChecklistTemplate = {
     { id: "i864-credit-freeze", title: "Temporarily lift credit freezes at Equifax, Experian, and TransUnion before filing (the 08/24/26 edition authorizes a consumer credit/reporting check; a freeze can delay verification)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-864", auditRule: "incomplete_form_section", blocking: false },
     { id: "i864-joint-sponsor", title: "Joint Sponsor's own Form I-864 (separate person; meets 125% on THEIR OWN household size, by themself — incomes are not combined)", assignedTo: "Joint Sponsor", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-864", condition: "Only if the petitioner is below 125% — invite via the Sponsor / Family Door", auditRule: "missing_document", blocking: true },
     { id: "i864a-household", title: "Form I-864A — household member adds income/assets (relative living at the sponsor's address, signs I-864A)", assignedTo: "Joint Sponsor", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-864A", condition: "Only if a household member's income/assets are needed", auditRule: "missing_document", blocking: true },
-    { id: "i864-assets", title: "Asset proof if using assets to close an income gap (3x shortfall for spouse / minor child of a U.S. citizen, 5x most other cases; net value, convertible to cash within 12 months)", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Financial/Tax", formCode: "I-864", condition: "Only if assets are used — bank/brokerage statements, deeds, appraisals (within 12 months), mortgage/lien statements", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "i864-assets", title: "Asset proof if using assets to close an income gap (3x shortfall for spouse or child (age 18+) of a U.S. citizen, 5x most other cases; net value, convertible to cash within 12 months)", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Financial/Tax", formCode: "I-864", condition: "Only if assets are used — bank/brokerage statements, deeds, appraisals (within 12 months), mortgage/lien statements", auditRule: "untranslated_foreign_document", blocking: true },
   ],
   lifecycleStage: "active_client",
   stage4Note:

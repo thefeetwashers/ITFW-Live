@@ -54,6 +54,38 @@ export const FEE_WAIVER_SOURCE = {
 } as const;
 
 /**
+ * I-912 FEE-WAIVER SCOPE (verified Dec 3, 2026 — USCIS Policy Manual
+ * Vol. 1, Part B, Ch. 4 + 8 CFR § 106.3(a)(3); see
+ * portal/docs/sponsor-qualifier-verification-2026-12-03.md §7).
+ * General fee waivers are available for these forms only. Form I-821
+ * covers the biometric services fee only. Form I-130 is NOT eligible.
+ * Form I-485 only for applicants exempt from the public-charge ground.
+ * Form I-765 except DACA. A June 2026 DHS proposal to end fee waivers
+ * for N-400 / N-336 is a proposal, NOT final law.
+ */
+export const FEE_WAIVER_ELIGIBLE_FORMS: readonly string[] = [
+  "I-90",
+  "I-191",
+  "I-751",
+  "I-817",
+  "I-821",
+  "I-881",
+  "N-300",
+  "N-336",
+  "N-400",
+  "N-470",
+  "N-565",
+  "N-600",
+  "N-600K",
+];
+
+export const FEE_WAIVER_I821_NOTE =
+  "Form I-821: biometric services fee only.";
+
+export const FEE_WAIVER_SCOPE_NOTE =
+  "Fee waivers are available for Forms I-90, I-191, I-751, I-817, I-821 (biometric services fee only), I-881, N-300, N-336, N-400, N-470, N-565, N-600 and N-600K. Form I-130 is NOT eligible for a fee waiver. Form I-485 only for applicants exempt from the public-charge ground. Form I-765 except DACA. A June 2026 proposal to end fee waivers for Form N-400 / N-336 is NOT final — it is a proposal only. Only USCIS decides a waiver.";
+
+/**
  * 150% of the Federal Poverty Guidelines for a household size +
  * region, derived from the locked 2026 I-864P 100% column × 1.5.
  * Household sizes below 2 are treated as 2 (the table starts at 2);

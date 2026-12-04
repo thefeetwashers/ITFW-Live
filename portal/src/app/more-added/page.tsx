@@ -245,7 +245,7 @@ export default function MoreAddedPage() {
       <Section title="4. Sponsor income calculator (numbers only)">
         <p>
           Compares household income with the locked 2026 I-864P 125% figures and shows the shortfall
-          and the asset multiple (3x for a spouse or minor child of a U.S. citizen, 5x otherwise).
+          and the asset multiple (3x for a spouse or child (age 18+) of a U.S. citizen, 5x otherwise).
           A joint sponsor is judged on their own household, never combined with the petitioner.
         </p>
         <div className="grid grid-cols-2 gap-3">
@@ -275,7 +275,7 @@ export default function MoreAddedPage() {
           </label>
           <label className="flex items-end gap-2 text-xs font-medium text-slate-700">
             <input type="checkbox" checked={spouseChild} onChange={(e) => setSpouseChild(e.target.checked)} />
-            Spouse / minor child of a U.S. citizen (3x assets)
+            Spouse or child (age 18+) of a U.S. citizen (3x assets)
           </label>
         </div>
         <p>

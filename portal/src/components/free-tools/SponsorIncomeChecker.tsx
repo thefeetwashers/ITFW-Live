@@ -160,7 +160,7 @@ export default function SponsorIncomeChecker() {
             checked={spouseOrMinorChild}
             onChange={(e) => setSpouseOrMinorChild(e.target.checked)}
           />
-          The immigrant is the spouse or minor child of a U.S. citizen (assets count at 3×, otherwise 5×)
+          The immigrant is the spouse or child (age 18+) of a U.S. citizen (assets count at 3×, otherwise 5×)
         </label>
         <p className="mt-3 text-sm text-slate-700">
           Required income for this household: <strong>{dollars(requiredNow)}</strong>{" "}
