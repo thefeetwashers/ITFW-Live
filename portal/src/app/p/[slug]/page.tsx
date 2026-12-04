@@ -22,7 +22,6 @@ import CheckoutButton from "@/components/CheckoutButton";
 import type { PaymentPlanType } from "@/lib/order";
 import { apiUrl } from "@/lib/apiPath";
 import {
-  BUNDLE_TIER_CENTS,
   DIY_PER_FORM_CENTS,
   REVIEW_PER_FORM_CENTS,
   HUMAN_REVIEW_CENTS,
@@ -229,13 +228,16 @@ function levelPriceCents(formCode: string, level: ServiceLevel): number | null {
   if (level === "diy") return DIY_PER_FORM_CENTS;
   if (level === "review") return REVIEW_PER_FORM_CENTS;
   if (level === "human_review") return HUMAN_REVIEW_CENTS;
-  const tpl = BUNDLE_TEMPLATES.find((b) => b.formCode === formCode);
-  if (tpl?.serviceFee && "basic" in tpl.serviceFee) {
-    const fee = tpl.serviceFee as { basic: number; standard: number; premium: number };
-    return (fee[level] ?? 0) * 100;
-  }
-  if (tpl?.serviceFee && "flat" in tpl.serviceFee) return (tpl.serviceFee as { flat: number }).flat * 100;
-  return BUNDLE_TIER_CENTS[level];
+  // Locked per-form price from Stripe — the same source the checkout
+  // charges from. Flat forms (I-140G, I-730) have one flat price for
+  // every tier. A form with no locked price returns null: never show
+  // a tier price for it, and never fall back to the family bundle
+  // prices ($999 / $1,799 / $2,799).
+  const tierPrice = getLockedPriceByKey(formTierPriceKey(formCode, level));
+  if (tierPrice) return tierPrice.amountCents;
+  const flatPrice = getLockedPriceByKey(`${formCode.toLowerCase()}_flat`);
+  if (flatPrice) return flatPrice.amountCents;
+  return null;
 }
 
 const LEVEL_LABEL: Record<ServiceLevel, string> = {
@@ -1528,10 +1530,28 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     <p className="mt-1 text-sm text-slate-600">
                       This professional&apos;s listed prep fee: {formatCents(f.custom_fee_cents)}.
                     </p>
-                    <p className="mt-1 text-sm">
-                      Tiers (locked): DIY $25/form · Review $99/form · Human Review $199 · Basic
-                      $999 · Standard $1,799 · Premium $2,799.
-                    </p>
+                    {(() => {
+                      const basic = levelPriceCents(f.form_code, "basic");
+                      const standard = levelPriceCents(f.form_code, "standard");
+                      const premium = levelPriceCents(f.form_code, "premium");
+                      if (basic == null && standard == null && premium == null) return null;
+                      const diyLine = `DIY ${formatCents(DIY_PER_FORM_CENTS)}/form · Review ${formatCents(REVIEW_PER_FORM_CENTS)}/form · Human Review ${formatCents(HUMAN_REVIEW_CENTS)}`;
+                      if (basic != null && basic === standard && basic === premium) {
+                        return (
+                          <p className="mt-1 text-sm">
+                            Tiers (locked): {diyLine} · Flat {formatCents(basic)}.
+                          </p>
+                        );
+                      }
+                      return (
+                        <p className="mt-1 text-sm">
+                          Tiers (locked): {diyLine}
+                          {basic != null ? ` · Basic ${formatCents(basic)}` : ""}
+                          {standard != null ? ` · Standard ${formatCents(standard)}` : ""}
+                          {premium != null ? ` · Premium ${formatCents(premium)}` : ""}.
+                        </p>
+                      );
+                    })()}
                     <p className="mt-1 text-sm text-slate-600">{govFeeNoteFor(f.form_code)}</p>
                     <button
                       type="button"
@@ -1584,7 +1604,9 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
 
               {coStep === 2 && (
                 <div className="mt-3 space-y-2">
-                  {LEVELS.map((lv) => (
+                  {LEVELS.map((lv) => {
+                    const lvPrice = coForm ? levelPriceCents(coForm, lv) : null;
+                    return (
                     <label key={lv} className="block rounded border border-slate-300 px-3 py-2 text-sm">
                       <input
                         type="radio"
@@ -1605,10 +1627,10 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                           {TIER_BADGE[lv as TierKey]}
                         </span>
                       ) : null}
-                      {coForm && lv !== "diy" && lv !== "review" && lv !== "human_review" && (
+                      {coForm && lvPrice != null && lv !== "diy" && lv !== "review" && lv !== "human_review" && (
                         <span className="text-slate-500">
                           {" "}
-                          — {coForm}: {formatCents(levelPriceCents(coForm, lv) ?? 0)}
+                          — {coForm}: {formatCents(lvPrice)}
                         </span>
                       )}
                       {(lv === "basic" || lv === "standard" || lv === "premium") && (
@@ -1617,7 +1639,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                         </span>
                       )}
                     </label>
-                  ))}
+                    );
+                  })}
                   <p className="text-xs text-slate-500">
                     DIY $25/form, Review $99/form, and Human Review $199 are the locked per-form
                     levels. Basic / Standard / Premium use this form&apos;s locked tier price.
