@@ -25,7 +25,7 @@
 {"@context":"https://schema.org","@type":"ProfessionalService","name":"Immigration with NIPTEI","url":"https://immigration.niptei.com/","description":"Immigration with NIPTEI is a document-preparation service, not a law firm, and is not affiliated with USCIS or the Department of State. Help with immigration forms in 7 languages: English, Spanish, Haitian Creole, French, Portuguese, Chinese, and Arabic.","telephone":"+1-772-971-6129","email":"nipteiapp@gmail.com","address":{"@type":"PostalAddress","streetAddress":"118 North 9th St","addressLocality":"Fort Pierce","addressRegion":"FL","postalCode":"34950","addressCountry":"US"},"areaServed":[{"@type":"Place","name":"Fort Pierce, FL"},{"@type":"Place","name":"Port St. Lucie, FL"},{"@type":"Place","name":"Broward County, FL"},{"@type":"Place","name":"Palm Beach County, FL"},{"@type":"Place","name":"Miami-Dade County, FL"},{"@type":"Place","name":"Florida (statewide, virtual)"}],"knowsLanguage":["en","es","ht","fr","pt","zh","ar"],"contactPoint":{"@type":"ContactPoint","telephone":"+1-772-971-6129","email":"nipteiapp@gmail.com","contactType":"customer service","availableLanguage":["English","Spanish","Haitian Creole","French","Portuguese","Chinese","Arabic"]}}
 </script>
 <style>
-:root{--navy:#0f2040;--navy2:#162e5c;--gold:#c9a227;--gold-d:#9a7b14;--bg:#f7f5f0;--card:#ffffff;--ink:#1a2430;--muted:#5a6572;--line:#ddd6c4;--green:#1e7a3c;--green-bg:#e6f4ea;--red:#9b2226;--red-bg:#fdecec;--amber-bg:#fdf3d7;--radius:10px}
+:root{--navy:#0F172A;--navy2:#162e5c;--gold:#c9a227;--gold-d:#9a7b14;--bg:#F8FAFC;--card:#ffffff;--ink:#1a2430;--muted:#5a6572;--line:#ddd6c4;--green:#1e7a3c;--green-bg:#e6f4ea;--red:#9b2226;--red-bg:#fdecec;--amber-bg:#fdf3d7;--emerald:#059669;--amber:#D97706;--radius:10px}
 @media (prefers-color-scheme:dark){:root{--bg:#10161d;--card:#1a232e;--ink:#eef1f4;--muted:#a7b0ba;--line:#33404e;--green-bg:#173524;--red-bg:#3d1d1f;--amber-bg:#3a3319}}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55;font-size:16px}
@@ -464,6 +464,23 @@ pre.sql{background:#0f2040;color:#d9e8f5;border-radius:8px;padding:14px;overflow
 @media (max-width:760px){body.mh-bar-on #view-home.active{padding-bottom:78px}}
 .mh-disc{border:2px solid var(--mh-amber);border-radius:10px;padding:14px;margin:18px 0}
 .mh-disc p{margin:.5em 0}
+/* CHEATSHEET-FIRST (Dec 4, 2026) — Civic Trust palette + mobile bundle cards */
+.ct-verified{display:inline-block;background:#059669;color:#fff;border-radius:999px;padding:3px 11px;font-size:.78rem;font-weight:700;vertical-align:middle}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+#bundleSearch{width:100%;max-width:560px;padding:11px 12px;font-size:1rem;border:2px solid var(--navy);border-radius:8px;background:var(--card);color:var(--ink)}
+.ct-gates{border:2px solid var(--amber);border-radius:10px;padding:14px 16px;margin:18px 0;background:var(--card)}
+.ct-gates h3{margin-top:0}
+.ct-cert{border:2px solid var(--navy);border-radius:10px;padding:14px 16px;margin:14px 0;background:var(--bg)}
+.ct-signoff{border:2px solid var(--navy);border-radius:10px;padding:14px 16px;margin:18px 0;background:var(--card)}
+.ct-signoff input[type=text]{border:0;border-bottom:1px solid var(--ink);background:transparent;font:inherit;padding:2px 4px;min-width:180px}
+@media (max-width:640px){
+ #mh-bundles table,#mh-bundles tbody,#mh-bundles tr,#mh-bundles td{display:block;width:100%;box-sizing:border-box}
+ #mh-bundles table tr:first-child{display:none}
+ #mh-bundles table tr{border:2px solid var(--line);border-radius:10px;margin:0 0 12px;overflow:hidden;background:var(--card)}
+ #mh-bundles td{border:0;border-bottom:1px solid var(--line);padding:8px 12px}
+ #mh-bundles td:last-child{border-bottom:0}
+ #mh-bundles td:first-child{font-size:1.05rem;background:var(--bg)}
+}
 </style>
 <!-- MASTER-HOMEPAGE:END -->
 </head>
@@ -534,11 +551,9 @@ var lm=document.getElementById("langMenu");if(lm){lm.addEventListener("click",fu
 <div class="mh-notice"><div class="wrap"><p data-mh="mhNotice">NOTICE — Immigration with NIPTEI is not a law firm. We are not attorneys and we do not give legal advice. I AM NOT AN ATTORNEY LICENSED TO PRACTICE LAW AND MAY NOT GIVE LEGAL ADVICE OR ACCEPT FEES FOR LEGAL ADVICE. I AM NOT ACCREDITED TO REPRESENT YOU IN IMMIGRATION MATTERS. (Florida law — Fla. Stat. § 501.1391)</p></div></div>
 <div class="hero"><div class="wrap">
 <p class="kicker" style="color:#e6c65c">Immigration with NIPTEI · Fort Pierce, Florida</p>
-<p class="mh-switch"><span data-mh="mhLangLabel">Language:</span> <button type="button" class="btn btn-gold" data-mhlang="en">English</button><button type="button" class="btn btn-line" data-mhlang="es">Español</button><button type="button" class="btn btn-line" data-mhlang="ht">Kreyòl Ayisyen</button></p>
-<p style="font-family:Georgia,'Times New Roman',serif;font-size:1.55rem;font-weight:700;color:#fff;margin:.25em 0 0">Your immigration journey starts here</p>
-<p style="margin:.2em 0 .4em"><b>Track, analyze, and get consultation on your immigration/visa cases</b> — USCIS, NVC, DOL, and EOIR, all in one place, in plain English. And when it is time to file, we do more than track: <b>we file</b>.</p>
-<h1>Your immigration paperwork, done carefully — <em>in your language</em>.</h1>
-<p><b>Start with your situation, not a form number.</b> Five questions, one clear route. We tell you every document you need, gather and check them with you, and submit the complete packet for you.</p><p>A computer does <b>NOT</b> tell them which documents are needed, does <b>NOT</b> gather them, and does <b>NOT</b> file/submit them — <b>NIPTEI does</b>: tells every document needed, gathers/checks them, submits all of the documents for them.</p>
+<p class="mh-switch"><span data-mh="mhLangLabel">Language:</span> <button type="button" class="btn btn-gold" data-mhlang="en">English</button><button type="button" class="btn btn-line" data-mhlang="es">Español</button><button type="button" class="btn btn-line" data-mhlang="ht">Kreyòl Ayisyen</button><button type="button" class="btn btn-line gl-langbtn" data-mhlang="fr" data-glang="fr">Français</button><button type="button" class="btn btn-line gl-langbtn" data-mhlang="pt" data-glang="pt">Português</button><button type="button" class="btn btn-line gl-langbtn" data-mhlang="zh" data-glang="zh">中文</button><button type="button" class="btn btn-line gl-langbtn" data-mhlang="ar" data-glang="ar">العربية</button></p>
+<h1>Find your bundle. See your price. Start your case.</h1>
+<p style="margin:.2em 0 .4em">All 16 filing bundles, every form, one locked price — in your language. Register free, order in minutes, Pay in Full or Pay in 3. <b>We file</b> — we tell you every document you need, gather and check them with you, and submit the complete packet for you.</p>
 <p><a class="btn btn-gold" href="https://immigration.niptei.com/app/intake" target="_blank" rel="noopener" data-mh="mhHeroCta1">Start Intake &amp; Secure Upload</a> &nbsp;<a class="btn btn-line" href="#sponsor" data-go="sponsor" data-mh="mhHeroCta2">Check 2026 Sponsor Income &amp; Assets</a> &nbsp;<a class="btn btn-line" href="sms:+17729716129?&body=Hello%2C%20I%20would%20like%20a%20free%2015-minute%20call" data-mh="mhHeroCta3">📞 Free 15-Minute Call — text (772) 971-6129</a></p>
 <!-- POPUP-ONBOARDING:START -->
 <p><button type="button" class="btn btn-gold" data-po-open>Start your case &mdash; real account, real payment</button></p>
@@ -552,7 +567,9 @@ var lm=document.getElementById("langMenu");if(lm){lm.addEventListener("click",fu
 <p style="margin-bottom:0"><a class="btn btn-gold" href="#mh-bundles">Find your bundle ↓</a> <a class="btn btn-navy" href="#register" data-go="register">Register — free for clients</a> <a class="btn btn-ghost" href="#pathfinder" data-go="pathfinder">Not sure? Path Finder — 5 questions, free</a></p>
 </div>
 <div class="mh-sec" id="mh-bundles">
-<h2>Filing bundles — every bundle, every form, one price</h2>
+<h2>Filing bundles — every bundle, every form, one price <span class="ct-verified">✓ Locked prices</span></h2>
+<p><label for="bundleSearch"><b>Find your bundle</b> — search by form number or word, for example I-130, I-485, N-565, Cuban, TPS:</label><br><input type="search" id="bundleSearch" placeholder="Try I-130, I-485, N-565, Cuban, TPS…" autocomplete="off"></p>
+<p id="bundleNoMatch" class="small" hidden>No bundle matches that search. Try a form number like I-130, or a word like Cuban or TPS.</p>
 <p>One bundle is one case: the forms that file together, the order they file in, and one price for the whole bundle. Only the Family Adjustment Bundle has one combined price — every other bundle is priced form by form at the locked single-form price. Our fee and the USCIS government fee are always separate — confirm the current government fee at uscis.gov/fees before you pay.</p>
 <table>
 <tr><th>Bundle</th><th>Forms</th><th>Stages</th><th>Our price</th></tr>
@@ -565,7 +582,7 @@ var lm=document.getElementById("langMenu");if(lm){lm.addEventListener("click",fu
 <tr><td><b>7 · TPS</b></td><td>I-821 · I-765 · I-131 optional · I-601 only if it applies — active countries only: El Salvador, Lebanon, Sudan, Ukraine</td><td>1 stage</td><td>Per form — locked prices</td></tr>
 <tr><td><b>8 · Humanitarian</b></td><td>Stage 1: I-589 / I-918 + Supp. B / I-360 — Stage 2: I-765 · I-192 · I-485 · I-864W · I-131</td><td>Stage 1 → Stage 2</td><td>Per form — locked prices</td></tr>
 <tr><td><b>9 · DACA Renewal</b></td><td>I-821D · I-765 · I-765WS</td><td>1 stage</td><td>Per form — locked prices</td></tr>
-<tr><td><b>10 · Supporting Forms</b> — with any case</td><td>G-1450 / G-1650 · G-1145 · G-639 · AR-11 (within 10 days)</td><td>With any case</td><td>Per form — locked prices</td></tr>
+<tr><td><b>10 · Supporting Forms</b> — with any case</td><td>G-1450 / G-1650 · G-1145 · G-639 · AR-11 (within 10 days) · Fee waiver? I-912 goes on top — see the rule below.</td><td>With any case</td><td>Per form — locked prices</td></tr>
 <tr><td><b>11 · Extend / Change Status</b></td><td>I-539 · I-539A · I-134 · I-765</td><td>1 stage</td><td>Per form — locked prices</td></tr>
 <tr><td><b>12 · Cuban Adjustment</b></td><td>I-485 · I-693 · I-765 · I-131 — usually no I-864</td><td>1 stage</td><td>Per form — locked prices</td></tr>
 <tr><td><b>13 · Humanitarian Parole</b></td><td>Stage 1: I-131 · I-134 — Stage 2: I-765 once paroled; re-parole: I-131 + I-765</td><td>Stage 1 → Stage 2</td><td>Per form — locked prices</td></tr>
@@ -573,18 +590,50 @@ var lm=document.getElementById("langMenu");if(lm){lm.addEventListener("click",fu
 <tr><td><b>15 · Waivers</b></td><td>I-601A · I-601 · I-212 — DIY always; preparer clerical only; attorney / DOJ recommended</td><td>1 stage</td><td>Per form — locked prices</td></tr>
 <tr><td><b>16 · Employment-Based</b></td><td>Stage 1: I-140 or I-129 · I-907 quoted — Stage 2: I-485 · I-485 Supp. J · I-693 · I-765 · I-131</td><td>Stage 1 → Stage 2</td><td>Per form — locked prices</td></tr>
 </table>
+<p><b>Bundle 10 — fee-waiver rule:</b> If filing Form I-912 (Fee Waiver): Place Form I-912 on top instead of G-1450/G-1650, followed immediately by the supporting means-tested benefit letter (SNAP, Medicaid, TANF, SSI) or tax return.</p>
 <p class="small">Only the Family Adjustment Bundle has one combined price. Every other bundle is priced form by form at the locked single-form price — no combined price is set yet. Government fees are separate — confirm the current fee at uscis.gov/fees before you pay.</p>
 <p class="small"><b>What each tier means:</b> <b>Basic</b> — We list the documents — you gather them. <b>Standard</b> — We file the form and tell you what happens next. <b>Premium</b> — Your preparer handles everything, including sending the application for you.</p>
 <p class="small"><b>You can always file your own forms</b> — DIY is $25 per form, including waivers and asylum. A preparer gives clerical help only and never chooses your form or writes your legal argument. Form G-28 is for a licensed attorney or DOJ-accredited representative only.</p>
 <p><a class="btn btn-gold" href="#forms" data-go="forms" data-bundle="1">See the bundle &amp; pick a tier</a> <a class="btn btn-navy" href="#forms" data-go="forms">All forms — per-form prices</a> <a class="btn btn-ghost" href="#sponsor" data-go="sponsor">Check the Sponsor Qualifier first →</a></p>
+<div class="card" style="border:2px solid var(--navy);margin:14px 0 0">
+<h3 style="margin-top:0">Choose your help — 3 ways, your choice</h3>
+<p style="margin:4px 0"><b>1 · Do it yourself — $25 per form.</b> You can always file your own forms, including waivers (I-601, I-601A, I-212) and asylum (I-589). <a href="#diy" data-go="diy">DIY — $25 per form →</a></p>
+<p style="margin:4px 0"><b>2 · Preparer clerical help.</b> We type the forms from your information, translate, and assemble the packet — we never choose your form, advise whether you qualify, or write your legal argument. Attorney / DOJ recommended for waivers and asylum. <a href="#findpreparer" data-go="findpreparer">Find a preparer →</a></p>
+<p style="margin:4px 0"><b>3 · Licensed attorney or DOJ-accredited nonprofit.</b> The right door for legal advice, strategy, waivers, and court. <a href="#directory" data-go="directory">Find a licensed attorney →</a> <a href="#dojdir" data-go="dojdir">Find a DOJ nonprofit →</a></p>
+<p style="margin:4px 0"><b>Form G-28 is for a licensed attorney or DOJ-accredited representative only.</b> A preparer never signs a G-28. Review is $99 per form; Human Review is $199.</p>
 </div>
+<div class="ct-gates">
+<h3>Before You Mail — the 4-Gate Check</h3>
+<p style="margin:4px 0"><b>Policy Alert PA-2026-05 (August 2026): USCIS may deny an incomplete packet without an RFE or a Notice of Intent to Deny.</b> Check all 4 gates before you mail — this is the single strongest protection against an avoidable rejection.</p>
+<p style="margin:4px 0"><b>Gate 1 · Right edition.</b> Every form is the current 2026 edition — I-485 is 09/18/26 only, I-864 is 08/24/26. Check the edition date at the bottom of the form itself.</p>
+<p style="margin:4px 0"><b>Gate 2 · Right fee.</b> The amount matches Form G-1055, paid by G-1450 (card) or G-1650 (ACH). No paper checks.</p>
+<p style="margin:4px 0"><b>Gate 3 · Signed and complete.</b> Every signature line signed by the right person. No blank fields — write N/A or None where the instructions allow.</p>
+<p style="margin:4px 0"><b>Gate 4 · Translations, photos, and assembly.</b> Every foreign-language document has a full English translation with the signed Translator's Certification below. Photos and fasteners follow the rules below. Print single-sided only.</p>
+<div class="ct-cert">
+<h3 style="margin-top:0">Translator's Certification — 8 CFR § 103.2(b)(3)</h3>
+<p style="margin:4px 0">Put a signed copy behind every foreign-language document.</p>
+<p style="margin:4px 0">Certification by Translator (8 CFR § 103.2(b)(3))<br>I, [Translator's Full Name], certify that I am fluent (conversant) in the English and [Foreign Language] languages, and that the above/attached document is an accurate translation of the document attached entitled [Document Name].<br>Signature: ______________________ | Date: ___________ | Address &amp; Phone: ______________________</p>
+</div>
+<p style="margin:4px 0"><b>Passport-style photos &amp; paper fasteners:</b> 2 Passport-Style Photos: Write the applicant's full name and A-Number lightly in pencil on the back, place them in a small clear plastic bag, and paperclip the bag to the primary form. Fasteners: Use ACCO 2-hole top fasteners or binder clips only — never staple forms or checks/payment forms together, and print single-sided only.</p>
+</div>
+<div class="ct-signoff">
+<h3 style="margin-top:0">Client sign-off — print this page with the cheatsheet</h3>
+<p style="margin:4px 0">Firm / Organization: <input type="text" aria-label="Firm or organization name"> &nbsp; Phone: <input type="text" aria-label="Phone number"></p>
+<p style="margin:4px 0">Client Acknowledgment: "I received this checklist and understand that Document Preparers provide clerical assistance only and do not give legal advice." Signature: _______________ Date: _________</p>
+<p class="small" style="margin-bottom:0">Use your browser's Print → Save as PDF to keep a copy. The firm name and phone above are blank on purpose — your professional fills them in.</p>
+</div>
+</div>
+<script>
+/* CHEATSHEET-FIRST (Dec 4, 2026) — filter the 16-bundle table by form or word. */
+(function(){var q=document.getElementById("bundleSearch");if(!q)return;var rows=Array.prototype.slice.call(document.querySelectorAll("#mh-bundles table tr")).slice(1);var none=document.getElementById("bundleNoMatch");q.addEventListener("input",function(){var s=q.value.toLowerCase().trim();var shown=0;rows.forEach(function(r){var hit=!s||r.textContent.toLowerCase().indexOf(s)>=0;r.style.display=hit?"":"none";if(hit)shown++;});if(none)none.hidden=shown>0;});})();
+</script>
 <div class="card" style="border:3px solid var(--gold);margin:18px 0 0">
 <h3 style="margin-top:0;font-size:1.25rem">Find a Preparer — or start with the founder</h3>
 <p>Don't know which professional you need? Start with the founder — the owner of this platform. No professional picked yet means your request goes straight to her, and she matches you with the right help: a document preparer, a licensed attorney, or a DOJ-accredited nonprofit.</p>
 <p style="margin-bottom:0"><a class="btn btn-gold" href="#findpreparer" data-go="findpreparer">Find a Preparer →</a> <a class="btn btn-navy" href="#directory" data-go="directory">See all professionals</a> <a class="btn btn-ghost" href="#register" data-go="register">Are you a professional? Register</a></p>
 </div>
 <div class="card" style="border:3px solid var(--gold);margin:18px 0 0">
-<h3 style="margin-top:0;font-size:1.25rem">✅ Can you sponsor? Check in 2 minutes — income, assets, and how to present it to the officer</h3>
+<h3 style="margin-top:0;font-size:1.25rem">✅ Can you sponsor? Check in 2 minutes — income, assets, and how to present it to the officer <span class="ct-verified">✓ Locked to 2026</span></h3>
 <p>Before you pay for a family filing, check the sponsor first. The 2026 Sponsor Qualifier uses the official 2026 poverty guidelines (Form I-864P, effective March 1, 2026) — income, assets, home-country property, and the 3× / 5× rules, in English, Español, and Kreyòl Ayisyen.</p>
 <p style="margin-bottom:0"><a class="btn btn-gold" href="#sponsor" data-go="sponsor">Check the Sponsor Qualifier →</a> <a class="btn btn-navy" href="#sponsor-hub" data-go="sponsor-hub">Sponsor Hub — all pages</a> <a class="btn btn-ghost" href="#sponsor-checklists" data-go="sponsor-checklists">Document Checklists</a></p>
 </div>
@@ -652,7 +701,8 @@ var lm=document.getElementById("langMenu");if(lm){lm.addEventListener("click",fu
 <p><a class="btn btn-navy" href="https://egov.uscis.gov/casestatus/landing.do" target="_blank" rel="noopener">Case Status Online ↗</a></p>
 <p><a class="btn btn-navy" href="https://egov.uscis.gov/processing-times/" target="_blank" rel="noopener">Processing Times ↗</a></p>
 <p><a class="btn btn-navy" href="https://www.uscis.gov/fees" target="_blank" rel="noopener">Fee Schedule ↗</a></p>
-<p class="small" data-mh="mhUscisNote">You need your 13-character receipt number from your USCIS notice. Never share your receipt number, Social Security number, or A-Number with anyone except USCIS or your own preparer or attorney.</p></div>
+<p class="small" data-mh="mhUscisNote">You need your 13-character receipt number from your USCIS notice. Never share your receipt number, Social Security number, or A-Number with anyone except USCIS or your own preparer or attorney.</p>
+<p class="small">Receipt numbers are 13 characters — 3 letters + 10 digits, written like <span class="mono">IOE1234567890</span>. That is the format only, not a real receipt number.</p></div>
 <div class="mh-card" id="mh-triage"><h3 data-mh="mhTriageTitle">Not sure where to start? Tap one:</h3>
 <p><a class="btn btn-gold" href="#services" data-go="services" data-mh="mhTriageB1">View Services</a> <a class="btn btn-navy" href="#sponsor" data-go="sponsor" data-mh="mhTriageB2">2026 I-864 Calculator</a></p>
 <p><a class="btn btn-navy" href="#sponsor-checklists" data-go="sponsor-checklists" data-mh="mhTriageB3">What to Bring</a> <a class="btn btn-gold" href="sms:+17729716129" data-mh="mhTriageB4">Text (772) 971-6129</a></p>
@@ -6154,10 +6204,10 @@ function mhCaptureEN() {
 }
 function mhSetLang(lang) {
   if (!MH_EN) mhCaptureEN();
-  MH_LANG = (lang === 'es' || lang === 'ht') ? lang : 'en';
+  MH_LANG = (['en','es','ht','fr','pt','zh','ar'].indexOf(lang) >= 0) ? lang : 'en';
   document.querySelectorAll('[data-mh]').forEach(function (el) {
     var k = el.getAttribute('data-mh');
-    el.textContent = (MH_LANG === 'en') ? MH_EN[k] : ((MH_I18N[MH_LANG][k]) || MH_EN[k]);
+    el.textContent = (MH_LANG === 'en') ? MH_EN[k] : (((MH_I18N[MH_LANG] || {})[k]) || MH_EN[k]);
   });
   document.querySelectorAll('[data-mhlang]').forEach(function (b) {
     var on = b.getAttribute('data-mhlang') === MH_LANG;
