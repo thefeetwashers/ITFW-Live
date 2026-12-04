@@ -14,9 +14,9 @@
 //      30% ESTIMATE fallback vs. the plan statement's actual net,
 //      household-member (I-864A) + beneficiary assets, and the foreign
 //      transfer cap applied once across ALL foreign assets).
-//   3. The four verified worked examples + the kept household-of-4
-//      example + the beneficiary example are on the page with the
-//      verified numbers.
+//   3. The five verified worked examples (Ex5 is the beneficiary
+//      example) + the kept household-of-4 example are on the page
+//      with the verified numbers.
 //   4. Foreign / home-country questions, the 4-rule callout, the
 //      transfer-cap rule, and the wiring tip are present.
 //   5. Translations: every data-sq / data-sq-html key used in the
@@ -462,9 +462,14 @@ check("portal links use the fixed free-tools paths", () => {
   assert.ok(sponsorHtml.includes("/intake"), "intake view must link the live portal /intake");
 });
 
-check("I-765 / I-131 / I-485 checklists are listed as PENDING, not published", () => {
-  assert.ok(sponsorHtml.includes("not published yet") || sponsorHtml.includes("still being verified"), "pending checklists must be labelled pending");
-  assert.ok(sponsorHtml.includes("I-765") && sponsorHtml.includes("I-131") && sponsorHtml.includes("I-485"), "pending forms must be named");
+check("I-765 checklist still PENDING; I-131 / I-485 checklists now LIVE in the portal", () => {
+  assert.ok(sponsorHtml.includes("I-765") && sponsorHtml.includes("still being verified"), "I-765 must still be labelled pending");
+  assert.ok(sponsorHtml.includes("not published yet"), "the pending checklist must be labelled not published yet");
+  assert.ok(sponsorHtml.includes("now live in the portal"), "I-131 / I-485 must be labelled live in the portal");
+  for (const p of ["/free-tools/checklists/i-131", "/free-tools/checklists/i-485"]) {
+    assert.ok(sponsorHtml.includes(p), `live checklist link missing: ${p}`);
+  }
+  assert.ok(!sponsorHtml.includes("and <b>Form I-485</b> (adjustment of status) are <b>not published yet</b>"), "stale 'I-131 and I-485 not published' wording must be gone");
 });
 
 check("hero card + pricing link point at the qualifier", () => {
