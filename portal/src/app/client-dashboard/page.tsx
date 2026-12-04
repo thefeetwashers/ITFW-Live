@@ -29,6 +29,7 @@ import EmergencyHelpSection from "@/components/safety/EmergencyHelpSection";
 import JourneyMap from "@/components/journey/JourneyMap";
 import ReferralCard from "@/components/portal/ReferralCard";
 import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
+import HelperManagerSection from "@/components/family/HelperManagerSection";
 import FeeWaiverCheckerSection from "@/components/dashboard/FeeWaiverCheckerSection";
 import TotalCostEstimatorSection from "@/components/dashboard/TotalCostEstimatorSection";
 import VaultExpirySection from "@/components/dashboard/VaultExpirySection";
@@ -184,6 +185,12 @@ export default function ClientDashboardPage() {
           Open the Client Portal →
         </Link>
       </section>
+
+      {/* Family helper access (Dec 3, 2026 — migration 0049): invite a
+          trusted helper to one of your cases, see who is helping, and
+          remove them at any time. The section loads your own cases
+          from GET /api/my-cases and manages helpers per case. */}
+      <HelperManagerSection />
 
       <section aria-label="Next step" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">Your next step</h2>

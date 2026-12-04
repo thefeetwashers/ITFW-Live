@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import PreparerDashboard from "@/components/preparer/PreparerDashboard";
 import RoleCheatsheet from "@/components/cheatsheets/RoleCheatsheet";
+import BundlesCheatsheet from "@/components/cheatsheets/BundlesCheatsheet";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import StripeConnectSettings from "@/components/comms/StripeConnectSettings";
 import FounderExemptionBanner from "@/components/FounderExemptionBanner";
@@ -59,6 +60,14 @@ export default function PreparerDashboardPage() {
 
       <div className="mt-6">
         <RoleCheatsheet role="preparer" compact />
+      </div>
+
+      {/* Bundles Cheatsheet (Dec 3, 2026): all 10 filing bundles, every
+          form, every stage — reference only, changes no prices, creates
+          no cases. Preparer view marks the locked forms (G-28, I-601,
+          I-601A, I-212, I-589, complex RFE/NOID) "Get an attorney". */}
+      <div className="mt-6">
+        <BundlesCheatsheet role="preparer" compact />
       </div>
 
       {/* Real assigned cases (Dec 1, 2026 fix): preparers land here

@@ -19,6 +19,7 @@ import {
   recordEmailSend,
   resolveStatusPair,
   resolveStatusSource,
+  statusNotificationGate,
   statusSourceColumn,
   type Agency,
   type CaseStatusEnum,
@@ -27,6 +28,11 @@ import {
   type DeliveryStatus,
   type StatusSource,
 } from "@/lib/caseStatusSync";
+import {
+  CASE_STATUS_LABELS,
+  dispatchWhatsAppCaseUpdate,
+  maskReceiptNumber,
+} from "@/lib/whatsappCaseUpdates";
 import type { Stage5SubStage } from "@/lib/lifecycle";
 
 // POST /api/case-status — Case-status sync (founder brief, Nov 28 2026).
@@ -497,15 +503,25 @@ export async function POST(req: Request) {
   if (inApp.error && inApp.ok) warnings.push(inApp.error);
 
   // (iii) Email via SES — honours the client's notification preference.
+  // STREAM B GATE (Dec 3, 2026): no notification is ever sent for a
+  // change that did not persist. If any core write above failed
+  // (case status, lifecycle row, receipt, in-app message), the email
+  // is skipped here — even though the route will still answer
+  // ok:false + 500 below — and the delivery list says why.
+  const gate = statusNotificationGate(coreErrors);
+  let emailStatus: DeliveryStatus = "not_configured";
+  let emailDetail = "";
+  let sesMessageId: string | null = null;
   // The notification_logs row records the attempt (email channel only).
   const notificationStage: NotificationStageKey | null =
     resolvedStage !== null && resolvedStage !== undefined
       ? stageKeyForNumber(resolvedStage)
       : null;
-  let emailStatus: DeliveryStatus = "not_configured";
-  let emailDetail = "";
-  let sesMessageId: string | null = null;
-  if (!clientEmail) {
+  if (!gate.send) {
+    emailStatus = "failed";
+    emailDetail = gate.detail;
+    warnings.push(emailDetail);
+  } else if (!clientEmail) {
     emailDetail = "No email address on file for the client. Nothing was sent.";
     warnings.push(emailDetail);
   } else if (!emailAllowed) {
@@ -554,6 +570,120 @@ export async function POST(req: Request) {
     const msg = `Email delivery could not be logged to notification_logs: ${logError?.message ?? "insert returned no row"}`;
     warnings.push(msg);
     coreErrors.push(msg);
+  }
+
+  // (iv) WhatsApp case update — best-effort, NEVER fails the save.
+  // Fires only when the case actually MOVED to a new status AND
+  // the core writes above persisted (gate.send). The dispatcher
+  // checks consent + preference + the provider's WhatsApp
+  // connection itself, falls back to SMS/email honestly, and logs
+  // to notification_logs; a dispatcher failure is a warning here,
+  // never a core error, and the delivery list says which channel
+  // actually carried the update (or why nothing went out).
+  if (gate.send && nextStatus !== (caseRow.status as CaseStatusEnum)) {
+    try {
+      const wa = await dispatchWhatsAppCaseUpdate(admin, {
+        caseId,
+        event: "stage_moved",
+        vars: {
+          service: formLabel,
+          stageLabel: CASE_STATUS_LABELS[nextStatus] ?? nextStatus,
+          ...(receiptNumber
+            ? { receiptLast4: maskReceiptNumber(receiptNumber) ?? undefined }
+            : {}),
+        },
+      });
+      const waChannel = wa.channel ?? "whatsapp";
+      const waStatus: DeliveryStatus =
+        wa.status === "sent" || wa.status === "queued"
+          ? wa.status
+          : wa.status === "delivered"
+            ? "sent"
+            : wa.status === "skipped"
+              ? "not_configured"
+              : "failed";
+      deliveries.push({
+        channel: waChannel,
+        status: waStatus,
+        detail:
+          wa.channel && wa.channel !== "whatsapp"
+            ? `WhatsApp update went by ${wa.channel} instead: ${wa.reason}`
+            : wa.reason,
+      });
+      if (wa.status === "failed") {
+        warnings.push(`WhatsApp update failed: ${wa.reason}`);
+      }
+    } catch (err) {
+      const msg = `WhatsApp update could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`;
+      warnings.push(msg);
+      deliveries.push({
+        channel: "whatsapp",
+        status: "failed",
+        detail: msg,
+      });
+    }
+  }
+
+  // (v) WhatsApp document-missing update — best-effort, NEVER fails
+  // the save. Fires only when the case actually MOVED into
+  // documents_pending AND the core writes persisted (gate.send) AND
+  // at least one missing_document inbox item is on file for the
+  // case (the count is the same inbox_items query /api/my-cases
+  // counts — never invented). No missing item on file -> nothing
+  // fires: a bare status move with no named missing document is
+  // not a document-missing event. A case that is ALREADY
+  // documents_pending and gets a new missing-document item does
+  // NOT fire here — there is no "request a document" action in the
+  // platform to hook; the preparer can fire it from the manual
+  // dispatch route (/api/whatsapp-case-updates/dispatch).
+  if (
+    gate.send &&
+    nextStatus === "documents_pending" &&
+    nextStatus !== (caseRow.status as CaseStatusEnum)
+  ) {
+    try {
+      const { count: missingCount } = await admin
+        .from("inbox_items")
+        .select("id", { count: "exact", head: true })
+        .eq("case_id", caseId)
+        .eq("type", "missing_document")
+        .eq("status", "missing");
+      if (typeof missingCount === "number" && missingCount > 0) {
+        const waDoc = await dispatchWhatsAppCaseUpdate(admin, {
+          caseId,
+          event: "document_missing",
+          vars: { service: formLabel, missingCount },
+        });
+        const waDocChannel = waDoc.channel ?? "whatsapp";
+        const waDocStatus: DeliveryStatus =
+          waDoc.status === "sent" || waDoc.status === "queued"
+            ? waDoc.status
+            : waDoc.status === "delivered"
+              ? "sent"
+              : waDoc.status === "skipped"
+                ? "not_configured"
+                : "failed";
+        deliveries.push({
+          channel: waDocChannel,
+          status: waDocStatus,
+          detail:
+            waDoc.channel && waDoc.channel !== "whatsapp"
+              ? `WhatsApp document update went by ${waDoc.channel} instead: ${waDoc.reason}`
+              : waDoc.reason,
+        });
+        if (waDoc.status === "failed") {
+          warnings.push(`WhatsApp document update failed: ${waDoc.reason}`);
+        }
+      }
+    } catch (err) {
+      const msg = `WhatsApp document update could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`;
+      warnings.push(msg);
+      deliveries.push({
+        channel: "whatsapp",
+        status: "failed",
+        detail: msg,
+      });
+    }
   }
 
   // Audit trail (best-effort; never contains identifiers — the payload

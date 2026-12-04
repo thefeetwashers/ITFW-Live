@@ -571,6 +571,38 @@ const I821_I765_TEMPLATE: FormChecklistTemplate = {
     "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the forms, then e-sign once the balance is paid.",
 };
 
+const I765_TEMPLATE: FormChecklistTemplate = {
+  id: "i765",
+  name: "I-765 Employment Authorization (standalone)",
+  formsIncluded: ["I-765"],
+  summary:
+    "Application for Employment Authorization, filed on its own — not with a TPS or DACA renewal. Each person files their own I-765.",
+  // Checklist items are verbatim from the I-821 + I-765 template's
+  // I-765 rows (same items, standalone form). No new document was
+  // invented here.
+  tierPrices: { basic: 129, standard: 249, premium: 350 },
+  prepFeeNote:
+    "Locked I-765 prep fee — Basic $129 / Standard $249 / Premium $350.",
+  govFees: [
+    {
+      label: "USCIS fee — I-765 (EAD)",
+      amountCents: null,
+      locked: false,
+      note: "$520 paper / $470 online is UNVERIFIED — TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total: the I-765 fee is TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+  checklist: [
+    { id: "i765-passport", title: "Passport / identity documents", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "I-765", auditRule: "missing_document", blocking: true },
+    { id: "i765-category", title: "I-765 eligibility category + prior EAD (if renewing)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "I-765", auditRule: "incomplete_form_section", blocking: true },
+    { id: "i765-photos", title: "Passport photos (2x2) for EAD", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "I-765", auditRule: "missing_document", blocking: true },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
 const N400_TEMPLATE: FormChecklistTemplate = {
   id: "n400",
   name: "N-400 Citizenship",
@@ -589,7 +621,7 @@ const N400_TEMPLATE: FormChecklistTemplate = {
     },
   ],
   govTotalNote:
-    "No verified gov total: the $710 online / $760 paper / $380 reduced figures are all UNVERIFIED. The total is TO BE CONFIRMED.",
+    "No single gov total: the fee depends on how you file — $710 online / $760 paper / $380 reduced (N-400 Part 10) / $0 with an approved I-912 waiver (verified Dec 3, 2026, Phase 0, uscis.gov/n-400). Confirm at uscis.gov/fees before paying.",
   checklist: [
     { id: "n400-greencard", title: "Green card (front and back)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-400", auditRule: "missing_document", blocking: true },
     { id: "n400-history-5y", title: "5-year address, work & travel history", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-400", auditRule: "incomplete_form_section", blocking: true },
@@ -960,6 +992,7 @@ export const FORM_CHECKLIST_TEMPLATES: FormChecklistTemplate[] = [
   I130_NVC_TEMPLATE,
   I485_TEMPLATE,
   I821_I765_TEMPLATE,
+  I765_TEMPLATE,
   N400_TEMPLATE,
   I589_TEMPLATE,
   I864_TEMPLATE,

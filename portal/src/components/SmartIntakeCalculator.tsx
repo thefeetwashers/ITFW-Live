@@ -24,6 +24,8 @@ import {
   type PaymentPlanType,
 } from "@/lib/intakeCalculator";
 import { FOUNDER_PREPARER_NAME, FOUNDER_PROFILE_PATH, FOUNDER_SLUG } from "@/lib/founder";
+import { SPOUSE_MEDICAL_FLAG_STORAGE_KEY } from "@/lib/spouseMedicalFlag";
+import { NON_REFUNDABLE_NOTICE } from "@/lib/bundleSelectionEmail";
 
 // ---------------------------------------------------------------------------
 // Smart Guided Intake & Instant Fee Calculator.
@@ -161,6 +163,21 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
           // Saved qualifier result (Stream A): attached by the
           // server only when it belongs to this client.
           qualifierResultId: qualifierResultId ?? undefined,
+          // Spouse-medical flag (guided intake question): read from
+          // localStorage where the intake page saved the answer. When
+          // YES, the two medical items are added to the case's
+          // document checklist automatically.
+          spouseMedicalFlag: (() => {
+            try {
+              return (
+                window.localStorage.getItem(
+                  SPOUSE_MEDICAL_FLAG_STORAGE_KEY
+                ) === "yes"
+              );
+            } catch {
+              return false;
+            }
+          })(),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
@@ -464,6 +481,10 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
           </button>
           <p className="text-xs text-slate-500">
             Confirming creates your case, your order and invoices, and your document checklist in your professional&apos;s pipeline — and takes you to your portal. No payment is taken here: Stripe checkout is NOT connected, so your professional sends you a payment link for the first invoice. Government fees are paid separately to USCIS / the Department of State.
+          </p>
+          <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+            {NON_REFUNDABLE_NOTICE} You will see this again on the
+            payment page before you pay.
           </p>
         </div>
       )}

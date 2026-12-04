@@ -90,7 +90,7 @@ export const CASE_STATUSES: CaseStatusEnum[] = [
 
 export type DeliveryStatus = "sent" | "queued" | "failed" | "not_configured";
 
-export type SyncChannel = "email" | "portal_chat";
+export type SyncChannel = "email" | "portal_chat" | "whatsapp" | "sms";
 
 export interface ChannelDelivery {
   channel: SyncChannel;
@@ -329,6 +329,30 @@ export function buildStatusEmailBody(args: {
     portalUrl: PORTAL_URL,
   });
   return emailBody;
+}
+
+/** Notification gate (Stream B, Dec 3, 2026) — a status-change
+ *  notification is sent ONLY for a change that persisted. The route
+ *  calls this after the core writes (cases.status, case_lifecycle,
+ *  case_watch, in-app message) and BEFORE the SES send: if any core
+ *  write failed, the email is skipped — a client is never told about
+ *  an update that did not fully save, and the route's ok:false + 500
+ *  can never sit next to a "sent" delivery. Email send failures are
+ *  NOT core (a stored update with a failed email is still saved);
+ *  this gate only covers the writes that happened before the send. */
+export function statusNotificationGate(coreErrors: string[]): {
+  send: boolean;
+  detail: string;
+} {
+  if (coreErrors.length === 0) {
+    return { send: true, detail: "" };
+  }
+  return {
+    send: false,
+    detail:
+      "Email was not sent — the update did not fully persist, so no notification goes out for it. " +
+      `First problem: ${coreErrors[0]}`,
+  };
 }
 
 /** Minimal case row the sync needs — loaded by the route, planned here. */

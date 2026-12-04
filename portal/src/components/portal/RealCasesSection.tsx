@@ -8,6 +8,8 @@
 import Link from "next/link";
 import type { MyCaseSummary } from "@/lib/caseReadiness";
 import { formatCents } from "@/lib/order";
+import BundleCompletionCheck from "@/components/portal/BundleCompletionCheck";
+import WhatsAppUpdatesOptIn from "@/components/client/WhatsAppUpdatesOptIn";
 
 export default function RealCasesSection({
   cases,
@@ -94,6 +96,15 @@ export default function RealCasesSection({
                 case. The score appears here once the audit runs.
               </p>
             )}
+            {/* Bundle Completion Check (Stream 4, Addition A): the
+                cheatsheet as the live checklist for this case's bundle —
+                every form + every proof-to-gather document against the
+                real packet audit. Only the assigned preparer / admin
+                can record an override; the client sees the state. */}
+            <BundleCompletionCheck
+              caseSummary={c}
+              canOverride={isProfessional || role === "admin" || role === "founder"}
+            />
             <dl className="mt-3 space-y-1 text-sm">
               <div className="flex gap-2">
                 <dt className="font-semibold">Documents:</dt>
@@ -124,6 +135,16 @@ export default function RealCasesSection({
                 Open your daily home →
               </Link>
             </p>
+            {/* WhatsApp case updates (Dec 3, 2026): the client opts
+                in explicitly, per case, from their own case card.
+                Professionals never see this toggle — it is the
+                client's choice, on the client's case. */}
+            {!isProfessional && (
+              <WhatsAppUpdatesOptIn
+                caseId={c.id}
+                caseLabel={c.forms.length > 0 ? c.forms.join(", ") : "Case"}
+              />
+            )}
           </li>
         ))}
       </ul>

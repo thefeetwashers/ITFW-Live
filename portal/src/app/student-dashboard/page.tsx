@@ -27,6 +27,7 @@ import {
   TodayRemindersBanner,
 } from "@/components/dashboard/DashboardEmbeds";
 import DashboardTop from "@/components/nextstep/DashboardTop";
+import BundlesCheatsheet from "@/components/cheatsheets/BundlesCheatsheet";
 
 interface AssignedCase {
   caseId: string;
@@ -131,6 +132,14 @@ export default function StudentDashboardPage() {
         <DashboardTop
           nextStepInput={{ route: null, uscisStage: null, blockingItems: [], language: "en" }}
         />
+      </div>
+
+      {/* Bundles Cheatsheet (Dec 3, 2026): all 10 filing bundles, every
+          form, every stage — reference only, changes no prices, creates
+          no cases. Law-student view marks the locked forms (G-28, I-601,
+          I-601A, I-212, I-589, complex RFE/NOID) "Get an attorney". */}
+      <div className="mt-6">
+        <BundlesCheatsheet role="law_student" compact />
       </div>
 
       <section aria-label="Subscription" className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">

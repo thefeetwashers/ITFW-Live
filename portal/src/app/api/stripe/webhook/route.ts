@@ -68,10 +68,14 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { applyMonthlyStop, getStripe } from "@/lib/stripeClient";
 import {
+  dispatchWhatsAppCaseUpdate,
+} from "@/lib/whatsappCaseUpdates";
+import {
   recordCheckoutCompleted,
   recordInvoicePaid,
   type AdminClient,
 } from "@/lib/webhookRecords";
+import { sendBundleSelectionEmail } from "@/lib/bundleSelectionEmail";
 
 export const runtime = "nodejs";
 
@@ -160,6 +164,62 @@ export async function POST(req: Request) {
       session
     );
     warnings.push(...recorded.warnings);
+    // WhatsApp payment receipt (Stream 1, Dec 3, 2026) —
+    // best-effort, NEVER fails the webhook (Stripe must still get
+    // its 200). Fires only for a real paid checkout tied to a case,
+    // with a known amount: the amount is the session metadata
+    // total_cents the checkout route wrote (never a guessed price).
+    // No amount on file -> no receipt update (a receipt with no
+    // amount would be a lie). The dispatcher checks explicit
+    // per-case WhatsApp consent itself and falls back to SMS, then
+    // SES email, honestly labelled.
+    if (admin && session.payment_status === "paid" && meta.case_id && meta.account_id) {
+      const totalCents = Number(meta.total_cents ?? "0") || 0;
+      if (totalCents > 0) {
+        try {
+          const wa = await dispatchWhatsAppCaseUpdate(admin, {
+            caseId: meta.case_id,
+            event: "payment_received",
+            vars: {
+              ...(recorded.formCode ? { service: recorded.formCode } : {}),
+              amount: `$${(totalCents / 100).toFixed(2)}`,
+            },
+          });
+          warnings.push(
+            `WhatsApp payment update: ${wa.channel ?? "none"} — ${wa.reason}`
+          );
+        } catch (err) {
+          warnings.push(
+            `WhatsApp payment update could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+          );
+        }
+      } else {
+        warnings.push(
+          "WhatsApp payment update skipped — no amount in the checkout metadata, so no receipt amount could be stated."
+        );
+      }
+      // Bundle selection email (Stream 4, Addition B — founder Dec 3,
+      // 2026 ~4:29 PM, paid-only correction ~4:31 PM): after payment
+      // confirmed, email the client the written record of what they
+      // selected and what we are going to file. Best-effort, NEVER
+      // fails the webhook (Stripe must still get its 200). The sender
+      // itself enforces paid-only + idempotency, and email failure
+      // never blocks the case.
+      try {
+        const email = await sendBundleSelectionEmail(admin, {
+          caseId: meta.case_id,
+        });
+        warnings.push(
+          email.sent
+            ? "Bundle selection email sent to the client."
+            : `Bundle selection email not sent: ${email.reason}`
+        );
+      } catch (err) {
+        warnings.push(
+          `Bundle selection email could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+        );
+      }
+    }
     return NextResponse.json({ received: true, event: event.type, warnings });
   }
 
@@ -170,6 +230,40 @@ export async function POST(req: Request) {
       invoice
     );
     warnings.push(...recorded.warnings);
+    // WhatsApp payment receipt for a paid invoice (Stream 1) —
+    // same best-effort rule as above. The amount is the platform's
+    // own invoices row (service + USCIS fees), looked up by the
+    // Stripe invoice id — never guessed. A checkout that already
+    // fired payment_received for the same payment is deduped by
+    // the dispatcher (one update per case + event + channel + day).
+    if (admin && recorded.markedPaid) {
+      try {
+        const { data: invRow } = await admin
+          .from("invoices")
+          .select("case_id, service_fee_cents, uscis_fee_cents")
+          .eq("stripe_invoice_id", invoice.id)
+          .maybeSingle();
+        const inv = (invRow ?? {}) as Record<string, unknown>;
+        const caseId = typeof inv.case_id === "string" ? inv.case_id : "";
+        const amountCents =
+          (typeof inv.service_fee_cents === "number" ? inv.service_fee_cents : 0) +
+          (typeof inv.uscis_fee_cents === "number" ? inv.uscis_fee_cents : 0);
+        if (caseId && amountCents > 0) {
+          const wa = await dispatchWhatsAppCaseUpdate(admin, {
+            caseId,
+            event: "payment_received",
+            vars: { amount: `$${(amountCents / 100).toFixed(2)}` },
+          });
+          warnings.push(
+            `WhatsApp payment update: ${wa.channel ?? "none"} — ${wa.reason}`
+          );
+        }
+      } catch (err) {
+        warnings.push(
+          `WhatsApp payment update could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+        );
+      }
+    }
     return NextResponse.json({ received: true, event: event.type, warnings });
   }
 

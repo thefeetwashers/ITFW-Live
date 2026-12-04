@@ -33,6 +33,7 @@ import {
   TodayRemindersBanner,
 } from "@/components/dashboard/DashboardEmbeds";
 import DashboardTop from "@/components/nextstep/DashboardTop";
+import BundlesCheatsheet from "@/components/cheatsheets/BundlesCheatsheet";
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
@@ -63,6 +64,15 @@ export default function DojDashboardPage() {
         <DashboardTop
           nextStepInput={{ route: null, uscisStage: null, blockingItems: [], language: "en" }}
         />
+      </div>
+
+      {/* Bundles Cheatsheet (Dec 3, 2026): all 10 filing bundles, every
+          form, every stage — reference only, changes no prices, creates
+          no cases. DOJ view shows all forms as fileable (within the
+          accreditation: Partial = DHS/USCIS & NVC only; Full = USCIS
+          and Court). */}
+      <div className="mt-6">
+        <BundlesCheatsheet role="doj" compact />
       </div>
 
       <section aria-label="Subscription" className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
