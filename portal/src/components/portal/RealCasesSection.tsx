@@ -7,6 +7,7 @@
 
 import Link from "next/link";
 import type { MyCaseSummary } from "@/lib/caseReadiness";
+import { appPath } from "@/lib/apiPath";
 import { agencyStatusSourceNote } from "@/lib/dailyHome";
 import { formatCents } from "@/lib/order";
 import BundleCompletionCheck from "@/components/portal/BundleCompletionCheck";
@@ -108,6 +109,18 @@ export default function RealCasesSection({
               formLabel={c.forms[0]}
               canSave={isProfessional}
             />
+            {/* Filing Companion (Dec 4, 2026): the per-case guided
+                walkthrough — the client files in their own myUSCIS
+                account, or on paper, with the prepared answers in
+                order. */}
+            <p className="mt-3 text-sm">
+              <Link
+                href={appPath(`/portal/filing-companion?caseId=${c.id}`)}
+                className="font-semibold text-blue-700 underline"
+              >
+                Filing Companion →
+              </Link>
+            </p>
             {c.qualifier ? (
               <div className="mt-3 rounded border border-green-600 bg-green-50 p-3">
                 <p className="text-sm font-semibold text-green-900">

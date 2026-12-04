@@ -367,6 +367,20 @@ export default function PreparerDashboard() {
               canSave
             />
           ) : null}
+          {/* Filing Companion (Dec 4, 2026): the per-case guided
+              walkthrough for the open assigned case — the client
+              files in their own myUSCIS account, or on paper, with
+              the prepared answers in order. */}
+          {openCaseId ? (
+            <p className="mt-3 text-sm">
+              <a
+                href={appPath(`/portal/filing-companion?caseId=${openCaseId}`)}
+                className="font-semibold text-blue-700 underline"
+              >
+                Filing Companion →
+              </a>
+            </p>
+          ) : null}
           <NotificationInbox />
           {/* EXPERT FEATURES, INSIDE THE DASHBOARD (Nov 28, 2026) —
               on the Command Center tab itself (the default tab), never
