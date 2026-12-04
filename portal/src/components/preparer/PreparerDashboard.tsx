@@ -44,6 +44,7 @@ import DashboardEmailComposer from "@/components/comms/DashboardEmailComposer";
 import CaseStatusSync from "@/components/preparer/CaseStatusSync";
 import CaseStatusInlineChecker from "@/components/case-status/CaseStatusInlineChecker";
 import ServiceAgreementCountersign from "@/components/preparer/ServiceAgreementCountersign";
+import TrialBanner from "@/components/TrialBanner";
 import AttorneyHandoff from "@/components/preparer/AttorneyHandoff";
 import StudentSupervisionGuardrail from "@/components/preparer/StudentSupervisionGuardrail";
 import VisaBulletinManager from "@/components/preparer/VisaBulletinManager";
@@ -280,6 +281,7 @@ export default function PreparerDashboard() {
 
   return (
     <div className="space-y-6">
+      <TrialBanner />
       <UplBadge />
       <div role="tablist" aria-label="Preparer dashboard sections" className="flex flex-wrap gap-2">
         {TABS.map((t) => (

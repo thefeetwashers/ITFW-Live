@@ -10,6 +10,7 @@ import {
 } from "@/lib/founderExemption";
 import CheckoutButton from "@/components/CheckoutButton";
 import type { RoleId } from "./RoleForms";
+import { TRIAL_CARD_NOTICE } from "@/lib/trial";
 
 import { apiUrl } from "@/lib/apiPath";
 // Subscription Price for each paid role (locked Stripe Prices, Nov 24,
@@ -40,26 +41,26 @@ const PLANS: Record<RoleId, { lines: PlanLine[]; dueToday: string; note: string 
       { label: "Free profile claim", amount: "$0" },
       { label: "Back Office & directory listing", amount: "$49/mo" },
     ],
-    dueToday: "$49/mo",
-    note: "Billed monthly once Stripe is connected. No per-lead or percentage fees.",
+    dueToday: "$0 today — 30-day free trial",
+    note: `30-day free trial, then $49/mo. ${TRIAL_CARD_NOTICE} One trial per professional account, ever. No per-lead or percentage fees.`,
   },
   attorney: {
     lines: [{ label: "Licensed Attorney plan", amount: "$99/mo" }],
-    dueToday: "$0 today",
-    note: "$99/mo is triggered AFTER verification — nothing is charged until an admin approves you. No per-lead or percentage fees.",
+    dueToday: "$0 today — 30-day free trial",
+    note: `30-day free trial, then $99/mo. ${TRIAL_CARD_NOTICE} One trial per professional account, ever. $99/mo is triggered AFTER verification — your directory listing flips on only once an admin approves you. No per-lead or percentage fees.`,
   },
   nonprofit: {
     lines: [
       { label: "Standard (50% off)", amount: "$24.50/mo" },
       { label: "Full (50% off)", amount: "$49.50/mo" },
     ],
-    dueToday: "$24.50/mo or $49.50/mo",
-    note: "DOJ tiers are 50% off. Pick Standard or Full in the form above. Multi-staff seats are set with the admin after approval. No per-lead or percentage fees.",
+    dueToday: "$0 today — 30-day free trial",
+    note: `30-day free trial, then DOJ tiers 50% off — Standard $24.50/mo or Full $49.50/mo. ${TRIAL_CARD_NOTICE} One trial per professional account, ever. Pick Standard or Full in the form above. Multi-staff seats are set with the admin after approval. No per-lead or percentage fees.`,
   },
   student: {
     lines: [{ label: "Law Student plan (supervised-only)", amount: "$35/mo" }],
-    dueToday: "$35/mo",
-    note: "Supervised-only workspace: no solo cases, no legal advice, no G-28 signature, no representation. No per-lead or percentage fees.",
+    dueToday: "$0 today — 30-day free trial",
+    note: `30-day free trial, then $35/mo. ${TRIAL_CARD_NOTICE} One trial per professional account, ever. Supervised-only workspace: no solo cases, no legal advice, no G-28 signature, no representation. No per-lead or percentage fees.`,
   },
   teacher: {
     lines: [{ label: "Teacher / Clinic Director", amount: "No fee listed" }],
@@ -80,15 +81,16 @@ const PLANS: Record<RoleId, { lines: PlanLine[]; dueToday: string; note: string 
 // (GET /api/checkout → { stripeConfigured }), never assumed.
 const CHECKOUT_CONNECTED_MESSAGE =
   "Stripe checkout is connected — /api/checkout creates a Checkout Session with the locked Price IDs. " +
-  "Your directory listing flips on only via the Stripe webhook, once the subscription is active AND verification is approved.";
+  "Your directory listing flips on only via the Stripe webhook, once the subscription is active or trialing AND verification is approved.";
 const CHECKOUT_NOT_CONFIGURED_MESSAGE =
   "Stripe checkout is not connected right now — /api/checkout returns 501 because STRIPE_SECRET_KEY is not set in Vercel / .env.local, so nothing is charged. " +
-  "Set STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, and STRIPE_WEBHOOK_SECRET in Vercel first — no keys are in this build. Your directory listing flips on only via the Stripe webhook, once the subscription is active AND verification is approved.";
+  "Set STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, and STRIPE_WEBHOOK_SECRET in Vercel first — no keys are in this build. Your directory listing flips on only via the Stripe webhook, once the subscription is active or trialing AND verification is approved.";
 
 export default function CheckoutSummary({
   role,
   formSubmitted,
   email,
+  accountId,
 }: {
   role: RoleId;
   formSubmitted: boolean;
@@ -97,6 +99,12 @@ export default function CheckoutSummary({
    *  is ever shown — the founder is exempt (server-side too:
    *  /api/register-role and /api/checkout refuse the charge). */
   email?: string;
+  /** The new accounts.id returned by the register route (Dec 4,
+   *  2026, 30-day trial). Passed to the trial CheckoutButton so
+   *  /api/checkout can attribute the trial subscription to this
+   *  account; the server verifies id + email before granting a
+   *  trial. Never used for messaging, never logged. */
+  accountId?: string;
 }) {
   const [message, setMessage] = useState<string | null>(null);
   // Live Stripe status (GET /api/checkout → { stripeConfigured }).
@@ -171,11 +179,19 @@ export default function CheckoutSummary({
             (() => {
               const price = LOCKED_PRICE_BY_KEY[ROLE_PRICE_KEY[role] ?? ""];
               return price ? (
-                <CheckoutButton
-                  priceId={price.priceId}
-                  label={`Pay ${price.label} — secure Stripe checkout`}
-                  disabled={!formSubmitted}
-                />
+                <>
+                  <CheckoutButton
+                    priceId={price.priceId}
+                    label={`Start 30-day free trial — then ${price.label} — secure Stripe checkout`}
+                    disabled={!formSubmitted}
+                    trial
+                    accountId={accountId}
+                    email={email}
+                  />
+                  <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                    {TRIAL_CARD_NOTICE}
+                  </p>
+                </>
               ) : null;
             })()
           )}

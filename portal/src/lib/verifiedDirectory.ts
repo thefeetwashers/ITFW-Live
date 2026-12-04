@@ -2,12 +2,15 @@
 // (Nov 28, 2026). Founder-approved standout feature #5.
 //
 // WHAT ALREADY EXISTED (reused, not rebuilt):
-//   * public_profiles VIEW (migration 0013): the ONLY public-safe
-//     projection of professional_profiles. Listing gate —
-//     is_published = true AND subscription_status = 'active' AND
-//     (role = 'preparer' OR the linked account is_verified). The view
-//     NEVER exposes email, phone, bar_number, eoir_number,
-//     stripe_customer_id, subscription_plan, or current_period_end.
+//   * public_profiles VIEW (migration 0013, widened by 0059): the
+//     ONLY public-safe projection of professional_profiles.
+//     Listing gate — is_published = true AND (role = 'preparer'
+//     OR the linked account is_verified). The view NEVER exposes
+//     email, phone, bar_number, eoir_number, stripe_customer_id,
+//     subscription_plan, or current_period_end. Migration 0059
+//     adds listing_tier ('full' while subscription_status is
+//     'active'/'trialing', 'free' otherwise) + is_verified —
+//     before 0059 runs, every view row is a full listing.
 //   * professional_form_fees (migration 0001): per-profile, per-form
 //     flat fees (custom_fee_cents, integer cents).
 //   * Locked flat prices (src/lib/stripePrices.ts — never changed):
@@ -25,6 +28,14 @@
 //     and searchVerifiedProfessionals() filters to listed profiles
 //     FIRST, before any languages / form / price filter. An unverified
 //     profile can never appear in results, whatever the filters are.
+//   * FREE LISTING (Dec 4, 2026, founder "love that"): a published
+//     + verified (or preparer) profile whose subscription is NOT
+//     active/trialing is a FREE listing — name, role, languages and
+//     service area stay visible, with the verified badge if
+//     verified. That is ALL: no services, no prices, no booking, no
+//     messaging, no case acceptance, no Back Office. Free listings
+//     are returned as a separate bucket (freeListings) and never
+//     match a form / price filter (they offer no form at any price).
 //   * Flat locked prices ONLY — never a percentage, never a per-lead
 //     fee. Every price here is an integer-cents flat amount from the
 //     locked map or the profile's own flat form fee. There is no
@@ -61,9 +72,17 @@ export interface DirectoryProfile {
   acceptingNewClients: boolean;
   practiceAreas: string[];
   accreditationLevel: "partial_uscis_only" | "full_uscis_and_court" | null;
-  /** Listing-gate fields (0013 view WHERE clause). */
+  /** Listing-gate fields (0013 view WHERE clause, widened by 0059). */
   isPublished: boolean;
   subscriptionStatus: string;
+  /** Listing tier from the view (0059): 'full' while the
+   *  subscription is active/trialing, 'free' otherwise. Before
+   *  0059 runs, every view row is 'full'. */
+  listingTier: "full" | "free";
+  /** Service area, as the storefront shows it (the view's
+   *  service_area). A free listing shows exactly this + name,
+   *  role, languages — nothing else. */
+  serviceAreaText: string | null;
   /** Linked accounts row (0013 join). */
   isVerified: boolean;
   verificationStatus: string;
@@ -79,27 +98,51 @@ export const DIRECTORY_NOT_CONNECTED_NOTE =
   "The verified directory is not connected yet (Supabase is not configured in this build), so no professionals can be listed. Nothing is shown instead of real listings.";
 
 /**
- * The listing gate, exactly as migration 0013's public_profiles view:
- * is_published AND subscription_status = 'active' AND (role =
- * 'preparer' OR the linked account is_verified). An unverified
- * attorney / nonprofit fails the gate; an unpublished or unpaid
- * profile fails it too. This is the ONLY listing test — the search
- * below calls it first.
+ * The FULL-listing gate: is_published AND subscription_status is
+ * 'active' or 'trialing' (a 30-day trial unlocks the full listing)
+ * AND (role = 'preparer' OR the linked account is_verified). An
+ * unverified attorney / nonprofit fails the gate; an unpublished
+ * or unpaid profile fails it too. This is the ONLY full-listing
+ * test — the search below calls it first.
  */
 export function isListedProfile(p: DirectoryProfile): boolean {
   return (
     p.isPublished === true &&
-    p.subscriptionStatus === "active" &&
+    (p.subscriptionStatus === "active" ||
+      p.subscriptionStatus === "trialing") &&
     (p.role === "preparer" || p.isVerified === true)
   );
 }
 
-/** Verification status shown on a listing — STATUS ONLY, never a bar
- *  or EOIR number. Unverified profiles never reach this label through
- *  the search (they are filtered out first); the "not verified" text
- *  exists so a direct call can never render a false "verified". */
-export function verificationLabel(p: DirectoryProfile): string {
-  if (!isListedProfile(p)) return "Not verified — not listed";
+/**
+ * The FREE-listing gate (Dec 4, 2026, founder approved): published
+ * + verified-or-preparer, but NOT paying (subscription is none /
+ * past_due / canceled / unpaid). The listing tier from the view
+ * (0059) is the source of truth when present; the status check
+ * below is the same rule, so a row built without the tier still
+ * classifies correctly. A free listing shows name, role,
+ * languages and service area (+ verified badge) only — never
+ * services, prices, booking, messaging, or case acceptance.
+ */
+export function isFreeListedProfile(p: DirectoryProfile): boolean {
+  if (p.listingTier === "free") {
+    return (
+      p.isPublished === true && (p.role === "preparer" || p.isVerified === true)
+    );
+  }
+  return (
+    p.isPublished === true &&
+    p.subscriptionStatus !== "active" &&
+    p.subscriptionStatus !== "trialing" &&
+    (p.role === "preparer" || p.isVerified === true)
+  );
+}
+
+/** Verification status text for a listed professional — STATUS
+ *  ONLY, never a bar or EOIR number. Shared by full and free
+ *  listings: both are published + verified-or-preparer by
+ *  definition. */
+function listedVerificationText(p: DirectoryProfile): string {
   if (p.role === "attorney") return "Verified — licensed attorney (bar checked)";
   if (p.role === "nonprofit") {
     return p.accreditationLevel === "full_uscis_and_court"
@@ -107,6 +150,18 @@ export function verificationLabel(p: DirectoryProfile): string {
       : "Verified — DOJ-accredited representative (USCIS only)";
   }
   return "Document preparer — verification not required for preparers";
+}
+
+/** Verification status shown on a listing — STATUS ONLY, never a bar
+ *  or EOIR number. A free listing shows its verified badge exactly
+ *  like a full listing; an unlisted profile never reaches this
+ *  label through the search (it is filtered out first); the "not
+ *  verified" text exists so a direct call can never render a false
+ *  "verified". */
+export function verificationLabel(p: DirectoryProfile): string {
+  if (isFreeListedProfile(p)) return listedVerificationText(p);
+  if (!isListedProfile(p)) return "Not verified — not listed";
+  return listedVerificationText(p);
 }
 
 // ---------------------------------------------------------------------------
@@ -182,14 +237,21 @@ export interface DirectoryFilters {
 }
 
 export interface DirectorySearchResult {
-  /** Listed profiles that match every filter. Never unverified. */
+  /** Full-listed profiles that match every filter. Never unverified. */
   results: DirectoryProfile[];
-  /** How many listed profiles existed before filtering. */
+  /** Free-listed profiles that match the role / language filters.
+   *  They never match a form / price filter (they offer no form at
+   *  any price) and are shown with name, role, languages and
+   *  service area only. */
+  freeListings: DirectoryProfile[];
+  /** How many full-listed profiles existed before filtering. */
   totalListed: number;
-  /** How many input profiles the listing gate removed (unverified /
-   *  unpublished / unpaid). Reported so the gate is auditable. */
+  /** How many free-listed profiles existed before filtering. */
+  totalFreeListed: number;
+  /** How many input profiles the listing gates removed (unverified
+   *  / unpublished). Reported so the gates are auditable. */
   excludedUnverifiedCount: number;
-  /** Honest empty state when results is empty. */
+  /** Honest empty state when results AND freeListings are empty. */
   emptyState: string | null;
 }
 
@@ -200,13 +262,22 @@ export interface DirectorySearchResult {
  * apply languages / form / price / role filters; (3) sort by flat
  * form fee ascending when a form was asked for (cheapest flat fee
  * first — never a bid, never a per-lead fee).
+ *
+ * Free listings (Dec 4, 2026) are a separate bucket: they match
+ * the role / language filters only — never a form or price filter,
+ * because a free listing offers no form at any price — and are
+ * returned in freeListings, never mixed into results.
  */
 export function searchVerifiedProfessionals(
   profiles: DirectoryProfile[],
   filters: DirectoryFilters = {}
 ): DirectorySearchResult {
   const listed = profiles.filter(isListedProfile);
-  const excludedUnverifiedCount = profiles.length - listed.length;
+  const freeListed = profiles.filter(
+    (p) => !isListedProfile(p) && isFreeListedProfile(p)
+  );
+  const excludedUnverifiedCount =
+    profiles.length - listed.length - freeListed.length;
   let results = listed;
   if (filters.role) {
     results = results.filter((p) => p.role === filters.role);
@@ -246,10 +317,30 @@ export function searchVerifiedProfessionals(
       return Math.min(...p.formFees.map((f) => f.feeCents)) <= maxPriceCents;
     });
   }
+  // Free listings: role + language filters only. A form or price
+  // filter excludes them outright — they take no cases.
+  let freeListings = freeListed;
+  if (filters.role) {
+    freeListings = freeListings.filter((p) => p.role === filters.role);
+  }
+  if (filters.languages && filters.languages.length > 0) {
+    const wanted = filters.languages;
+    freeListings = freeListings.filter((p) =>
+      p.languagesSpoken.some((c) => wanted.includes(c))
+    );
+  }
+  if (filters.formCode || filters.maxPriceCents !== undefined) {
+    freeListings = [];
+  }
   return {
     results,
+    freeListings,
     totalListed: listed.length,
+    totalFreeListed: freeListed.length,
     excludedUnverifiedCount,
-    emptyState: results.length === 0 ? NO_VERIFIED_MATCHES_EMPTY_STATE : null,
+    emptyState:
+      results.length === 0 && freeListings.length === 0
+        ? NO_VERIFIED_MATCHES_EMPTY_STATE
+        : null,
   };
 }

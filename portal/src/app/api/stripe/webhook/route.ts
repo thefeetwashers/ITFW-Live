@@ -54,11 +54,36 @@
 //   * invoice.paid — marks the matching public.invoices row (by
 //     stripe_invoice_id) 'paid' with paid_at. If no row matches, the
 //     event is acknowledged with a warning — no row is invented. A
-//     matching subscriptions row is also flipped to 'active'.
-//     Pay in 3 (Dec 4, 2026): a schedule invoice (instalment 2 or
-//     3) is matched FIRST, by the Price metadata the schedule
-//     wrote — it marks the payment_plans row + the arrangement
-//     paid, and the normal invoice path is skipped for it.
+//     matching subscriptions row is also flipped to 'active' (a
+//     renewal payment on an existing subscription) — and the
+//     professional / student profile with it, so the first payment
+//     after a 30-day trial flips the whole account from 'trialing'
+//     to 'active' and the "trial ended — subscription active" email
+//     goes out. Pay in 3 (Dec 4, 2026): a schedule invoice
+//     (instalment 2 or 3) is matched FIRST, by the Price metadata
+//     the schedule wrote — it marks the payment_plans row + the
+//     arrangement paid, and the normal invoice path is skipped
+//     for it.
+//   * customer.subscription.updated / .deleted (Dec 4, 2026, trial
+//     build) — syncs the Stripe subscription status into the
+//     subscriptions row + the professional / student profile.
+//     A cancellation drops the account to the FREE LISTING
+//     (published, visible with name/role/languages/service area
+//     only) — is_published is NEVER flipped false. A trial
+//     cancellation also sends the "trial cancelled — you will not
+//     be charged" email, once.
+//   * invoice.payment_failed (Dec 4, 2026, trial build) — when the
+//     failed invoice belongs to a professional subscription (a
+//     subscriptions row matches the Stripe subscription id), the
+//     row + profile go to 'past_due' and the update-card email
+//     goes out. A failed Pay-in-3 instalment invoice has no
+//     subscriptions row and is ignored here — it never flips a
+//     professional's status.
+//   * customer.subscription.trial_will_end (Dec 4, 2026, trial
+//     build) — safety-net reminder 3 days before the trial ends
+//     (the daily cron sends the exact day-21 / day-28 wordings;
+//     this fires only if the cron has not run). Same sentence
+//     shape, honest day count.
 //   * Everything else: acknowledged, ignored.
 //
 // The database writes live in src/lib/webhookRecords.ts so they can
@@ -81,10 +106,21 @@ import {
 import {
   recordCheckoutCompleted,
   recordInvoicePaid,
+  recordSubscriptionPaymentFailed,
+  recordSubscriptionUpdated,
   type AdminClient,
 } from "@/lib/webhookRecords";
 import { sendBundleSelectionEmail } from "@/lib/bundleSelectionEmail";
 import { sendInvoicePaidEmail } from "@/lib/invoiceEmails";
+import {
+  sendTrialCancelledEmail,
+  sendTrialEndedChargedEmail,
+  sendTrialPaymentFailedEmail,
+  sendTrialReminderEmail,
+  sendTrialStartedEmail,
+  type TrialEmailAccount,
+} from "@/lib/trialEmails";
+import { trialDaysRemaining, trialPriceForKey } from "@/lib/trial";
 import { fulfillStorefrontCheckout } from "@/lib/storefrontCheckout";
 import {
   maybeSchedulePayIn3,
@@ -101,6 +137,44 @@ function getServiceClient() {
   return createClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+}
+
+/** Read the account a trial email goes to — email + language +
+ *  first name + role, from the database only. Null when the
+ *  account cannot be read: the caller reports it and sends
+ *  nothing to a guessed address. */
+async function readTrialAccount(
+  admin: ReturnType<typeof getServiceClient>,
+  accountId: string
+): Promise<(TrialEmailAccount & { role: string }) | null> {
+  if (!admin || !accountId) return null;
+  try {
+    const { data } = await admin
+      .from("accounts")
+      .select("id, email, full_name, preferred_language, role")
+      .eq("id", accountId)
+      .maybeSingle();
+    const row = (data ?? null) as {
+      id?: unknown;
+      email?: unknown;
+      full_name?: unknown;
+      preferred_language?: unknown;
+      role?: unknown;
+    } | null;
+    if (!row || typeof row.email !== "string" || !row.email) return null;
+    return {
+      id: typeof row.id === "string" ? row.id : accountId,
+      email: row.email,
+      full_name: typeof row.full_name === "string" ? row.full_name : null,
+      preferred_language:
+        typeof row.preferred_language === "string"
+          ? row.preferred_language
+          : null,
+      role: typeof row.role === "string" ? row.role : "",
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function POST(req: Request) {
@@ -303,11 +377,69 @@ export async function POST(req: Request) {
     //    translation order, DIY unlock, subscription record.
     //    See src/lib/webhookRecords.ts. When Supabase is not
     //    configured the helper records a warning and writes nothing.
+    //
+    // 30-DAY FREE TRIAL (Dec 4, 2026): a trial checkout carries
+    // metadata trial:"true". The trial end is read here from the
+    // retrieved Stripe subscription (never from the client) and
+    // passed in, so the record is 'trialing' with
+    // current_period_end = the real trial end. When the retrieve
+    // fails, the record falls back to signup + 30 days and warns
+    // (customer.subscription.updated corrects it later).
+    let trialEnd: number | null = null;
+    if (meta.trial === "true" && session.subscription) {
+      try {
+        const sub = await stripe.subscriptions.retrieve(session.subscription);
+        if (typeof sub.trial_end === "number" && sub.trial_end > 0) {
+          trialEnd = sub.trial_end;
+        }
+      } catch (err) {
+        warnings.push(
+          `Trial end could not be read from Stripe for subscription ${session.subscription}: ${err instanceof Error ? err.message : "unknown error"}. The trial is recorded as ending 30 days from signup.`
+        );
+      }
+    }
     const recorded = await recordCheckoutCompleted(
       admin as unknown as AdminClient | null,
-      session
+      { ...session, trialEnd }
     );
     warnings.push(...recorded.warnings);
+    // Trial started (Dec 4, 2026): the confirmation email goes out
+    // ONLY when a NEW trial row was recorded — never on a replayed
+    // event. It carries the exact card notice ("Your card is saved
+    // now. You pay nothing for 30 days...") and the trial end date.
+    if (recorded.trialStarted && recorded.trialPriceKey && meta.account_id) {
+      const trialAccount = await readTrialAccount(admin, meta.account_id);
+      const trialPrice = trialPriceForKey(recorded.trialPriceKey);
+      if (!trialAccount) {
+        warnings.push(
+          "Trial-started email not sent: the account could not be read. Nothing was sent to a guessed address."
+        );
+      } else if (!trialPrice) {
+        warnings.push(
+          `Trial-started email not sent: locked price ${recorded.trialPriceKey} is not in the price map.`
+        );
+      } else {
+        try {
+          const email = await sendTrialStartedEmail({
+            account: trialAccount,
+            role: trialAccount.role,
+            planLabel: trialPrice.label,
+            amountCents: trialPrice.amountCents,
+            trialEndsAt: recorded.trialEndsAtIso ?? "",
+            cardLast4: null,
+          });
+          warnings.push(
+            email.sent
+              ? "Trial-started confirmation email sent to the professional."
+              : `Trial-started email not sent: ${email.reason}`
+          );
+        } catch (err) {
+          warnings.push(
+            `Trial-started email could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+          );
+        }
+      }
+    }
     // Pay in 3 (Dec 4, 2026): after the first instalment is
     // recorded, schedule instalments 2–3 on the days the client
     // picked (a Stripe Subscription Schedule on the saved card,
@@ -420,7 +552,11 @@ export async function POST(req: Request) {
   }
 
   if (event.type === "invoice.paid") {
-    const invoice = event.data.object as { id: string; subscription?: string | null };
+    const invoice = event.data.object as {
+      id: string;
+      subscription?: string | null;
+      period_end?: number | null;
+    };
     // Pay in 3 (Dec 4, 2026): a schedule invoice (instalment 2 or
     // 3) is matched FIRST, by the Price metadata the schedule
     // wrote. If it matched, the normal recordInvoicePaid is
@@ -457,6 +593,41 @@ export async function POST(req: Request) {
       invoice
     );
     warnings.push(...recorded.warnings);
+    // Trial ended + first payment succeeded (Dec 4, 2026): the
+    // subscription flipped from 'trialing' to 'active'. The
+    // "trial ended — subscription active" email goes out once.
+    if (recorded.trialActivated && recorded.trialAccountId && recorded.trialPriceKey) {
+      const trialAccount = await readTrialAccount(admin, recorded.trialAccountId);
+      const trialPrice = trialPriceForKey(recorded.trialPriceKey);
+      if (!trialAccount) {
+        warnings.push(
+          "Trial-ended email not sent: the account could not be read. Nothing was sent to a guessed address."
+        );
+      } else if (!trialPrice) {
+        warnings.push(
+          `Trial-ended email not sent: locked price ${recorded.trialPriceKey} is not in the price map.`
+        );
+      } else {
+        try {
+          const email = await sendTrialEndedChargedEmail({
+            account: trialAccount,
+            role: trialAccount.role,
+            planLabel: trialPrice.label,
+            amountCents: trialPrice.amountCents,
+            cardLast4: null,
+          });
+          warnings.push(
+            email.sent
+              ? "Trial-ended confirmation email sent to the professional (first payment succeeded, subscription active)."
+              : `Trial-ended email not sent: ${email.reason}`
+          );
+        } catch (err) {
+          warnings.push(
+            `Trial-ended email could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+          );
+        }
+      }
+    }
     // WhatsApp payment receipt for a paid invoice (Stream 1) —
     // same best-effort rule as above. The amount is the platform's
     // own invoices row (service + USCIS fees), looked up by the
@@ -526,6 +697,195 @@ export async function POST(req: Request) {
           `WhatsApp payment update could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
         );
       }
+    }
+    return NextResponse.json({ received: true, event: event.type, warnings });
+  }
+
+  if (
+    event.type === "customer.subscription.updated" ||
+    event.type === "customer.subscription.deleted"
+  ) {
+    const sub = event.data.object as {
+      id: string;
+      status: string;
+      current_period_end?: number | null;
+      customer?: string | null;
+    };
+    const synced = await recordSubscriptionUpdated(
+      admin as unknown as AdminClient | null,
+      {
+        id: sub.id,
+        status: sub.status,
+        current_period_end:
+          typeof sub.current_period_end === "number" ? sub.current_period_end : null,
+        customer: typeof sub.customer === "string" ? sub.customer : null,
+      }
+    );
+    warnings.push(...synced.warnings);
+    // Trial cancelled (Dec 4, 2026): the subscription was trialing
+    // and is now canceled — the professional is on the free listing
+    // and will not be charged. One email, once.
+    if (synced.matched && synced.status === "canceled" && synced.wasTrialing && synced.accountId && synced.priceKey) {
+      const trialAccount = await readTrialAccount(admin, synced.accountId);
+      const trialPrice = trialPriceForKey(synced.priceKey);
+      if (!trialAccount) {
+        warnings.push(
+          "Trial-cancelled email not sent: the account could not be read. Nothing was sent to a guessed address."
+        );
+      } else if (!trialPrice) {
+        warnings.push(
+          `Trial-cancelled email not sent: locked price ${synced.priceKey} is not in the price map.`
+        );
+      } else {
+        try {
+          const email = await sendTrialCancelledEmail({
+            account: trialAccount,
+            role: trialAccount.role,
+            planLabel: trialPrice.label,
+            amountCents: trialPrice.amountCents,
+            trialEndsAt: "",
+            cardLast4: null,
+          });
+          warnings.push(
+            email.sent
+              ? "Trial-cancelled email sent to the professional (no charge, free listing)."
+              : `Trial-cancelled email not sent: ${email.reason}`
+          );
+        } catch (err) {
+          warnings.push(
+            `Trial-cancelled email could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+          );
+        }
+      }
+    }
+    return NextResponse.json({ received: true, event: event.type, warnings });
+  }
+
+  if (event.type === "invoice.payment_failed") {
+    const invoice = event.data.object as {
+      id: string;
+      subscription?: string | null;
+    };
+    const failed = await recordSubscriptionPaymentFailed(
+      admin as unknown as AdminClient | null,
+      invoice
+    );
+    warnings.push(...failed.warnings);
+    // The card could not be charged (trial end or renewal) — the
+    // account drops to the free listing and the professional is
+    // told to update the card. One email, once per matched
+    // subscription.
+    if (failed.matched && failed.accountId && failed.priceKey) {
+      const trialAccount = await readTrialAccount(admin, failed.accountId);
+      const trialPrice = trialPriceForKey(failed.priceKey);
+      if (!trialAccount) {
+        warnings.push(
+          "Payment-failed email not sent: the account could not be read. Nothing was sent to a guessed address."
+        );
+      } else if (!trialPrice) {
+        warnings.push(
+          `Payment-failed email not sent: locked price ${failed.priceKey} is not in the price map.`
+        );
+      } else {
+        try {
+          const email = await sendTrialPaymentFailedEmail({
+            account: trialAccount,
+            role: trialAccount.role,
+            planLabel: trialPrice.label,
+            amountCents: trialPrice.amountCents,
+          });
+          warnings.push(
+            email.sent
+              ? "Payment-failed email sent to the professional (update the card to keep the subscription)."
+              : `Payment-failed email not sent: ${email.reason}`
+          );
+        } catch (err) {
+          warnings.push(
+            `Payment-failed email could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+          );
+        }
+      }
+    }
+    return NextResponse.json({ received: true, event: event.type, warnings });
+  }
+
+  if (event.type === "customer.subscription.trial_will_end") {
+    const sub = event.data.object as {
+      id: string;
+      trial_end?: number | null;
+      customer?: string | null;
+    };
+    // Safety-net reminder, 3 days before the trial ends (the daily
+    // cron sends the exact day-21 / day-28 wordings; this fires
+    // only if the cron has not run). Same sentence shape, honest
+    // day count. Stripe sends this event once per trial.
+    const daysLeft =
+      typeof sub.trial_end === "number"
+        ? trialDaysRemaining(new Date(sub.trial_end * 1000).toISOString())
+        : 0;
+    if (daysLeft > 0 && admin) {
+      let accountId: string | null = null;
+      let priceKey: string | null = null;
+      try {
+        const { data } = await admin
+          .from("subscriptions")
+          .select("account_id, price_key")
+          .eq("stripe_subscription_id", sub.id)
+          .maybeSingle();
+        const row = (data ?? null) as {
+          account_id?: unknown;
+          price_key?: unknown;
+        } | null;
+        accountId = typeof row?.account_id === "string" ? row.account_id : null;
+        priceKey = typeof row?.price_key === "string" ? row.price_key : null;
+      } catch {
+        accountId = null;
+        priceKey = null;
+      }
+      if (accountId && priceKey) {
+        const trialAccount = await readTrialAccount(admin, accountId);
+        const trialPrice = trialPriceForKey(priceKey);
+        if (!trialAccount) {
+          warnings.push(
+            "Trial-ending reminder not sent: the account could not be read. Nothing was sent to a guessed address."
+          );
+        } else if (!trialPrice) {
+          warnings.push(
+            `Trial-ending reminder not sent: locked price ${priceKey} is not in the price map.`
+          );
+        } else {
+          try {
+            const email = await sendTrialReminderEmail({
+              account: trialAccount,
+              role: trialAccount.role,
+              daysLeft,
+              planLabel: trialPrice.label,
+              amountCents: trialPrice.amountCents,
+              trialEndsAt:
+                typeof sub.trial_end === "number"
+                  ? new Date(sub.trial_end * 1000).toISOString()
+                  : "",
+            });
+            warnings.push(
+              email.sent
+                ? `Trial-ending reminder sent to the professional (${daysLeft} days left).`
+                : `Trial-ending reminder not sent: ${email.reason}`
+            );
+          } catch (err) {
+            warnings.push(
+              `Trial-ending reminder could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+            );
+          }
+        }
+      } else {
+        warnings.push(
+          `Trial-ending reminder not sent: subscription ${sub.id} has no subscriptions row.`
+        );
+      }
+    } else if (daysLeft <= 0) {
+      warnings.push(
+        "trial_will_end arrived with no days left — no reminder was sent."
+      );
     }
     return NextResponse.json({ received: true, event: event.type, warnings });
   }

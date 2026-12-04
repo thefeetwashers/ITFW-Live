@@ -18,6 +18,8 @@ import {
 } from "@/lib/proDiscovery";
 import { GOOGLE_SETUP_NOT_DONE_NOTE } from "@/lib/googleIntegrations";
 import { REFERRAL_REWARD_LABEL } from "@/lib/referrals";
+import { TRIAL_CARD_NOTICE } from "@/lib/trial";
+import { getLockedPriceByKey } from "@/lib/stripePrices";
 
 export const metadata: Metadata = {
   title: PUBLIC_PAGE_META["/for-professionals"].title,
@@ -92,6 +94,47 @@ export default function ForProfessionalsPage() {
           </ul>
         </section>
 
+        <section aria-labelledby="trial-heading" className="mt-6">
+          <h2 id="trial-heading" className="text-base font-semibold">
+            Try it free for 30 days
+          </h2>
+          <p className="mt-1 text-sm text-slate-700">
+            Every new professional subscription starts with a 30-day free
+            trial — one trial per professional account, ever. Registration
+            is free; the trial unlocks the Back Office and your public
+            listing for 30 days.
+          </p>
+          <ul className="mt-2 space-y-2">
+            {prices.map((p) => (
+              <li
+                key={p.role}
+                className="rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-sm"
+              >
+                <span className="font-medium">{p.role}: </span>
+                {formatFlatPrice(p.price)} after your 30-day free trial — $0
+                today.
+              </li>
+            ))}
+            <li className="rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-sm">
+              <span className="font-medium">Employer: </span>
+              {formatFlatPrice(getLockedPriceByKey("subscription_employer"))}{" "}
+              after your 30-day free trial — $0 today.
+            </li>
+          </ul>
+          <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+            {TRIAL_CARD_NOTICE}
+          </p>
+          <p className="mt-2 text-sm text-slate-600">
+            Cancel anytime during the trial and you will not be charged. If
+            you cancel, or if the trial ends without payment, your name,
+            role, languages and service area stay visible in the directory
+            as a free listing (with your verified badge, if verified) —
+            nothing else — until you subscribe again. We remind you on day
+            21 and day 28: &ldquo;Your free trial ends in 9 days / 2 days.
+            Cancel anytime before then and you will not be charged.&rdquo;
+          </p>
+        </section>
+
         <section aria-labelledby="verification-heading" className="mt-6">
           <h2 id="verification-heading" className="text-base font-semibold">
             How verification works
@@ -111,7 +154,10 @@ export default function ForProfessionalsPage() {
           </ol>
           <p className="mt-2 text-sm text-slate-600">
             No one is listed until they are verified, published, and on an
-            active subscription. Unverified profiles are never shown.
+            active subscription or a 30-day free trial. A professional
+            whose trial or subscription ends keeps only a free listing —
+            name, role, languages and service area — until they subscribe
+            again. Unverified profiles are never shown.
           </p>
         </section>
 

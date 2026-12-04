@@ -34,6 +34,8 @@ import {
   followUpStatus,
 } from "@/lib/leadScoring";
 import { resolveQuotedFee } from "@/lib/lifecycle";
+import { isFounderExempt } from "@/lib/founderExemption";
+import { listingTierForStatus } from "@/lib/trial";
 import {
   checkRateLimit,
   PUBLIC_INTAKE_LIMIT,
@@ -49,6 +51,41 @@ import {
 } from "@/lib/founder";
 
 export const runtime = "nodejs";
+
+/** FREE LISTING (Dec 4, 2026, founder approved): a free-listed
+ *  professional takes no new leads — no new paying clients, no
+ *  messaging, until they subscribe again. The founder is exempt
+ *  (her row is active by exemption, never a free listing). A
+ *  professional with no published profile counts as not taking
+ *  leads either. */
+async function isNotTakingLeads(
+  admin: SupabaseClient,
+  accountId: string
+): Promise<boolean> {
+  if (isFounderExempt(accountId)) return false;
+  const { data } = await admin
+    .from("professional_profiles")
+    .select("subscription_status, is_published")
+    .eq("account_id", accountId)
+    .maybeSingle();
+  const row = (data ?? {}) as {
+    subscription_status?: unknown;
+    is_published?: unknown;
+  };
+  return (
+    listingTierForStatus({
+      isPublished: row.is_published === true,
+      subscriptionStatus:
+        typeof row.subscription_status === "string"
+          ? row.subscription_status
+          : "none",
+      isVerifiedOrPreparer: true,
+    }) !== "full"
+  );
+}
+
+const FREE_LISTING_LEAD_ERROR =
+  "This professional is on the free listing and is not taking new clients until they subscribe again.";
 
 function serviceClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -97,6 +134,9 @@ async function resolvePreparer(
     if (error) return { ok: false, error: "Could not look up the professional. Try again." };
     const row = data as { account_id: string } | null;
     if (!row) return { ok: false, error: `No professional profile with slug "${providerSlug}".` };
+    if (await isNotTakingLeads(admin, row.account_id)) {
+      return { ok: false, error: FREE_LISTING_LEAD_ERROR };
+    }
     return { ok: true, preparerId: row.account_id, referrerAccountId: null };
   }
   if (referralCode) {
@@ -111,6 +151,9 @@ async function resolvePreparer(
     }
     const profile = (profiles as { account_id: string }[] | null)?.[0];
     if (profile) {
+      if (await isNotTakingLeads(admin, profile.account_id)) {
+        return { ok: false, error: FREE_LISTING_LEAD_ERROR };
+      }
       return { ok: true, preparerId: profile.account_id, referrerAccountId: profile.account_id };
     }
     // 2. A client's account-level code: the referrer stays the client,
@@ -143,6 +186,9 @@ async function resolvePreparer(
         error:
           "The referrer has no case with an assigned provider yet, so this lead cannot be routed. Ask the referrer for their professional's link.",
       };
+    }
+    if (await isNotTakingLeads(admin, latest.assigned_provider_id)) {
+      return { ok: false, error: FREE_LISTING_LEAD_ERROR };
     }
     return {
       ok: true,

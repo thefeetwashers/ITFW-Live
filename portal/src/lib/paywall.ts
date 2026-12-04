@@ -218,10 +218,15 @@ function denied(
 }
 
 /**
- * Pure paid-access decision. Only 'active' subscriptions and paid
- * invoices unlock. 'trialing', 'past_due', 'canceled', 'unpaid' and
- * 'none' never unlock. A subscription whose current_period_end is in
- * the past does not unlock.
+ * Pure paid-access decision. Only 'active' subscriptions, a
+ * 'trialing' subscription whose trial end is still in the future
+ * (30-day free trial, Dec 4, 2026), and paid invoices unlock.
+ * 'past_due', 'canceled', 'unpaid' and 'none' never unlock. A
+ * subscription whose current_period_end is in the past does not
+ * unlock — for a trial, current_period_end IS the trial end, so
+ * an expired trial denies even if the status row still says
+ * 'trialing' (the webhook may lag): the period check is the
+ * safety net.
  */
 export function decidePaidAccess(
   evidence: PaidAccessEvidence,
@@ -271,25 +276,36 @@ export function decidePaidAccess(
     };
   }
 
-  // Active professional subscription (preparer / attorney / nonprofit).
-  // Law students have no professional_profiles row, so this branch
-  // never fires for them — the subscription-record branch below
-  // covers them via student_profiles.subscription_status.
-  if (evidence.professionalSubscriptionStatus === "active") {
+  // Active professional subscription (preparer / attorney / nonprofit)
+  // — or a 30-day free trial still inside its trial end (Dec 4,
+  // 2026). Law students have no professional_profiles row, so this
+  // branch never fires for them — the subscription-record branch
+  // below covers them via student_profiles.subscription_status.
+  if (
+    evidence.professionalSubscriptionStatus === "active" ||
+    evidence.professionalSubscriptionStatus === "trialing"
+  ) {
     const end = evidence.subscriptionCurrentPeriodEnd
       ? Date.parse(evidence.subscriptionCurrentPeriodEnd)
       : NaN;
     if (!Number.isNaN(end) && end < Date.now()) {
       return denied(
         role,
-        "Your subscription ended on " +
-          new Date(end).toLocaleDateString("en-US") +
-          ". Renew it to unlock this content."
+        evidence.professionalSubscriptionStatus === "trialing"
+          ? "Your 30-day free trial ended on " +
+              new Date(end).toLocaleDateString("en-US") +
+              ". Subscribe at the locked monthly price to unlock this content."
+          : "Your subscription ended on " +
+              new Date(end).toLocaleDateString("en-US") +
+              ". Renew it to unlock this content."
       );
     }
     return {
       allowed: true,
-      reason: "Active subscription on file.",
+      reason:
+        evidence.professionalSubscriptionStatus === "trialing"
+          ? "30-day free trial on file."
+          : "Active subscription on file.",
       unlockPriceKey: null,
       unlockLabel: null,
       role,
@@ -300,9 +316,13 @@ export function decidePaidAccess(
   // Student, or any payer whose checkout carried no case and
   // therefore no invoices row. The webhook writes this row from a
   // verified Stripe event only; a client claim never creates it.
+  // A 'trialing' row unlocks the same way while its trial end is
+  // still in the future (Dec 4, 2026).
   if (
     evidence.subscriptionStatus === "active" ||
-    evidence.studentSubscriptionStatus === "active"
+    evidence.subscriptionStatus === "trialing" ||
+    evidence.studentSubscriptionStatus === "active" ||
+    evidence.studentSubscriptionStatus === "trialing"
   ) {
     const end = evidence.subscriptionCurrentPeriodEnd
       ? Date.parse(evidence.subscriptionCurrentPeriodEnd)
@@ -310,14 +330,23 @@ export function decidePaidAccess(
     if (!Number.isNaN(end) && end < Date.now()) {
       return denied(
         role,
-        "Your subscription ended on " +
-          new Date(end).toLocaleDateString("en-US") +
-          ". Renew it to unlock this content."
+        evidence.subscriptionStatus === "trialing" ||
+          evidence.studentSubscriptionStatus === "trialing"
+          ? "Your 30-day free trial ended on " +
+              new Date(end).toLocaleDateString("en-US") +
+              ". Subscribe at the locked monthly price to unlock this content."
+          : "Your subscription ended on " +
+              new Date(end).toLocaleDateString("en-US") +
+              ". Renew it to unlock this content."
       );
     }
     return {
       allowed: true,
-      reason: "Active subscription on file.",
+      reason:
+        evidence.subscriptionStatus === "trialing" ||
+        evidence.studentSubscriptionStatus === "trialing"
+          ? "30-day free trial on file."
+          : "Active subscription on file.",
       unlockPriceKey: null,
       unlockLabel: null,
       role,
@@ -433,13 +462,17 @@ export async function getPaidAccessForAccount(
   // row per paid Stripe subscription. A missing table (migration
   // not run yet) returns an error here, treated as "no rows" —
   // access stays denied until 0037 is live, never granted.
+  // 30-DAY FREE TRIAL (Dec 4, 2026): a 'trialing' row counts here
+  // too — the reader used to query status = 'active' only, which
+  // made a trialing member/student invisible to the paywall.
   let subscriptionStatus: string | null = null;
   try {
     const { data: subRows, error: subError } = await admin
       .from("subscriptions")
       .select("status, current_period_end")
       .eq("account_id", accountId)
-      .eq("status", "active")
+      .in("status", ["active", "trialing"])
+      .order("paid_at", { ascending: false })
       .limit(1);
     if (!subError && Array.isArray(subRows) && subRows.length > 0) {
       const s = subRows[0] as {

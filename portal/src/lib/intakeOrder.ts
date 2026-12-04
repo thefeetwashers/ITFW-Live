@@ -60,6 +60,8 @@ import { spouseMedicalExtraItems } from "./spouseMedicalFlag";
 import { qualifierSummaryFromRow } from "./qualifierResults";
 import type { LanguageCode } from "./i18n";
 import { FOUNDER_SLUG } from "./founder";
+import { isFounderExempt } from "./founderExemption";
+import { listingTierForStatus } from "./trial";
 import type { OwnPriceMap } from "./professionalPricing";
 
 const UUID_RE =
@@ -264,7 +266,7 @@ export async function createIntakeOrder(
   // (1) Provider by slug in professional_profiles.
   const { data: profile, error: profileError } = await admin
     .from("professional_profiles")
-    .select("id, account_id, role, slug, is_published")
+    .select("id, account_id, role, slug, is_published, subscription_status")
     .eq("slug", providerSlug)
     .maybeSingle();
   if (profileError) {
@@ -280,6 +282,7 @@ export async function createIntakeOrder(
     role: "preparer" | "attorney" | "nonprofit";
     slug: string;
     is_published: boolean;
+    subscription_status?: unknown;
   } | null;
   if (!provider) {
     return {
@@ -287,6 +290,29 @@ export async function createIntakeOrder(
       status: 404,
       error: `No professional profile with slug "${providerSlug}". Nothing was created.`,
     };
+  }
+  // FREE LISTING (Dec 4, 2026, founder approved): a free-listed
+  // professional takes no new cases — no case acceptance, no
+  // intake order — until they subscribe again. Refused BEFORE any
+  // client, case or order row is created. The founder is exempt
+  // (active by exemption, never a free listing).
+  if (!isFounderExempt(provider.account_id)) {
+    const tier = listingTierForStatus({
+      isPublished: provider.is_published === true,
+      subscriptionStatus:
+        typeof provider.subscription_status === "string"
+          ? provider.subscription_status
+          : "none",
+      isVerifiedOrPreparer: true,
+    });
+    if (tier !== "full") {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "This professional is on the free listing and is not taking new cases until they subscribe again. Nothing was created.",
+      };
+    }
   }
 
   // (2) Find-or-create the CLIENT via Supabase Auth + public.accounts.

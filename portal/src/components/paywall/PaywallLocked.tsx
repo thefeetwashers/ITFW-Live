@@ -9,6 +9,7 @@
 
 import CheckoutButton from "@/components/CheckoutButton";
 import { unlockPrice } from "@/lib/paywall";
+import { TRIAL_CARD_NOTICE, TRIAL_PRICE_KEYS } from "@/lib/trial";
 
 export default function PaywallLocked({
   surfaceLabel,
@@ -26,6 +27,13 @@ export default function PaywallLocked({
   caseId?: string;
 }) {
   const price = unlockPrice(unlockPriceKey);
+  // 30-day free trial (Dec 4, 2026, founder approved): offered
+  // above the paid button when the unlock price is a professional
+  // subscription price. One trial per professional account, ever —
+  // the server (/api/checkout) refuses a repeat trial with 409.
+  const isTrialPrice =
+    unlockPriceKey !== null &&
+    (TRIAL_PRICE_KEYS as readonly string[]).includes(unlockPriceKey);
   return (
     <section
       aria-labelledby="paywall-heading"
@@ -51,6 +59,29 @@ export default function PaywallLocked({
             payment. Your subscription or purchase is recorded in our
             database, and access unlocks once Stripe confirms the payment.
           </p>
+          {isTrialPrice && (
+            <>
+              <div className="mt-3">
+                <CheckoutButton
+                  priceId={price.priceId}
+                  plan="full"
+                  email={email}
+                  accountId={accountId}
+                  caseId={caseId}
+                  trial
+                  label={`Start 30-day free trial — then $${(price.amountCents / 100).toFixed(2)} / month`}
+                />
+              </div>
+              <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                {TRIAL_CARD_NOTICE}
+              </p>
+              <p className="mt-2 text-xs text-slate-500">
+                Or pay in full now, below. The trial is one per professional
+                account, ever — if you already used a trial, the trial
+                button will tell you and the paid button below still works.
+              </p>
+            </>
+          )}
           <div className="mt-3">
             <CheckoutButton
               priceId={price.priceId}

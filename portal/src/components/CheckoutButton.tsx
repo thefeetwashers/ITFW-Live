@@ -19,6 +19,7 @@ export default function CheckoutButton({
   accountId,
   caseId,
   formCode,
+  trial,
   label,
   disabled,
 }: {
@@ -32,6 +33,10 @@ export default function CheckoutButton({
    *  /api/checkout can refuse a second charge when the unlock is
    *  already paid ("Already paid" — 409, nothing charged). */
   formCode?: string;
+  /** 30-day free trial (Dec 4, 2026): start the professional
+   *  subscription with trial_period_days = 30 and the card saved at
+   *  checkout. One trial per account ever — enforced server-side. */
+  trial?: boolean;
   label: string;
   disabled?: boolean;
 }) {
@@ -46,7 +51,7 @@ export default function CheckoutButton({
       const res = await fetch(apiUrl("/api/checkout"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ priceId, items, plan, email, accountId, caseId, formCode }),
+        body: JSON.stringify({ priceId, items, plan, email, accountId, caseId, formCode, trial: trial === true }),
       });
       const data = (await res.json()) as { url?: string; error?: string; note?: string };
       if (!res.ok || !data.url) {

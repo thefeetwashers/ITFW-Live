@@ -74,6 +74,13 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getStripe } from "./stripeClient";
 import { isFounderExempt } from "./founderExemption";
 import {
+  checkTrialEligibility,
+  isTrialPriceKey,
+  TRIAL_CARD_NOTICE,
+  TRIAL_DAYS,
+  type TrialEligibilityRow,
+} from "./trial";
+import {
   getLockedPriceById,
   getLockedPriceByKey,
   type LockedStripePrice,
@@ -119,6 +126,12 @@ export interface CreateCheckoutSessionInput {
   customItems?: CheckoutSessionCustomItem[];
   plan?: string;
   formCode?: string;
+  /** 30-day free trial (Dec 4, 2026, founder approved): start the
+   *  professional subscription with trial_period_days = 30 and the
+   *  card saved at checkout. Only for a single locked professional
+   *  subscription Price; one trial per account ever (checked
+   *  server-side before the session is created). */
+  trial?: boolean;
   successPath?: string;
   cancelPath?: string;
   /** Base URL for success/cancel URLs. Default: the existing
@@ -154,6 +167,8 @@ export interface CheckoutSessionSuccess {
   remainingInstalments?: { label: string; amountCents: number; dueDate: string }[];
   note: string;
   warnings: string[];
+  /** True when this session starts a 30-day free trial. */
+  trial?: boolean;
   /** True when the installments_3 payment_plans insert was skipped
    *  because the order already recorded the plan row. */
   paymentPlanSkipped: boolean;
@@ -168,6 +183,9 @@ export interface CheckoutSessionFailure {
   founderExempt?: boolean;
   alreadyPaid?: boolean;
   unlockedBy?: string | null;
+  /** True when the trial was refused because this account already
+   *  used its one free trial (or already has a subscription). */
+  trialAlreadyUsed?: boolean;
 }
 
 export type CreateCheckoutSessionResult =
@@ -317,6 +335,133 @@ export async function createCheckoutSession(
     };
   }
 
+  // --- 30-DAY FREE TRIAL (Dec 4, 2026, founder approved) --------------
+  // One trial per professional account, ever, with the card saved at
+  // checkout (Stripe subscription trial — the card is charged
+  // automatically at day 30 unless the professional cancels). The
+  // checks below run BEFORE any Stripe session is created:
+  //   * trial only for a single locked professional subscription
+  //     Price (Preparer / Attorney / DOJ / Law Student / Employer);
+  //   * founder accounts never trial (exempt, never charged);
+  //   * the account must exist, its email must match the account on
+  //     file, and its role must match the price's role — a trial is
+  //     tied to the account that registered it, never to a
+  //     client-supplied id alone;
+  //   * any prior subscriptions row with a trial price key (any
+  //     status) or a trialing/active profile refuses with 409 — one
+  //     trial per account, ever.
+  // The check needs the account store: without it the trial cannot
+  // start (fail closed — a trial with no one-trial check could be
+  // repeated). No card data is read, stored or logged here.
+  const trialRequested = input.trial === true;
+  if (trialRequested) {
+    if (!single || prices.length !== 1 || !isTrialPriceKey(single.key)) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "The 30-day free trial applies to one professional subscription at a time (Preparer $49/mo, Attorney $99/mo, DOJ $24.50/$49.50/mo, Law Student $35/mo, Employer $49/mo). Nothing was created and nothing was charged.",
+      };
+    }
+    if (isFounderExempt(accountId || null, email || null)) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "Founder — exempt from the subscription fee. No trial is needed and none is started.",
+        founderExempt: true,
+      };
+    }
+    if (!accountId) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "A 30-day free trial needs the account it belongs to. Register first, then start the trial from your account. Nothing was created and nothing was charged.",
+      };
+    }
+    const trialAdmin = input.admin ?? getServiceClient();
+    if (!trialAdmin) {
+      return {
+        ok: false,
+        status: 501,
+        error:
+          "The 30-day free trial needs the account store connected — it is not set, so the one-trial check cannot run. Nothing was created and nothing was charged.",
+      };
+    }
+    let accountEmail: string | null = null;
+    let accountRole: string | null = null;
+    let profileStatus: string | null = null;
+    let priorSubscriptions: TrialEligibilityRow[] = [];
+    try {
+      const { data: accountRow } = await trialAdmin
+        .from("accounts")
+        .select("email, role")
+        .eq("id", accountId)
+        .maybeSingle();
+      const account = (accountRow ?? {}) as Record<string, unknown>;
+      accountEmail = typeof account.email === "string" ? account.email : null;
+      accountRole = typeof account.role === "string" ? account.role : null;
+      const { data: subRows } = await trialAdmin
+        .from("subscriptions")
+        .select("price_key, status")
+        .eq("account_id", accountId)
+        .limit(50);
+      priorSubscriptions = (Array.isArray(subRows) ? subRows : []).map(
+        (r) => {
+          const rec = r as Record<string, unknown>;
+          return {
+            price_key: typeof rec.price_key === "string" ? rec.price_key : "",
+            status: typeof rec.status === "string" ? rec.status : "",
+          };
+        }
+      );
+      const { data: profileRow } = await trialAdmin
+        .from("professional_profiles")
+        .select("subscription_status")
+        .eq("account_id", accountId)
+        .maybeSingle();
+      const profile = (profileRow ?? {}) as Record<string, unknown>;
+      profileStatus =
+        typeof profile.subscription_status === "string"
+          ? profile.subscription_status
+          : null;
+    } catch {
+      return {
+        ok: false,
+        status: 502,
+        error:
+          "The one-trial check could not be read — nothing was created and nothing was charged. Try again in a moment.",
+      };
+    }
+    if (!accountEmail && !accountRole) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "No account matches this trial request. Register first, then start the trial from your account. Nothing was created and nothing was charged.",
+      };
+    }
+    const eligibility = checkTrialEligibility({
+      accountId,
+      email,
+      priceKey: single.key,
+      priorSubscriptions,
+      accountEmail,
+      accountRole,
+      profileSubscriptionStatus: profileStatus,
+      founderExempt: false,
+    });
+    if (!eligibility.eligible) {
+      return {
+        ok: false,
+        status: eligibility.status,
+        error: eligibility.error,
+        trialAlreadyUsed: eligibility.status === 409,
+      };
+    }
+  }
+
   // --- Never charge twice for the same DIY unlock ------------------------
   if (
     single &&
@@ -422,6 +567,13 @@ export async function createCheckoutSession(
     plan: effectivePlan,
     total_cents: String(totalCents),
   };
+  // 30-day free trial: the webhook reads trial:"true" to record the
+  // subscription as 'trialing' (not 'active') with the Stripe trial
+  // end as current_period_end.
+  if (trialRequested) {
+    metadata.trial = "true";
+    metadata.trial_days = String(TRIAL_DAYS);
+  }
   // Professional pricing (Dec 4, 2026): the audit trail for a
   // session that charges the professional's own prices — which
   // items, at what amounts. The webhook + fulfillment re-derive
@@ -567,6 +719,11 @@ export async function createCheckoutSession(
     // Locked Prices ride as price IDs; a professional's own prices
     // ride beside them as inline price_data (the same shape the
     // Pay-in-3 branch already uses for Instalment 1).
+    // 30-day free trial: subscription_data.trial_period_days = 30
+    // (Stripe charges nothing at checkout) and
+    // payment_method_collection "always" (the card IS collected and
+    // saved — that is the point of the trial: it is charged
+    // automatically at day 30 unless the professional cancels).
     const session = await stripe.checkout.sessions.create({
       mode: isSubscription ? "subscription" : "payment",
       customer_email: email || undefined,
@@ -584,6 +741,12 @@ export async function createCheckoutSession(
           quantity: 1,
         })),
       ],
+      ...(trialRequested
+        ? {
+            subscription_data: { trial_period_days: TRIAL_DAYS },
+            payment_method_collection: "always" as const,
+          }
+        : {}),
       metadata,
       success_url: successUrl,
       cancel_url: cancelUrl,
@@ -591,8 +754,9 @@ export async function createCheckoutSession(
     // A null session.url is passed through as-is (the old
     // /api/checkout behaviour); the popup route treats null as
     // a 502 and never redirects to it.
-    const note =
-      isSubscription && single?.cycles
+    const note = trialRequested
+      ? `30-day free trial — $0 due today. ${TRIAL_CARD_NOTICE} After the trial, ${single?.label ?? "your subscription"} continues at the locked monthly price until you cancel. Your directory listing activates once verification is approved — a trial alone never lists an unverified professional.`
+      : isSubscription && single?.cycles
         ? `Monthly plan: $${(single.amountCents / 100).toFixed(2)}/mo for ${single.cycles} payments, total $${((single.totalCents ?? single.amountCents * single.cycles) / 100).toFixed(2)}${single.monthlyDriftCents ? ` — Standard monthly totals drift ${single.monthlyDriftCents > 0 ? "+" : ""}${single.monthlyDriftCents}c vs the $1,799 bundle total (founder's exact monthly amounts, not changed).` : ""} The ${single.cycles}-payment stop is applied by the webhook (Subscription Schedule, ${single.cycles} iterations) when checkout completes — until then the subscription would run forever by default.`
         : isSubscription
           ? "Recurring subscription — open-ended (no cycle stop). Cancel anytime."
@@ -616,6 +780,7 @@ export async function createCheckoutSession(
       warnings: [],
       paymentPlanSkipped: false,
       paymentPlanRecorded: false,
+      ...(trialRequested ? { trial: true as const } : {}),
     };
   } catch (err) {
     return {

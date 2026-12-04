@@ -81,6 +81,8 @@ import { sendEmail } from "@/lib/email";
 import { bookingPriceCents, type ConsultationMode, type TimePreference } from "@/lib/booking";
 import { resolveVideoMeeting } from "@/lib/expertTools";
 import { FOUNDER_ACCOUNT_ID, FOUNDER_BOOKING_NOTE } from "@/lib/founder";
+import { isFounderExempt } from "@/lib/founderExemption";
+import { listingTierForStatus } from "@/lib/trial";
 import {
   checkRateLimit,
   PUBLIC_INTAKE_LIMIT,
@@ -232,6 +234,40 @@ export async function POST(req: Request) {
   }
   const routedToFounder =
     callerId === null && rawPreparerId === null && rawProviderSlug === null;
+  // FREE LISTING (Dec 4, 2026, founder approved): a free-listed
+  // professional takes no bookings — no new paying clients, no
+  // booking, until they subscribe again. The founder is exempt
+  // (her row is active by exemption, never a free listing). A
+  // professional with no published profile is refused the same
+  // way: a booking needs a listed professional.
+  if (!isFounderExempt(preparerId)) {
+    const { data: profRow } = await admin
+      .from("professional_profiles")
+      .select("subscription_status, is_published")
+      .eq("account_id", preparerId)
+      .maybeSingle();
+    const prof = (profRow ?? {}) as {
+      subscription_status?: unknown;
+      is_published?: unknown;
+    };
+    const tier = listingTierForStatus({
+      isPublished: prof.is_published === true,
+      subscriptionStatus:
+        typeof prof.subscription_status === "string"
+          ? prof.subscription_status
+          : "none",
+      isVerifiedOrPreparer: true,
+    });
+    if (tier !== "full") {
+      return NextResponse.json(
+        {
+          error:
+            "This professional is on the free listing and is not taking new bookings until they subscribe again. Nothing was saved.",
+        },
+        { status: 400 }
+      );
+    }
+  }
   const requesterName = typeof body.requesterName === "string" ? body.requesterName.trim() : "";
   const mode = body.mode as string | undefined;
   const lengthMinutes = body.lengthMinutes as number | undefined;

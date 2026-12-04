@@ -63,6 +63,8 @@ import { writeAuditLog } from "@/lib/auditLog";
 import { resolveDiyCaller } from "@/lib/diy";
 import { APP_BASE_PATH } from "@/lib/apiPath";
 import { FOUNDER_SLUG } from "@/lib/founder";
+import { isFounderExempt } from "@/lib/founderExemption";
+import { listingTierForStatus } from "@/lib/trial";
 import {
   loadOwnFormPrices,
   sanitizeOwnPrices,
@@ -228,7 +230,7 @@ export async function POST(req: Request) {
   const slug = providerSlug || FOUNDER_SLUG;
   const { data: profile, error: profileError } = await admin
     .from("professional_profiles")
-    .select("id, account_id, slug, is_published")
+    .select("id, account_id, slug, is_published, subscription_status")
     .eq("slug", slug)
     .maybeSingle();
   if (profileError || !profile) {
@@ -242,6 +244,34 @@ export async function POST(req: Request) {
     );
   }
   const providerAccountId = (profile as { account_id: string }).account_id;
+  // FREE LISTING (Dec 4, 2026, founder approved): a free-listed
+  // professional sells nothing — no checkout session, no lead —
+  // until they subscribe again. Refused BEFORE any session or
+  // payment is created. The founder is exempt (active by
+  // exemption, never a free listing).
+  if (!isFounderExempt(providerAccountId)) {
+    const prof = profile as {
+      subscription_status?: unknown;
+      is_published?: unknown;
+    };
+    const tier = listingTierForStatus({
+      isPublished: prof.is_published === true,
+      subscriptionStatus:
+        typeof prof.subscription_status === "string"
+          ? prof.subscription_status
+          : "none",
+      isVerifiedOrPreparer: true,
+    });
+    if (tier !== "full") {
+      return NextResponse.json(
+        {
+          error:
+            "This professional is on the free listing and is not taking new orders until they subscribe again. Nothing was created and nothing was charged.",
+        },
+        { status: 400 }
+      );
+    }
+  }
 
   // (e2) Professional pricing (Dec 4, 2026): the provider's own
   // per-form prices, loaded server-side from

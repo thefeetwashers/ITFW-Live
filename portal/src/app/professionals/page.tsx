@@ -29,6 +29,7 @@ import {
   DIRECTORY_NOT_CONNECTED_NOTE,
   type DirectoryProfile,
 } from "@/lib/verifiedDirectory";
+import { FREE_LISTING_NOTICE } from "@/lib/trial";
 
 const LANG_CODES = LANGUAGES.map((l) => l.code);
 
@@ -41,10 +42,39 @@ type ViewRow = {
   role: string;
   bio: string | null;
   languages_spoken: LanguageCode[] | null;
+  service_area: unknown;
   accepting_new_clients: boolean | null;
   practice_areas: string[] | null;
   accreditation_level: DirectoryProfile["accreditationLevel"];
 };
+
+type TierRow = {
+  slug: string;
+  listing_tier: string | null;
+};
+
+/** Service area, as the storefront shows it (same shape as the
+ *  storefront's serviceAreaText — the view's service_area jsonb:
+ *  { label } or { states } or a plain string). */
+function serviceAreaText(area: unknown): string | null {
+  if (!area) return null;
+  if (Array.isArray(area)) {
+    const parts = area.filter((x): x is string => typeof x === "string" && x.trim() !== "");
+    return parts.length > 0 ? parts.join(", ") : null;
+  }
+  if (typeof area === "object") {
+    const obj = area as Record<string, unknown>;
+    const states = obj.states ?? obj.service_states ?? obj.areas;
+    if (Array.isArray(states)) {
+      const parts = states.filter((x): x is string => typeof x === "string" && x.trim() !== "");
+      if (parts.length > 0) return parts.join(", ");
+    }
+    if (typeof obj.label === "string" && obj.label.trim() !== "") return obj.label;
+    if (typeof obj.description === "string" && obj.description.trim() !== "") return obj.description;
+  }
+  if (typeof area === "string" && area.trim() !== "") return area;
+  return null;
+}
 
 type FeeRow = {
   profile_id: string;
@@ -99,19 +129,43 @@ export default async function ProfessionalsPage({
   if (!supabase) {
     loadError = DIRECTORY_NOT_CONNECTED_NOTE;
   } else {
-    // The public_profiles VIEW (migration 0013) is the listing gate:
-    // a row in the view IS a listed (verified-or-preparer, published,
-    // active-subscription) profile. Safe columns only — no email,
-    // phone, bar_number, eoir_number, or stripe_customer_id.
+    // The public_profiles VIEW (migration 0013, widened by 0059) is
+    // the listing gate: a row in the view IS a listed
+    // (verified-or-preparer, published) profile. Safe columns only
+    // — no email, phone, bar_number, eoir_number, or
+    // stripe_customer_id.
     const { data, error } = await supabase
       .from("public_profiles")
       .select(
-        "id, slug, account_id, full_name, company_name, role, bio, languages_spoken, accepting_new_clients, practice_areas, accreditation_level"
+        "id, slug, account_id, full_name, company_name, role, bio, languages_spoken, service_area, accepting_new_clients, practice_areas, accreditation_level"
       );
     if (error) {
       loadError = `Could not read the verified directory: ${error.message}`;
     } else {
       const rows = (data ?? []) as unknown as ViewRow[];
+      // Listing tier (migration 0059): a SEPARATE best-effort
+      // query, so this page keeps working before 0059 runs — the
+      // columns do not exist yet then, and the select fails. Every
+      // row defaults to 'full' in that case, which is correct:
+      // the pre-0059 view only ever contained active subscriptions.
+      const tierBySlug = new Map<string, "full" | "free">();
+      try {
+        const { data: tierData, error: tierError } = await supabase
+          .from("public_profiles")
+          .select("slug, listing_tier");
+        if (!tierError && Array.isArray(tierData)) {
+          for (const t of tierData as unknown as TierRow[]) {
+            if (typeof t.slug === "string") {
+              tierBySlug.set(
+                t.slug,
+                t.listing_tier === "free" ? "free" : "full"
+              );
+            }
+          }
+        }
+      } catch {
+        // 0059 columns not live yet — every row stays 'full'.
+      }
       // Flat per-form fees, best effort: the anon policy may not return
       // them (see migration 0013 note). Missing fees mean "no form
       // filter match" for that profile — never an invented price.
@@ -141,8 +195,14 @@ export default async function ProfessionalsPage({
           practiceAreas: r.practice_areas ?? [],
           accreditationLevel: r.accreditation_level,
           // Present in the view = passes the 0013 listing gate.
+          // The tier comes from the 0059 column (default 'full'
+          // before 0059 runs). subscriptionStatus mirrors the tier
+          // for the gate helpers: 'active' for full, 'canceled'
+          // for free (a free listing is published but not paying).
           isPublished: true,
-          subscriptionStatus: "active",
+          subscriptionStatus: (tierBySlug.get(r.slug) ?? "full") === "free" ? "canceled" : "active",
+          listingTier: tierBySlug.get(r.slug) ?? "full",
+          serviceAreaText: serviceAreaText(r.service_area),
           isVerified: true,
           verificationStatus: "verified",
           formFees: (feesByProfile.get(r.id) ?? []).map((f) => ({
@@ -249,54 +309,112 @@ export default async function ProfessionalsPage({
               {search.results.length} verified professional
               {search.results.length === 1 ? "" : "s"}
               {search.totalListed > 0 ? ` (of ${search.totalListed} listed)` : ""}
+              {search.freeListings.length > 0
+                ? ` + ${search.freeListings.length} free listing${search.freeListings.length === 1 ? "" : "s"}`
+                : ""}
             </h2>
             {search.emptyState ? (
               <p className="mt-2 rounded border border-slate-200 bg-white p-4 text-sm">
                 {search.emptyState}
               </p>
             ) : (
-              <ul className="mt-2 space-y-3">
-                {search.results.map((p) => {
-                  const sub = subscriptionPriceForRole(p.role, p.accreditationLevel);
-                  const fee = formCode ? profileFlatFeeForForm(p, formCode) : null;
-                  return (
-                    <li
-                      key={p.id}
-                      className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
-                    >
-                      <h3 className="font-semibold">
-                        <Link href={storefrontUrl(p)} className="text-blue-700 underline">
-                          {p.fullName}
-                        </Link>
-                        {p.companyName ? ` — ${p.companyName}` : ""}
-                      </h3>
-                      <p className="mt-1 text-sm text-slate-700">{verificationLabel(p)}</p>
-                      <p className="mt-1 text-sm text-slate-700">
-                        {p.role === "preparer"
-                          ? "Document preparer"
-                          : p.role === "attorney"
-                            ? "Licensed attorney"
-                            : "DOJ-accredited nonprofit"}
-                        {sub ? ` — ${sub.label}` : ""}
-                      </p>
-                      <p className="mt-1 text-sm text-slate-700">
-                        Languages:{" "}
-                        {p.languagesSpoken.length > 0
-                          ? p.languagesSpoken
-                              .map((c) => nativeLanguageLabel(c))
-                              .join(" · ")
-                          : "Not listed"}
-                      </p>
-                      {fee !== null && (
-                        <p className="mt-1 text-sm font-medium">
-                          {formCode} flat fee: ${(fee / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              <>
+                <ul className="mt-2 space-y-3">
+                  {search.results.map((p) => {
+                    const sub = subscriptionPriceForRole(p.role, p.accreditationLevel);
+                    const fee = formCode ? profileFlatFeeForForm(p, formCode) : null;
+                    return (
+                      <li
+                        key={p.id}
+                        className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+                      >
+                        <h3 className="font-semibold">
+                          <Link href={storefrontUrl(p)} className="text-blue-700 underline">
+                            {p.fullName}
+                          </Link>
+                          {p.companyName ? ` — ${p.companyName}` : ""}
+                        </h3>
+                        <p className="mt-1 text-sm text-slate-700">{verificationLabel(p)}</p>
+                        <p className="mt-1 text-sm text-slate-700">
+                          {p.role === "preparer"
+                            ? "Document preparer"
+                            : p.role === "attorney"
+                              ? "Licensed attorney"
+                              : "DOJ-accredited nonprofit"}
+                          {sub ? ` — ${sub.label}` : ""}
                         </p>
-                      )}
-                      {p.bio ? <p className="mt-1 text-sm text-slate-600">{p.bio}</p> : null}
-                    </li>
-                  );
-                })}
-              </ul>
+                        <p className="mt-1 text-sm text-slate-700">
+                          Languages:{" "}
+                          {p.languagesSpoken.length > 0
+                            ? p.languagesSpoken
+                                .map((c) => nativeLanguageLabel(c))
+                                .join(" · ")
+                            : "Not listed"}
+                        </p>
+                        {p.serviceAreaText ? (
+                          <p className="mt-1 text-sm text-slate-700">
+                            Service area: {p.serviceAreaText}
+                          </p>
+                        ) : null}
+                        {fee !== null && (
+                          <p className="mt-1 text-sm font-medium">
+                            {formCode} flat fee: ${(fee / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                          </p>
+                        )}
+                        {p.bio ? <p className="mt-1 text-sm text-slate-600">{p.bio}</p> : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {/* Free listings (Dec 4, 2026, founder approved): name,
+                    role, languages and service area only, with the
+                    verified badge if verified. That is ALL — no
+                    services, no prices, no booking, no messaging, no
+                    case acceptance until they subscribe again. */}
+                {search.freeListings.length > 0 && (
+                  <section aria-labelledby="free-listings-heading" className="mt-6">
+                    <h3 id="free-listings-heading" className="text-base font-semibold">
+                      Free listings — {search.freeListings.length}
+                    </h3>
+                    <p className="mt-1 text-sm text-slate-600">{FREE_LISTING_NOTICE}</p>
+                    <ul className="mt-2 space-y-3">
+                      {search.freeListings.map((p) => (
+                        <li
+                          key={p.id}
+                          className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+                        >
+                          <h4 className="font-semibold">
+                            <Link href={storefrontUrl(p)} className="text-blue-700 underline">
+                              {p.fullName}
+                            </Link>
+                          </h4>
+                          <p className="mt-1 text-sm text-slate-700">{verificationLabel(p)}</p>
+                          <p className="mt-1 text-sm text-slate-700">
+                            {p.role === "preparer"
+                              ? "Document preparer"
+                              : p.role === "attorney"
+                                ? "Licensed attorney"
+                                : "DOJ-accredited nonprofit"}
+                          </p>
+                          <p className="mt-1 text-sm text-slate-700">
+                            Languages:{" "}
+                            {p.languagesSpoken.length > 0
+                              ? p.languagesSpoken
+                                  .map((c) => nativeLanguageLabel(c))
+                                  .join(" · ")
+                              : "Not listed"}
+                          </p>
+                          {p.serviceAreaText ? (
+                            <p className="mt-1 text-sm text-slate-700">
+                              Service area: {p.serviceAreaText}
+                            </p>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </>
             )}
             <p className="mt-3 text-xs text-slate-500">
               {search.excludedUnverifiedCount > 0

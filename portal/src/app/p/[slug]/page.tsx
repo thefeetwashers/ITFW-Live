@@ -20,6 +20,7 @@ import {
 import { splitInvoices } from "@/lib/stripe";
 import { formTierPriceKey, getLockedPriceByKey } from "@/lib/stripePrices";
 import { isFounderAccountId } from "@/lib/founder";
+import { FREE_LISTING_NOTICE } from "@/lib/trial";
 import type { PaymentPlanType } from "@/lib/order";
 import type { SpeedId } from "@/lib/intakeCalculator";
 import { apiUrl, appPath } from "@/lib/apiPath";
@@ -112,6 +113,9 @@ interface ProfileRow {
   languages_spoken: string[];
   is_published: boolean;
   subscription_plan: string;
+  /** Base-table fallback only (the public view row does not carry
+   *  it): used to compute the listing tier for the owner preview. */
+  subscription_status?: string;
   bar_number: string | null;
   bar_states: string[];
   eoir_number: string | null;
@@ -314,6 +318,13 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     "loading"
   );
   const [profile, setProfile] = useState<ProfileRow | null>(null);
+  // Listing tier (migration 0059): 'full' while the subscription is
+  // active/trialing, 'free' otherwise. A free listing shows name,
+  // role, languages and service area (+ verified badge) ONLY — no
+  // services, no booking, no quote/message, no intake, no reviews.
+  // Default 'full': before 0059 runs, every view row is a full
+  // listing, so the default is correct for the old view.
+  const [listingTier, setListingTier] = useState<"full" | "free">("full");
   const [storefront, setStorefront] = useState<ProfileStorefrontRow | null>(null);
   const [account, setAccount] = useState<AccountRow | null>(null);
   const [formFees, setFormFees] = useState<FormFeeRow[]>([]);
@@ -509,7 +520,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
         const { data, error } = await supabase
           .from("professional_profiles")
           .select(
-            "id, account_id, role, company_name, slug, bio, languages_spoken, is_published, subscription_plan, bar_number, bar_states, eoir_number, accreditation_level, years_experience, service_area, amenities, updated_at"
+            "id, account_id, role, company_name, slug, bio, languages_spoken, is_published, subscription_plan, subscription_status, bar_number, bar_states, eoir_number, accreditation_level, years_experience, service_area, amenities, updated_at"
           )
           .eq("slug", slug)
           .maybeSingle();
@@ -531,6 +542,32 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
         setAccount((acct as unknown as AccountRow | null) ?? null);
       }
       setProfile(row);
+
+      // Listing tier (migration 0059, Dec 4, 2026): 'full' while the
+      // subscription is active/trialing, 'free' otherwise. The view
+      // path reads the view's listing_tier column in a best-effort
+      // query — before 0059 runs the column does not exist and the
+      // tier stays 'full' (correct: the old view only ever held
+      // active subscriptions). The owner path reads
+      // subscription_status from its own base row instead.
+      if (listed) {
+        try {
+          const { data: tierData } = await supabase
+            .from("public_profiles")
+            .select("listing_tier")
+            .eq("slug", slug)
+            .maybeSingle();
+          const tier = (
+            tierData as unknown as { listing_tier?: unknown } | null
+          )?.listing_tier;
+          if (tier === "free" || tier === "full") setListingTier(tier);
+        } catch {
+          // 0059 not live yet — tier stays 'full'.
+        }
+      } else {
+        const st = (row.subscription_status ?? "none").toLowerCase();
+        setListingTier(st === "active" || st === "trialing" ? "full" : "free");
+      }
 
       // Public storefront columns (migration 0015 RPC — SECURITY DEFINER,
       // listed profiles only). Tolerate failure: if 0015 has not run yet,
@@ -705,6 +742,16 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
       : profile?.role === "nonprofit"
         ? (profile?.company_name ?? account?.full_name ?? "Example Organization")
         : (account?.full_name ?? profile?.company_name ?? "Example Professional");
+
+  // FREE LISTING (Dec 4, 2026, founder approved): name, role,
+  // languages and service area (+ verified badge) ONLY. Every
+  // other public block on this page — photo, company, bio, years,
+  // amenities, office hours, platform plan, contact details,
+  // intake, services, cart, add-ons, sections, reviews, quote and
+  // booking forms — is hidden while isFreeListing is true, and the
+  // server routes refuse the same actions. The owner edit UI is
+  // unaffected (the owner must still be able to subscribe again).
+  const isFreeListing = listingTier === "free";
 
   const publishedSections = sections.filter((s) => s.is_published);
   const visibleSections = previewMode ? sections : publishedSections;
@@ -1909,27 +1956,31 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             </div>
           )}
 
-          {/* Profile card */}
+          {/* Profile card — a FREE LISTING shows name, role,
+              languages and service area (+ verified badge) ONLY
+              (Dec 4, 2026, founder approved). Photo, company, bio,
+              years, amenities, office hours and platform plan are
+              hidden while the listing is free. */}
           <div className="rounded border border-slate-300 border-t-4 border-t-niptei-gold bg-white p-5">
             <p className="inline-block rounded bg-niptei-navy px-2 py-0.5 text-xs font-bold text-white">
               ✓ {t("verified", lang)}
             </p>
-            {photoUrl ? (
+            {!isFreeListing && photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={photoUrl} alt={`Photo of ${displayName}`} loading="lazy" width={128} height={128} className="mt-3 h-32 w-32 rounded-full object-cover" />
-            ) : (
+            ) : !isFreeListing ? (
               <p className="mt-3 text-sm text-slate-500">No photo provided.</p>
-            )}
+            ) : null}
             <h2 className="mt-2 text-xl font-bold text-niptei-navy">{displayName}</h2>
-            {profile.company_name && <p className="text-sm text-slate-600">{profile.company_name}</p>}
+            {!isFreeListing && profile.company_name && <p className="text-sm text-slate-600">{profile.company_name}</p>}
             <p className="mt-1 text-sm font-semibold">{roleBadge(profile, storefront)}</p>
-            {profile.role === "attorney" && (
+            {!isFreeListing && profile.role === "attorney" && (
               <p className="mt-1 text-sm text-slate-600">
                 Bar state(s): {profile.bar_states.join(", ") || "—"} (bar number verified by admin —
                 never shown as verified before approval).
               </p>
             )}
-            {profile.role === "nonprofit" && (
+            {!isFreeListing && profile.role === "nonprofit" && (
               <p className="mt-1 text-sm text-slate-600">
                 Accreditation:{" "}
                 {profile.accreditation_level === "full_uscis_and_court"
@@ -1938,13 +1989,13 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                 (checked against the EOIR roster).
               </p>
             )}
-            {storefront?.is_law_student && storefront.supervising_attorney_name && (
+            {!isFreeListing && storefront?.is_law_student && storefront.supervising_attorney_name && (
               <p className="mt-1 text-sm text-slate-600">
                 Supervised by attorney {storefront.supervising_attorney_name}. A law student does
                 not give legal advice and does not represent clients alone.
               </p>
             )}
-            {profile.bio && <p className="mt-2 text-sm">{profile.bio}</p>}
+            {!isFreeListing && profile.bio && <p className="mt-2 text-sm">{profile.bio}</p>}
             <p className="mt-2 text-sm">
               <strong>{t("languages", lang)}:</strong>{" "}
               {profile.languages_spoken.length > 0
@@ -1953,7 +2004,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     .join(" · ")
                 : "Not listed"}
             </p>
-            {profile.years_experience != null && (
+            {!isFreeListing && profile.years_experience != null && (
               <p className="mt-1 text-sm">
                 Experience: {profile.years_experience} {profile.years_experience === 1 ? "year" : "years"}
               </p>
@@ -1961,7 +2012,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             {serviceAreaText(profile.service_area) && (
               <p className="mt-1 text-sm">Service area: {serviceAreaText(profile.service_area)}</p>
             )}
-            {profile.amenities && profile.amenities.length > 0 && (
+            {!isFreeListing && profile.amenities && profile.amenities.length > 0 && (
               <p className="mt-1 text-sm">
                 What this office offers:{" "}
                 {profile.amenities
@@ -1969,61 +2020,88 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   .join(" · ")}
               </p>
             )}
-            {storefront?.office_hours && (
+            {!isFreeListing && storefront?.office_hours && (
               <p className="mt-1 text-sm">Office hours: {storefront.office_hours}</p>
             )}
-            <p className="mt-1 text-sm">
-              Platform plan: <strong>{PLAN_PRICE[profile.subscription_plan] ?? "—"}</strong>
-            </p>
-            {editedDate && (
+            {!isFreeListing && (
+              <p className="mt-1 text-sm">
+                Platform plan: <strong>{PLAN_PRICE[profile.subscription_plan] ?? "—"}</strong>
+              </p>
+            )}
+            {!isFreeListing && editedDate && (
               <p className="mt-2 text-xs text-slate-500">Edited {editedDate}.</p>
             )}
           </div>
 
-          {/* Contact */}
+          {/* Contact — a FREE LISTING shows no contact details
+              (Dec 4, 2026, founder approved): the notice below
+              replaces the phone / email / WhatsApp / address. */}
           <div className="rounded border border-slate-300 bg-white p-5">
             <h2 className="text-lg font-bold text-niptei-navy">{t("contact", lang)}</h2>
-            {storefront?.public_phone && (
-              <p className="mt-1 text-sm">
-                Phone:{" "}
-                <a href={`tel:${storefront.public_phone.replace(/[^0-9+]/g, "")}`} className="text-niptei-blue underline">
-                  {storefront.public_phone}
-                </a>
+            {isFreeListing ? (
+              <p className="mt-1 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                {FREE_LISTING_NOTICE}
               </p>
-            )}
-            {storefront?.public_email && (
-              <p className="mt-1 text-sm">
-                Email:{" "}
-                <a href={`mailto:${storefront.public_email}`} className="text-niptei-blue underline">
-                  {storefront.public_email}
-                </a>
-              </p>
-            )}
-            {whatsappDigits && (
-              <p className="mt-1 text-sm">
-                WhatsApp:{" "}
-                <a href={`https://wa.me/${whatsappDigits}`} target="_blank" rel="noopener noreferrer" className="text-niptei-blue underline">
-                  Message on WhatsApp
-                </a>
-              </p>
-            )}
-            {storefront?.show_address && storefront.public_address_text && (
-              <p className="mt-1 text-sm">Address: {storefront.public_address_text}</p>
-            )}
-            {!storefront?.public_phone && !storefront?.public_email && !whatsappDigits && (
-              <p className="mt-1 text-sm text-slate-500">
-                No public contact details listed — use the quote form below and the professional
-                will reply by email.
-              </p>
+            ) : (
+              <>
+                {storefront?.public_phone && (
+                  <p className="mt-1 text-sm">
+                    Phone:{" "}
+                    <a href={`tel:${storefront.public_phone.replace(/[^0-9+]/g, "")}`} className="text-niptei-blue underline">
+                      {storefront.public_phone}
+                    </a>
+                  </p>
+                )}
+                {storefront?.public_email && (
+                  <p className="mt-1 text-sm">
+                    Email:{" "}
+                    <a href={`mailto:${storefront.public_email}`} className="text-niptei-blue underline">
+                      {storefront.public_email}
+                    </a>
+                  </p>
+                )}
+                {whatsappDigits && (
+                  <p className="mt-1 text-sm">
+                    WhatsApp:{" "}
+                    <a href={`https://wa.me/${whatsappDigits}`} target="_blank" rel="noopener noreferrer" className="text-niptei-blue underline">
+                      Message on WhatsApp
+                    </a>
+                  </p>
+                )}
+                {storefront?.show_address && storefront.public_address_text && (
+                  <p className="mt-1 text-sm">Address: {storefront.public_address_text}</p>
+                )}
+                {!storefront?.public_phone && !storefront?.public_email && !whatsappDigits && (
+                  <p className="mt-1 text-sm text-slate-500">
+                    No public contact details listed — use the quote form below and the professional
+                    will reply by email.
+                  </p>
+                )}
+              </>
             )}
           </div>
+
+          {/* Free-listing notice (Dec 4, 2026, founder approved):
+              shown in place of every interactive block below. */}
+          {isFreeListing && (
+            <div className="rounded border border-amber-300 bg-amber-50 p-5">
+              <h2 className="text-lg font-bold text-amber-900">Free listing</h2>
+              <p className="mt-1 text-sm text-amber-900">{FREE_LISTING_NOTICE}</p>
+            </div>
+          )}
 
           {/* Smart Guided Intake & Instant Fee Calculator — 4 questions,
               exact forms + gov fees (LOCKED / TO BE CONFIRMED), locked
               prep tiers, locked payment plans. Confirming posts to
               /api/confirm-intake-order, which creates the case + order +
-              checklist in the real tables (501 until Supabase is wired). */}
-          <SmartIntakeCalculator providerSlug={slug} providerName={displayName} />
+              checklist in the real tables (501 until Supabase is wired).
+              Hidden on a FREE LISTING (no new paying clients, no case
+              acceptance) — the whole intake + services + cart + add-ons
+              + sections + reviews + amenities block below is wrapped
+              in the same condition. */}
+          {!isFreeListing && (
+            <>
+              <SmartIntakeCalculator providerSlug={slug} providerName={displayName} />
 
           {/* Services + ordering */}
           <div className="rounded border border-slate-300 bg-white p-5">
@@ -2908,6 +2986,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
               </p>
             </div>
           </div>
+            </>
+          )}
 
           {/* Check we are real */}
           <div className="rounded border border-slate-300 bg-white p-5">
@@ -2942,8 +3022,11 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             )}
           </div>
 
-          {/* Quote request */}
-          <form id="quote-form" onSubmit={submitQuote} className="rounded border border-slate-300 bg-white p-5">
+          {/* Quote request + free call — hidden on a FREE LISTING
+              (no messaging, no booking). */}
+          {!isFreeListing && (
+            <>
+              <form id="quote-form" onSubmit={submitQuote} className="rounded border border-slate-300 bg-white p-5">
             <h2 className="text-lg font-bold text-niptei-navy">{t("requestQuote", lang)}</h2>
             <p className="mt-1 text-sm text-slate-600">
               Your request drops into this professional&apos;s Lead Sheet — and nobody
@@ -3069,6 +3152,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
               </p>
             )}
           </form>
+            </>
+          )}
         </div>
       )}
 

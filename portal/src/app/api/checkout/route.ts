@@ -87,11 +87,16 @@ export async function POST(req: Request) {
     formCode: typeof body.formCode === "string" ? body.formCode : undefined,
     successPath: typeof body.successPath === "string" ? body.successPath : undefined,
     cancelPath: typeof body.cancelPath === "string" ? body.cancelPath : undefined,
+    // 30-day free trial (Dec 4, 2026): one trial per professional
+    // account ever, card saved at checkout, auto-charged at day 30
+    // unless cancelled. Enforced inside createCheckoutSession.
+    trial: body.trial === true,
   });
 
   if (!result.ok) {
     const failure: Record<string, unknown> = { error: result.error };
     if (result.founderExempt) failure.founderExempt = true;
+    if (result.trialAlreadyUsed) failure.trialAlreadyUsed = true;
     if (result.alreadyPaid) {
       failure.alreadyPaid = true;
       failure.unlockedBy = result.unlockedBy ?? null;
@@ -124,5 +129,6 @@ export async function POST(req: Request) {
     priceId: result.priceId,
     totalCents: result.totalCents,
     note: result.note,
+    ...(result.trial ? { trial: true as const } : {}),
   });
 }

@@ -27,22 +27,22 @@ const ROLES: {
   {
     id: "preparer",
     title: "Document Preparer",
-    blurb: "Free to register · $49/mo to be listed & use Back Office. UPL agreement required.",
+    blurb: "Free to register · 30-day free trial, then $49/mo to be listed & use Back Office. UPL agreement required.",
   },
   {
     id: "attorney",
     title: "Licensed Immigration Attorney",
-    blurb: "Free to register · $99/mo. Bar # + jurisdiction required.",
+    blurb: "Free to register · 30-day free trial, then $99/mo. Bar # + jurisdiction required.",
   },
   {
     id: "nonprofit",
     title: "DOJ-Accredited Nonprofit",
-    blurb: "Free to register · 50% off — Standard $24.50/mo / Full $49.50/mo. Org name + DOJ recognition date + accreditation tier required.",
+    blurb: "Free to register · 30-day free trial, then 50% off — Standard $24.50/mo / Full $49.50/mo. Org name + DOJ recognition date + accreditation tier required.",
   },
   {
     id: "student",
     title: "Law Student — Supervised Only",
-    blurb: "Free to register · $35/mo. No % / case / lead fees. Law school, year, supervisor name + email, student rules agreed.",
+    blurb: "Free to register · 30-day free trial, then $35/mo. No % / case / lead fees. Law school, year, supervisor name + email, student rules agreed.",
   },
   {
     id: "teacher",
@@ -56,20 +56,29 @@ export default function RegisterPage() {
   const [role, setRole] = useState<RoleId | null>(null);
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Trial checkout attribution (Dec 4, 2026): the new accounts.id
+  // + email returned by the register route, used ONLY to attribute
+  // the 30-day trial checkout to this account (CheckoutSummary →
+  // CheckoutButton → /api/checkout, which verifies both
+  // server-side). Never used for messaging, never logged. Reset
+  // whenever the role changes, so a stale id can never be attached
+  // to a different role's checkout.
+  const [registeredAccountId, setRegisteredAccountId] = useState<string | null>(null);
+  const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
 
   const selectRole = (id: RoleId) => {
     setRole(id);
     setFormSubmitted(false);
     setNote(null);
+    setRegisteredAccountId(null);
+    setRegisteredEmail(null);
   };
 
-  const handleComplete = (_status: OnboardingStatus, message: string, _accountId?: string) => {
+  const handleComplete = (_status: OnboardingStatus, message: string, accountId?: string, email?: string) => {
     setFormSubmitted(true);
     setNote(message);
-    // NOTE (Dec 3, 2026): the accounts.id that used to arrive here
-    // is intentionally ignored now — the BYO messaging panel
-    // identifies the caller from the signed-in session (Bearer
-    // token), never from a pasted or prop-drilled account id.
+    setRegisteredAccountId(accountId ?? null);
+    setRegisteredEmail(email ?? null);
   };
 
   const selected = ROLES.find((r) => r.id === role);
@@ -210,7 +219,12 @@ export default function RegisterPage() {
             )}
           </div>
 
-          <CheckoutSummary role={selected.id} formSubmitted={formSubmitted} />
+          <CheckoutSummary
+            role={selected.id}
+            formSubmitted={formSubmitted}
+            accountId={registeredAccountId ?? undefined}
+            email={registeredEmail ?? undefined}
+          />
 
           {(selected.id === "preparer" || selected.id === "attorney" || selected.id === "nonprofit") && (
             <ByoMessagingSettings

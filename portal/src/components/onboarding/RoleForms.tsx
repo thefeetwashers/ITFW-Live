@@ -137,13 +137,17 @@ export default function RoleForms({
   // nothing is pre-selected here.
   googleMode?: boolean;
   // accountId (3rd arg, optional) is the new accounts.id returned by
-  // the register route. NOTE (Dec 3, 2026): the register page
-  // intentionally IGNORES it now — the BYO messaging panel
-  // identifies the caller from the signed-in session (Bearer
-  // token), never from a pasted or prop-drilled account id. The
-  // arg stays in the signature for other callers; do not wire it
-  // into any messaging call. Callers that do not need it ignore it.
-  onComplete: (status: OnboardingStatus, note: string, accountId?: string) => void;
+  // the register route, and email (4th arg, optional) is the
+  // registrant's email from the form. NOTE (Dec 3, 2026, updated
+  // Dec 4 for the 30-day trial): the register page uses accountId +
+  // email ONLY to attribute the trial checkout to this account
+  // (CheckoutSummary → CheckoutButton → /api/checkout, which
+  // verifies both server-side before granting a trial) — never for
+  // messaging, never logged, never pasted into any other call. The
+  // BYO messaging panel identifies the caller from the signed-in
+  // session (Bearer token), never from a prop-drilled account id.
+  // Callers that do not need them ignore them.
+  onComplete: (status: OnboardingStatus, note: string, accountId?: string, email?: string) => void;
 }) {
   // ---- Client: two-phase (profile, then email verification) ----
   const [clientName, setClientName] = useState("");
@@ -487,10 +491,10 @@ export default function RoleForms({
               if (googleMode === true) {
                 // Google already verified the email — no confirmation
                 // link step. Client goes straight to active.
-                onComplete("active", result.message);
+                onComplete("active", result.message, result.accountId, clientEmail);
                 setClientPhase("done");
               } else {
-                onComplete("profile_completed", result.message);
+                onComplete("profile_completed", result.message, result.accountId, clientEmail);
                 setClientConfirmSent(result.confirmationSent ?? null);
                 setClientConfirmDetail(result.confirmationDetail ?? null);
                 setClientPhase("verify");
@@ -560,7 +564,7 @@ export default function RoleForms({
               languagesSpoken: serviceLangs,
               uplAgreed,
             });
-            if (result.ok) onComplete("profile_completed", result.message, result.accountId);
+            if (result.ok) onComplete("profile_completed", result.message, result.accountId, prepEmail);
           })();
         })}
       >
@@ -645,7 +649,7 @@ export default function RoleForms({
               barNumber,
               barStates,
             });
-            if (result.ok) onComplete("pending_verification", result.message, result.accountId);
+            if (result.ok) onComplete("pending_verification", result.message, result.accountId, attyEmail);
           })();
         })}
       >
@@ -730,7 +734,7 @@ export default function RoleForms({
               accreditationExpiry: accExpiry,
               nonprofitPlan: npPlan,
             });
-            if (result.ok) onComplete("pending_verification", result.message, result.accountId);
+            if (result.ok) onComplete("pending_verification", result.message, result.accountId, npEmail);
           })();
         })}
       >
@@ -889,7 +893,7 @@ export default function RoleForms({
             });
             if (result.ok) {
               setStuPending(true);
-              onComplete("pending_verification", result.message);
+              onComplete("pending_verification", result.message, result.accountId, stuEmail);
             }
           })();
         })}
@@ -1006,7 +1010,7 @@ export default function RoleForms({
               schoolName: schoolClinic,
               title: teachTitle,
             });
-            if (result.ok) onComplete("pending_verification", result.message, result.accountId);
+            if (result.ok) onComplete("pending_verification", result.message, result.accountId, teachEmail);
           })();
         })}
       >

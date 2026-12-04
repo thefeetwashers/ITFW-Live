@@ -29,6 +29,7 @@ import NextStepCard from "./NextStepCard";
 import OneClickActions from "./OneClickActions";
 import DeadlineCountdown, { type StoredDeadline } from "./DeadlineCountdown";
 import NotificationInbox from "./NotificationInbox";
+import TrialBanner from "@/components/TrialBanner";
 import type { NextStepInput } from "@/lib/nextStepEngine";
 
 export default function DashboardTop(props: {
@@ -42,6 +43,10 @@ export default function DashboardTop(props: {
 }) {
   return (
     <div className="space-y-4" aria-label="Dashboard — next step, checklist, actions, deadlines, notifications">
+      {/* 30-day trial banner (Dec 4, 2026): renders nothing for
+          clients/teachers (the trial-status API returns null for
+          them), for active subscriptions, and for the founder. */}
+      <TrialBanner />
       <NextStepCard input={props.nextStepInput} />
 
       {props.checklist ?? (

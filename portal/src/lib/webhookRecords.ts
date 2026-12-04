@@ -109,11 +109,29 @@ export interface WebhookSession {
   invoice?: string | null;
   customer?: string | null;
   metadata?: Record<string, string> | null;
+  /** Stripe trial end (unix seconds) for a trial Checkout Session.
+   *  Read by the route from the retrieved subscription — never
+   *  from the client — and used to record the subscription as
+   *  'trialing' with current_period_end = trial end. */
+  trialEnd?: number | null;
 }
 
 export interface WebhookInvoice {
   id: string;
   subscription?: string | null;
+  /** Stripe invoice period end (unix seconds), when the event
+   *  carries it — the next period end for a renewed subscription. */
+  period_end?: number | null;
+}
+
+/** A Stripe subscription object, as the webhook syncs it
+ *  (customer.subscription.updated / .deleted). Only the fields the
+ *  sync reads — never the whole object. */
+export interface WebhookSubscription {
+  id: string;
+  status: string;
+  current_period_end?: number | null;
+  customer?: string | null;
 }
 
 /** Locked price key → professional_profiles.subscription_plan enum
@@ -173,6 +191,16 @@ export function resolveCheckoutFormCode(
   return null;
 }
 
+/** One row of public.subscriptions, as the trial sync helpers read
+ *  it (account + price key + status only). Named so the casts below
+ *  keep the type — `as typeof subRow` on a `let` initialised to
+ *  null collapses to `never` under tsc. */
+export type SubscriptionRowLite = {
+  account_id?: string;
+  price_key?: string;
+  status?: string;
+} | null;
+
 export interface CheckoutRecordResult {
   warnings: string[];
   wroteInvoice: boolean;
@@ -184,6 +212,15 @@ export interface CheckoutRecordResult {
   markedInvoicePaid: boolean;
   /** The invoice_id from the session metadata, or null. */
   invoiceId: string | null;
+  /** True when this checkout started a NEW 30-day trial (a new
+   *  subscriptions row with status 'trialing'). The route sends
+   *  the trial-started confirmation email only when this is true
+   *  — never on a replayed event. */
+  trialStarted: boolean;
+  /** The Stripe trial end (ISO) for a trial checkout, or null. */
+  trialEndsAtIso: string | null;
+  /** The trial's locked price key, or null when not a trial. */
+  trialPriceKey: string | null;
 }
 
 /**
@@ -206,6 +243,9 @@ export async function recordCheckoutCompleted(
     formCode: null,
     markedInvoicePaid: false,
     invoiceId: null,
+    trialStarted: false,
+    trialEndsAtIso: null,
+    trialPriceKey: null,
   };
   if (!admin) {
     result.warnings.push(
@@ -454,10 +494,47 @@ export async function recordCheckoutCompleted(
   // no invoice. The subscriptions row (migration 0037) is the
   // durable record the paywall reads — without it a paying
   // member/student was denied after paying.
+  //
+  // 30-DAY FREE TRIAL (Dec 4, 2026): a checkout with metadata
+  // trial:"true" is recorded as status 'trialing' with
+  // current_period_end = the Stripe trial end (session.trialEnd,
+  // read by the route from the retrieved subscription — never from
+  // the client). The paywall treats 'trialing' like 'active' only
+  // while current_period_end is in the future, so the trial
+  // expires on its own even if no later webhook arrives. When the
+  // route could not retrieve the trial end, the fallback is signup
+  // + 30 days (the trial Stripe was told to create); the
+  // customer.subscription.updated event corrects it with Stripe's
+  // real current_period_end when it arrives.
   if (accountId && session.mode === "subscription" && session.subscription) {
     const subscriptionPriceKey = priceKeys[0] ?? "";
     const subscriptionPrice =
       getLockedPriceByKey(subscriptionPriceKey) ?? firstPrice;
+    const isTrial = meta.trial === "true";
+    const trialEndSeconds =
+      typeof session.trialEnd === "number" && session.trialEnd > 0
+        ? session.trialEnd
+        : null;
+    const trialEndsAtIso = isTrial
+      ? new Date(
+          trialEndSeconds !== null
+            ? trialEndSeconds * 1000
+            : Date.now() + 30 * 24 * 60 * 60 * 1000
+        ).toISOString()
+      : null;
+    const trialEndsInFuture = isTrial
+      ? new Date(trialEndsAtIso as string).getTime() > Date.now()
+      : false;
+    const subStatus = isTrial && trialEndsInFuture ? "trialing" : "active";
+    if (isTrial) {
+      result.trialEndsAtIso = trialEndsAtIso;
+      result.trialPriceKey = subscriptionPriceKey;
+      if (trialEndSeconds === null) {
+        result.warnings.push(
+          "The Stripe trial end could not be read, so the trial is recorded as ending 30 days from signup — customer.subscription.updated will correct it with Stripe's real date."
+        );
+      }
+    }
     let alreadyRecorded = false;
     try {
       const { data: existing } = await admin
@@ -473,10 +550,11 @@ export async function recordCheckoutCompleted(
       const { error: updateError } = await admin
         .from("subscriptions")
         .update({
-          status: "active",
+          status: subStatus,
           price_key: subscriptionPriceKey,
           price_id: subscriptionPrice?.priceId ?? "",
           stripe_checkout_session_id: session.id,
+          ...(trialEndsAtIso ? { current_period_end: trialEndsAtIso } : {}),
           paid_at: new Date().toISOString(),
         })
         .eq("stripe_subscription_id", session.subscription);
@@ -493,17 +571,20 @@ export async function recordCheckoutCompleted(
         price_key: subscriptionPriceKey,
         price_id: subscriptionPrice?.priceId ?? "",
         plan: subscriptionPriceKey,
-        status: "active",
+        status: subStatus,
         stripe_subscription_id: session.subscription,
         stripe_customer_id: session.customer ?? null,
         stripe_checkout_session_id: session.id,
-        current_period_end: null,
+        current_period_end: trialEndsAtIso,
         paid_at: new Date().toISOString(),
       });
       if (error) {
         result.warnings.push(`Subscription could not be recorded: ${error.message}.`);
       } else {
         result.wroteSubscription = true;
+        // A NEW trial row: the route sends the trial-started
+        // confirmation email only for this case — never on replay.
+        if (subStatus === "trialing") result.trialStarted = true;
       }
     }
 
@@ -538,7 +619,8 @@ export async function recordCheckoutCompleted(
           .from("professional_profiles")
           .update({
             subscription_plan: planEnum,
-            subscription_status: "active",
+            subscription_status: subStatus,
+            ...(trialEndsAtIso ? { current_period_end: trialEndsAtIso } : {}),
             ...(verified ? { is_published: true } : {}),
           })
           .eq("account_id", accountId);
@@ -548,7 +630,9 @@ export async function recordCheckoutCompleted(
           );
         } else if (!verified) {
           result.warnings.push(
-            "Subscription is active, but the directory listing stays OFF until verification is approved."
+            subStatus === "trialing"
+              ? "Trial started, but the directory listing stays OFF until verification is approved."
+              : "Subscription is active, but the directory listing stays OFF until verification is approved."
           );
         }
       }
@@ -561,7 +645,7 @@ export async function recordCheckoutCompleted(
     if (subscriptionPriceKey === "subscription_law_student") {
       const { error: studentError } = await admin
         .from("student_profiles")
-        .update({ subscription_status: "active" })
+        .update({ subscription_status: subStatus })
         .eq("account_id", accountId);
       if (studentError) {
         result.warnings.push(
@@ -579,18 +663,36 @@ export async function recordCheckoutCompleted(
  * invoices row (by stripe_invoice_id) 'paid'. If no row matches,
  * NO row is invented. A matching subscriptions row is also
  * flipped to 'active' (a renewal payment on an existing
- * subscription). Returns warnings only — never throws.
+ * subscription) — and the professional / student profile with it,
+ * so a first payment after a trial flips the whole account from
+ * 'trialing' to 'active' in one event. trialActivated is true only
+ * when the flipped subscription row was 'trialing': the route
+ * sends the "trial ended — subscription active" email then.
+ * Returns warnings only — never throws.
  */
 export async function recordInvoicePaid(
   admin: AdminClient | null,
   invoice: WebhookInvoice
-): Promise<{ warnings: string[]; markedPaid: boolean }> {
+): Promise<{
+  warnings: string[];
+  markedPaid: boolean;
+  trialActivated: boolean;
+  trialAccountId: string | null;
+  trialPriceKey: string | null;
+}> {
   const warnings: string[] = [];
+  const out = {
+    warnings,
+    markedPaid: false,
+    trialActivated: false,
+    trialAccountId: null as string | null,
+    trialPriceKey: null as string | null,
+  };
   if (!admin) {
     warnings.push(
       "Supabase is not configured — no invoice was marked paid in the database."
     );
-    return { warnings, markedPaid: false };
+    return out;
   }
   const { data, error } = await admin
     .from("invoices")
@@ -599,24 +701,346 @@ export async function recordInvoicePaid(
     .select("id");
   if (error) {
     warnings.push(`Invoice ${invoice.id} could not be marked paid: ${error.message}.`);
-    return { warnings, markedPaid: false };
-  }
-  if (!data || (Array.isArray(data) && data.length === 0)) {
+  } else if (!data || (Array.isArray(data) && data.length === 0)) {
     warnings.push(
       `Invoice ${invoice.id} was paid in Stripe but has no matching public.invoices row — no row was invented.`
     );
-    return { warnings, markedPaid: false };
+  } else {
+    out.markedPaid = true;
   }
+  // Subscription flip — runs EVEN when no invoices row matched. A
+  // subscription renewal (or the first payment after a trial) has
+  // no public.invoices row: the invoice lives in Stripe Billing
+  // only, and returning early here would never flip a trialing
+  // subscription to active when its first payment succeeds. The
+  // flip is keyed to the subscriptions row, never to the invoice
+  // row, so it cannot invent an invoice.
   if (invoice.subscription) {
+    // Read the row first: its account + price key + whether it was
+    // a trial (trialing → active is the trial-ending payment).
+    let subRow: SubscriptionRowLite = null;
+    try {
+      const { data: existing } = await admin
+        .from("subscriptions")
+        .select("account_id, price_key, status")
+        .eq("stripe_subscription_id", invoice.subscription)
+        .maybeSingle();
+      subRow = (existing ?? null) as SubscriptionRowLite;
+    } catch {
+      subRow = null;
+    }
+    const periodEndIso =
+      typeof invoice.period_end === "number" && invoice.period_end > 0
+        ? new Date(invoice.period_end * 1000).toISOString()
+        : null;
     const { error: subError } = await admin
       .from("subscriptions")
-      .update({ status: "active" })
+      .update({
+        status: "active",
+        ...(periodEndIso ? { current_period_end: periodEndIso } : {}),
+      })
       .eq("stripe_subscription_id", invoice.subscription);
     if (subError) {
       warnings.push(
         `Subscription ${invoice.subscription} could not be re-confirmed: ${subError.message}.`
       );
+    } else if (subRow) {
+      if (subRow.status === "trialing") {
+        out.trialActivated = true;
+        out.trialAccountId =
+          typeof subRow.account_id === "string" ? subRow.account_id : null;
+        out.trialPriceKey =
+          typeof subRow.price_key === "string" ? subRow.price_key : null;
+      }
+      // The profile follows the subscription: a paid invoice means
+      // the account is active, trial or not. The founder's row is
+      // never rewritten by payment — re-asserted from the exemption.
+      const accountId =
+        typeof subRow.account_id === "string" ? subRow.account_id : "";
+      const priceKey =
+        typeof subRow.price_key === "string" ? subRow.price_key : "";
+      if (accountId && !isFounderExempt(accountId)) {
+        const { error: profileError } = await admin
+          .from("professional_profiles")
+          .update({
+            subscription_status: "active",
+            ...(periodEndIso ? { current_period_end: periodEndIso } : {}),
+          })
+          .eq("account_id", accountId);
+        if (profileError) {
+          warnings.push(
+            `Professional subscription status could not be re-confirmed: ${profileError.message}.`
+          );
+        }
+        if (priceKey === "subscription_law_student") {
+          const { error: studentError } = await admin
+            .from("student_profiles")
+            .update({ subscription_status: "active" })
+            .eq("account_id", accountId);
+          if (studentError) {
+            warnings.push(
+              `Law Student subscription status could not be re-confirmed: ${studentError.message}.`
+            );
+          }
+        }
+      } else if (accountId) {
+        const asserted = await assertFounderListingActive(admin);
+        if (asserted.warning) warnings.push(asserted.warning);
+      }
     }
   }
-  return { warnings, markedPaid: true };
+  return out;
+}
+
+/**
+ * Map a Stripe subscription status to the platform's
+ * subscription_status enum. 'incomplete' (payment failed at
+ * signup) behaves as past_due; 'incomplete_expired' behaves as
+ * canceled. Anything unmapped returns null — the caller keeps the
+ * existing status and warns, never invents a status.
+ */
+export function mapStripeSubscriptionStatus(
+  stripeStatus: string
+): "trialing" | "active" | "past_due" | "canceled" | "unpaid" | null {
+  switch ((stripeStatus ?? "").toLowerCase()) {
+    case "trialing":
+      return "trialing";
+    case "active":
+      return "active";
+    case "past_due":
+      return "past_due";
+    case "canceled":
+      return "canceled";
+    case "unpaid":
+      return "unpaid";
+    case "incomplete":
+      return "past_due";
+    case "incomplete_expired":
+      return "canceled";
+    default:
+      return null;
+  }
+}
+
+export interface SubscriptionSyncResult {
+  warnings: string[];
+  /** True when a subscriptions row was found and synced. */
+  matched: boolean;
+  /** The platform status the row was set to, or null. */
+  status: string | null;
+  accountId: string | null;
+  priceKey: string | null;
+  /** True when the row was 'trialing' before this sync. */
+  wasTrialing: boolean;
+}
+
+/**
+ * Sync a verified customer.subscription.updated / .deleted event
+ * into the database. The subscriptions row is found by
+ * stripe_subscription_id — when NO row matches, nothing is
+ * invented and nothing is synced (a Pay-in-3 Subscription
+ * Schedule's subscription is not a professional subscription and
+ * must never land here). The professional / student profile
+ * follows the subscription status. is_published is NEVER touched
+ * — a cancelled or failed subscription drops to the FREE LISTING
+ * (published, visible with name/role/languages/service area
+ * only), never to hidden. The founder's row is never rewritten
+ * by payment — re-asserted from the exemption.
+ */
+export async function recordSubscriptionUpdated(
+  admin: AdminClient | null,
+  sub: WebhookSubscription
+): Promise<SubscriptionSyncResult> {
+  const out: SubscriptionSyncResult = {
+    warnings: [],
+    matched: false,
+    status: null,
+    accountId: null,
+    priceKey: null,
+    wasTrialing: false,
+  };
+  if (!admin) {
+    out.warnings.push(
+      "Supabase is not configured — the subscription change was not recorded."
+    );
+    return out;
+  }
+  const mapped = mapStripeSubscriptionStatus(sub.status);
+  if (!mapped) {
+    out.warnings.push(
+      `Subscription ${sub.id} has Stripe status "${sub.status}" — no platform status matches, so nothing was changed.`
+    );
+    return out;
+  }
+  let subRow: SubscriptionRowLite = null;
+  try {
+    const { data } = await admin
+      .from("subscriptions")
+      .select("account_id, price_key, status")
+      .eq("stripe_subscription_id", sub.id)
+      .maybeSingle();
+    subRow = (data ?? null) as SubscriptionRowLite;
+  } catch {
+    subRow = null;
+  }
+  if (!subRow) {
+    out.warnings.push(
+      `Subscription ${sub.id} has no subscriptions row — no row was invented (a Pay-in-3 schedule subscription is not a professional subscription).`
+    );
+    return out;
+  }
+  const accountId =
+    typeof subRow.account_id === "string" ? subRow.account_id : "";
+  const priceKey = typeof subRow.price_key === "string" ? subRow.price_key : "";
+  out.matched = true;
+  out.status = mapped;
+  out.accountId = accountId || null;
+  out.priceKey = priceKey || null;
+  out.wasTrialing = subRow.status === "trialing";
+  const periodEndIso =
+    typeof sub.current_period_end === "number" && sub.current_period_end > 0
+      ? new Date(sub.current_period_end * 1000).toISOString()
+      : null;
+  const { error: subError } = await admin
+    .from("subscriptions")
+    .update({
+      status: mapped,
+      ...(periodEndIso ? { current_period_end: periodEndIso } : {}),
+    })
+    .eq("stripe_subscription_id", sub.id);
+  if (subError) {
+    out.warnings.push(
+      `Subscription ${sub.id} could not be synced: ${subError.message}.`
+    );
+    return out;
+  }
+  if (!accountId) return out;
+  if (isFounderExempt(accountId)) {
+    const asserted = await assertFounderListingActive(admin);
+    if (asserted.warning) out.warnings.push(asserted.warning);
+    return out;
+  }
+  const { error: profileError } = await admin
+    .from("professional_profiles")
+    .update({
+      subscription_status: mapped,
+      ...(periodEndIso ? { current_period_end: periodEndIso } : {}),
+    })
+    .eq("account_id", accountId);
+  if (profileError) {
+    out.warnings.push(
+      `Professional subscription status could not be synced: ${profileError.message}.`
+    );
+  }
+  if (priceKey === "subscription_law_student") {
+    const { error: studentError } = await admin
+      .from("student_profiles")
+      .update({ subscription_status: mapped })
+      .eq("account_id", accountId);
+    if (studentError) {
+      out.warnings.push(
+        `Law Student subscription status could not be synced: ${studentError.message}.`
+      );
+    }
+  }
+  return out;
+}
+
+/**
+ * Sync a verified invoice.payment_failed event for a professional
+ * subscription. The subscriptions row is found by the invoice's
+ * stripe_subscription_id — when NO row matches, nothing is done
+ * (a failed Pay-in-3 instalment invoice has no subscriptions row
+ * and must never flip a professional's status). When it matches,
+ * the row + profile go to 'past_due': Stripe retries per its
+ * default, and the account drops to the FREE LISTING (published,
+ * visible with name/role/languages/service area only) until a
+ * payment succeeds. is_published is NEVER touched. The caller
+ * sends the update-card email when matched is true.
+ */
+export async function recordSubscriptionPaymentFailed(
+  admin: AdminClient | null,
+  invoice: WebhookInvoice
+): Promise<SubscriptionSyncResult> {
+  const out: SubscriptionSyncResult = {
+    warnings: [],
+    matched: false,
+    status: "past_due",
+    accountId: null,
+    priceKey: null,
+    wasTrialing: false,
+  };
+  if (!admin) {
+    out.warnings.push(
+      "Supabase is not configured — the failed payment was not recorded."
+    );
+    return out;
+  }
+  if (!invoice.subscription) {
+    out.warnings.push(
+      `Invoice ${invoice.id} failed with no subscription — nothing was changed.`
+    );
+    return out;
+  }
+  let subRow: SubscriptionRowLite = null;
+  try {
+    const { data } = await admin
+      .from("subscriptions")
+      .select("account_id, price_key, status")
+      .eq("stripe_subscription_id", invoice.subscription)
+      .maybeSingle();
+    subRow = (data ?? null) as SubscriptionRowLite;
+  } catch {
+    subRow = null;
+  }
+  if (!subRow) {
+    out.warnings.push(
+      `Invoice ${invoice.id} failed for subscription ${invoice.subscription}, which has no subscriptions row — nothing was changed (a Pay-in-3 instalment failure is not a professional subscription failure).`
+    );
+    return out;
+  }
+  const accountId =
+    typeof subRow.account_id === "string" ? subRow.account_id : "";
+  const priceKey = typeof subRow.price_key === "string" ? subRow.price_key : "";
+  out.matched = true;
+  out.accountId = accountId || null;
+  out.priceKey = priceKey || null;
+  out.wasTrialing = subRow.status === "trialing";
+  const { error: subError } = await admin
+    .from("subscriptions")
+    .update({ status: "past_due" })
+    .eq("stripe_subscription_id", invoice.subscription);
+  if (subError) {
+    out.warnings.push(
+      `Subscription ${invoice.subscription} could not be marked past_due: ${subError.message}.`
+    );
+    return out;
+  }
+  if (!accountId) return out;
+  if (isFounderExempt(accountId)) {
+    const asserted = await assertFounderListingActive(admin);
+    if (asserted.warning) out.warnings.push(asserted.warning);
+    return out;
+  }
+  const { error: profileError } = await admin
+    .from("professional_profiles")
+    .update({ subscription_status: "past_due" })
+    .eq("account_id", accountId);
+  if (profileError) {
+    out.warnings.push(
+      `Professional subscription status could not be marked past_due: ${profileError.message}.`
+    );
+  }
+  if (priceKey === "subscription_law_student") {
+    const { error: studentError } = await admin
+      .from("student_profiles")
+      .update({ subscription_status: "past_due" })
+      .eq("account_id", accountId);
+    if (studentError) {
+      out.warnings.push(
+        `Law Student subscription status could not be marked past_due: ${studentError.message}.`
+      );
+    }
+  }
+  return out;
 }
