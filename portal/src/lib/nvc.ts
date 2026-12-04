@@ -161,11 +161,21 @@ export interface UscisReceiptParse {
   errors: string[];
 }
 
-const USCIS_RECEIPT_RE = /^([A-Z]{3})(\d{10})$/;
+// Official USCIS Case Status Online wording (Dec 4, 2026 —
+// inline dashboard checker): the receipt number is a unique
+// 13-character identifier that consists of three letters and 10
+// numbers. Dashes ("-") are omitted when entering a receipt
+// number, and asterisks ("*") may be included if they are listed
+// on the notice as part of the receipt number. So the parser
+// strips dashes (and spaces, from a pasted number) before
+// validating, and the 10-character tail accepts digits or
+// asterisks. A letter in the tail is still rejected, as is an
+// unknown prefix or a wrong length.
+const USCIS_RECEIPT_RE = /^([A-Z]{3})([0-9*]{10})$/;
 
 export function parseUscisReceipt(value: string): UscisReceiptParse {
   const input = value ?? "";
-  const normalized = input.trim().toUpperCase();
+  const normalized = input.trim().toUpperCase().replace(/[-\s]/g, "");
   const result: UscisReceiptParse = {
     input,
     normalized,
@@ -176,14 +186,14 @@ export function parseUscisReceipt(value: string): UscisReceiptParse {
   };
   if (normalized.length !== 13) {
     result.errors.push(
-      `USCIS receipt number must be 13 characters (3-letter prefix + 10 digits); got ${normalized.length}.`
+      `USCIS receipt number must be 13 characters (3-letter prefix + 10 numbers), dashes omitted; got ${normalized.length}.`
     );
     return result;
   }
   const match = USCIS_RECEIPT_RE.exec(normalized);
   if (!match) {
     result.errors.push(
-      "Format must be a 3-letter service-center prefix followed by 10 digits — e.g. IOE0928374651 (EXAMPLE)."
+      "Format must be a 3-letter service-center prefix followed by 10 numbers — asterisks (*) are allowed if they are printed on your notice as part of the receipt number — e.g. IOE0928374651 (EXAMPLE)."
     );
     return result;
   }

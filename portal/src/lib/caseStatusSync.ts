@@ -148,6 +148,40 @@ export function statusSourceColumn(source: StatusSource): string {
   return source === "manual_entry" ? "manual" : source;
 }
 
+/** Builds the exact POST /api/case-status body the inline
+ *  Case Status Online checker sends when the professional saves a
+ *  sandbox-checked status (Dec 4, 2026). The status text comes
+ *  from the USCIS Sandbox response (never typed), the receipt is
+ *  the normalised number from parseUscisReceipt (dashes omitted,
+ *  asterisks kept as printed), and the source is always
+ *  "uscis_sandbox" — the route validates the label against
+ *  USCIS_ENV and rejects a production label until production
+ *  access exists. No stage or case status is sent: saving a
+ *  checked status must not move the case's stage. Clients never
+ *  call this: POST /api/case-status accepts only the assigned
+ *  provider or an admin/founder, so the inline checker renders
+ *  the save button for professionals only. */
+export function buildSandboxSavePayload(args: {
+  caseId: string;
+  statusText: string;
+  receiptNumber: string;
+  formCode?: string;
+}): {
+  caseId: string;
+  statusText: string;
+  receiptNumber: string;
+  formCode?: string;
+  statusSource: "uscis_sandbox";
+} {
+  return {
+    caseId: args.caseId,
+    statusText: args.statusText,
+    receiptNumber: args.receiptNumber,
+    ...(args.formCode ? { formCode: args.formCode } : {}),
+    statusSource: "uscis_sandbox",
+  };
+}
+
 /** Validates a requested status source against the configured USCIS
  *  env. A sandbox label requires USCIS_ENV=sandbox (default); a
  *  production label requires USCIS_ENV=production. Mismatches fail

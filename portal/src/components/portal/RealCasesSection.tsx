@@ -10,6 +10,7 @@ import type { MyCaseSummary } from "@/lib/caseReadiness";
 import { agencyStatusSourceNote } from "@/lib/dailyHome";
 import { formatCents } from "@/lib/order";
 import BundleCompletionCheck from "@/components/portal/BundleCompletionCheck";
+import CaseStatusInlineChecker from "@/components/case-status/CaseStatusInlineChecker";
 import WhatsAppUpdatesOptIn from "@/components/client/WhatsAppUpdatesOptIn";
 
 export default function RealCasesSection({
@@ -94,6 +95,19 @@ export default function RealCasesSection({
                 </p>
               </div>
             ) : null}
+            {/* Case Status Online (Dec 4, 2026): the client and the
+                professional check the case's USCIS status from the
+                case card itself — no external link, the case never
+                leaves the dashboard. Professionals save the checked
+                status to the file; clients see the check inline
+                (POST /api/case-status accepts the assigned provider
+                or an admin only, so the save button renders for
+                professionals). */}
+            <CaseStatusInlineChecker
+              caseId={c.id}
+              formLabel={c.forms[0]}
+              canSave={isProfessional}
+            />
             {c.qualifier ? (
               <div className="mt-3 rounded border border-green-600 bg-green-50 p-3">
                 <p className="text-sm font-semibold text-green-900">

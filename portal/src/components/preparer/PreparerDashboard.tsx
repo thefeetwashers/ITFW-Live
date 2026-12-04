@@ -42,6 +42,7 @@ import PreparerProfileCard from "@/components/preparer/PreparerProfileCard";
 import CommunicationHubPreparer from "@/components/preparer/CommunicationHubPreparer";
 import DashboardEmailComposer from "@/components/comms/DashboardEmailComposer";
 import CaseStatusSync from "@/components/preparer/CaseStatusSync";
+import CaseStatusInlineChecker from "@/components/case-status/CaseStatusInlineChecker";
 import AttorneyHandoff from "@/components/preparer/AttorneyHandoff";
 import StudentSupervisionGuardrail from "@/components/preparer/StudentSupervisionGuardrail";
 import VisaBulletinManager from "@/components/preparer/VisaBulletinManager";
@@ -353,6 +354,19 @@ export default function PreparerDashboard() {
               is example data.
             </p>
           )}
+          {/* Case Status Online (Dec 4, 2026): the USCIS checker
+              inline on the open case — the professional clicks the
+              case and checks the receipt here, without leaving the
+              dashboard. Same panel as the client case card; the
+              save button writes the checked status to the case +
+              case_watch through POST /api/case-status. */}
+          {openCaseId ? (
+            <CaseStatusInlineChecker
+              caseId={openCaseId}
+              formLabel={openCase?.forms[0]}
+              canSave
+            />
+          ) : null}
           <NotificationInbox />
           {/* EXPERT FEATURES, INSIDE THE DASHBOARD (Nov 28, 2026) —
               on the Command Center tab itself (the default tab), never
