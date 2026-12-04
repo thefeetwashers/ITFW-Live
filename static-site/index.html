@@ -7617,7 +7617,7 @@ function pcContractHTML(p,total,plan,months){
  else{sched="<li><b>You pay in 3 installments, no extra fee:</b> Payment 1 — <b>"+pcMoney(s[0])+"</b>, due <b>"+dt[0]+"</b> (today, when you sign). Payment 2 — <b>"+pcMoney(s[1])+"</b>, due <b>"+dt[1]+"</b>. Payment 3 — <b>"+pcMoney(s[2])+"</b>, due <b>"+dt[2]+"</b>"+(Math.abs(s[2]-s[0])>=0.005?" (the final payment is adjusted by one cent for rounding, so your total stays exactly "+pcMoney(total)+")":"")+".</li>";}
  return "<div class='card' style='background:var(--card);margin:0'>"
  +"<h3 style='font-size:1.05rem;margin-top:0'>"+(monthly?"Installment Contract — Monthly Payment Plan":"Installment Contract — Pay in 3")+"</h3>"
- +"<div class='warn' style='margin:0 0 10px'><b>Draft contract template — for a licensed attorney to review before live use.</b> On this static page it is shown for your review only — nothing is signed, saved, or charged here.</div>"
+ +"<div class='warn' style='margin:0 0 10px'><b>This is the live contract, reviewed by a licensed attorney.</b> On this static page it is shown for your review only — nothing is signed, saved, or charged here.</div>"
  +"<p class='small'>Between <b>you, the client</b> (your typed name below is your signature) and <b>the professional named on this storefront</b> (the document preparer or attorney you are hiring — on this example page, NIPTEI — Document Preparation).</p>"
  +"<ol style='margin-left:18px;padding:0'>"
  +"<li><b>Total Our Service Fee: "+pcMoney(total)+".</b> This is the service fee only, for the services you selected.</li>"
@@ -7672,8 +7672,8 @@ function wireContract(p,total,plan,months){
   var schedLine;
   if(plan==="monthly"){var mo=pcMo(total,months),moLast=Math.round((total-mo*(months-1))*100)/100;schedLine="2. Monthly Payment Plan, no extra fee: "+months+" monthly payments of "+pcMoney(mo)+(Math.abs(moLast-mo)>=0.005?" (final payment "+pcMoney(moLast)+" — rounding adjustment, total stays exactly "+pcMoney(total)+")":"")+". First payment due "+dt[0]+"; the rest are auto-charged monthly by Stripe.\n";}
   else{schedLine="2. Three installments, no extra fee: "+pcMoney(s[0])+" due "+dt[0]+"; "+pcMoney(s[1])+" due "+dt[1]+"; "+pcMoney(s[2])+" due "+dt[2]+".\n";}
-  var txt="INSTALLMENT CONTRACT — "+(plan==="monthly"?"MONTHLY PAYMENT PLAN":"PAY IN 3")+" (DRAFT TEMPLATE)\n"
-  +"Draft contract template — for a licensed attorney to review before live use.\n\n"
+  var txt="INSTALLMENT CONTRACT — "+(plan==="monthly"?"MONTHLY PAYMENT PLAN":"PAY IN 3")+"\n"
+  +"This is the live contract, reviewed by a licensed attorney.\n\n"
   +"Client (signature): "+(nm&&nm.value.trim()?nm.value.trim():"______________________")+"\n"
   +"Professional: the professional named on the storefront (example: NIPTEI — Document Preparation)\n\n"
   +"1. Total Our Service Fee: "+pcMoney(total)+" (service fee only).\n"
