@@ -73,12 +73,9 @@ function isSpeed(v: string): v is SpeedId {
 }
 
 function isPlan(v: string): v is PaymentPlanType {
-  return (
-    v === "full_upfront" ||
-    v === "installments_3" ||
-    v === "monthly_6" ||
-    v === "monthly_12"
-  );
+  // Pay in Full or Pay in 3 only (founder, Dec 4, 2026 ~4:55 AM).
+  // Monthly is NOT offered — a monthly value is never accepted.
+  return v === "full_upfront" || v === "installments_3";
 }
 
 export interface BuyPageItem {
@@ -164,14 +161,14 @@ export default async function BuyPage({
   const initialSpeed: "" | SpeedId = isSpeed(asString(searchParams.speed))
     ? (asString(searchParams.speed) as SpeedId)
     : "";
-  // The cart's plan values are "full" / "pay3" / "monthly"+term —
-  // map them to the locked plan ids; anything else stays unchosen.
+  // The cart's plan values are "full" / "pay3" — map them to the
+  // locked plan ids; anything else (including a stale "monthly"
+  // value — Monthly is not offered, founder Dec 4, 2026 ~4:55 AM)
+  // stays unchosen.
   const planRaw = asString(searchParams.plan);
   let initialPlan: "" | PaymentPlanType = "";
   if (planRaw === "full_upfront" || planRaw === "full") initialPlan = "full_upfront";
   else if (planRaw === "installments_3" || planRaw === "pay3") initialPlan = "installments_3";
-  else if (planRaw === "monthly_6") initialPlan = "monthly_6";
-  else if (planRaw === "monthly_12") initialPlan = "monthly_12";
 
   const providerSlug = asString(searchParams.provider) || FOUNDER_SLUG;
 

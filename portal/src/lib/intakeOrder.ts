@@ -61,6 +61,13 @@ import { FOUNDER_SLUG } from "./founder";
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export interface MailingAddress {
+  street: string;
+  city: string;
+  state: string;
+  zip: string;
+}
+
 export interface CreateIntakeOrderInput {
   providerSlug: string;
   goal: IntakeGoal;
@@ -74,6 +81,12 @@ export interface CreateIntakeOrderInput {
   clientEmail: string;
   clientPhone?: string | null;
   preferredLanguage: LanguageCode;
+  /** Mailing address (storefront checkout step 4, optional). Stored
+   *  on the case's pathfinder_route.mailing_address and on the
+   *  client's accounts row (mailing_address jsonb, migration 0001)
+   *  — set on create, updated on an existing account only when
+   *  currently null, never silently overwritten. */
+  mailingAddress?: MailingAddress | null;
   qualifierResultId?: string | null;
   /** Spouse / beneficiary in medical care or living with a disability
    *  (guided intake question, spouseMedicalFlag.ts). When true, the
@@ -187,6 +200,22 @@ export async function createIntakeOrder(
   const clientName = input.clientName;
   const clientPhone = input.clientPhone || null;
   const preferredLanguage = input.preferredLanguage;
+  // Mailing address: trimmed, or null when nothing was given. The
+  // address is stored with the case and (for a new client) the
+  // account — never invented, never a default.
+  const mailingAddress: MailingAddress | null =
+    input.mailingAddress &&
+    (input.mailingAddress.street.trim() ||
+      input.mailingAddress.city.trim() ||
+      input.mailingAddress.state.trim() ||
+      input.mailingAddress.zip.trim())
+      ? {
+          street: input.mailingAddress.street.trim(),
+          city: input.mailingAddress.city.trim(),
+          state: input.mailingAddress.state.trim(),
+          zip: input.mailingAddress.zip.trim(),
+        }
+      : null;
   // The validated slug — validateIntakeOrder defaults an empty slug
   // to the founder (FOUNDER_SLUG). A slug that was present is kept
   // as-is, and the profile lookup below still 404s when it matches
@@ -242,7 +271,7 @@ export async function createIntakeOrder(
   let clientCreated = false;
   const { data: existingAccount, error: lookupError } = await admin
     .from("accounts")
-    .select("id, auth_user_id")
+    .select("id, auth_user_id, mailing_address")
     .eq("email", clientEmail)
     .maybeSingle();
   if (lookupError) {
@@ -252,9 +281,24 @@ export async function createIntakeOrder(
       error: `Could not look up the client account: ${lookupError.message}. Nothing was created.`,
     };
   }
-  const existing = existingAccount as unknown as { id: string; auth_user_id: string } | null;
+  const existing = existingAccount as unknown as { id: string; auth_user_id: string; mailing_address?: unknown } | null;
   if (existing) {
     clientAccountId = existing.id;
+    // A mailing address the client gave now is saved on their
+    // account ONLY when the account has none yet — never silently
+    // overwrite an address already on file. Best-effort: a failed
+    // update never fails the order.
+    if (mailingAddress && !existing.mailing_address) {
+      try {
+        await admin
+          .from("accounts")
+          .update({ mailing_address: mailingAddress, address_updated_at: new Date().toISOString() })
+          .eq("id", existing.id)
+          .is("mailing_address", null);
+      } catch {
+        // Best-effort only — the address still travels with the case.
+      }
+    }
   } else {
     // Brand-new client: invite email — they set their own password from
     // the invite link. email_confirm is NEVER set to true; the normal
@@ -288,6 +332,7 @@ export async function createIntakeOrder(
         email: clientEmail,
         phone: clientPhone,
         preferred_language: preferredLanguage,
+        mailing_address: mailingAddress,
         is_verified: false,
         verification_status: "not_required",
         onboarding_status: "active",
@@ -406,6 +451,10 @@ export async function createIntakeOrder(
           package_title: determination.packageTitle,
           premium_processing: input.premiumProcessing === true,
           intake_source: "smart-intake-calculator",
+          // Mailing address the client gave at checkout (storefront
+          // step 4) — stored with the case so the packet can be
+          // mailed to it.
+          ...(mailingAddress ? { mailing_address: mailingAddress } : {}),
           // Popup only: additional forms the visitor asked about
           // (codes only, never prices, never charged).
           ...(additionalForms.length > 0 ? { additional_forms: additionalForms } : {}),
@@ -556,7 +605,7 @@ export async function createIntakeOrder(
         quoted_fee_cents: prepTotalCents,
         payment_plan_offered: paymentPlan,
         pipeline_stage: "converted",
-        notes: `Smart Intake order — case_id ${caseId}. Prep fee ${formatDollars(prepTotalCents)} (${paymentPlan}); locked gov fees ${formatDollars(lockedGovFeeCents)} separate, never invoiced here. No payment taken — Stripe checkout is NOT connected; send a payment link for invoice ${invoiceNumbers[0] ?? ""}.${additionalForms.length > 0 ? ` Additional forms requested (follow-up, NOT charged): ${additionalForms.join(", ")}.` : ""}`,
+        notes: `Smart Intake order — case_id ${caseId}. Prep fee ${formatDollars(prepTotalCents)} (${paymentPlan}); locked gov fees ${formatDollars(lockedGovFeeCents)} separate, never invoiced here. No payment was taken when this order was created — payment is taken through secure Stripe checkout. If the checkout is not completed, send a payment link for invoice ${invoiceNumbers[0] ?? ""}.${mailingAddress ? ` Mailing address: ${mailingAddress.street}, ${mailingAddress.city}, ${mailingAddress.state} ${mailingAddress.zip}.` : ""}${additionalForms.length > 0 ? ` Additional forms requested (follow-up, NOT charged): ${additionalForms.join(", ")}.` : ""}`,
       })
       .select("id")
       .single();

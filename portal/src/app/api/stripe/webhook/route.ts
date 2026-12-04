@@ -76,6 +76,7 @@ import {
   type AdminClient,
 } from "@/lib/webhookRecords";
 import { sendBundleSelectionEmail } from "@/lib/bundleSelectionEmail";
+import { fulfillStorefrontCheckout } from "@/lib/storefrontCheckout";
 
 export const runtime = "nodejs";
 
@@ -153,6 +154,53 @@ export async function POST(req: Request) {
           `Monthly stop applied: subscription ${session.subscription} now ends after ${cycles} payments (schedule ${result.scheduleId}).`
         );
       }
+    }
+
+    // 1b) Storefront checkout (Dec 4, 2026): the session carries
+    // no case_id / invoice_id yet — the case is created ON
+    // payment, by fulfillStorefrontCheckout (one real case per
+    // payable cart item, each invoice marked paid, bundle email +
+    // WhatsApp receipt per case, one paid email for the order).
+    // The generic recordCheckoutCompleted + WhatsApp + bundle-email
+    // blocks below are SKIPPED for storefront sessions (the
+    // fulfillment does all three per case). The monthly-stop block
+    // above still runs first for every session — it is now unused
+    // for storefront sessions (Monthly is not offered, founder
+    // Dec 4, 2026 ~4:55 AM) and harmless.
+    if (meta.source === "storefront_checkout") {
+      const leadId = (meta.lead_id ?? "").trim();
+      if (!admin) {
+        warnings.push(
+          "Storefront order could not be fulfilled — the order store is not configured. The payment was received; the office will create the cases manually."
+        );
+      } else if (session.payment_status !== "paid") {
+        warnings.push(
+          "Storefront checkout session is not marked paid — no case was created."
+        );
+      } else if (!leadId) {
+        warnings.push(
+          "Storefront checkout session has no order attached — no case was created. The payment was received; the office will create the cases manually."
+        );
+      } else {
+        const outcome = await fulfillStorefrontCheckout({
+          admin,
+          session: {
+            id: session.id,
+            mode: session.mode,
+            payment_status: session.payment_status,
+            subscription: session.subscription,
+            invoice: session.invoice,
+            customer: session.customer,
+            metadata: meta,
+          },
+          leadId,
+        });
+        warnings.push(
+          `Storefront order ${outcome.status}: ${outcome.cases.length} case(s) created, ${outcome.failed.length} failed, paid email ${outcome.emailSent ? "sent" : "not sent"}.`
+        );
+        warnings.push(...outcome.warnings);
+      }
+      return NextResponse.json({ received: true, event: event.type, warnings });
     }
 
     // 2) Database records — invoice (with form_code), Pay-in-3,

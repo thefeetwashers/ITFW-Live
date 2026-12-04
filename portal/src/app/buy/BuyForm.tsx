@@ -11,10 +11,16 @@
 // pre-selected except a speed/plan the client already chose in
 // the cart — those are their own choices, shown as chosen and
 // changeable), check the User Direction box, tap Buy on ONE
-// service. The API creates the case + invoices under the
+// service — or, when the cart has several buyable services, tap
+// "Check out the whole cart at once" to pay for them all in one
+// Stripe checkout (POST /api/storefront-checkout, one case per
+// service). The API creates the case + invoices under the
 // caller's own account and returns the Stripe Checkout URL;
 // this page redirects the browser there. No payment is taken
 // on this page and no fake confirmation is ever shown.
+//
+// Payment plans (founder, Dec 4, 2026 ~4:55 AM): Pay in Full or
+// Pay in 3 ONLY. Monthly is NOT offered.
 "use client";
 
 import { useEffect, useState } from "react";
@@ -42,8 +48,6 @@ const SPEED_OPTIONS: { id: SpeedId; label: string; note: string }[] = [
 const PLAN_OPTIONS: { id: PaymentPlanType; label: string; note: string }[] = [
   { id: "full_upfront", label: "Pay in Full", note: "One payment now, no extra fee." },
   { id: "installments_3", label: "Pay in 3", note: "No extra fee. Work starts on your first payment." },
-  { id: "monthly_6", label: "Monthly — 6 months", note: "First payment today, the rest auto-charged monthly by Stripe." },
-  { id: "monthly_12", label: "Monthly — 12 months", note: "First payment today, the rest auto-charged monthly by Stripe." },
 ];
 
 function formatDollars(dollars: number): string {
@@ -106,14 +110,13 @@ export default function BuyForm({
       }
       if (!cancelled) setSessionChecked(true);
     })();
-    return () => {
+  return () => {
       cancelled = true;
     };
   }, []);
 
   const buyableItems = items.filter((i) => i.buyable);
   const otherItems = items.filter((i) => !i.buyable);
-  const hasBundle = buyableItems.some((i) => i.kind === "bundle");
   const hasAsylum = buyableItems.some((i) => i.form === "I-589");
   const returnTo =
     typeof window === "undefined"
@@ -136,22 +139,12 @@ export default function BuyForm({
       return;
     }
     if (!plan) {
-      setError("Pick how you want to pay first — Pay in Full, Pay in 3, or Monthly. Nothing is pre-selected.");
+      setError("Pick how you want to pay first — Pay in Full or Pay in 3. Nothing is pre-selected.");
       return;
     }
     if (!filingMethod) {
       setError("Pick how you want to file first — online or on paper.");
       return;
-    }
-    if (plan === "monthly_6" || plan === "monthly_12") {
-      if (item.kind !== "bundle") {
-        setError("Monthly payments (6 or 12 months) are only available for the Family Adjustment Bundle — no monthly price exists for a single form. Choose Pay in Full or Pay in 3 for this form.");
-        return;
-      }
-      if (speed !== "standard") {
-        setError("Monthly payments are only available at Standard speed — the Rush / Express fee cannot be split across monthly payments. Choose Standard speed, or Pay in Full / Pay in 3 for Rush or Express.");
-        return;
-      }
     }
     if (item.form === "I-821" && !companionTier) {
       setError("TPS includes a work permit (Form I-765) — choose its tier too before paying.");
@@ -195,6 +188,91 @@ export default function BuyForm({
       window.location.assign(body.checkoutUrl);
     } catch {
       setError("The purchase could not be started — check your connection and try again. Nothing was charged.");
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  /** Check out the whole cart at once (Dec 4, 2026): one Stripe
+   *  checkout for every buyable service, one case per service.
+   *  Pay in 3 applies to one service at a time, so a multi-service
+   *  cart can only be Pay in Full — the storefront route enforces
+   *  the same and fails closed. The client is signed in here, so
+   *  the account step is satisfied by the Bearer token (the route
+   *  fills the name from the account). */
+  async function buyCart() {
+    setError(null);
+    if (!sessionChecked) {
+      setError("Checking your sign-in — try again in a moment.");
+      return;
+    }
+    if (!accessToken || !accountEmail) {
+      setError("Sign in first — your cases and invoices are added to your account, so we need to know whose account it is.");
+      return;
+    }
+    if (!speed) {
+      setError("Pick a speed first — Standard, Rush, or 24-Hour Express. Nothing is pre-selected.");
+      return;
+    }
+    if (!plan) {
+      setError("Pick how you want to pay first — Pay in Full or Pay in 3. Nothing is pre-selected.");
+      return;
+    }
+    if (!filingMethod) {
+      setError("Pick how you want to file first — online or on paper.");
+      return;
+    }
+    if (plan === "installments_3") {
+      setError("Pay in 3 applies to one service at a time — choose Pay in Full to check out the whole cart at once, or buy one service at a time.");
+      return;
+    }
+    if (buyableItems.some((i) => i.form === "I-821") && !companionTier) {
+      setError("TPS includes a work permit (Form I-765) — choose its tier too before paying.");
+      return;
+    }
+    if (!userDirection) {
+      setError("To continue, check the box that says you direct us to prepare your forms.");
+      return;
+    }
+    if (buyableItems.some((i) => !i.form || !i.tier)) {
+      setError("A service in your cart is missing its form or tier — pick it again on the Fee Calculator.");
+      return;
+    }
+    setBusyKey("cart");
+    try {
+      const res = await fetch(apiUrl("/api/storefront-checkout"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+  Authorization: ["Bearer", accessToken].join(" "),
+        },
+        body: JSON.stringify({
+          providerSlug,
+          items: buyableItems.map((i) => ({
+            kind: i.kind,
+            form: i.form,
+            tier: i.tier,
+            companionTier: i.form === "I-821" ? companionTier : null,
+          })),
+          speed,
+          paymentPlan: plan,
+          filingMethod,
+          clientEmail: accountEmail,
+          spouseMedicalFlag: spouseMedical,
+          userDirection: "yes",
+        }),
+      });
+      const body = (await res.json()) as { error?: string; checkoutUrl?: string | null; leadId?: string };
+      if (!res.ok || !body.checkoutUrl) {
+        setError(
+          body.error ??
+            "The cart checkout could not be started. Nothing was charged — try again, or call/text us and we will help you pay."
+        );
+        return;
+      }
+      window.location.assign(body.checkoutUrl);
+    } catch {
+      setError("The cart checkout could not be started — check your connection and try again. Nothing was charged.");
     } finally {
       setBusyKey(null);
     }
@@ -277,34 +355,26 @@ export default function BuyForm({
             those forms are for USCIS fees only, never for our service fee.
           </p>
           <div className="mt-2 space-y-2">
-            {PLAN_OPTIONS.map((o) => {
-              const monthlyDisabled =
-                (o.id === "monthly_6" || o.id === "monthly_12") && !hasBundle;
-              return (
-                <label
-                  key={o.id}
-                  className={`flex cursor-pointer items-start gap-2 text-sm ${
-                    monthlyDisabled ? "text-slate-400" : "text-slate-800"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="buyPlan"
-                    value={o.id}
-                    checked={plan === o.id}
-                    disabled={monthlyDisabled}
-                    onChange={() => setPlan(o.id)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    <strong>{o.label}</strong> — {o.note}
-                    {monthlyDisabled ? " (Monthly is only available for the Family Adjustment Bundle.)" : ""}
-                  </span>
-                </label>
-              );
-            })}
+            {PLAN_OPTIONS.map((o) => (
+              <label
+                key={o.id}
+                className="flex cursor-pointer items-start gap-2 text-sm text-slate-800"
+              >
+                <input
+                  type="radio"
+                  name="buyPlan"
+                  value={o.id}
+                  checked={plan === o.id}
+                  onChange={() => setPlan(o.id)}
+                  className="mt-0.5"
+                />
+                <span>
+                  <strong>{o.label}</strong> — {o.note}
+                </span>
+              </label>
+            ))}
           </div>
-          {(plan === "installments_3" || plan === "monthly_6" || plan === "monthly_12") && (
+          {plan === "installments_3" && (
             <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
               Missed-payment rule — read this before you pay: If you miss a payment, 50% is added
               to the total amount. For example, a $999 service becomes $1,498.50.
@@ -378,6 +448,26 @@ export default function BuyForm({
       {/* Services to buy — one case per service. */}
       <section>
         <h2 className="text-base font-bold text-slate-900">Services to buy — one case each</h2>
+        {buyableItems.length > 1 && (
+          <div className="mt-3 rounded border border-slate-200 bg-slate-50 p-4">
+            <p className="text-sm text-slate-700">
+              You have {buyableItems.length} services in your cart. Pay for them all at once —
+              one Stripe checkout, one case per service, no combined discount. Pay in 3 applies
+              to one service at a time, so the whole cart is Pay in Full.
+            </p>
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={buyCart}
+              className="mt-3 w-full rounded bg-amber-500 px-4 py-3 font-bold text-slate-900 disabled:opacity-50"
+            >
+              {busyKey === "cart" ? "Starting your checkout…" : "Check out the whole cart at once"}
+            </button>
+            <p className="mt-2 text-center text-xs text-slate-500">
+              Or buy one service at a time with the buttons below.
+            </p>
+          </div>
+        )}
         {buyableItems.length === 0 && (
           <p className="mt-2 text-sm text-slate-700">
             None of the items in your selection can be bought online yet — see “Also in your cart”

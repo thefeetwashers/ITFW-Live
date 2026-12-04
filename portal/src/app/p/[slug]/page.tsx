@@ -13,15 +13,17 @@ import {
   TIER_MEANING,
   TIER_SHORT,
   TIER_BADGE,
+  PAPER_TIER_MEANING,
   COMPLETENESS_PROMISE,
   type TierKey,
 } from "@/lib/tierDescriptions";
 import { splitInvoices } from "@/lib/stripe";
 import { formTierPriceKey, getLockedPriceByKey } from "@/lib/stripePrices";
-import CheckoutButton from "@/components/CheckoutButton";
 import type { PaymentPlanType } from "@/lib/order";
-import { apiUrl } from "@/lib/apiPath";
+import type { SpeedId } from "@/lib/intakeCalculator";
+import { apiUrl, appPath } from "@/lib/apiPath";
 import {
+  BUNDLE_TIER_CENTS,
   DIY_PER_FORM_CENTS,
   REVIEW_PER_FORM_CENTS,
   HUMAN_REVIEW_CENTS,
@@ -47,30 +49,36 @@ import {
 // is the ONLY public projection of professional_profiles — the page
 // never reads the base table as a visitor (that would expose
 // stripe_customer_id / bar_number). Extra public storefront columns
-// come from migration 0014's listed_profile_storefront RPC (SECURITY
+// come from migration 0015's listed_profile_storefront RPC (SECURITY
 // DEFINER, listed profiles only). Anything else shows "Pending
 // verification — booking disabled" (owner view) or "No verified
 // professional at this address" (visitor view) and NO order, quote,
 // or booking form. UNVERIFIED profiles are NOT listed publicly and
 // never show a fake verified badge.
 //
-// Ordering: the 5-step checkout (service → tier → payment plan →
-// details → confirm) inserts ONE row into preparer_leads with
-// preparer_id = THIS profile's account_id and pipeline_stage =
-// 'new_lead' — i.e. it drops into that professional's Lead Sheet and
-// case pipeline, and nobody else's. A cases row is created only when
-// the professional converts the lead (migration 0010 pattern); the
-// page never claims a case exists at order time. Quote requests go
-// to the same Lead Sheet the same way. Free-call / consultation
-// requests do NOT: they POST to /api/bookings and land in
-// preparer_appointments (the booking queue, with Accept / Propose /
-// Decline) — one canonical write, never a lead as well.
-//   * Stripe checkout: the locked form prep fee can be paid here via
-//     /api/checkout (CheckoutButton, step 5, Pay in Full or Pay in 3).
-//     Add-ons are the professional's own prices and are billed
-//     separately. Stripe is live (keys set Nov 28, 2026; GET
-//     /api/checkout reports stripeConfigured) — if STRIPE_SECRET_KEY
-//     were unset, checkout would return 501 and no payment taken.
+// Ordering (checkout v2, Dec 4, 2026): the 6-step cart checkout
+// (service → payment plan → filing method → details → account →
+// buy now) posts the whole cart to POST /api/storefront-checkout,
+// which creates a Lead Sheet lead and ONE Stripe Checkout Session.
+// A case is created only ON PAYMENT (webhook / success-page
+// fulfillment, one case per payable service); an order that is
+// never paid stays a lead. "Record my order without paying yet"
+// inserts the cart as a lead (today's behaviour) and takes no
+// payment. The old step-5 CheckoutButton (which charged with no
+// case) is REMOVED. Payment plans: Pay in Full or Pay in 3 ONLY
+// (founder Dec 4, 2026 ~4:55 AM — Monthly is not offered).
+// Quote requests go to the same Lead Sheet the same way.
+// Free-call / consultation requests do NOT: they POST to
+// /api/bookings and land in preparer_appointments (the booking
+// queue, with Accept / Propose / Decline) — one canonical write,
+// never a lead as well. The free call is NEVER a required step
+// before ordering (founder Dec 4, 2026 ~4:25 AM).
+//   * Stripe checkout: the locked form prep fee is paid through
+//     POST /api/storefront-checkout (never /api/checkout from
+//     this page). Add-ons are the professional's own prices and
+//     are billed separately by the professional. Stripe is live
+//     (keys set Nov 28, 2026) — if STRIPE_SECRET_KEY were unset,
+//     checkout would return 501 and no payment taken.
 //   * The booking calendar is NOT connected — call requests are
 //     collected, not booked; no calendar event is created.
 //   * E-Sign is NOT connected.
@@ -78,7 +86,7 @@ import {
 // (photo_storage_path); the page mints a short-lived signed URL.
 // No photo is ever invented — blank means no photo shown.
 // Sections (storefront_sections) and add-ons (professional_addons) are
-// migration 0014. If 0014 has not run yet, those queries fail and the
+// migration 0015. If 0015 has not run yet, those queries fail and the
 // page shows honest empty states instead of breaking.
 // Edit mode: the signed-in owner of THIS slug (auth user -> accounts
 // -> profile.account_id) can edit, save, preview, and publish their
@@ -182,12 +190,22 @@ const PLAN_PRICE: Record<string, string> = {
   nonprofit_full_49_50: "$49.50/mo",
 };
 
-const PLAN_LABEL: Record<PaymentPlanType, string> = {
+const PLAN_LABEL: Record<"full_upfront" | "installments_3", string> = {
   full_upfront: "Pay in Full",
   installments_3: "Pay in 3",
-  monthly_6: "Monthly — 6 months",
-  monthly_12: "Monthly — 12 months",
 };
+
+/** One entry in the storefront cart (checkout v2). A bundle entry
+ *  is kind "bundle" with form "BUNDLE"; a single service is kind
+ *  "form". Each entry carries its own tier — nothing is ever
+ *  pre-selected. companionTier is the TPS (I-821) companion I-765
+ *  tier, required when a payable I-821 is in the cart. */
+interface CartItem {
+  kind: "form" | "bundle";
+  form: string;
+  tier: ServiceLevel | null;
+  companionTier: "basic" | "standard" | "premium" | null;
+}
 
 function languageLabel(code: string): string {
   return LANGUAGES.find((l) => l.code === code)?.label ?? code;
@@ -242,7 +260,7 @@ function levelPriceCents(formCode: string, level: ServiceLevel): number | null {
 
 /** True when a form has NO locked prep price: no Basic/Standard/Premium
  *  Stripe price and no flat price. Such a form is sold as "Request a
- *  quote" — never with a $0.00 fee and never through Stripe checkout.
+ *  quote" — never with a zero fee and never through Stripe checkout.
  *  Quotability derives from the locked price table, NOT from the fee
  *  value (a quoted formFee row carries custom_fee_cents = 0 as a
  *  placeholder that must never be displayed). */
@@ -283,6 +301,10 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   const [formFees, setFormFees] = useState<FormFeeRow[]>([]);
   const [sections, setSections] = useState<SectionRow[]>([]);
   const [addons, setAddons] = useState<AddonRow[]>([]);
+  // True when the listed_profile_addons RPC (migration 0056) has
+  // not run yet — the add-ons exist but cannot load. The empty
+  // state must only show when the RPC ran and returned none.
+  const [addonsRpcMissing, setAddonsRpcMissing] = useState(false);
   // Real reviews (migration 0017, reviews table) — visible + consented
   // rows only. Empty until a real client leaves one after a real case.
   const [realReviews, setRealReviews] = useState<ReviewRow[]>([]);
@@ -376,19 +398,45 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     };
   }, [referralCode]);
 
-  // --- 5-step checkout ----------------------------------------------------
+  // --- 6-step cart checkout (v2) ----------------------------------------
+  // Step 1 service (+ tier per cart item) · Step 2 plan (Pay in Full
+  // or Pay in 3 only) + speed · Step 3 filing method (online/paper) ·
+  // Step 4 details + mailing address + add-ons + User Direction ·
+  // Step 5 account (create or sign in — BEFORE payment) · Step 6
+  // review + "Buy now — secure checkout" (or record without paying).
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [coStep, setCoStep] = useState(1);
-  const [coForm, setCoForm] = useState("");
-  const [coLevel, setCoLevel] = useState<ServiceLevel | null>(null);
-  const [coPlan, setCoPlan] = useState<PaymentPlanType | null>(null);
-  const [coAddonIds, setCoAddonIds] = useState<string[]>([]);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [coSpeed, setCoSpeed] = useState<"" | SpeedId>("");
+  const [coPlan, setCoPlan] = useState<"" | "full_upfront" | "installments_3">("");
+  const [coMethod, setCoMethod] = useState<"" | "online" | "paper">("");
   const [coName, setCoName] = useState("");
   const [coEmail, setCoEmail] = useState("");
   const [coPhone, setCoPhone] = useState("");
   const [coLang, setCoLang] = useState<LanguageCode>("en");
+  const [coStreet, setCoStreet] = useState("");
+  const [coCity, setCoCity] = useState("");
+  const [coState, setCoState] = useState("");
+  const [coZip, setCoZip] = useState("");
+  const [coAddonIds, setCoAddonIds] = useState<string[]>([]);
+  const [coUserDirection, setCoUserDirection] = useState(false);
+  // Step 5 — account. The account must exist BEFORE payment, so the
+  // payment is tied to it. A signed-in visitor sees their account;
+  // a new client creates one here (email + a password they choose —
+  // the password is never sent to our API, never stored, never
+  // logged); a returning client signs in. The password is cleared
+  // from state after sign-up / sign-in.
+  const [coAccountMode, setCoAccountMode] = useState<"create" | "signin">("create");
+  const [coAccountEmail, setCoAccountEmail] = useState<string | null>(null);
+  const [coAccountUserId, setCoAccountUserId] = useState<string | null>(null);
+  const [coAccountPassword, setCoAccountPassword] = useState("");
+  const [coAccountConfirm, setCoAccountConfirm] = useState("");
+  const [coAccountBusy, setCoAccountBusy] = useState(false);
+  const [coAccountError, setCoAccountError] = useState<string | null>(null);
+  const [coAccountChecked, setCoAccountChecked] = useState(false);
   const [coResult, setCoResult] = useState<string | null>(null);
   const [coSending, setCoSending] = useState(false);
+  const [coPayError, setCoPayError] = useState<string | null>(null);
 
   useEffect(() => {
     const supabase = getSupabase();
@@ -463,8 +511,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
       }
       setProfile(row);
 
-      // Public storefront columns (migration 0014 RPC — SECURITY DEFINER,
-      // listed profiles only). Tolerate failure: if 0014 has not run yet,
+      // Public storefront columns (migration 0015 RPC — SECURITY DEFINER,
+      // listed profiles only). Tolerate failure: if 0015 has not run yet,
       // the page still renders the view fields.
       type SfRpcRow = ProfileStorefrontRow & {
         years_experience: number | null;
@@ -501,7 +549,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
         .eq("is_offered", true);
       setFormFees(((fees as unknown as FormFeeRow[]) ?? []).filter((f) => f.is_offered));
 
-      // Sections + add-ons (migration 0014). Missing table = honest
+      // Sections + add-ons (migration 0015). Missing table = honest
       // empty state, not a crash.
       const { data: sec, error: secError } = await supabase
         .from("storefront_sections")
@@ -514,17 +562,57 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
       } else {
         setSections((sec as unknown as SectionRow[]) ?? []);
       }
-      const { data: ad, error: adError } = await supabase
-        .from("professional_addons")
-        .select("id, professional_id, name, description, price_cents, is_locked_price, is_active, sort_order")
-        .eq("professional_id", row.account_id)
-        .eq("is_active", true)
-        .order("sort_order", { ascending: true });
+      // Add-ons via the SECURITY DEFINER RPC listed_profile_addons
+      // (migration 0056, Dec 4, 2026) — the direct table read
+      // returns 0 rows for signed-out visitors even though the 9
+      // rows exist and are active, because the public-listed SELECT
+      // policy on professional_addons (migration 0015) never landed
+      // live. The RPC mirrors listed_profile_storefront: it returns
+      // the professional's active add-ons for listed profiles only
+      // and inlines the listing gate, so it does not depend on the
+      // 0015 policy at all. Until 0056 runs (SQL Editor, founder
+      // approval), the RPC is missing and the honest empty state
+      // shows — never an invented add-on.
+      const { data: ad, error: adError } = await supabase.rpc(
+        "listed_profile_addons",
+        { p_profile_id: row.id }
+      );
       if (adError) {
-        setStorefrontTablesMissing(true);
+        // The RPC is missing (0056 not run yet) — fall through to
+        // the owner fallback below; for visitors the "not loaded
+        // yet" state shows honestly (never the empty state).
+        setAddonsRpcMissing(true);
         setAddons([]);
       } else {
+        setAddonsRpcMissing(false);
         setAddons((ad as unknown as AddonRow[]) ?? []);
+      }
+      // Owner fallback: the owner reads their own add-ons straight
+      // from the table (their RLS policy allows it), so the owner
+      // edit panel keeps working for unlisted profiles and before
+      // 0056 runs. A visitor never takes this path.
+      try {
+        const { data: userData } = await supabase.auth.getUser();
+        const authUserId = userData?.user?.id;
+        if (authUserId) {
+          const { data: ownAcct } = await supabase
+            .from("accounts")
+            .select("id")
+            .eq("auth_user_id", authUserId)
+            .maybeSingle();
+          const ownId = (ownAcct as unknown as { id: string } | null)?.id;
+          if (ownId && ownId === row.account_id) {
+            const { data: ownAd } = await supabase
+              .from("professional_addons")
+              .select("id, professional_id, name, description, price_cents, is_locked_price, is_active, sort_order")
+              .eq("professional_id", row.account_id)
+              .eq("is_active", true)
+              .order("sort_order", { ascending: true });
+            if (ownAd) setAddons((ownAd as unknown as AddonRow[]) ?? []);
+          }
+        }
+      } catch {
+        // Owner fallback is best-effort; the RPC result stands.
       }
 
       // Real reviews (migration 0017). Missing table (0017 not run
@@ -596,9 +684,69 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   const reviewSections = visibleSections.filter((s) => s.section_type === "reviews");
   const otherSections = visibleSections.filter((s) => s.section_type !== "reviews");
   const selectedAddons = addons.filter((a) => coAddonIds.includes(a.id));
-  const coLevelPrice = coForm && coLevel ? levelPriceCents(coForm, coLevel) : null;
   const coAddonsTotal = selectedAddons.reduce((s, a) => s + a.price_cents, 0);
-  const coTotal = (coLevelPrice ?? 0) + coAddonsTotal;
+  // Price of one cart item's tier (locked). The bundle uses the
+  // locked bundle prices; a single form uses its locked tier price
+  // (flat forms one flat price). A quoted form has no price and
+  // never enters the cart.
+  const cartItemTierCents = (item: CartItem): number | null => {
+    if (!item.tier) return null;
+    if (item.tier === "diy") return DIY_PER_FORM_CENTS;
+    if (item.tier === "review") return REVIEW_PER_FORM_CENTS;
+    if (item.tier === "human_review") return HUMAN_REVIEW_CENTS;
+    if (item.kind === "bundle")
+      return BUNDLE_TIER_CENTS[item.tier as "basic" | "standard" | "premium"];
+    return levelPriceCents(item.form, item.tier);
+  };
+  // One speed for the whole cart (chosen in step 2); the speed fee
+  // is charged once per case (each cart item is its own case).
+  const coSpeedFeeCents = coSpeed === "rush" ? 19900 : coSpeed === "express" ? 39900 : 0;
+  // Payable cart items (basic/standard/premium with a locked price);
+  // DIY / Review / Human Review are lead-only — never charged here,
+  // never a case (they are paid from the case page after a case
+  // exists).
+  const cartPayable = cart.filter(
+    (it) =>
+      it.tier &&
+      (it.tier === "basic" || it.tier === "standard" || it.tier === "premium") &&
+      cartItemTierCents(it) != null
+  );
+  const cartLeadOnly = cart.filter(
+    (it) => it.tier === "diy" || it.tier === "review" || it.tier === "human_review"
+  );
+  // Full prep total for one cart item (tier + speed, once per case).
+  // TPS (I-821) carries a companion I-765 whose tier price joins
+  // the same case; its speed fee is charged once for the case.
+  const cartItemPrepCents = (item: CartItem): number | null => {
+    const tier = cartItemTierCents(item);
+    if (tier == null) return null;
+    let total = tier + coSpeedFeeCents;
+    if (
+      item.form === "I-821" &&
+      item.tier !== "diy" &&
+      item.tier !== "review" &&
+      item.tier !== "human_review"
+    ) {
+      if (!item.companionTier) return null;
+      const comp = levelPriceCents("I-765", item.companionTier);
+      if (comp == null) return null;
+      total += comp;
+    }
+    return total;
+  };
+  const coPayableTotal = cartPayable.reduce((s, it) => s + (cartItemPrepCents(it) ?? 0), 0);
+  const coTotal = coPayableTotal + coAddonsTotal;
+  // Instalment 1 for Pay in 3 — the only amount charged at checkout
+  // on a Pay in 3 order. Instalments 2–3 are due on their contract
+  // dates and are not auto-charged.
+  const coChargedNow =
+    coPlan === "installments_3"
+      ? (splitInvoices(coPayableTotal, "installments_3")[0]?.amountCents ?? coPayableTotal)
+      : coPayableTotal;
+  const cartHasTps = cartPayable.some((it) => it.form === "I-821");
+  const cartHasAsylum = cart.some((it) => it.form === "I-589");
+  const cartNeedsCompanion = cartPayable.some((it) => it.form === "I-821" && !it.companionTier);
+  const cartAllTiersPicked = cart.length > 0 && cart.every((it) => it.tier !== null);
 
   /** Insert one row into this professional's Lead Sheet (preparer_leads).
    *  When referral is given, the row is recorded with
@@ -647,7 +795,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     if (error) {
       return {
         ok: false,
-        message: `Could NOT be stored: ${error.message}. Nothing was sent to the professional — please contact them directly (see Contact above). If this keeps happening, the storefront database update (migration 0014) may not have run yet.`,
+        message: `Could NOT be stored: ${error.message}. Nothing was sent to the professional — please contact them directly (see Contact above). If this keeps happening, the storefront database update (migration 0015) may not have run yet.`,
       };
     }
     return { ok: true, message: "Recorded in this professional's Lead Sheet." };
@@ -749,27 +897,271 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     document.getElementById("quote-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const startOrder = (formCode: string) => {
-    // A quoted form never enters the 5-step checkout.
-    if (isQuotedForm(formCode)) {
-      requestQuoteFor(formCode);
+  // --- Cart (checkout v2) --------------------------------------------------
+  // Add one service to the cart (per-card Order button, the
+  // single-service dropdown, or the bundle card). A quoted form
+  // never enters the cart — it goes to the quote form. Adding the
+  // same service twice adds a second cart entry (two cases, two
+  // charges) — the cart list shows each entry with a Remove button,
+  // so a duplicate is always visible, never hidden.
+  const addToCart = (item: CartItem) => {
+    if (item.kind === "form" && isQuotedForm(item.form)) {
+      requestQuoteFor(item.form);
       return;
     }
-    setCoForm(formCode);
-    setCoLevel(null);
-    setCoPlan(null);
+    setCart((prev) => [...prev, item]);
     setCoStep(1);
     setCoResult(null);
     setCheckoutOpen(true);
   };
 
-  const submitOrder = async () => {
+  const startOrder = (formCode: string) => {
+    // A quoted form never enters the cart/checkout.
+    if (isQuotedForm(formCode)) {
+      requestQuoteFor(formCode);
+      return;
+    }
+    addToCart({ kind: "form", form: formCode, tier: null, companionTier: null });
+  };
+
+  const addBundleToCart = (tier: "basic" | "standard" | "premium") => {
+    addToCart({ kind: "bundle", form: "BUNDLE", tier, companionTier: null });
+  };
+
+  const setCartItemTier = (index: number, tier: ServiceLevel | null) => {
+    setCart((prev) => prev.map((it, i) => (i === index ? { ...it, tier } : it)));
+  };
+
+  const setCartItemCompanion = (index: number, tier: "basic" | "standard" | "premium" | null) => {
+    setCart((prev) => prev.map((it, i) => (i === index ? { ...it, companionTier: tier } : it)));
+  };
+
+  const removeCartItem = (index: number) => {
+    setCart((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const cartMailingAddress =
+    coStreet.trim() || coCity.trim() || coState.trim() || coZip.trim()
+      ? {
+          street: coStreet.trim(),
+          city: coCity.trim(),
+          state: coState.trim(),
+          zip: coZip.trim(),
+        }
+      : null;
+
+  const cartLabels = (): string =>
+    cart
+      .map((it) => {
+        const name = it.kind === "bundle" ? "Family Adjustment Bundle" : it.form;
+        const tier = it.tier ? LEVEL_LABEL[it.tier] : "tier not picked";
+        const comp = it.form === "I-821" && it.companionTier ? ` + I-765 (${it.companionTier})` : "";
+        return `${name} — ${tier}${comp}`;
+      })
+      .join("; ");
+
+  // Step 5 — check whether the visitor is already signed in (so
+  // the account step shows their account instead of the forms).
+  // Runs when the checkout opens and when the client reaches step 5.
+  const checkCoAccount = async () => {
+    const supabase = getSupabase();
+    if (!supabase) {
+      setCoAccountChecked(true);
+      return;
+    }
+    try {
+      const { data } = await supabase.auth.getSession();
+      const session = data.session;
+      if (session?.user?.email) {
+        setCoAccountEmail(session.user.email);
+        setCoAccountUserId(session.user.id);
+        // Prefill the step-4 email field from the signed-in
+        // account — only when the client has not typed one.
+        setCoEmail((prev) => prev || session.user.email!);
+      }
+    } catch {
+      // Not signed in — the create / sign-in forms show.
+    }
+    setCoAccountChecked(true);
+  };
+
+  // Step 5 — create an account at checkout (email + a password the
+  // client chooses). The password goes straight to Supabase Auth
+  // from the browser and is cleared from state immediately after —
+  // it is never sent to our API, never stored, never logged. With
+  // email confirmation on, signUp returns a user with no session
+  // yet; the route still creates the accounts row from the Auth
+  // user id, and the success page tells the client to confirm
+  // their email first, then sign in with the password they chose.
+  const createCoAccount = async () => {
+    setCoAccountError(null);
+    if (!coEmail.trim() || !coAccountPassword) {
+      setCoAccountError("Enter your email and choose a password.");
+      return;
+    }
+    if (coAccountPassword.length < 8) {
+      setCoAccountError("Choose a password of at least 8 characters.");
+      return;
+    }
+    if (coAccountPassword !== coAccountConfirm) {
+      setCoAccountError("The two passwords do not match.");
+      return;
+    }
+    const supabase = getSupabase();
+    if (!supabase) {
+      setCoAccountError("Sign-in is not connected right now — try again, or record your order without paying and the office will send a payment link.");
+      return;
+    }
+    setCoAccountBusy(true);
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: coEmail.trim(),
+        password: coAccountPassword,
+      });
+      if (error || !data.user) {
+        setCoAccountError(error?.message ?? "Your account could not be created — try signing in instead, or record your order without paying.");
+        return;
+      }
+      setCoAccountUserId(data.user.id);
+      setCoAccountEmail(data.user.email ?? coEmail.trim());
+      setCoAccountPassword("");
+      setCoAccountConfirm("");
+    } finally {
+      setCoAccountBusy(false);
+    }
+  };
+
+  // Step 5 — sign in to an existing account. The password goes
+  // straight to Supabase Auth from the browser and is cleared
+  // from state immediately after.
+  const signInCoAccount = async () => {
+    setCoAccountError(null);
+    if (!coEmail.trim() || !coAccountPassword) {
+      setCoAccountError("Enter your email and password.");
+      return;
+    }
+    const supabase = getSupabase();
+    if (!supabase) {
+      setCoAccountError("Sign-in is not connected right now — try again, or record your order without paying and the office will send a payment link.");
+      return;
+    }
+    setCoAccountBusy(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: coEmail.trim(),
+        password: coAccountPassword,
+      });
+      if (error || !data.user) {
+        setCoAccountError(error?.message ?? "Sign-in failed — check your email and password, or use the forgot-password link on the sign-in page.");
+        return;
+      }
+      setCoAccountUserId(data.user.id);
+      setCoAccountEmail(data.user.email ?? coEmail.trim());
+      setCoAccountPassword("");
+      setCoAccountConfirm("");
+    } finally {
+      setCoAccountBusy(false);
+    }
+  };
+
+  // When the checkout opens, check whether the visitor is
+  // already signed in — step 5 shows their account, and step 4's
+  // email is prefilled from it (checkCoAccount only fills an
+  // empty email field). The create / sign-in handlers set the
+  // account state directly, so this runs once per open.
+  useEffect(() => {
+    if (checkoutOpen) void checkCoAccount();
+  }, [checkoutOpen]);
+
+  // Step 6 — "Buy now — secure checkout": the whole cart goes to
+  // POST /api/storefront-checkout, which creates the Lead Sheet
+  // lead and ONE Stripe Checkout Session. The browser is sent to
+  // Stripe; a case is created only on payment. If the cart has no
+  // payable item (DIY / Review / Human Review only), the route
+  // records the lead and returns no checkout URL — the order is
+  // recorded, nothing is charged.
+  const submitBuyNow = async () => {
+    setCoPayError(null);
+    if (cart.length === 0 || !coPlan || !coSpeed || !coMethod || !coName.trim() || !coEmail.trim() || !profile) return;
+    if (!cartAllTiersPicked || cartNeedsCompanion) return;
+    if (!coAccountEmail && !coAccountUserId) {
+      setCoPayError("Create an account or sign in first (step 5) — the account must exist before payment so the payment is tied to it.");
+      return;
+    }
+    setCoSending(true);
+    try {
+      const supabase = getSupabase();
+      let accessToken: string | null = null;
+      try {
+        const { data } = (await supabase?.auth.getSession()) ?? { data: null };
+        accessToken = data?.session?.access_token ?? null;
+      } catch {
+        accessToken = null;
+      }
+      const res = await fetch(apiUrl("/api/storefront-checkout"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: ["Bearer", accessToken].join(" ") } : {}),
+        },
+        body: JSON.stringify({
+          providerSlug: slug,
+          items: cart.map((it) => ({
+            kind: it.kind,
+            form: it.form,
+            tier: it.tier,
+            companionTier: it.companionTier,
+          })),
+          addons: selectedAddons.map((a) => ({ id: a.id, name: a.name, priceCents: a.price_cents })),
+          speed: coSpeed,
+          paymentPlan: coPlan,
+          filingMethod: coMethod,
+          clientName: coName.trim(),
+          clientEmail: coEmail.trim(),
+          clientPhone: coPhone.trim() || null,
+          mailingAddress: cartMailingAddress,
+          preferredLanguage: coLang,
+          userDirection: "yes",
+          spouseMedicalFlag: false,
+          referralCode: referralCode || null,
+          referrerAccountId: referrerAccountId || null,
+          authUserId: accessToken ? null : coAccountUserId,
+        }),
+      });
+      const body = (await res.json()) as { error?: string; checkoutUrl?: string | null; leadId?: string };
+      if (!res.ok) {
+        setCoPayError(body.error ?? "The checkout could not be started. Nothing was charged — try again, or record your order without paying and the office will send a payment link.");
+        return;
+      }
+      if (!body.checkoutUrl) {
+        // Lead-only cart: recorded, nothing to charge.
+        setCoResult(
+          `Order recorded in ${displayName}'s Lead Sheet — ${cartLabels()}. No payment was taken — these items are paid from your case page after a case exists, or the professional will confirm your order and send a payment link. USCIS/NVC government fees are separate.`
+        );
+        setCheckoutOpen(false);
+        setCoStep(1);
+        setCart([]);
+        setCoAddonIds([]);
+        return;
+      }
+      window.location.assign(body.checkoutUrl);
+    } catch {
+      setCoPayError("The checkout could not be started — check your connection and try again. Nothing was charged.");
+    } finally {
+      setCoSending(false);
+    }
+  };
+
+  // Step 6 — "Record my order without paying yet": the cart is
+  // recorded as a lead in the professional's Lead Sheet (today's
+  // behaviour) and NO payment is taken. A case is created only
+  // when the professional converts the lead.
+  const recordOrderWithoutPaying = async () => {
     setCoResult(null);
-    if (!coForm || !coLevel || !coPlan || !coName.trim() || !coEmail.trim() || !profile) return;
-    // Belt and braces: a quoted form must never place an order here —
-    // it is sold through the quote form only.
-    if (isQuotedForm(coForm)) {
-      setCoResult("This service is priced by quote — please use the quote form below instead of checkout.");
+    if (cart.length === 0 || !coPlan || !coName.trim() || !coEmail.trim() || !profile) return;
+    // Belt and braces: a quoted form must never place an order here.
+    if (cart.some((it) => it.kind === "form" && isQuotedForm(it.form))) {
+      setCoResult("One of these services is priced by quote — please use the quote form below instead of checkout.");
       return;
     }
     setCoSending(true);
@@ -777,20 +1169,23 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
       selectedAddons.length > 0
         ? ` Add-ons: ${selectedAddons.map((a) => `${a.name} (${formatCents(a.price_cents)})`).join(", ")}.`
         : " No add-ons.";
+    const addressText = cartMailingAddress
+      ? ` Mailing address: ${cartMailingAddress.street}, ${cartMailingAddress.city}, ${cartMailingAddress.state} ${cartMailingAddress.zip}.`
+      : "";
     const res = await insertLead({
       fullName: coName,
       email: coEmail,
       phone: coPhone,
       preferredLanguage: coLang,
-      serviceInterested: `Storefront order: ${coForm} — ${LEVEL_LABEL[coLevel]}`,
+      serviceInterested: `Storefront order: ${cartLabels()}`,
       quotedFeeCents: coTotal,
       paymentPlan: coPlan,
       notes:
-        `Order from storefront /p/${slug} (${displayName}). Service ${coForm}, tier ${LEVEL_LABEL[coLevel]} ` +
-        `(prep fee ${formatCents(coLevelPrice ?? 0)}).${addonText} ` +
-        `Payment plan: ${PLAN_LABEL[coPlan]}. Total prep + add-ons: ${formatCents(coTotal)}. ` +
-        `USCIS/NVC government fees are SEPARATE — ${govFeeNoteFor(coForm)} ` +
-        `Confirming here records the order only and takes no payment — the locked prep fee can be paid with secure Stripe checkout in step 5. The professional confirms the order. ` +
+        `Order from storefront /p/${slug} (${displayName}). ${cartLabels()} ` +
+        `(prep fee ${formatCents(coPayableTotal)}).${addonText}${addressText} ` +
+        `Payment plan: ${PLAN_LABEL[coPlan]}. Speed: ${coSpeed || "not picked"}. Filing method: ${coMethod || "not picked"}. Total prep + add-ons: ${formatCents(coTotal)}. ` +
+        `USCIS/NVC government fees are SEPARATE — confirm the current fee at uscis.gov/fees before you pay. ` +
+        `Confirming here records the order only and takes no payment — the professional confirms the order and sends a payment link. ` +
         `A case is created only when the professional converts this lead.`,
       ...(referralCode
         ? { referral: { code: referralCode, referrerAccountId } }
@@ -799,12 +1194,11 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     setCoSending(false);
     if (res.ok) {
       setCoResult(
-        `Order recorded in ${displayName}'s Lead Sheet — prep + add-ons ${formatCents(coTotal)} (${PLAN_LABEL[coPlan]}). No payment was taken by confirming — pay the locked prep fee with the secure Stripe checkout button in step 5, or the professional will confirm your order and send a payment link. USCIS/NVC government fees are separate — ${govFeeNoteFor(coForm)} A case is created only when the professional converts your order.`
+        `Order recorded in ${displayName}'s Lead Sheet — prep + add-ons ${formatCents(coTotal)} (${PLAN_LABEL[coPlan]}). No payment was taken — the professional will confirm your order and send a payment link. USCIS/NVC government fees are separate. A case is created only when the professional converts your order.`
       );
       setCheckoutOpen(false);
       setCoStep(1);
-      setCoLevel(null);
-      setCoPlan(null);
+      setCart([]);
       setCoAddonIds([]);
     } else {
       setCoResult(res.message);
@@ -841,7 +1235,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
       .eq("id", profile.id);
     setEditSaving(false);
     if (pErr) {
-      setEditMsg(`Profile could NOT be saved: ${pErr.message}. (If the storefront columns are missing, migration 0014 has not run yet.)`);
+      setEditMsg(`Profile could NOT be saved: ${pErr.message}. (If the storefront columns are missing, migration 0015 has not run yet.)`);
       return;
     }
     setEditMsg("Profile saved as a draft — it is NOT published until you press Publish below. Reload the page to see it as visitors do.");
@@ -876,7 +1270,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     }
     setEditSaving(false);
     if (error || delErr) {
-      setEditMsg(`Sections could NOT be saved: ${error?.message ?? delErr}. (Migration 0014 may not have run yet.)`);
+      setEditMsg(`Sections could NOT be saved: ${error?.message ?? delErr}. (Migration 0015 may not have run yet.)`);
       return;
     }
     setSections(editSections.map((s, i) => ({ ...s, sort_order: i })));
@@ -912,7 +1306,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     }
     setEditSaving(false);
     if (error || delErr) {
-      setEditMsg(`Add-ons could NOT be saved: ${error?.message ?? delErr}. (Migration 0014 may not have run yet.)`);
+      setEditMsg(`Add-ons could NOT be saved: ${error?.message ?? delErr}. (Migration 0015 may not have run yet.)`);
       return;
     }
     setAddons(editAddons.filter((a) => a.is_active).map((a, i) => ({ ...a, sort_order: i })));
@@ -954,7 +1348,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
       .update({ photo_storage_path: path })
       .eq("id", profile.id);
     if (updErr) {
-      setEditMsg(`Photo uploaded to the vault but the profile could NOT be updated: ${updErr.message}. (Migration 0014 may not have run yet.)`);
+      setEditMsg(`Photo uploaded to the vault but the profile could NOT be updated: ${updErr.message}. (Migration 0015 may not have run yet.)`);
       return;
     }
     setStorefront({ ...(storefront ?? {
@@ -1119,7 +1513,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
               <h2 className="text-lg font-bold text-niptei-navy">Edit my storefront</h2>
               {storefrontTablesMissing && (
                 <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
-                  Sections and add-ons cannot be saved yet — migration 0014 has not run on the
+                  Sections and add-ons cannot be saved yet — migration 0015 has not run on the
                   database. Profile fields below will also fail to save until then.
                 </p>
               )}
@@ -1545,6 +1939,59 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
               </a>
               .
             </p>
+            <p className="mt-2 text-sm font-semibold text-niptei-navy">
+              Know the service you want? Order below — no call needed. Not sure yet?{" "}
+              <a href="#free-call" className="underline">Book a free 15-minute call</a> below.
+            </p>
+            {/* Family bundle offer — the ONLY bundle with a locked
+                combined price (Basic $999 / Standard $1,799 /
+                Premium $2,799). Other bundles have no locked combined
+                price — they are ordered form by form below, and the
+                combined bundle price is not set (needs founder
+                decision). */}
+            <div className="mt-3 rounded border border-niptei-blue bg-blue-50 p-3">
+              <p className="font-bold text-niptei-navy">
+                Family Adjustment Bundle — I-130, I-130A, I-485, I-864, I-765, I-131, I-693
+              </p>
+              <p className="mt-1 text-sm text-slate-700">
+                One bundle, one price, one case. Basic $999 (you save $528) · Standard $1,799
+                (you save $649) · Premium $2,799 (you save $451) — versus $1,527 / $2,448 /
+                $3,250 form by form.
+              </p>
+              <p className="mt-1 text-sm text-slate-700">
+                {TIER_SHORT.basic} — {TIER_MEANING.basic}{" "}
+                {TIER_SHORT.standard} — {TIER_MEANING.standard}{" "}
+                {TIER_SHORT.premium} — {TIER_MEANING.premium}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {(["basic", "standard", "premium"] as const).map((tier) => (
+                  <button
+                    key={tier}
+                    type="button"
+                    onClick={() => addBundleToCart(tier)}
+                    className="rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white"
+                  >
+                    Add {tier === "basic" ? "Basic" : tier === "standard" ? "Standard" : "Premium"} — {formatCents(BUNDLE_TIER_CENTS[tier])} to cart
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-slate-500">
+                Other bundles (consular, K-1, TPS, humanitarian, and the rest) have no locked
+                combined price yet — order their forms one by one below. Combined bundle price
+                not set — needs founder decision.
+              </p>
+            </div>
+            <div className="mt-3 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
+              <p className="font-semibold">
+                If your form must be mailed (paper filing), here&apos;s what each tier means:
+              </p>
+              <p className="mt-1">You sign the form online once your preparer completes it.</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                <li>{PAPER_TIER_MEANING.basic}</li>
+                <li>{PAPER_TIER_MEANING.standard}</li>
+                <li>{PAPER_TIER_MEANING.premium}</li>
+              </ul>
+            </div>
             {formFees.length === 0 && (
               <p className="mt-2 text-sm text-slate-500">
                 No services listed yet — ask for a quote below and the professional will price
@@ -1624,119 +2071,252 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             )}
           </div>
 
-          {/* 5-step checkout */}
+          {/* 6-step cart checkout (v2) */}
           {checkoutOpen && (
             <div className="rounded border border-blue-300 bg-white p-5">
               <h2 className="text-lg font-bold text-niptei-navy">
-                {t("checkout", lang)} — Step {coStep} of 5
+                {t("checkout", lang)} — Step {coStep} of 6
               </h2>
               <p className="mt-1 text-sm text-slate-600">
-                {coStep === 1 && "Choose the service."}
-                {coStep === 2 && "Choose a tier — nothing is pre-selected."}
-                {coStep === 3 && "Choose a payment plan — nothing is pre-selected. No payment is taken at this step — you pay in step 5 with secure Stripe checkout."}
-                {coStep === 4 && "Your details, and any add-ons."}
-                {coStep === 5 && "Check everything, then confirm."}
+                {coStep === 1 && "Choose the services — add as many as you need, then pick a tier for each. Nothing is pre-selected."}
+                {coStep === 2 && "Choose how to pay — Pay in Full or Pay in 3 — and how fast you need the packet prepared. Nothing is pre-selected."}
+                {coStep === 3 && "Choose how you want to file — online or on paper."}
+                {coStep === 4 && "Your details, mailing address, and any add-ons — plus your direction to prepare the forms."}
+                {coStep === 5 && "Create an account or sign in — the account must exist before payment, so the payment is tied to it."}
+                {coStep === 6 && "Check everything, then pay with secure Stripe checkout — or record your order without paying."}
               </p>
 
               {coStep === 1 && (
-                <div className="mt-3 space-y-2">
-                  {/* Quoted forms never enter checkout — they are sold
-                      through the quote form only, so they are not listed
-                      here as a service to check out. */}
-                  {formFees
-                    .filter((f) => !isQuotedForm(f.form_code))
-                    .map((f) => (
-                    <label key={f.form_code} className="block rounded border border-slate-300 px-3 py-2 text-sm">
-                      <input
-                        type="radio"
-                        name="co-form"
-                        checked={coForm === f.form_code}
-                        onChange={() => setCoForm(f.form_code)}
-                        className="mr-2"
-                      />
-                      {f.form_code} — {BUNDLE_TEMPLATES.find((b) => b.formCode === f.form_code)?.name ?? "Service"}
-                    </label>
-                  ))}
+                <div className="mt-3 space-y-3">
+                  {/* Single-service dropdown — pick one offered service
+                      and add it to the cart (in addition to the per-card
+                      Order buttons). Quoted forms never enter checkout. */}
+                  <label className="block text-sm">
+                    <span className="font-medium">Add a service to your cart</span>
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (!v) return;
+                        if (v === "BUNDLE") {
+                          addToCart({ kind: "bundle", form: "BUNDLE", tier: null, companionTier: null });
+                        } else {
+                          startOrder(v);
+                        }
+                      }}
+                      className={inputCls}
+                    >
+                      <option value="">Choose a service…</option>
+                      <option value="BUNDLE">Family Adjustment Bundle — Basic $999 / Standard $1,799 / Premium $2,799</option>
+                      {formFees
+                        .filter((f) => !isQuotedForm(f.form_code))
+                        .map((f) => (
+                          <option key={f.form_code} value={f.form_code}>
+                            {f.form_code}
+                            {BUNDLE_TEMPLATES.find((b) => b.formCode === f.form_code)
+                              ? ` — ${BUNDLE_TEMPLATES.find((b) => b.formCode === f.form_code)?.name}`
+                              : ""}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {cart.length === 0 && (
+                    <p className="text-sm text-slate-500">
+                      Your cart is empty — pick a service above, or use the Order button on a
+                      service card. Quoted services are priced by quote, not here.
+                    </p>
+                  )}
+                  {cart.map((it, index) => {
+                    const name = it.kind === "bundle" ? "Family Adjustment Bundle" : it.form;
+                    const bundleForms = it.kind === "bundle" ? "I-130, I-130A, I-485, I-864, I-765, I-131, I-693" : null;
+                    return (
+                      <div key={index} className="rounded border border-slate-300 px-3 py-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-semibold text-slate-900">{name}</p>
+                          <button
+                            type="button"
+                            onClick={() => removeCartItem(index)}
+                            className="text-xs font-semibold text-red-700 underline"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        {bundleForms && (
+                          <p className="mt-1 text-xs text-slate-500">{bundleForms}</p>
+                        )}
+                        <div className="mt-2 space-y-1">
+                          {LEVELS.map((lv) => {
+                            const price = cartItemTierCents({ ...it, tier: lv });
+                            return (
+                              <label key={lv} className="block rounded border border-slate-200 px-2 py-1 text-sm">
+                                <input
+                                  type="radio"
+                                  name={`co-tier-${index}`}
+                                  checked={it.tier === lv}
+                                  onChange={() => setCartItemTier(index, lv)}
+                                  className="mr-2"
+                                />
+                                {LEVEL_LABEL[lv]}
+                                {price != null && (
+                                  <span className="text-slate-500"> — {formatCents(price)}</span>
+                                )}
+                                {(lv === "basic" || lv === "standard" || lv === "premium") && (
+                                  <span className="mt-0.5 block text-xs text-slate-600">
+                                    {TIER_SHORT[lv as TierKey]} — {TIER_MEANING[lv as TierKey]}
+                                  </span>
+                                )}
+                              </label>
+                            );
+                          })}
+                        </div>
+                        {it.form === "I-821" && it.tier && it.tier !== "diy" && it.tier !== "review" && it.tier !== "human_review" && (
+                          <div className="mt-2">
+                            <p className="text-sm font-medium">
+                              TPS also includes a work permit (Form I-765) — choose its tier too:
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-2">
+                              {(["basic", "standard", "premium"] as const).map((ct) => (
+                                <button
+                                  key={ct}
+                                  type="button"
+                                  onClick={() => setCartItemCompanion(index, ct)}
+                                  className={`rounded border px-3 py-1 text-sm font-semibold ${
+                                    it.companionTier === ct
+                                      ? "border-slate-900 bg-slate-900 text-white"
+                                      : "border-slate-300 bg-white text-slate-800"
+                                  }`}
+                                >
+                                  {ct === "basic" ? "Basic" : ct === "standard" ? "Standard" : "Premium"}
+                                  {" — "}
+                                  {formatCents(levelPriceCents("I-765", ct) ?? 0)}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  <p className="text-xs text-slate-500">
+                    DIY $25/form, Review $99/form, and Human Review $199 are paid from your case
+                    page after a case exists — they are recorded here as a request, never charged
+                    at checkout. Basic / Standard / Premium use the locked tier price. Premium is
+                    our best option — your preparer handles everything, including submitting the
+                    application for you.
+                  </p>
+                  <p className="text-xs text-slate-500">{COMPLETENESS_PROMISE}</p>
                 </div>
               )}
 
               {coStep === 2 && (
                 <div className="mt-3 space-y-2">
-                  {LEVELS.map((lv) => {
-                    const lvPrice = coForm ? levelPriceCents(coForm, lv) : null;
+                  <p className="text-sm font-medium">How do you want to pay the service fee?</p>
+                  <p className="text-xs text-slate-500">
+                    Every choice covers <strong>our service fee only</strong>. USCIS government
+                    fees are separate, are paid to USCIS at filing, and are never part of any
+                    payment plan.
+                  </p>
+                  {([
+                    { id: "full_upfront" as const, label: "Pay in Full", note: "One payment now, no extra fee." },
+                    { id: "installments_3" as const, label: "Pay in 3", note: "No extra fee. Work starts on your first payment." },
+                  ]).map((o) => {
+                    const pay3BlockedByCount = o.id === "installments_3" && cartPayable.length > 1;
+                    const pay3BlockedByTps = o.id === "installments_3" && cartHasTps;
+                    const disabled = pay3BlockedByCount || pay3BlockedByTps;
+                    const split = coPayableTotal > 0 ? splitInvoices(coPayableTotal, o.id === "installments_3" ? "installments_3" : "full_upfront") : [];
                     return (
-                    <label key={lv} className="block rounded border border-slate-300 px-3 py-2 text-sm">
-                      <input
-                        type="radio"
-                        name="co-level"
-                        checked={coLevel === lv}
-                        onChange={() => setCoLevel(lv)}
-                        className="mr-2"
-                      />
-                      {LEVEL_LABEL[lv]}
-                      {(lv === "basic" || lv === "standard" || lv === "premium") && TIER_BADGE[lv as TierKey] ? (
-                        <span
-                          className={`ml-2 inline-block rounded-full px-2 py-0.5 text-xs font-bold ${
-                            TIER_BADGE[lv as TierKey] === "Most Popular"
-                              ? "bg-amber-100 text-amber-900"
-                              : "bg-green-100 text-green-900"
-                          }`}
-                        >
-                          {TIER_BADGE[lv as TierKey]}
-                        </span>
-                      ) : null}
-                      {coForm && lvPrice != null && lv !== "diy" && lv !== "review" && lv !== "human_review" && (
-                        <span className="text-slate-500">
-                          {" "}
-                          — {coForm}: {formatCents(lvPrice)}
-                        </span>
-                      )}
-                      {(lv === "basic" || lv === "standard" || lv === "premium") && (
-                        <span className="mt-1 block text-slate-600">
-                          {TIER_SHORT[lv as TierKey]} — {TIER_MEANING[lv as TierKey]}
-                        </span>
-                      )}
-                    </label>
+                      <label
+                        key={o.id}
+                        className={`block rounded border border-slate-300 px-3 py-2 text-sm ${disabled ? "text-slate-400" : ""}`}
+                      >
+                        <input
+                          type="radio"
+                          name="co-plan"
+                          checked={coPlan === o.id}
+                          disabled={disabled}
+                          onChange={() => setCoPlan(o.id)}
+                          className="mr-2"
+                        />
+                        <strong>{o.label}</strong> — {o.note}
+                        {coPayableTotal > 0 && !disabled && (
+                          <span className="text-slate-500">
+                            {" "}
+                            — {o.id === "installments_3"
+                              ? `Instalment 1 ${formatCents(split[0]?.amountCents ?? 0)} now; instalments 2–3 are due on their contract dates and are not auto-charged`
+                              : `${formatCents(coPayableTotal)} now`}
+                          </span>
+                        )}
+                        {pay3BlockedByCount && (
+                          <span className="block text-xs"> (Pay in 3 applies to one service at a time — this cart has more than one service to pay for. Choose Pay in Full, or pay for one service at a time.)</span>
+                        )}
+                        {pay3BlockedByTps && (
+                          <span className="block text-xs"> (Pay in 3 is not available when TPS (I-821) is in the cart — the work permit is a second service in the same case. Choose Pay in Full.)</span>
+                        )}
+                      </label>
                     );
                   })}
+                  {coPlan === "installments_3" && (
+                    <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+                      Missed-payment rule — read this before you pay: If you miss a payment, 50%
+                      is added to the total amount. For example, a $999 service becomes $1,498.50.
+                    </p>
+                  )}
+                  <p className="mt-3 text-sm font-medium">How fast do you need the packet prepared?</p>
                   <p className="text-xs text-slate-500">
-                    DIY $25/form, Review $99/form, and Human Review $199 are the locked per-form
-                    levels. Basic / Standard / Premium use this form&apos;s locked tier price.
-                    Premium is our best option — your preparer handles everything, including
-                    submitting the application for you.
+                    Packet preparation time — NOT USCIS processing time.
                   </p>
-                  <p className="text-xs text-slate-500">{COMPLETENESS_PROMISE}</p>
-                  <p className="text-xs text-slate-500">
-                    Not sure which tier? Free 15-minute call:{" "}
-                    <a href="tel:+17729716129" className="underline">(772) 971-6129</a>.
-                  </p>
+                  {([
+                    { id: "standard" as SpeedId, label: "Standard — 15 to 30 days", note: "$0 extra, included." },
+                    { id: "rush" as SpeedId, label: "Rush — 7 days", note: "+$199 per case." },
+                    { id: "express" as SpeedId, label: "24-Hour Express — 24 hours", note: "+$399 per case." },
+                  ]).map((o) => (
+                    <label key={o.id} className="block rounded border border-slate-300 px-3 py-2 text-sm">
+                      <input
+                        type="radio"
+                        name="co-speed"
+                        checked={coSpeed === o.id}
+                        onChange={() => setCoSpeed(o.id)}
+                        className="mr-2"
+                      />
+                      <strong>{o.label}</strong> — {o.note}
+                    </label>
+                  ))}
                 </div>
               )}
 
               {coStep === 3 && (
                 <div className="mt-3 space-y-2">
-                  {(Object.keys(PLAN_LABEL) as PaymentPlanType[]).map((p) => (
-                    <label key={p} className="block rounded border border-slate-300 px-3 py-2 text-sm">
+                  <p className="text-sm font-medium">How do you want to file?</p>
+                  {([
+                    { id: "online" as const, label: "Online", note: "Filed on USCIS online, where the form allows it." },
+                    { id: "paper" as const, label: "Paper", note: "Mailed to USCIS — the preparer handles the mailing as part of the service (see the tier meanings below)." },
+                  ]).map((o) => (
+                    <label key={o.id} className="block rounded border border-slate-300 px-3 py-2 text-sm">
                       <input
                         type="radio"
-                        name="co-plan"
-                        checked={coPlan === p}
-                        onChange={() => setCoPlan(p)}
+                        name="co-method"
+                        checked={coMethod === o.id}
+                        onChange={() => setCoMethod(o.id)}
                         className="mr-2"
                       />
-                      {PLAN_LABEL[p]}
-                      {coLevelPrice != null && (
-                        <span className="text-slate-500">
-                          {" "}
-                          — {splitInvoices(coLevelPrice + coAddonsTotal, p).map((s) => formatCents(s.amountCents)).join(" + ")}
-                        </span>
-                      )}
+                      <strong>{o.label}</strong> — {o.note}
                     </label>
                   ))}
-                  <p className="text-xs text-slate-500">
-                    No payment is taken now — pay the locked prep fee in step 5 with secure Stripe checkout, or the professional
-                    confirms your order and sends a payment link.
-                  </p>
+                  {coMethod === "paper" && (
+                    <div className="rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
+                      <p className="font-semibold">
+                        If your form must be mailed (paper filing), here&apos;s what each tier means:
+                      </p>
+                      <p className="mt-1">
+                        You sign the form online once your preparer completes it.
+                      </p>
+                      <ul className="mt-1 list-disc space-y-1 pl-5">
+                        <li>{PAPER_TIER_MEANING.basic}</li>
+                        <li>{PAPER_TIER_MEANING.standard}</li>
+                        <li>{PAPER_TIER_MEANING.premium}</li>
+                      </ul>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1762,6 +2342,30 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     <span className="font-medium">Your phone</span>
                     <input type="tel" value={coPhone} onChange={(e) => setCoPhone(e.target.value)} className={inputCls} />
                   </label>
+                  <fieldset className="rounded border border-slate-300 p-3">
+                    <legend className="px-1 text-sm font-medium">Mailing address</legend>
+                    <p className="text-xs text-slate-500">
+                      Optional, but helpful — the preparer uses it for your case record.
+                    </p>
+                    <label className="mt-2 block text-sm">
+                      <span className="font-medium">Street</span>
+                      <input type="text" value={coStreet} onChange={(e) => setCoStreet(e.target.value)} className={inputCls} />
+                    </label>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <label className="block text-sm">
+                        <span className="font-medium">City</span>
+                        <input type="text" value={coCity} onChange={(e) => setCoCity(e.target.value)} className={inputCls} />
+                      </label>
+                      <label className="block text-sm">
+                        <span className="font-medium">State</span>
+                        <input type="text" value={coState} onChange={(e) => setCoState(e.target.value)} className={inputCls} />
+                      </label>
+                    </div>
+                    <label className="mt-2 block text-sm">
+                      <span className="font-medium">ZIP</span>
+                      <input type="text" value={coZip} onChange={(e) => setCoZip(e.target.value)} className={inputCls} />
+                    </label>
+                  </fieldset>
                   {addons.length > 0 && (
                     <fieldset className="rounded border border-slate-300 p-3">
                       <legend className="px-1 text-sm font-medium">{t("addons", lang)}</legend>
@@ -1786,63 +2390,199 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                           </span>
                         </label>
                       ))}
+                      <p className="mt-1 text-xs text-slate-500">
+                        Add-ons are billed separately by the professional — they are not in this
+                        Stripe payment.
+                      </p>
                     </fieldset>
                   )}
+                  <label className="flex cursor-pointer items-start gap-2 rounded border border-slate-300 px-3 py-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={coUserDirection}
+                      onChange={(e) => setCoUserDirection(e.target.checked)}
+                      className="mt-0.5 h-5 w-5 flex-none"
+                    />
+                    <span>
+                      I am asking {displayName} to prepare these forms for me. I understand{" "}
+                      {displayName} is not a law firm, does not give legal advice, and cannot
+                      guarantee approval. *
+                    </span>
+                  </label>
                 </div>
               )}
 
               {coStep === 5 && (
+                <div className="mt-3 space-y-3">
+                  {!coAccountChecked ? (
+                    <p className="text-sm text-slate-600">Checking your sign-in…</p>
+                  ) : coAccountEmail ? (
+                    <div className="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+                      <p>
+                        <strong>Signed in as {coAccountEmail}</strong> — your payment will be
+                        tied to this account, and your cases will appear on its dashboard.
+                      </p>
+                      <p className="mt-1">
+                        Not your account? Sign out from your account page and come back.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => { setCoAccountMode("create"); setCoAccountError(null); }}
+                          className={`rounded px-3 py-2 text-sm font-semibold ${coAccountMode === "create" ? "bg-slate-900 text-white" : "border border-slate-400"}`}
+                        >
+                          Create an account
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setCoAccountMode("signin"); setCoAccountError(null); }}
+                          className={`rounded px-3 py-2 text-sm font-semibold ${coAccountMode === "signin" ? "bg-slate-900 text-white" : "border border-slate-400"}`}
+                        >
+                          Sign in
+                        </button>
+                      </div>
+                      {coAccountMode === "create" ? (
+                        <div className="space-y-3">
+                          <p className="text-sm text-slate-600">
+                            Create your account with the email above and a password you choose.
+                            The password is yours — we never see it or store it. You will use it
+                            to sign in to your dashboard after payment.
+                          </p>
+                          <label className="block text-sm">
+                            <span className="font-medium">Choose a password *</span>
+                            <input type="password" value={coAccountPassword} onChange={(e) => setCoAccountPassword(e.target.value)} className={inputCls} autoComplete="new-password" />
+                          </label>
+                          <label className="block text-sm">
+                            <span className="font-medium">Repeat the password *</span>
+                            <input type="password" value={coAccountConfirm} onChange={(e) => setCoAccountConfirm(e.target.value)} className={inputCls} autoComplete="new-password" />
+                          </label>
+                          <button
+                            type="button"
+                            disabled={coAccountBusy}
+                            onClick={() => void createCoAccount()}
+                            className="rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                          >
+                            {coAccountBusy ? "Creating your account…" : "Create my account"}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          <p className="text-sm text-slate-600">
+                            Sign in to your existing account — your payment will be tied to it.
+                          </p>
+                          <label className="block text-sm">
+                            <span className="font-medium">Password *</span>
+                            <input type="password" value={coAccountPassword} onChange={(e) => setCoAccountPassword(e.target.value)} className={inputCls} autoComplete="current-password" />
+                          </label>
+                          <button
+                            type="button"
+                            disabled={coAccountBusy}
+                            onClick={() => void signInCoAccount()}
+                            className="rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                          >
+                            {coAccountBusy ? "Signing in…" : "Sign in"}
+                          </button>
+                          <p className="text-xs text-slate-500">
+                            Forgot your password? Use the forgot-password link on the{" "}
+                            <a href={appPath("/login")} className="font-semibold underline">sign-in page</a>.
+                          </p>
+                        </div>
+                      )}
+                      {coAccountError && (
+                        <p role="alert" className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-900">
+                          {coAccountError}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+
+              {coStep === 6 && (
                 <div className="mt-3 space-y-2 text-sm">
-                  <p><strong>Service:</strong> {coForm} — {coLevel ? LEVEL_LABEL[coLevel] : "—"}</p>
+                  <p className="font-semibold">Your order</p>
+                  <ul className="list-disc space-y-1 pl-5">
+                    {cart.map((it, index) => {
+                      const name = it.kind === "bundle" ? "Family Adjustment Bundle" : it.form;
+                      const prep = cartItemPrepCents(it);
+                      const tierLabel = it.tier ? LEVEL_LABEL[it.tier] : "tier not picked";
+                      return (
+                        <li key={index}>
+                          {name} — {tierLabel}
+                          {it.form === "I-821" && it.companionTier ? ` + I-765 (${it.companionTier})` : ""}
+                          {prep != null ? ` — ${formatCents(prep)}` : " — price to be confirmed"}
+                          <span className="block text-xs text-slate-500">{govFeeNoteFor(it.form === "BUNDLE" ? "I-485" : it.form)}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {cartLeadOnly.length > 0 && (
+                    <p className="text-slate-600">
+                      Lead-only (not charged at checkout — paid from your case page after a case
+                      exists):{" "}
+                      {cartLeadOnly.map((it) => `${it.kind === "bundle" ? "Family Adjustment Bundle" : it.form} — ${it.tier ? LEVEL_LABEL[it.tier] : ""}`).join(", ")}.
+                    </p>
+                  )}
                   <p><strong>Payment plan:</strong> {coPlan ? PLAN_LABEL[coPlan] : "—"}</p>
-                  <p><strong>Prep fee:</strong> {formatCents(coLevelPrice ?? 0)}</p>
-                  <p><strong>Add-ons:</strong> {selectedAddons.length > 0 ? selectedAddons.map((a) => `${a.name} (${formatCents(a.price_cents)})`).join(", ") : "None"}</p>
-                  <p><strong>Total prep + add-ons:</strong> {formatCents(coTotal)}</p>
+                  <p><strong>Speed:</strong> {coSpeed === "standard" ? "Standard — 15 to 30 days ($0)" : coSpeed === "rush" ? "Rush — 7 days (+$199 per case)" : coSpeed === "express" ? "24-Hour Express — 24 hours (+$399 per case)" : "—"}</p>
+                  <p><strong>Filing method:</strong> {coMethod === "online" ? "Online" : coMethod === "paper" ? "Paper" : "—"}</p>
+                  <p><strong>Service fee total:</strong> {formatCents(coPayableTotal)}</p>
+                  <p><strong>Add-ons (billed separately by the professional):</strong> {selectedAddons.length > 0 ? selectedAddons.map((a) => `${a.name} (${formatCents(a.price_cents)})`).join(", ") : "None"}</p>
+                  <p><strong>Charged now on Stripe:</strong> {formatCents(coChargedNow)}</p>
+                  {coPlan === "installments_3" && (
+                    <p>
+                      <strong>Payment schedule (Pay in 3):</strong>{" "}
+                      {splitInvoices(coPayableTotal, "installments_3").map((s) => `${s.label} ${formatCents(s.amountCents)} (due ${s.dueDate})`).join(" · ")}
+                      {" "}— instalments 2–3 are due on their contract dates and are not auto-charged.
+                    </p>
+                  )}
                   <p className="rounded border border-slate-300 bg-slate-50 px-3 py-2">
                     <strong>USCIS / NVC government fees — SEPARATE, never combined:</strong>{" "}
-                    {coForm ? govFeeNoteFor(coForm) : "—"} Confirm the current fee at{" "}
+                    Government fees are paid to USCIS at filing, never here and never in any
+                    payment plan. Confirm the current fee at{" "}
                     <a href={USCIS_FEES_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-niptei-blue underline">uscis.gov/fees</a>{" "}
                     before you pay.
                   </p>
-                  {coPlan && (
-                    <p>
-                      <strong>Payment schedule ({PLAN_LABEL[coPlan]}):</strong>{" "}
-                      {splitInvoices(coTotal, coPlan).map((s) => `${s.label} ${formatCents(s.amountCents)} (due ${s.dueDate})`).join(" · ")}
+                  {coMethod === "paper" && coPlan && (
+                    <p className="rounded border border-slate-300 bg-slate-50 px-3 py-2">
+                      <strong>Paper filing — what your tier means:</strong>{" "}
+                      {cartPayable.length > 0 && cartPayable[0].tier && (cartPayable[0].tier === "basic" || cartPayable[0].tier === "standard" || cartPayable[0].tier === "premium")
+                        ? PAPER_TIER_MEANING[cartPayable[0].tier as TierKey]
+                        : "Pick a tier in step 1 to see what it means for paper filing."}
                     </p>
                   )}
-                  <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 font-semibold text-amber-800">
-                    No payment is taken by confirming below — it places this
-                    order in {displayName}&apos;s Lead Sheet only; a case is
-                    created when they convert it.
+                  {cartHasAsylum && (
+                    <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 font-semibold text-amber-900">
+                      Asylum has a 1-year filing deadline — file within 1 year of your last
+                      arrival. An attorney or DOJ-accredited representative is recommended.
+                    </p>
+                  )}
+                  <p className="text-slate-700">
+                    Prefer a lawyer — or want a second check? A licensed attorney or
+                    DOJ-accredited nonprofit can take your case instead. Review ($99 per form) and
+                    Review + Human Review ($199) are available on every form — add them from your
+                    case page after your case is created. You can always file your own forms — DIY
+                    is $25 per form. A preparer gives clerical help only and never chooses your
+                    form or writes the legal argument. Form G-28 is for an attorney or
+                    DOJ-accredited representative only.
                   </p>
-                  {(() => {
-                    // Stripe checkout covers the LOCKED form prep fee only.
-                    // Add-ons are the professional's own prices
-                    // (professional_addons) with no locked Stripe Price,
-                    // so they are billed separately by the professional.
-                    // Pay in Full and Pay in 3 are supported here; Monthly
-                    // is bundle-only and is not offered on single forms.
-                    if (!coForm || !coLevel || coLevel === "diy" || coLevel === "review" || coLevel === "human_review") return null;
-                    if (coPlan !== "full_upfront" && coPlan !== "installments_3") return null;
-                    const price = getLockedPriceByKey(formTierPriceKey(coForm, coLevel));
-                    if (!price) return null;
-                    return (
-                      <div className="rounded border border-blue-300 bg-blue-50 px-3 py-2">
-                        <p className="mb-2 text-xs text-niptei-navy">
-                          Pay the {price.label} prep fee ({formatCents(price.amountCents)}) now
-                          with secure Stripe checkout{coPlan === "installments_3" ? " — Instalment 1 of 3 only; instalments 2–3 are due before filing and are not auto-charged" : ""}.
-                          {selectedAddons.length > 0 ? " Add-ons are billed separately by the professional — they are not in this Stripe payment." : ""}{" "}
-                          USCIS government fees are separate.
-                        </p>
-                        <CheckoutButton
-                          priceId={price.priceId}
-                          plan={coPlan === "installments_3" ? "installments_3" : "full"}
-                          email={coEmail}
-                          label={coPlan === "installments_3" ? `Pay Instalment 1 with Stripe` : `Pay ${formatCents(price.amountCents)} with Stripe`}
-                        />
-                      </div>
-                    );
-                  })()}
+                  <p className="rounded border border-red-300 bg-red-50 px-3 py-2 font-semibold text-red-900">
+                    Our service fee is non-refundable. You will see this again before you pay on
+                    Stripe.
+                  </p>
+                  <p className="rounded border border-slate-300 bg-slate-50 px-3 py-2">
+                    Paying here creates your case right away — you get the dashboard link and an
+                    email invite to set your password. Or record your order without paying and the
+                    professional will confirm it and send a payment link.
+                  </p>
+                  {coPayError && (
+                    <p role="alert" className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-900">
+                      {coPayError}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1852,46 +2592,64 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     Back
                   </button>
                 )}
-                {coStep < 5 && (
+                {coStep < 6 && (
                   <button
                     type="button"
                     disabled={
-                      (coStep === 1 && !coForm) ||
-                      (coStep === 2 && !coLevel) ||
-                      (coStep === 3 && !coPlan) ||
-                      (coStep === 4 && (!coName.trim() || !coEmail.trim()))
+                      (coStep === 1 && (!cartAllTiersPicked || cartNeedsCompanion)) ||
+                      (coStep === 2 && (!coPlan || !coSpeed || (coPlan === "installments_3" && (cartPayable.length > 1 || cartHasTps)))) ||
+                      (coStep === 3 && !coMethod) ||
+                      (coStep === 4 && (!coName.trim() || !coEmail.trim() || !coUserDirection)) ||
+                      (coStep === 5 && !coAccountEmail)
                     }
-                    onClick={() => setCoStep(coStep + 1)}
+                    onClick={() => {
+                      if (coStep === 5) setCoStep(6);
+                      else setCoStep(coStep + 1);
+                    }}
                     className="rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
                   >
                     Continue
                   </button>
                 )}
-                {coStep === 5 && (
-                  <button type="button" disabled={coSending} onClick={() => void submitOrder()} className="rounded bg-green-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                    {coSending ? "Placing order…" : t("confirmOrder", lang)}
-                  </button>
+                {coStep === 6 && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={coSending || cart.length === 0 || cartPayable.length === 0 || !coPlan || !coSpeed || !coMethod || !coAccountEmail}
+                      onClick={() => void submitBuyNow()}
+                      className="rounded bg-green-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                    >
+                      {coSending ? "Starting your checkout…" : "Buy now — secure checkout"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={coSending || cart.length === 0}
+                      onClick={() => void recordOrderWithoutPaying()}
+                      className="rounded border border-slate-400 px-3 py-2 text-sm font-semibold disabled:opacity-50"
+                    >
+                      {coSending ? "Recording…" : "Record my order without paying yet"}
+                    </button>
+                  </>
                 )}
-                <button type="button" onClick={() => { setCheckoutOpen(false); setCoResult(null); }} className="rounded border border-slate-400 px-3 py-2 text-sm">
+                <button type="button" onClick={() => { setCheckoutOpen(false); setCoResult(null); setCoPayError(null); }} className="rounded border border-slate-400 px-3 py-2 text-sm">
                   Cancel
                 </button>
               </div>
             </div>
           )}
-
           {/* Additional services / add-ons */}
           <div className="rounded border border-slate-300 bg-white p-5">
             <h2 className="text-lg font-bold text-niptei-navy">{t("addons", lang)}</h2>
-            {addons.length === 0 && !storefrontTablesMissing && (
+            {addons.length === 0 && !storefrontTablesMissing && !addonsRpcMissing && (
               <p className="mt-1 text-sm text-slate-500">
                 No additional services listed — the professional can add their own from their
                 dashboard.
               </p>
             )}
-            {storefrontTablesMissing && (
+            {(storefrontTablesMissing || addonsRpcMissing) && (
               <p className="mt-1 text-sm text-slate-500">
-                Additional services are not loaded yet — the storefront database update (migration
-                0014) has not run.
+                Additional services are not loaded yet — the storefront database updates
+                (migrations 0015 and 0056) have not run yet.
               </p>
             )}
             <div className="mt-2 space-y-2">
@@ -1908,12 +2666,11 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                       );
                       if (e.target.checked && !checkoutOpen && formFees.length > 0) {
                         // Open checkout with the first PRICED form — a
-                        // quoted form must never enter checkout.
+                        // quoted form must never enter checkout. The
+                        // tier is picked in checkout step 1.
                         const firstPriced = formFees.find((f) => !isQuotedForm(f.form_code));
                         if (!firstPriced) return;
-                        setCoForm(firstPriced.form_code);
-                        setCoStep(1);
-                        setCheckoutOpen(true);
+                        addToCart({ kind: "form", form: firstPriced.form_code, tier: null, companionTier: null });
                       }
                     }}
                   />
@@ -2003,7 +2760,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             <div className="rounded border border-slate-300 bg-white p-5">
               <h2 className="font-bold text-niptei-navy">{t("whatHappensNext", lang)}</h2>
               <ol className="mt-1 list-decimal pl-5 text-sm text-slate-700">
-                <li>You order here — it lands in {displayName}&apos;s Lead Sheet.</li>
+                <li>You order here and pay with secure Stripe checkout — your case is created right away and shows on your dashboard. (Or record your order without paying — it lands in {displayName}&apos;s Lead Sheet and they send you a payment link.)</li>
                 <li>They review your order and confirm it with you.</li>
                 <li>You complete intake and upload documents to the private vault.</li>
                 <li>They prepare your packet and review it with you.</li>
@@ -2102,9 +2859,14 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             )}
           </form>
 
-          {/* Free 15-min call */}
-          <form onSubmit={submitBooking} className="rounded border border-slate-300 bg-white p-5">
+          {/* Free 15-min call — NEVER a required step. Only for
+              clients who need help choosing a service. */}
+          <form id="free-call" onSubmit={submitBooking} className="rounded border border-slate-300 bg-white p-5">
             <h2 className="text-lg font-bold text-niptei-navy">{t("freeCall", lang)}</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Not sure yet? Book a free 15-minute call. Know the service you want? Order above —
+              no call needed.
+            </p>
             <p className="mt-1 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
               Booking calendar NOT connected — this form collects your request instead. No booking
               is made and no calendar event is created; the professional confirms the time with you
@@ -2229,8 +2991,9 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
           before you pay.
         </p>
         <p>
-          Storefront: immigration.niptei.com/app/p/{slug}. Stripe checkout, calendar booking, and
-          E-Sign are NOT connected.
+          Storefront: immigration.niptei.com/app/p/{slug}. Stripe checkout is connected —
+          payments go through secure Stripe checkout. Calendar booking and E-Sign are NOT
+          connected.
         </p>
       </footer>
     </main>

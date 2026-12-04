@@ -17,7 +17,9 @@
 //     "items": [{ "kind": "form"|"bundle", "form": "I-485"|"BUNDLE", "tier": "basic"|"standard"|"premium" }],
 //     "companionTier": "basic"|"standard"|"premium" | null,   // TPS only (I-765 tier)
 //     "speed": "standard"|"rush"|"express",
-//     "paymentPlan": "full_upfront"|"installments_3"|"monthly_6"|"monthly_12",
+//     "paymentPlan": "full_upfront"|"installments_3",  // Monthly is NOT offered
+//       (founder Dec 4, 2026 ~4:55 AM) — a monthly value is rejected
+//       fail-closed below, before anything is created.
 //     "filingMethod": "online"|"paper",
 //     "providerSlug": "" | "<slug>",   // empty = founder default
 //     "spouseMedicalFlag": false,     // optional
@@ -49,7 +51,8 @@
 //       rejected, never defaulted.
 //   (g) Resolves the selection to locked Stripe Price(s) BEFORE
 //       creating anything — a selection that cannot be charged
-//       this way (e.g. Monthly on a single form, Pay in 3 on TPS)
+//       this way (e.g. Pay in 3 on TPS, or a monthly plan value —
+//       Monthly is not offered, founder Dec 4, 2026 ~4:55 AM)
 //       fails here with 400 and creates nothing.
 //   (h) Creates the order via the shared lib (real case +
 //       service order + draft invoices + payment plan + lead +
@@ -271,6 +274,20 @@ export async function POST(req: Request) {
   // (f) Shared validation (providerSlug defaults to the founder).
   const speed = asString(body.speed) as SpeedId;
   const paymentPlan = asString(body.paymentPlan) as PaymentPlanType;
+  // Monthly is NOT offered (founder, Dec 4, 2026 ~4:55 AM): Pay in
+  // Full or Pay in 3 only. A monthly value — including one from a
+  // stale cart link — is rejected fail-closed here, before any
+  // validation or creation, so a monthly subscription is never
+  // created through this route.
+  if (paymentPlan === "monthly_6" || paymentPlan === "monthly_12") {
+    return NextResponse.json(
+      {
+        error:
+          "Monthly payment plans are not offered — choose Pay in Full or Pay in 3. Nothing was created and nothing was charged.",
+      },
+      { status: 400 }
+    );
+  }
   const filingMethod = asString(body.filingMethod) as FilingMethod;
   let validated;
   try {

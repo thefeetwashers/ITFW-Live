@@ -15,8 +15,11 @@
 // is non-refundable" — shown at the payment step BEFORE payment and
 // restated in this email. This OVERRIDES the Nov 19 refund-percentage
 // proposal (proposal-only, configurable + draft-labelled). The refund
-// policy / installment contract still needs attorney review — no draft
-// label is removed anywhere.
+// policy still needs attorney review — its draft label stays. The
+// INSTALLMENT CONTRACT was reviewed by a licensed attorney (founder,
+// Dec 4, 2026 ~4:42 AM — attorney not named, do not invent one) and
+// its draft label was removed (static page, Dec 4, 2026); the portal
+// never rendered that label.
 //
 // CONTENT (client's language — EN/ES/HT; ES/HT agent-drafted,
 // UNREVIEWED, pending native-speaker review): bundle + each form with
