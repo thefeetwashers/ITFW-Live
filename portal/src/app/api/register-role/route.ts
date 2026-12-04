@@ -30,6 +30,11 @@
 //     It flips to true ONLY via /api/stripe/webhook once the subscription is
 //     active AND verification is approved — the webhook is still a 501
 //     skeleton until Stripe is live, so nothing is listed by this route.
+//   * D1-1 (Dec 3, 2026): a failed profile insert rolls the whole
+//     registration back (accounts row + Auth user deleted) — no
+//     half-built account is ever kept. The confirmation email is
+//     sent AFTER the profile rows, so no email goes out for an
+//     account that was rolled back.
 //   * Law-student supervisor confirmation email: sent via the platform
 //     AWS SES sender (src/lib/email.ts) when SES is connected; when
 //     it is not, the email is QUEUED, never claimed as sent.
@@ -43,7 +48,7 @@
 //     returns 501 "Stripe not configured" and nothing is charged.
 //     Clients route to /portal (free).
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getLockedPriceByKey } from "@/lib/stripePrices";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
 import {
@@ -105,6 +110,30 @@ function asStringArray(v: unknown): string[] {
   if (Array.isArray(v)) return v.map(asString).filter(Boolean);
   const s = asString(v);
   return s ? s.split(",").map((x) => x.trim()).filter(Boolean) : [];
+}
+
+// D1-1 rollback (Dec 3, 2026, dashboard-honesty fix): a failed
+// profile insert used to leave a half-built account — Auth user +
+// accounts row, no profile row — that could neither re-register
+// (email taken) nor finish onboarding (no profile). Roll back
+// cleanly instead: delete the accounts row first (it references
+// the Auth user), then the Auth user. The profile insert is a
+// single row, so a failure leaves no partial profile behind, and
+// no other rows can reference this fresh account yet. Returns
+// true only when BOTH deletes succeeded; the caller reports a
+// failed rollback honestly instead of claiming a clean retry.
+async function rollbackRegistration(
+  admin: SupabaseClient,
+  accountId: string,
+  authUserId: string
+): Promise<boolean> {
+  const { error: accountDeleteError } = await admin
+    .from("accounts")
+    .delete()
+    .eq("id", accountId);
+  const { error: authDeleteError } =
+    await admin.auth.admin.deleteUser(authUserId);
+  return !accountDeleteError && !authDeleteError;
 }
 
 export async function POST(req: Request) {
@@ -280,6 +309,119 @@ export async function POST(req: Request) {
   }
   const accountId = (account as { id: string }).id;
 
+  // Role profile rows. is_published stays false for every role here —
+  // listing flips only via the Stripe webhook (see header).
+  // FOUNDER EXEMPTION (Dec 3, 2026): a preparer registration with
+  // the founder's email never starts at subscription_status 'none'
+  // — her status is 'active' by exemption, not by payment, so no
+  // $49/mo checkout is ever required for her. is_published still
+  // stays false until verification is approved (exemption is not
+  // verification). Every other preparer still starts at 'none'.
+  const founderExemptPreparer =
+    role === "preparer" && isFounderExempt(undefined, email);
+  if (role === "preparer" || role === "attorney" || role === "nonprofit") {
+    const plan =
+      role === "nonprofit"
+        ? nonprofitPlan === "full"
+          ? "nonprofit_full_49_50"
+          : "nonprofit_standard_24_50"
+        : SUBSCRIPTION_PLAN[role];
+    const { error: profileError } = await admin.from("professional_profiles").insert({
+      account_id: accountId,
+      role,
+      company_name: role === "nonprofit" ? orgName : null,
+      slug,
+      languages_spoken: languagesSpoken,
+      is_published: false,
+      bar_number: role === "attorney" ? barNumber : null,
+      bar_states: role === "attorney" ? barStates : [],
+      eoir_number: role === "nonprofit" ? eoirNumber : null,
+      accreditation_level:
+        role === "nonprofit"
+          ? accreditationTier === "full"
+            ? "full_uscis_and_court"
+            : "partial_uscis_only"
+          : null,
+      accreditation_expiry: role === "nonprofit" ? accreditationExpiry : null,
+      subscription_plan: plan,
+      subscription_status: founderExemptPreparer ? "active" : "none",
+    });
+    if (profileError) {
+      // D1-1: roll back cleanly — no half-built account is kept.
+      const rolledBack = await rollbackRegistration(admin, accountId, authUserId);
+      return NextResponse.json(
+        {
+          error: `Professional profile could not be written: ${profileError.message}. ${
+            rolledBack
+              ? "Registration failed and was rolled back — no account was kept. Please try registering again."
+              : `Registration failed and the partial account could not be fully removed (account ${accountId}). Contact nipteiapp@gmail.com and an admin will remove it — do not re-register with the same email until then.`
+          }`,
+        },
+        { status: 500 }
+      );
+    }
+  }
+
+  if (role === "student") {
+    const { error: studentError } = await admin.from("student_profiles").insert({
+      account_id: accountId,
+      law_school: lawSchool,
+      year: studentYear,
+      school_id: schoolId,
+      supervising_attorney_name: supervisingAttorneyName || supervisorName,
+      supervising_attorney_bar_number: supervisingAttorneyBarNumber || null,
+      teacher_name: teacherName,
+      teacher_email: teacherEmail,
+      confirmation_status: "pending",
+      subscription_plan: "law_student_35",
+    });
+    if (studentError) {
+      // D1-1: roll back cleanly — no half-built account is kept.
+      const rolledBack = await rollbackRegistration(admin, accountId, authUserId);
+      return NextResponse.json(
+        {
+          error: `Student profile could not be written: ${studentError.message}. ${
+            rolledBack
+              ? "Registration failed and was rolled back — no account was kept. Please try registering again."
+              : `Registration failed and the partial account could not be fully removed (account ${accountId}). Contact nipteiapp@gmail.com and an admin will remove it — do not re-register with the same email until then.`
+          }`,
+        },
+        { status: 500 }
+      );
+    }
+  }
+
+  if (role === "teacher") {
+    // Teacher profile (migration 0004). No fee, no Stripe. The account
+    // stays pending_verification until a founder approves it — a teacher
+    // must never confirm students without admin approval.
+    const { error: teacherError } = await admin.from("teacher_profiles").insert({
+      account_id: accountId,
+      school_name: schoolName,
+      clinic_name: null,
+      title: teacherTitle,
+    });
+    if (teacherError) {
+      // D1-1: roll back cleanly — no half-built account is kept.
+      const rolledBack = await rollbackRegistration(admin, accountId, authUserId);
+      return NextResponse.json(
+        {
+          error: `Teacher profile could not be written: ${teacherError.message}. ${
+            rolledBack
+              ? "Registration failed and was rolled back — no account was kept. Please try registering again."
+              : `Registration failed and the partial account could not be fully removed (account ${accountId}). Contact nipteiapp@gmail.com and an admin will remove it — do not re-register with the same email until then.`
+          }`,
+        },
+        { status: 500 }
+      );
+    }
+  }
+
+  // D1-1 (Dec 3, 2026): the confirmation email is sent AFTER
+  // the profile rows below, so a failed profile insert can roll
+  // the registration back cleanly (accounts row + Auth user
+  // deleted) without a confirmation email already in flight for
+  // an account that no longer exists.
   // CONFIRMATION EMAIL (Nov 30, 2026 fix): admin.createUser() does
   // NOT send a confirmation email — three registrations in a row left
   // email_confirmed_at NULL and confirmation_sent_at NULL, no email
@@ -347,99 +489,6 @@ export async function POST(req: Request) {
             status: "failed",
             detail: `The confirmation email could not be sent (${sent.error}). Your account exists — contact nipteiapp@gmail.com and an admin will confirm your email.`,
           };
-    }
-  }
-
-  // Role profile rows. is_published stays false for every role here —
-  // listing flips only via the Stripe webhook (see header).
-  // FOUNDER EXEMPTION (Dec 3, 2026): a preparer registration with
-  // the founder's email never starts at subscription_status 'none'
-  // — her status is 'active' by exemption, not by payment, so no
-  // $49/mo checkout is ever required for her. is_published still
-  // stays false until verification is approved (exemption is not
-  // verification). Every other preparer still starts at 'none'.
-  const founderExemptPreparer =
-    role === "preparer" && isFounderExempt(undefined, email);
-  if (role === "preparer" || role === "attorney" || role === "nonprofit") {
-    const plan =
-      role === "nonprofit"
-        ? nonprofitPlan === "full"
-          ? "nonprofit_full_49_50"
-          : "nonprofit_standard_24_50"
-        : SUBSCRIPTION_PLAN[role];
-    const { error: profileError } = await admin.from("professional_profiles").insert({
-      account_id: accountId,
-      role,
-      company_name: role === "nonprofit" ? orgName : null,
-      slug,
-      languages_spoken: languagesSpoken,
-      is_published: false,
-      bar_number: role === "attorney" ? barNumber : null,
-      bar_states: role === "attorney" ? barStates : [],
-      eoir_number: role === "nonprofit" ? eoirNumber : null,
-      accreditation_level:
-        role === "nonprofit"
-          ? accreditationTier === "full"
-            ? "full_uscis_and_court"
-            : "partial_uscis_only"
-          : null,
-      accreditation_expiry: role === "nonprofit" ? accreditationExpiry : null,
-      subscription_plan: plan,
-      subscription_status: founderExemptPreparer ? "active" : "none",
-    });
-    if (profileError) {
-      return NextResponse.json(
-        {
-          error: `Professional profile could not be written to public.professional_profiles: ${profileError.message}. Your account exists (id ${accountId}) — ask the admin to finish the profile; do not re-register with the same email.`,
-          accountId,
-        },
-        { status: 500 }
-      );
-    }
-  }
-
-  if (role === "student") {
-    const { error: studentError } = await admin.from("student_profiles").insert({
-      account_id: accountId,
-      law_school: lawSchool,
-      year: studentYear,
-      school_id: schoolId,
-      supervising_attorney_name: supervisingAttorneyName || supervisorName,
-      supervising_attorney_bar_number: supervisingAttorneyBarNumber || null,
-      teacher_name: teacherName,
-      teacher_email: teacherEmail,
-      confirmation_status: "pending",
-      subscription_plan: "law_student_35",
-    });
-    if (studentError) {
-      return NextResponse.json(
-        {
-          error: `Student profile could not be written to public.student_profiles: ${studentError.message}. Your account exists (id ${accountId}) — ask the admin to finish the profile; do not re-register with the same email.`,
-          accountId,
-        },
-        { status: 500 }
-      );
-    }
-  }
-
-  if (role === "teacher") {
-    // Teacher profile (migration 0004). No fee, no Stripe. The account
-    // stays pending_verification until a founder approves it — a teacher
-    // must never confirm students without admin approval.
-    const { error: teacherError } = await admin.from("teacher_profiles").insert({
-      account_id: accountId,
-      school_name: schoolName,
-      clinic_name: null,
-      title: teacherTitle,
-    });
-    if (teacherError) {
-      return NextResponse.json(
-        {
-          error: `Teacher profile could not be written to public.teacher_profiles: ${teacherError.message}. Your account exists (id ${accountId}) — ask the admin to finish the profile; do not re-register with the same email.`,
-          accountId,
-        },
-        { status: 500 }
-      );
     }
   }
 

@@ -22,12 +22,19 @@ export default function RenewalRadarSection({
   renewals,
   audience,
   caseLabels,
+  error,
 }: {
   renewals: RenewalInput[];
   audience: "client" | "professional";
   /** Professional view: case id -> client label (name or case label —
    *  never an A-Number, SSN, DOB or passport number). */
   caseLabels?: Record<string, string>;
+  /**
+   * When set, the renewals could not be read (route or network
+   * failure) — the section says so instead of claiming "no renewals
+   * due". An empty array with no error means nothing is on file.
+   */
+  error?: string | null;
 }) {
   const derived = deriveRenewals(renewals);
   const dueCount = derived.filter((r) => r.isDue && r.status !== "done").length;
@@ -49,7 +56,14 @@ export default function RenewalRadarSection({
           ? "Your green card, work permit, advance parole, TPS, passport and visa expiries — with reminders at 180, 90, 30 and 7 days before each date."
           : "Every client in your pipeline, soonest deadline first — with reminders at 180, 90, 30 and 7 days before each date."}
       </p>
-      {derived.length === 0 ? (
+      {error ? (
+        <p
+          role="status"
+          className="mt-3 rounded border border-amber-400 bg-amber-50 px-3 py-3 text-sm text-amber-900"
+        >
+          {error}
+        </p>
+      ) : derived.length === 0 ? (
         <p className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-600">
           No renewals due — no expiry or eligibility date is on file
           {audience === "professional" ? " for any client in your pipeline" : " for you"} yet.

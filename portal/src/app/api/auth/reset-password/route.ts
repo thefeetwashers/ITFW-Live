@@ -23,6 +23,31 @@
 //     honest 429) in addition to the per-code lock.
 //   * An audit_log entry is written (who/when only — never the
 //     password). A failed audit insert never fails the request.
+//   * D4-2 (Dec 3, 2026, dashboard-honesty fix — session-revocation
+//     test): NOT live-proven. What was checked instead:
+//     - The installed @supabase/auth-js has NO by-user-id sign-out:
+//       admin.signOut(jwt, scope) requires "a valid, logged-in JWT"
+//       (GoTrueAdminApi.d.ts + the Supabase admin-signOut docs) and
+//       the reset flow has no caller JWT — the user is signed out by
+//       definition here. Passing the user id as the jwt is NOT a
+//       supported call (the docs say JWT, and a UUID is not one).
+//     - Supabase's own "User sessions" doc states a session
+//       terminates when "the user changes their password", so the
+//       password change itself is EXPECTED to end other sessions —
+//       but that is the doc's claim, not a test against THIS
+//       project, and this route does not assert revocation in its
+//       response. No fake revocation is performed and none is
+//       claimed: the response says only what is proven (the
+//       password changed) and what to do on other devices.
+//     - LIVE TEST (still open — run after push, dummy account
+//       only): 1. Dummy signs in on device A (keep the access
+//       token) and on device B. 2. From device B (or signed out)
+//       run the forgot-password + reset flow. 3. Call a
+//       Bearer-protected route (e.g. GET /api/me) with device A's
+//       OLD token and try refreshSession() with device A's OLD
+//       refresh token — both must fail. 4. Sign in on device A
+//       with the new password + email code — must succeed. Until
+//       that test passes, revocation is UNPROVEN, not claimed.
 //   * Works for EVERY role, including founder/admin. No Google path
 //     exists here at all: admin reset is email + code only.
 //   * No password is ever logged or returned.
@@ -227,6 +252,6 @@ export async function POST(req: Request) {
 
   return NextResponse.json({
     ok: true,
-    note: "Password changed. Sign in with your new password — a 6-digit email code is still required on every login.",
+    note: "Password changed. Sign in with your new password — a 6-digit email code is still required on every login. If another device was signed in, sign out there and sign in again with the new password.",
   });
 }

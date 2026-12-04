@@ -21,9 +21,16 @@ import {
 export default function VaultExpirySection({
   documents,
   audience,
+  error,
 }: {
   documents: VaultDocumentInput[];
   audience: "client" | "professional";
+  /**
+   * When set, the vault documents could not be read (route or network
+   * failure) — the section says so instead of claiming "no documents
+   * expiring". An empty array with no error means nothing is on file.
+   */
+  error?: string | null;
 }) {
   const derived = deriveVaultExpiries(documents);
   const flags = derived.filter(
@@ -44,7 +51,14 @@ export default function VaultExpirySection({
       <p className="mt-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
         {VAULT_TRANSLATION_NEVER_EXPIRES}
       </p>
-      {derived.length === 0 ? (
+      {error ? (
+        <p
+          role="status"
+          className="mt-3 rounded border border-amber-400 bg-amber-50 px-3 py-3 text-sm text-amber-900"
+        >
+          {error}
+        </p>
+      ) : derived.length === 0 ? (
         <p className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-600">
           No documents expiring — no vault document with an expiry date
           on file is expiring soon

@@ -113,11 +113,23 @@ export default function UnifiedThread(props: {
   /** Family invites and law students have restricted send rights. */
   canSend?: boolean;
   sendDisabledReason?: string;
+  /**
+   * Messages to start the thread with. When omitted, the thread seeds
+   * with EXAMPLE_THREAD and the header says "(example)" — the demo
+   * behaviour other pages rely on. Pass [] to start empty (a real
+   * case with no messages yet — no GET messages route exists, so the
+   * thread starts empty and new sends are appended locally); the
+   * header then shows the real case id with no "(example)" label.
+   */
+  initialMessages?: UnifiedMessage[];
 }) {
   const { caseId, caseLabel, viewerRole, viewerName } = props;
   const clientLanguage = props.clientLanguage ?? "es";
   const canSend = props.canSend ?? true;
-  const [messages, setMessages] = useState<UnifiedMessage[]>(EXAMPLE_THREAD);
+  const seededExample = props.initialMessages === undefined;
+  const [messages, setMessages] = useState<UnifiedMessage[]>(
+    props.initialMessages ?? EXAMPLE_THREAD,
+  );
   const [channel, setChannel] = useState<ThreadChannel>("portal_chat");
   const [draft, setDraft] = useState("");
   const [phone, setPhone] = useState("");
@@ -250,7 +262,7 @@ export default function UnifiedThread(props: {
     <section aria-label={`Unified message thread — ${caseLabel}`} className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
       <h3 className="text-base font-semibold">Unified Message Thread — {caseLabel}</h3>
       <p className="mt-1 text-xs text-slate-600">
-        One thread per case. Channels: Portal Chat, SMS, WhatsApp, Email. Case: <span className="font-mono">{caseId}</span> (example).
+        One thread per case. Channels: Portal Chat, SMS, WhatsApp, Email. Case: <span className="font-mono">{caseId}</span>{seededExample ? " (example)." : "."}
         Only participants in this case can see this thread — no message, document, invoice, or case is visible to anyone who is not a participant.
       </p>
       <p className="mt-1 text-xs text-slate-600">

@@ -18,11 +18,18 @@ export default function ReferralCard({
   referrerAccountId,
   referralCode,
   storefrontSlug,
+  error,
 }: {
   leads: ReferralLeadRow[];
   referrerAccountId: string | null;
   referralCode: string | null;
   storefrontSlug: string | null;
+  /**
+   * When set, the referral leads could not be read (route or network
+   * failure) — the card says so instead of claiming "0 referred".
+   * An empty array with no error means no referrals recorded yet.
+   */
+  error?: string | null;
 }) {
   const counts =
     referrerAccountId !== null || referralCode !== null
@@ -79,6 +86,14 @@ export default function ReferralCard({
         {counts.referred === 0 &&
           " — no referrals recorded yet (counts come only from real referral rows)."}
       </p>
+      {error ? (
+        <p
+          role="status"
+          className="mt-2 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+        >
+          {error}
+        </p>
+      ) : null}
       <p className="mt-1 text-sm font-semibold text-amber-700">
         {REFERRAL_REWARD_LABEL}
       </p>

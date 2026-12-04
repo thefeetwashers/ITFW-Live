@@ -54,8 +54,8 @@ export default function GoogleConnectionsPanel({
   accountId: accountIdProp,
   profileId,
 }: {
-  accountId: string;
-  profileId: string;
+  accountId: string | null;
+  profileId?: string | null;
 }) {
   const [accountId, setAccountId] = useState(accountIdProp);
   const [connections, setConnections] = useState<StatusConnection[] | null>(null);
@@ -266,8 +266,9 @@ export default function GoogleConnectionsPanel({
   }, [loadStatus]);
 
   // Resolve the account id from the signed-in session when the page
-  // did not pass one (PreparerDashboard mounts this panel with empty
-  // props). The server never trusts an account id from the client —
+  // did not pass one (PreparerDashboard passes the real account id
+  // from /api/my-cases; null falls back to this /api/me derivation).
+  // The server never trusts an account id from the client —
   // every connect/disconnect call is Bearer-verified.
   useEffect(() => {
     if (accountId) return;

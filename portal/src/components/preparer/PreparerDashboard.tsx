@@ -1,11 +1,25 @@
 // Document Preparer Command Center — client-side composition.
-// Preparer role only. All data on this page is example data until
-// Supabase is connected; the banner in the page states that.
+// Professional roles only (preparer / attorney / DOJ nonprofit /
+// law student). Real data only: assigned cases from GET /api/my-cases
+// and renewals / vault / referrals from GET /api/preparer-dashboard.
+// The role gate is server-side — both routes read the caller's role
+// from the verified Bearer token and 401/403 everyone else — and this
+// component renders an honest sign-in / professional-only state when
+// the gate refuses, never demo content. No example case, client, or
+// receipt is ever rendered here.
+// NOTE (Dec 3, 2026): a true server-component role gate is impossible
+// on this page — the browser session lives in localStorage, no route
+// sets a cookie, and no server page can read the session. The gate
+// therefore lives in the API routes (server-side, token-verified) and
+// the render gate here, which trusts only what those routes return.
 "use client";
 
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import type { MyCaseSummary } from "@/lib/caseReadiness";
+import type { RenewalInput } from "@/lib/renewals";
+import type { VaultDocumentInput } from "@/lib/vaultExpiry";
+import type { ReferralLeadRow } from "@/lib/referrals";
 import ClientIdentityCard from "@/components/preparer/ClientIdentityCard";
 import BillingPipeline from "@/components/preparer/BillingPipeline";
 import AgencyNumberHub from "@/components/preparer/AgencyNumberHub";
@@ -70,8 +84,22 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "escalate", label: "Escalation & Handoff" },
 ];
 
+const PROFESSIONAL_ROLES = ["preparer", "attorney", "nonprofit", "law_student"];
+
+type GateState = "loading" | "allowed" | "signed-out" | "not-professional" | "unavailable";
+
 export default function PreparerDashboard() {
   const [tab, setTab] = useState<TabId>("command");
+
+  // Role gate (Dec 3, 2026 honesty fix, audit blocker B6): the gate
+  // decision comes from the server — GET /api/my-cases returns the
+  // caller's role from the verified Bearer token. "allowed" only for
+  // preparer / attorney / nonprofit / law_student. Every other state
+  // renders an honest note below and NO dashboard content, never
+  // demo content. A client sees the professional-only state; a
+  // signed-out visitor sees the sign-in state; admin/founder see
+  // the professional-only state (they have /admin pages).
+  const [gateState, setGateState] = useState<GateState>("loading");
 
   // Open case for the Communication Hub email composer (Dec 1, 2026
   // fix): the composer was rendered with hardcoded null ids, so Send
@@ -89,14 +117,36 @@ export default function PreparerDashboard() {
   const [openCaseId, setOpenCaseId] = useState<string | null>(null);
   const [professionalId, setProfessionalId] = useState<string | null>(null);
 
+  // Command Center sections (Dec 3, 2026 honesty fix): real rows
+  // from GET /api/preparer-dashboard — renewals, vault documents,
+  // referral leads, the caller's own referral code and storefront
+  // slug. Each section also carries an error string: when set, the
+  // section says the data could not be read instead of claiming
+  // "nothing on file". An empty array with no error means nothing
+  // is on file.
+  const [renewals, setRenewals] = useState<RenewalInput[]>([]);
+  const [renewalsError, setRenewalsError] = useState<string | null>(null);
+  const [vaultDocuments, setVaultDocuments] = useState<VaultDocumentInput[]>([]);
+  const [vaultError, setVaultError] = useState<string | null>(null);
+  const [referralLeads, setReferralLeads] = useState<ReferralLeadRow[]>([]);
+  const [referralsError, setReferralsError] = useState<string | null>(null);
+  const [referralCode, setReferralCode] = useState<string | null>(null);
+  const [storefrontSlug, setStorefrontSlug] = useState<string | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       const sb = getSupabase();
-      if (!sb) return;
+      if (!sb) {
+        if (!cancelled) setGateState("unavailable");
+        return;
+      }
       const { data } = await sb.auth.getSession();
       const token = data.session?.access_token;
-      if (!token) return;
+      if (!token) {
+        if (!cancelled) setGateState("signed-out");
+        return;
+      }
       try {
         const res = await fetch("/api/my-cases", {
           headers: { Authorization: `Bearer ${token}` },
@@ -104,16 +154,61 @@ export default function PreparerDashboard() {
         const body = (await res.json()) as {
           ok?: boolean;
           accountId?: string;
+          role?: string;
           cases?: MyCaseSummary[];
         };
-        if (cancelled || !res.ok || !body.ok) return;
+        if (cancelled) return;
+        if (res.status === 401 || !res.ok || !body.ok) {
+          setGateState(res.status === 401 ? "signed-out" : "unavailable");
+          return;
+        }
+        const role = typeof body.role === "string" ? body.role : "";
+        if (!PROFESSIONAL_ROLES.includes(role)) {
+          setGateState("not-professional");
+          return;
+        }
         setProfessionalId(typeof body.accountId === "string" ? body.accountId : null);
         const cases = Array.isArray(body.cases) ? body.cases : [];
         setAssignedCases(cases);
         setOpenCaseId(cases[0]?.id ?? null);
+        setGateState("allowed");
+        // Command Center sections — same token, same server-side
+        // role gate, via GET /api/preparer-dashboard.
+        try {
+          const dashRes = await fetch("/api/preparer-dashboard", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const dash = (await dashRes.json()) as {
+            ok?: boolean;
+            renewals?: RenewalInput[];
+            renewalsError?: string | null;
+            vaultDocuments?: VaultDocumentInput[];
+            vaultError?: string | null;
+            referralLeads?: ReferralLeadRow[];
+            referralsError?: string | null;
+            referralCode?: string | null;
+            storefrontSlug?: string | null;
+          };
+          if (cancelled || !dashRes.ok || !dash.ok) return;
+          setRenewals(Array.isArray(dash.renewals) ? dash.renewals : []);
+          setRenewalsError(typeof dash.renewalsError === "string" ? dash.renewalsError : null);
+          setVaultDocuments(Array.isArray(dash.vaultDocuments) ? dash.vaultDocuments : []);
+          setVaultError(typeof dash.vaultError === "string" ? dash.vaultError : null);
+          setReferralLeads(Array.isArray(dash.referralLeads) ? dash.referralLeads : []);
+          setReferralsError(typeof dash.referralsError === "string" ? dash.referralsError : null);
+          setReferralCode(typeof dash.referralCode === "string" ? dash.referralCode : null);
+          setStorefrontSlug(typeof dash.storefrontSlug === "string" ? dash.storefrontSlug : null);
+        } catch {
+          // Sections keep their honest empty state; a failed fetch
+          // is reported as a read error on the sections below.
+          if (!cancelled) {
+            setRenewalsError("Renewals could not be read. Try again in a moment.");
+            setVaultError("Vault documents could not be read. Try again in a moment.");
+            setReferralsError("Referral leads could not be read. Try again in a moment.");
+          }
+        }
       } catch {
-        // Cases unreadable — the composer keeps its honest no-case
-        // state instead of inventing one.
+        if (!cancelled) setGateState("unavailable");
       }
     })();
     return () => {
@@ -124,6 +219,60 @@ export default function PreparerDashboard() {
   const openCase = assignedCases.find((c) => c.id === openCaseId) ?? null;
   const caseLabel = (c: MyCaseSummary) =>
     `${c.forms.join(", ") || "Case"} — ${c.client?.fullName ?? "Client"}`;
+  const caseLabels = Object.fromEntries(
+    assignedCases.map((c) => [c.id, caseLabel(c)]),
+  );
+
+  if (gateState === "loading") {
+    return (
+      <p
+        role="status"
+        className="rounded border border-slate-300 bg-white p-3 text-sm text-slate-600"
+      >
+        Checking your sign-in and role…
+      </p>
+    );
+  }
+  if (gateState === "signed-out") {
+    return (
+      <p
+        role="status"
+        className="rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900"
+      >
+        Sign in to see your Command Center.{" "}
+        <a href="/login" className="font-semibold text-blue-700 underline">
+          Sign in
+        </a>
+      </p>
+    );
+  }
+  if (gateState === "not-professional") {
+    return (
+      <p
+        role="status"
+        className="rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900"
+      >
+        This Command Center is for document preparers, attorneys,
+        DOJ-accredited nonprofits and supervised law students. Your
+        cases are in the{" "}
+        <a href="/portal" className="font-semibold text-blue-700 underline">
+          Client Portal
+        </a>
+        .
+      </p>
+    );
+  }
+  if (gateState === "unavailable") {
+    return (
+      <p
+        role="status"
+        className="rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900"
+      >
+        Your Command Center could not be read right now. Try again in a
+        moment — nothing here is shown as example data.
+      </p>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -164,12 +313,14 @@ export default function PreparerDashboard() {
             guide="professional"
           />
           {/* One-click actions + notification inbox, beside the panel.
-              No real case id exists in this example build, so the
-              draft-email / status-update actions honestly say they need
-              an open case instead of posting against the example id;
-              chat and checklist links work. Pass a real case id here
-              once the command tab loads a real case. */}
-          <OneClickActions caseLabel="Example Client A — I-130 (EXAMPLE — no real case id yet)" />
+              Wired to the open assigned case (Dec 3, 2026 honesty
+              fix): with a real case id the draft-email / status-update
+              actions post against it; with no open case they honestly
+              say they need one instead of posting against a demo id. */}
+          <OneClickActions
+            caseId={openCaseId}
+            caseLabel={openCase ? caseLabel(openCase) : undefined}
+          />
           {/* Case status sync + USCIS Sandbox check (Dec 3, 2026
               mount fix): CaseStatusSync was built with the "Check
               live (sandbox)" button but mounted NOWHERE, so the
@@ -211,18 +362,43 @@ export default function PreparerDashboard() {
               file each section shows its honest empty state. */}
           <TodayRemindersBanner />
           <LeadsPipelineSummary role="preparer" />
-          <RenewalRadarSection renewals={[]} audience="professional" />
+          <RenewalRadarSection
+            renewals={renewals}
+            audience="professional"
+            caseLabels={caseLabels}
+            error={renewalsError}
+          />
           <FeeWaiverCheckerSection audience="professional" />
           <TotalCostEstimatorSection audience="professional" />
-          <VaultExpirySection documents={[]} audience="professional" />
-          <PermissionsPanel role="preparer" />
-          <UnifiedThread
-            caseId="example-case-1"
-            caseLabel="Example Client A — I-130 (EXAMPLE)"
-            viewerRole="preparer"
-            viewerName="You (Document Preparer)"
-            clientLanguage="es"
+          <VaultExpirySection
+            documents={vaultDocuments}
+            audience="professional"
+            error={vaultError}
           />
+          <PermissionsPanel role="preparer" />
+          {/* Unified thread — the open assigned case only (Dec 3, 2026
+              honesty fix). The thread starts empty (initialMessages
+              is []) — no example messages are ever shown as a real
+              client's words. No open case → an honest note, never a
+              demo thread. */}
+          {openCaseId ? (
+            <UnifiedThread
+              caseId={openCaseId}
+              caseLabel={openCase ? caseLabel(openCase) : "Case"}
+              viewerRole="preparer"
+              viewerName="You (Document Preparer)"
+              clientLanguage="es"
+              initialMessages={[]}
+            />
+          ) : (
+            <p
+              role="status"
+              className="rounded border border-slate-300 bg-white p-3 text-sm text-slate-600"
+            >
+              No open case yet — the message thread appears here once a
+              case is assigned to you. Nothing here is example data.
+            </p>
+          )}
           <DailyCommand />
           <ClientIdentityCard />
           <CaseTodoNotes />
@@ -240,15 +416,18 @@ export default function PreparerDashboard() {
           <FamilyInviteManager />
           {/* Invite your own client — reuses the family_invites magic
               invite + 6-digit code system (POST
-              /api/professionals/invite-client). No account id is
-              known in this example build, so the card shows its
-              signed-in prompt until a real account id is passed. */}
-          <ClientInviteCard invitedBy="" referralCode={null} />
+              /api/professionals/invite-client). Wired to the signed-in
+              professional's real account id and referral code (Dec 3,
+              2026 honesty fix); the card shows its signed-in prompt
+              until the id is known. */}
+          <ClientInviteCard invitedBy={professionalId ?? ""} referralCode={referralCode} />
           {/* Google Calendar / Drive / Gmail — connection UI + real
-              OAuth flow (src/lib/googleOAuth.ts). The Google Cloud
-              OAuth client is not set up yet, so every product shows
-              "Not connected" until the founder finishes it. */}
-          <GoogleConnectionsPanel accountId="" profileId="" />
+              OAuth flow (src/lib/googleOAuth.ts). The account id comes
+              from the signed-in professional (Dec 3, 2026 honesty
+              fix); the panel falls back to /api/me when it is null.
+              Every product shows "Not connected" until the connection
+              is made. */}
+          <GoogleConnectionsPanel accountId={professionalId} />
           <ComplianceGuardrails />
           <AgencyChecklists />
           {/* Part 2 — NVC & Consular Processing Engine + 6 extra modules */}
@@ -262,15 +441,17 @@ export default function PreparerDashboard() {
           <TranslationOrders />
           <FamilyTreeRoster />
           <AppointmentsRenewals />
-          {/* Refer-a-Family — counts from REAL preparer_leads rows only.
-              No leads are loaded in this example build, so the card shows
-              0 referred / 0 became clients with the honest empty state,
-              and "Referral reward: to be announced by the founder". */}
+          {/* Refer-a-Family — counts from REAL preparer_leads rows only
+              (Dec 3, 2026 honesty fix: the caller's own referred leads,
+              referral code and storefront slug from
+              GET /api/preparer-dashboard). "Referral reward: to be
+              announced by the founder" — no amount invented. */}
           <ReferralCard
-            leads={[]}
-            referrerAccountId={null}
-            referralCode={null}
-            storefrontSlug={null}
+            leads={referralLeads}
+            referrerAccountId={professionalId}
+            referralCode={referralCode}
+            storefrontSlug={storefrontSlug}
+            error={referralsError}
           />
         </div>
       ) : tab === "leads" ? (
@@ -322,7 +503,11 @@ export default function PreparerDashboard() {
               settings + copilot preview. Non-AI FAQ answers in this
               build (OpenRouter NOT connected). */}
           <AskNipteiByoSettings profileLabel="Document Preparer — your own chat AI (BYO). Example profile only." />
-          <AskNipteiChat context="professional" caseId="example-case-1" />
+          <AskNipteiChat
+            context="professional"
+            caseId={openCaseId ?? undefined}
+            professionalId={professionalId ?? undefined}
+          />
         </div>
       ) : (
         <div className="space-y-6">

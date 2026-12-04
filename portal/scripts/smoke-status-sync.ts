@@ -399,7 +399,24 @@ async function main() {
     );
     check(
       "open case stays null without a session token (no case can load for a guest)",
-      dashSrc.includes("if (!token) return;") && dashSrc.includes("useState<string | null>(null)")
+      (() => {
+        // The dashboard honesty rewrite (Dec 3, 2026) changed the
+        // no-token guard from the one-liner `if (!token) return;` to
+        // block form: it sets the gate to "signed-out" and returns
+        // BEFORE any fetch, so openCaseId (initial null) is never set.
+        const guardAt = dashSrc.indexOf("if (!token) {");
+        if (guardAt < 0) return false;
+        const guard = dashSrc.slice(guardAt, guardAt + 200);
+        const fetchAt = dashSrc.indexOf('fetch("/api/my-cases"');
+        const caseLoadAt = dashSrc.indexOf("setOpenCaseId(cases[0]");
+        return (
+          guard.includes('setGateState("signed-out")') &&
+          guard.includes("return;") &&
+          fetchAt > guardAt &&
+          caseLoadAt > fetchAt &&
+          dashSrc.includes("useState<string | null>(null)")
+        );
+      })()
     );
     check(
       "panel still offers the sandbox check with its mock label",
