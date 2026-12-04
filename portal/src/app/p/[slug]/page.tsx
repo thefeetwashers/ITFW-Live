@@ -937,13 +937,13 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     : null;
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 text-slate-900">
-      <p className="text-sm">
-        <Link href="/" className="text-blue-600 underline">
+    <main className="mx-auto max-w-3xl px-4 py-10 text-slate-900">
+      <p className="rounded bg-niptei-navy px-4 py-3 text-sm font-semibold text-white">
+        <Link href="/" className="text-white underline">
           ← Immigration with NIPTEI
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-bold">
+      <h1 className="mt-4 text-3xl font-bold text-niptei-navy">
         Professional profile: <span className="font-mono">immigration.niptei.com/p/{slug}</span>
       </h1>
 
@@ -981,10 +981,10 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             No real person, no verified bar number.
           </p>
           <div className="rounded border border-slate-300 bg-white p-5">
-            <p className="inline-block rounded bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-900">
+            <p className="inline-block rounded bg-blue-100 px-2 py-0.5 text-xs font-bold text-niptei-navy">
               EXAMPLE ONLY — not a real person, not verified
             </p>
-            <h2 className="mt-2 text-xl font-bold">Example Attorney</h2>
+            <h2 className="mt-2 text-xl font-bold text-niptei-navy">Example Attorney</h2>
             <p className="mt-1 text-sm font-semibold">Licensed Immigration Attorney — Bar Verified</p>
             <p className="mt-1 text-sm text-slate-600">
               Verification status: <strong>EXAMPLE — not verified</strong>.
@@ -1007,18 +1007,18 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
 
       {status === "not_found" && (
         <div className="mt-4 rounded border border-slate-300 bg-white p-5">
-          <h2 className="text-xl font-bold">No verified professional at this address</h2>
+          <h2 className="text-xl font-bold text-niptei-navy">No verified professional at this address</h2>
           <p className="mt-1 text-sm text-slate-600">
             Either the slug is wrong or the profile is not listed. Unverified profiles are NOT
             listed in the directory. {loadError ?? ""}
           </p>
           <p className="mt-2 text-sm">
             Need help? Email{" "}
-            <a href="mailto:nipteiapp@gmail.com" className="text-blue-600 underline">
+            <a href="mailto:nipteiapp@gmail.com" className="text-niptei-blue underline">
               nipteiapp@gmail.com
             </a>{" "}
             or call{" "}
-            <a href="tel:+17729716129" className="text-blue-600 underline">
+            <a href="tel:+17729716129" className="text-niptei-blue underline">
               (772) 971-6129
             </a>
             .
@@ -1028,7 +1028,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
 
       {status === "pending" && profile && (
         <div className="mt-4 rounded border border-amber-300 bg-amber-50 p-5">
-          <h2 className="text-xl font-bold">{displayName}</h2>
+          <h2 className="text-xl font-bold text-niptei-navy">{displayName}</h2>
           <p className="mt-1 text-sm font-semibold">{roleBadge(profile, storefront)}</p>
           <p className="mt-2 rounded border border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-amber-900">
             {t("pendingVerification", lang)} — this profile is not listed yet, so no booking is
@@ -1044,21 +1044,21 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
           {/* Owner edit banner (slug-owner check). */}
           {isOwner && (
             <div className="rounded border border-blue-300 bg-blue-50 p-4">
-              <p className="text-sm font-bold text-blue-900">
+              <p className="text-sm font-bold text-niptei-navy">
                 This is your storefront{previewMode ? " — PREVIEW mode (visitors do not see unpublished sections or unsaved edits)." : "."}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => setEditOpen(!editOpen)}
-                  className="rounded bg-blue-700 px-3 py-1.5 text-sm font-semibold text-white"
+                  className="rounded bg-niptei-blue px-3 py-1.5 text-sm font-semibold text-white"
                 >
                   {editOpen ? "Close editor" : "Edit my storefront"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewMode(!previewMode)}
-                  className="rounded border border-blue-700 px-3 py-1.5 text-sm font-semibold text-blue-800"
+                  className="rounded border border-niptei-blue px-3 py-1.5 text-sm font-semibold text-niptei-navy"
                 >
                   {previewMode ? "Exit preview" : "Preview before publishing"}
                 </button>
@@ -1070,7 +1070,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   {profile.is_published ? "Unpublish" : "Publish"}
                 </button>
               </div>
-              <p className="mt-2 text-xs text-blue-900">
+              <p className="mt-2 text-xs text-niptei-navy">
                 Nothing publishes without you saving it: edits stay a draft until you press Save,
                 and visitors only see published sections on a published storefront.
               </p>
@@ -1080,7 +1080,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
           {/* Owner editor — only the slug owner ever sees this. */}
           {isOwner && editOpen && (
             <div className="space-y-4 rounded border border-blue-300 bg-white p-5">
-              <h2 className="text-lg font-bold">Edit my storefront</h2>
+              <h2 className="text-lg font-bold text-niptei-navy">Edit my storefront</h2>
               {storefrontTablesMissing && (
                 <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
                   Sections and add-ons cannot be saved yet — migration 0014 has not run on the
@@ -1180,13 +1180,13 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   className="mt-1 block w-full text-sm"
                 />
               </label>
-              <button type="button" disabled={editSaving} onClick={() => void saveProfileEdits()} className="rounded bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              <button type="button" disabled={editSaving} onClick={() => void saveProfileEdits()} className="rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
                 {editSaving ? "Saving…" : "Save profile (draft — not published yet)"}
               </button>
 
               {/* Sections editor */}
               <div>
-                <h3 className="font-bold">Front-page sections</h3>
+                <h3 className="font-bold text-niptei-navy">Front-page sections</h3>
                 <p className="text-sm text-slate-600">
                   Add, edit, and reorder sections. “What clients say” may hold ONLY real reviews
                   you have permission to show — never invented reviews or counts.
@@ -1279,14 +1279,14 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     Add section (unpublished)
                   </button>
                 </div>
-                <button type="button" disabled={editSaving} onClick={() => void saveSections()} className="mt-2 rounded bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                <button type="button" disabled={editSaving} onClick={() => void saveSections()} className="mt-2 rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
                   {editSaving ? "Saving…" : "Save sections"}
                 </button>
               </div>
 
               {/* Add-ons editor */}
               <div>
-                <h3 className="font-bold">Additional services / add-ons</h3>
+                <h3 className="font-bold text-niptei-navy">Additional services / add-ons</h3>
                 <p className="text-sm text-slate-600">
                   Locked platform prices cannot be changed. Your own custom add-ons carry a price
                   you set, and are labelled on the storefront as your own service.
@@ -1377,7 +1377,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     </button>
                   </div>
                 </div>
-                <button type="button" disabled={editSaving} onClick={() => void saveAddons()} className="mt-2 rounded bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                <button type="button" disabled={editSaving} onClick={() => void saveAddons()} className="mt-2 rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
                   {editSaving ? "Saving…" : "Save add-ons"}
                 </button>
               </div>
@@ -1391,8 +1391,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
           )}
 
           {/* Profile card */}
-          <div className="rounded border border-slate-300 bg-white p-5">
-            <p className="inline-block rounded bg-green-100 px-2 py-0.5 text-xs font-bold text-green-900">
+          <div className="rounded border border-slate-300 border-t-4 border-t-niptei-gold bg-white p-5">
+            <p className="inline-block rounded bg-niptei-navy px-2 py-0.5 text-xs font-bold text-white">
               ✓ {t("verified", lang)}
             </p>
             {photoUrl ? (
@@ -1401,7 +1401,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             ) : (
               <p className="mt-3 text-sm text-slate-500">No photo provided.</p>
             )}
-            <h2 className="mt-2 text-xl font-bold">{displayName}</h2>
+            <h2 className="mt-2 text-xl font-bold text-niptei-navy">{displayName}</h2>
             {profile.company_name && <p className="text-sm text-slate-600">{profile.company_name}</p>}
             <p className="mt-1 text-sm font-semibold">{roleBadge(profile, storefront)}</p>
             {profile.role === "attorney" && (
@@ -1455,11 +1455,11 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
 
           {/* Contact */}
           <div className="rounded border border-slate-300 bg-white p-5">
-            <h2 className="text-lg font-bold">{t("contact", lang)}</h2>
+            <h2 className="text-lg font-bold text-niptei-navy">{t("contact", lang)}</h2>
             {storefront?.public_phone && (
               <p className="mt-1 text-sm">
                 Phone:{" "}
-                <a href={`tel:${storefront.public_phone.replace(/[^0-9+]/g, "")}`} className="text-blue-600 underline">
+                <a href={`tel:${storefront.public_phone.replace(/[^0-9+]/g, "")}`} className="text-niptei-blue underline">
                   {storefront.public_phone}
                 </a>
               </p>
@@ -1467,7 +1467,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             {storefront?.public_email && (
               <p className="mt-1 text-sm">
                 Email:{" "}
-                <a href={`mailto:${storefront.public_email}`} className="text-blue-600 underline">
+                <a href={`mailto:${storefront.public_email}`} className="text-niptei-blue underline">
                   {storefront.public_email}
                 </a>
               </p>
@@ -1475,7 +1475,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             {whatsappDigits && (
               <p className="mt-1 text-sm">
                 WhatsApp:{" "}
-                <a href={`https://wa.me/${whatsappDigits}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">
+                <a href={`https://wa.me/${whatsappDigits}`} target="_blank" rel="noopener noreferrer" className="text-niptei-blue underline">
                   Message on WhatsApp
                 </a>
               </p>
@@ -1500,11 +1500,11 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
 
           {/* Services + ordering */}
           <div className="rounded border border-slate-300 bg-white p-5">
-            <h2 className="text-lg font-bold">{t("services", lang)}</h2>
+            <h2 className="text-lg font-bold text-niptei-navy">{t("services", lang)}</h2>
             <p className="mt-1 text-sm text-slate-600">
               Preparation fees are separate from USCIS / NVC government fees, which are always on
               their own line and never combined with the prep fee. Confirm USCIS fees at{" "}
-              <a href={USCIS_FEES_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-700 underline">
+              <a href={USCIS_FEES_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-niptei-blue underline">
                 uscis.gov/fees
               </a>
               .
@@ -1520,7 +1520,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                 const tpl = BUNDLE_TEMPLATES.find((b) => b.formCode === f.form_code);
                 return (
                   <div key={f.form_code} className="rounded border border-slate-200 p-3">
-                    <p className="font-bold">
+                    <p className="font-bold text-niptei-navy">
                       {f.form_code}
                       {tpl ? ` — ${tpl.name}` : ""}
                     </p>
@@ -1535,7 +1535,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     <button
                       type="button"
                       onClick={() => startOrder(f.form_code)}
-                      className="mt-2 rounded bg-blue-700 px-3 py-2 text-sm font-semibold text-white"
+                      className="mt-2 rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white"
                     >
                       {t("orderThisService", lang)}
                     </button>
@@ -1553,7 +1553,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
           {/* 5-step checkout */}
           {checkoutOpen && (
             <div className="rounded border border-blue-300 bg-white p-5">
-              <h2 className="text-lg font-bold">
+              <h2 className="text-lg font-bold text-niptei-navy">
                 {t("checkout", lang)} — Step {coStep} of 5
               </h2>
               <p className="mt-1 text-sm text-slate-600">
@@ -1719,7 +1719,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   <p className="rounded border border-slate-300 bg-slate-50 px-3 py-2">
                     <strong>USCIS / NVC government fees — SEPARATE, never combined:</strong>{" "}
                     {coForm ? govFeeNoteFor(coForm) : "—"} Confirm the current fee at{" "}
-                    <a href={USCIS_FEES_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-700 underline">uscis.gov/fees</a>{" "}
+                    <a href={USCIS_FEES_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-niptei-blue underline">uscis.gov/fees</a>{" "}
                     before you pay.
                   </p>
                   {coPlan && (
@@ -1746,7 +1746,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     if (!price) return null;
                     return (
                       <div className="rounded border border-blue-300 bg-blue-50 px-3 py-2">
-                        <p className="mb-2 text-xs text-blue-900">
+                        <p className="mb-2 text-xs text-niptei-navy">
                           Pay the {price.label} prep fee ({formatCents(price.amountCents)}) now
                           with secure Stripe checkout{coPlan === "installments_3" ? " — Instalment 1 of 3 only; instalments 2–3 are due before filing and are not auto-charged" : ""}.
                           {selectedAddons.length > 0 ? " Add-ons are billed separately by the professional — they are not in this Stripe payment." : ""}{" "}
@@ -1780,7 +1780,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                       (coStep === 4 && (!coName.trim() || !coEmail.trim()))
                     }
                     onClick={() => setCoStep(coStep + 1)}
-                    className="rounded bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                    className="rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
                   >
                     Continue
                   </button>
@@ -1799,7 +1799,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
 
           {/* Additional services / add-ons */}
           <div className="rounded border border-slate-300 bg-white p-5">
-            <h2 className="text-lg font-bold">{t("addons", lang)}</h2>
+            <h2 className="text-lg font-bold text-niptei-navy">{t("addons", lang)}</h2>
             {addons.length === 0 && !storefrontTablesMissing && (
               <p className="mt-1 text-sm text-slate-500">
                 No additional services listed — the professional can add their own from their
@@ -1837,7 +1837,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     {a.is_locked_price ? "Locked platform price" : "This professional's own service — price set by them"}
                   </span>
                   {a.description && <span className="w-full text-slate-600">{a.description}</span>}
-                  <span className="text-blue-700">{t("addToOrder", lang)}</span>
+                  <span className="text-niptei-blue">{t("addToOrder", lang)}</span>
                 </label>
               ))}
             </div>
@@ -1850,7 +1850,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
           {/* Free-form sections the professional added */}
           {otherSections.map((s) => (
             <div key={s.id} className="rounded border border-slate-300 bg-white p-5">
-              <h2 className="text-lg font-bold">{s.title}</h2>
+              <h2 className="text-lg font-bold text-niptei-navy">{s.title}</h2>
               {s.body ? (
                 <p className="mt-1 whitespace-pre-wrap text-sm">{s.body}</p>
               ) : (
@@ -1861,7 +1861,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
 
           {/* Reviews — only real ones, honest empty state */}
           <div className="rounded border border-slate-300 bg-white p-5">
-            <h2 className="text-lg font-bold">What clients say</h2>
+            <h2 className="text-lg font-bold text-niptei-navy">What clients say</h2>
             {realReviews.length > 0 ? (
               <ul className="mt-2 space-y-3">
                 {realReviews.map((r) => (
@@ -1908,14 +1908,14 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
           {/* Amenities */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="rounded border border-slate-300 bg-white p-5">
-              <h2 className="font-bold">{t("noNeedToCall", lang)}</h2>
+              <h2 className="font-bold text-niptei-navy">{t("noNeedToCall", lang)}</h2>
               <p className="mt-1 text-sm text-slate-600">
                 Pick a service above and order it right here — no phone call needed. If you prefer
                 to talk first, the free 15-minute call below is $0.
               </p>
             </div>
             <div className="rounded border border-slate-300 bg-white p-5">
-              <h2 className="font-bold">{t("whatHappensNext", lang)}</h2>
+              <h2 className="font-bold text-niptei-navy">{t("whatHappensNext", lang)}</h2>
               <ol className="mt-1 list-decimal pl-5 text-sm text-slate-700">
                 <li>You order here — it lands in {displayName}&apos;s Lead Sheet.</li>
                 <li>They review your order and confirm it with you.</li>
@@ -1925,14 +1925,14 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
               </ol>
             </div>
             <div className="rounded border border-slate-300 bg-white p-5">
-              <h2 className="font-bold">{t("docsSafe", lang)}</h2>
+              <h2 className="font-bold text-niptei-navy">{t("docsSafe", lang)}</h2>
               <p className="mt-1 text-sm text-slate-600">
                 Documents go to a private, encrypted vault that only you and {displayName} can
                 see. Never send IDs or case numbers by unsecured chat.
               </p>
             </div>
             <div className="rounded border border-slate-300 bg-white p-5">
-              <h2 className="font-bold">{t("paySafely", lang)}</h2>
+              <h2 className="font-bold text-niptei-navy">{t("paySafely", lang)}</h2>
               <p className="mt-1 text-sm text-slate-600">
                 Confirming an order on this page takes no payment — the locked prep fee is paid with secure Stripe checkout in step 5, or the
                 professional sends a payment link after confirming your order. Never pay by gift
@@ -1944,7 +1944,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
 
           {/* Check we are real */}
           <div className="rounded border border-slate-300 bg-white p-5">
-            <h2 className="text-lg font-bold">{t("checkReal", lang)}</h2>
+            <h2 className="text-lg font-bold text-niptei-navy">{t("checkReal", lang)}</h2>
             <p className="mt-1 text-sm">
               Verification status: <strong>Verified &amp; Listed</strong> — this profile was
               approved by an admin before it could be listed.
@@ -1977,7 +1977,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
 
           {/* Quote request */}
           <form onSubmit={submitQuote} className="rounded border border-slate-300 bg-white p-5">
-            <h2 className="text-lg font-bold">{t("requestQuote", lang)}</h2>
+            <h2 className="text-lg font-bold text-niptei-navy">{t("requestQuote", lang)}</h2>
             <p className="mt-1 text-sm text-slate-600">
               Your request drops into this professional&apos;s Lead Sheet — and nobody
               else&apos;s.
@@ -2006,7 +2006,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
               <span className="font-medium">What do you need help with? *</span>
               <textarea required value={qMessage} onChange={(e) => setQMessage(e.target.value)} rows={3} placeholder="e.g. I-130 petition for my spouse…" className={inputCls} />
             </label>
-            <button type="submit" disabled={quoteSending} className="mt-3 rounded bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+            <button type="submit" disabled={quoteSending} className="mt-3 rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
               {quoteSending ? "Sending…" : "Send quote request"}
             </button>
             {quoteResult && (
@@ -2018,7 +2018,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
 
           {/* Free 15-min call */}
           <form onSubmit={submitBooking} className="rounded border border-slate-300 bg-white p-5">
-            <h2 className="text-lg font-bold">{t("freeCall", lang)}</h2>
+            <h2 className="text-lg font-bold text-niptei-navy">{t("freeCall", lang)}</h2>
             <p className="mt-1 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
               Booking calendar NOT connected — this form collects your request instead. No booking
               is made and no calendar event is created; the professional confirms the time with you
@@ -2088,7 +2088,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                 so no referral source is stored with them.
               </p>
             )}
-            <button type="submit" disabled={bookingSending} className="mt-3 rounded bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+            <button type="submit" disabled={bookingSending} className="mt-3 rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
               {bookingSending ? "Sending…" : "Collect call request (no booking made)"}
             </button>
             {bookingResult && (
@@ -2105,7 +2105,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
       <AskNipteiChat context="storefront" professionalId={profile?.account_id} />
 
       {/* Footer disclaimers */}
-      <footer className="mt-6 space-y-1 border-t border-slate-300 pt-4 text-xs text-slate-500">
+      <footer className="mt-6 space-y-1 border-t-2 border-t-niptei-navy pt-4 text-xs text-slate-500">
         {profile?.role === "preparer" && (
           <p>
             {displayName} is a document preparer, not a law firm and not attorneys. No legal
@@ -2137,7 +2137,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
         )}
         <p>
           Government fees change. Confirm the current fee at{" "}
-          <a href={USCIS_FEES_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-700 underline">
+          <a href={USCIS_FEES_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-niptei-blue underline">
             uscis.gov/fees
           </a>{" "}
           before you pay.
