@@ -50,9 +50,12 @@ export const TIER_ORDER: TierKey[] = ["basic", "standard", "premium"];
  *  Presentation only: the locked TIER_MEANING above is unchanged.
  *  The Standard line states the RFE exclusion plainly — that is
  *  what sells Premium — and the contrast is shown side by side.
- *  This wording is the ONLINE path only: the Standard-on-paper
- *  question (who mails the paper package) is still open, so the
- *  paper display keeps using PAPER_TIER_MEANING. */
+ *  This wording is the ONLINE path only ("we file" = we file
+ *  online). The paper question (who mails the paper package) was
+ *  settled Dec 4, 2026 ~7:00 AM — Standard on paper = the client
+ *  mails it with the preparer's instructions, Premium on paper =
+ *  the preparer mails it — and the paper display uses
+ *  PAPER_TIER_MEANING below. */
 export const TIER_PICKER_LINE: Record<TierKey, string> = {
   basic: "You gather, we guide.",
   standard:
@@ -71,25 +74,23 @@ export const COMPLETENESS_PROMISE =
   "Our completeness promise: if USCIS rejects your packet because we used the wrong form edition or the wrong fee, we fix it free. This is a promise about a complete, correct packet — it is not a guarantee of approval.";
 
 /** Paper-filing tier meanings — the founder's own words (Dec 4,
- *  2026 ~4:48 AM), for forms that must be mailed. Shown ONLY when
+ *  2026 ~4:48 AM, settled Dec 4 ~7:00 AM — founder delegated to
+ *  the expert), for forms that must be mailed. Shown ONLY when
  *  the client picks paper filing (step 3) and in the step-6 review
- *  for paper orders. The client signs the form ONLINE once the
- *  preparer has completed it, and the preparer mails it as part of
- *  the service (Premium; see below).
+ *  for paper orders, and in the Buy flow when paper filing is
+ *  picked. The client signs the form ONLINE once the preparer
+ *  has completed it.
  *
- *  OPEN QUESTION (flagged for the founder, NOT settled in code):
- *  Standard on paper — the LOCKED tier meaning says "we assemble
- *  the packet and file the form for you", while the founder's
- *  paper words say the preparer "completes the form and gives
- *  instructions to paper-mail the application" (who puts the
- *  Standard paper package in the mailbox?). The paper display
- *  uses her words verbatim; the locked TIER_MEANING above is
- *  unchanged. Do NOT silently rewrite the locked meaning. */
+ *  The locked meaning ("we file") is the ONLINE path — we file
+ *  online. On paper, who puts the package in the mailbox is the
+ *  question the founder settled: Standard = the preparer
+ *  completes the form and the CLIENT mails it, following the
+ *  preparer's instructions; Premium = the preparer completes it
+ *  AND mails it; Basic = the client mails it themselves. The
+ *  locked TIER_MEANING above is unchanged. Do NOT silently
+ *  rewrite the locked meaning. */
 export const PAPER_TIER_MEANING: Record<TierKey, string> = {
-  basic:
-    "Basic: the preparer gives you a checklist of the documents needed, and you mail the application yourself. If there is an RFE, it is on you.",
-  standard:
-    "Standard: the preparer completes the form and gives you instructions to paper-mail the application. If there is an RFE, it is on you.",
-  premium:
-    "Premium (BEST): the preparer handles everything — completes the forms, files/mails the paper package, and handles anything that comes up afterwards, including an RFE or a missing document, even if it is only one missing document.",
+  basic: "Basic: You mail it yourself.",
+  standard: "Standard: We complete the form — you mail it with our instructions.",
+  premium: "Premium: We complete it and mail it for you.",
 };

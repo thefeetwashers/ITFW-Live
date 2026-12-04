@@ -196,7 +196,8 @@ export interface IntakeDetermination {
  *  the 7 forms of FAMILY_ADJUSTMENT_BUNDLE, with the cheatsheet's
  *  required / optional marks (Dec 4, 2026). Required forms are
  *  pre-ticked; optional forms (I-765 work permit, I-131 travel)
- *  the client ticks. I-130A is required when filing for a spouse
+ *  appear only through questions — never as a pre-ticked box.
+ *  I-130A is required when filing for a spouse
  *  and is included free with I-130; I-693 is the sealed medical
  *  exam — the doctor's fee ($250–$500) is paid to the doctor,
  *  not to us. */
@@ -220,14 +221,15 @@ export const FAMILY_BUNDLE_PICKER_FORMS: BundlePickerForm[] = [
 ];
 
 /** The forms pre-selected on the buy page (Dec 4, 2026 —
- *  founder): the required/primary bundle services. I-131
- *  (travel) is NOT pre-selected — it is added only when the
- *  client answers Yes to the travel question ("Do you want a
- *  travel document (I-131)?"). Some people do not want to
- *  travel; if they say No, I-131 is not selected and they do
- *  not pay for it. */
+ *  founder, refined Dec 4 ~7:00 AM): the required/primary bundle
+ *  services. I-131 (travel) and I-765 (work permit) are NOT
+ *  pre-selected — each is added only when the client answers Yes
+ *  to its question ("Do you want a travel document (I-131)?" /
+ *  "Do you want a work permit (I-765)?"). Some people do not want
+ *  to travel, or do not need a work permit; if they say No, the
+ *  form is not selected and they do not pay for it. */
 export const FAMILY_BUNDLE_PRIMARY_FORMS: string[] = FAMILY_BUNDLE_PICKER_FORMS.filter(
-  (f) => f.code !== "I-131"
+  (f) => f.code !== "I-131" && f.code !== "I-765"
 ).map((f) => f.code);
 
 /** Criminal Disposition (Dec 4, 2026 — founder): the additional

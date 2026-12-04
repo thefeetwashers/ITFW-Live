@@ -53,7 +53,7 @@ import {
   validateInstallmentDates,
 } from "@/lib/intakeCalculator";
 import { FAMILY_ADJUSTMENT_BUNDLE } from "@/lib/bundles";
-import { TIER_PICKER_HERO_LABEL, TIER_PICKER_LINE } from "@/lib/tierDescriptions";
+import { PAPER_TIER_MEANING, TIER_PICKER_HERO_LABEL, TIER_PICKER_LINE } from "@/lib/tierDescriptions";
 import { splitInvoices } from "@/lib/stripe";
 import { apiUrl, appPath } from "@/lib/apiPath";
 
@@ -119,18 +119,23 @@ export default function BuyForm({
   // Fix 3: the family-bundle forms the client checked off (per
   // bundle item key). Absent = the primary forms (Dec 4, 2026 —
   // founder): the required/primary services pre-selected; I-131
-  // (travel) is NOT pre-selected — it is added only by the travel
-  // question below.
+  // (travel) and I-765 (work permit) are NOT pre-selected — each
+  // is added only by its question below.
   const [bundleForms, setBundleForms] = useState<Record<string, string[]>>({});
-  // Fix 3 refinement (Dec 4, 2026 ~6:20 AM — founder): optional
-  // services appear ONLY through questions. Travel: "Do you want
-  // a travel document (I-131)?" — Yes adds I-131, No leaves it
+  // Fix 3 refinement (Dec 4, 2026 ~6:20 AM — founder, refined
+  // ~7:00 AM): optional services appear ONLY through questions.
+  // Travel: "Do you want a travel document (I-131)?" — Yes adds
+  // I-131, No leaves it unselected. Work permit: "Do you want a
+  // work permit (I-765)?" — Yes adds I-765, No leaves it
   // unselected. Criminal record: "Do you have a criminal record
   // or criminal history?" — Yes shows the additional Criminal
-  // Disposition fees plainly. Both start unanswered (nothing is
+  // Disposition fees plainly. All start unanswered (nothing is
   // pre-selected). I-693 needs no question — it is already
   // included in the family bundle, no extra fee.
   const [travelAnswer, setTravelAnswer] = useState<Record<string, "" | "yes" | "no">>({});
+  // I-765 work permit (Dec 4, 2026 ~7:00 AM): the same pattern
+  // as travel — a Yes/No question, never a pre-ticked box.
+  const [workPermitAnswer, setWorkPermitAnswer] = useState<Record<string, "" | "yes" | "no">>({});
   const [criminalAnswer, setCriminalAnswer] = useState<Record<string, "" | "yes" | "no">>({});
   // Fix 2 (Dec 4, 2026): the days the client picked for Pay-in-3
   // instalments 2 and 3. Defaults: 30 and 60 days after today.
@@ -208,14 +213,20 @@ export default function BuyForm({
 
   const selectedFormsFor = (item: BuyPageItem): string[] => {
     if (item.kind !== "bundle") return [];
-    // Primary forms pre-selected; I-131 only when the client
-    // answered Yes to the travel question (Dec 4, 2026).
+    // Primary forms pre-selected; I-765 only when the client
+    // answered Yes to the work-permit question and I-131 only
+    // when they answered Yes to the travel question (Dec 4,
+    // 2026).
     const base =
       bundleForms[item.key] ?? FAMILY_BUNDLE_PRIMARY_FORMS;
-    const withTravel =
-      travelAnswer[item.key] === "yes" && !base.includes("I-131")
-        ? [...base, "I-131"]
+    const withWorkPermit =
+      workPermitAnswer[item.key] === "yes" && !base.includes("I-765")
+        ? [...base, "I-765"]
         : base;
+    const withTravel =
+      travelAnswer[item.key] === "yes" && !withWorkPermit.includes("I-131")
+        ? [...withWorkPermit, "I-131"]
+        : withWorkPermit;
     // Keep the bundle's own order (I-130 … I-693) so the case
     // forms and the completion check read in filing order.
     return FAMILY_BUNDLE_PICKER_FORMS.map((f) => f.code).filter((code) =>
@@ -676,6 +687,26 @@ export default function BuyForm({
           </div>
         </fieldset>
 
+        {/* Paper filing — what each tier means (Dec 4, 2026 ~7:00
+            AM): the same words as the storefront paper box, from
+            the shared PAPER_TIER_MEANING. "We file" is the ONLINE
+            path — on paper, Standard mails nothing: the client
+            mails it with the preparer's instructions; Premium
+            mails it for them. */}
+        {filingMethod === "paper" && (
+          <div className="mt-3 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
+            <p className="font-semibold">
+              If your form must be mailed (paper filing), here&apos;s what each tier means:
+            </p>
+            <p className="mt-1">You sign the form online once your preparer completes it.</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              <li>{PAPER_TIER_MEANING.basic}</li>
+              <li>{PAPER_TIER_MEANING.standard}</li>
+              <li>{PAPER_TIER_MEANING.premium}</li>
+            </ul>
+          </div>
+        )}
+
         <label className="mt-4 flex cursor-pointer items-start gap-2 text-sm text-slate-800">
           <input
             type="checkbox"
@@ -798,19 +829,30 @@ export default function BuyForm({
               (f) => f.required && !selectedForms.includes(f.code)
             );
             // Dec 4, 2026: the bundle sells itself — the nudge
-            // names HOW to get the bundle price. I-131 has no
-            // checkbox (it comes only from the travel question),
-            // so when it is the only missing form the nudge points
-            // at the question, not at a tick box.
+            // names HOW to get the bundle price. I-765 and I-131
+            // have no checkbox (each comes only from its
+            // question), so when a missing form is a question
+            // form the nudge points at the question, not at a
+            // tick box.
             const missingCodes = FAMILY_BUNDLE_PICKER_FORMS.map((f) => f.code).filter(
               (code) => !selectedForms.includes(code)
             );
+            const missingQuestionCodes = missingCodes.filter(
+              (code) => code === "I-131" || code === "I-765"
+            );
+            const missingBoxCodes = missingCodes.filter(
+              (code) => code !== "I-131" && code !== "I-765"
+            );
+            const questionName = (code: string) =>
+              code === "I-765" ? "the work-permit question" : "the travel question";
             const bundleNudge =
-              missingCodes.length === 1 && missingCodes[0] === "I-131"
-                ? "Say Yes to the travel question below and pay the bundle price instead."
-                : missingCodes.includes("I-131")
-                  ? "Tick the missing forms above — and say Yes to the travel question for I-131 — and pay the bundle price instead."
-                  : "Tick the missing forms above and pay the bundle price instead.";
+              missingBoxCodes.length === 0 && missingQuestionCodes.length === 1
+                ? `Say Yes to ${questionName(missingQuestionCodes[0])} below and pay the bundle price instead.`
+                : missingBoxCodes.length === 0 && missingQuestionCodes.length === 2
+                  ? "Say Yes to the work-permit question and the travel question below and pay the bundle price instead."
+                  : missingQuestionCodes.length > 0
+                    ? `Tick the missing forms above — and say Yes to ${missingQuestionCodes.map(questionName).join(" and ")} for ${missingQuestionCodes.join(" and ")} — and pay the bundle price instead.`
+                    : "Tick the missing forms above and pay the bundle price instead.";
             return (
             <article key={item.key} className="rounded border border-slate-200 bg-white p-4">
               <h3 className="text-base font-bold text-slate-900">{displayTitle(item)}</h3>
@@ -935,18 +977,20 @@ export default function BuyForm({
                   </legend>
                   <p className="mt-1 text-xs text-slate-500">
                     Required forms are ticked — the bundle cannot be filed without them. The work
-                    permit (I-765) is ticked too — untick it if you do not want it. The travel
-                    document (I-131) is NOT ticked: it appears only through the question below —
-                    some people do not want to travel. The medical exam (I-693) is already
-                    included in the bundle, no extra question, no extra fee. The price stays the
-                    bundle price while all 7 are selected; untick a form and the price switches
-                    to the single-form prices.
+                    permit (I-765) is NOT ticked: it appears only through the question below —
+                    some people do not need a work permit. The travel document (I-131) is NOT
+                    ticked: it appears only through the question below — some people do not want
+                    to travel. The medical exam (I-693) is already included in the bundle, no
+                    extra question, no extra fee. The price stays the bundle price while all 7
+                    are selected; untick a form and the price switches to the single-form prices.
                   </p>
                   <div className="mt-2 space-y-2">
-                    {/* I-131 is NOT a checkbox (Dec 4, 2026): it
-                        appears only through the travel question
-                        below. */}
-                    {FAMILY_BUNDLE_PICKER_FORMS.filter((f) => f.code !== "I-131").map((f) => {
+                    {/* I-765 and I-131 are NOT checkboxes (Dec 4,
+                        2026): each appears only through its
+                        question below. */}
+                    {FAMILY_BUNDLE_PICKER_FORMS.filter(
+                      (f) => f.code !== "I-131" && f.code !== "I-765"
+                    ).map((f) => {
                       const checked = selectedForms.includes(f.code);
                       return (
                         <label
@@ -984,10 +1028,58 @@ export default function BuyForm({
                       family adjustment case until every required form is included.
                     </p>
                   )}
-                  {/* Travel + criminal questions (Dec 4, 2026 —
-                      founder): optional services appear ONLY
-                      through these questions — never as a
-                      pre-ticked box. Both start unanswered. */}
+                  {/* Work-permit + travel + criminal questions
+                      (Dec 4, 2026 — founder): optional services
+                      appear ONLY through these questions — never
+                      as a pre-ticked box. All start unanswered. */}
+                  <div className="mt-3 rounded border border-slate-200 bg-slate-50 p-3">
+                    <p className="text-sm font-semibold text-slate-900">
+                      Do you want a work permit (I-765)?
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Some people do not need a work permit while their green card is pending.
+                      If you do not need one, say No — I-765 is not selected and you do not pay
+                      for it. If you say Yes, I-765 is added, and the bundle price applies when
+                      all 7 forms are selected.
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-4">
+                      <label className="flex cursor-pointer items-center gap-1 text-sm font-semibold text-slate-800">
+                        <input
+                          type="radio"
+                          name={`workPermit-${item.key}`}
+                          value="yes"
+                          checked={workPermitAnswer[item.key] === "yes"}
+                          onChange={() =>
+                            setWorkPermitAnswer((prev) => ({ ...prev, [item.key]: "yes" }))
+                          }
+                        />
+                        Yes — add I-765
+                      </label>
+                      <label className="flex cursor-pointer items-center gap-1 text-sm font-semibold text-slate-800">
+                        <input
+                          type="radio"
+                          name={`workPermit-${item.key}`}
+                          value="no"
+                          checked={workPermitAnswer[item.key] === "no"}
+                          onChange={() =>
+                            setWorkPermitAnswer((prev) => ({ ...prev, [item.key]: "no" }))
+                          }
+                        />
+                        No — I do not need a work permit
+                      </label>
+                    </div>
+                    {workPermitAnswer[item.key] === "yes" && (
+                      <p className="mt-2 text-sm font-semibold text-emerald-900">
+                        I-765 — Work permit, category (c)(9) — added. All 7 forms selected
+                        means the bundle price.
+                      </p>
+                    )}
+                    {workPermitAnswer[item.key] === "no" && (
+                      <p className="mt-2 text-sm text-slate-600">
+                        I-765 is not selected — you do not pay for a work permit.
+                      </p>
+                    )}
+                  </div>
                   <div className="mt-3 rounded border border-slate-200 bg-slate-50 p-3">
                     <p className="text-sm font-semibold text-slate-900">
                       Do you want a travel document (I-131)?

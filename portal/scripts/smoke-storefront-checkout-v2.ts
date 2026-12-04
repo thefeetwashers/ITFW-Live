@@ -62,9 +62,10 @@
 //      returned none.
 //   5. Monthly removal (founder Dec 4 ~4:55 AM): no Monthly 6/12
 //      option, total or term picker in the checkout UI (storefront
-//      page, BuyForm, /buy page); both routes reject a monthly
-//      value fail-closed (storefront route behaviorally, fee-calc
-//      route at source level — its guard sits after the auth check).
+//      page, BuyForm, /buy page); all three routes reject a monthly
+//      value fail-closed (storefront + popup behaviorally, fee-calc
+//      at source level — its guard sits after the auth check;
+//      popup also at source level here).
 //   6. Copy gates: no "$0.00" anywhere in the checkout/cart copy;
 //      no sk_test / test-mode string in the checkout path (the
 //      checkout and its invoices run on the PRODUCTION Stripe
@@ -540,11 +541,18 @@ async function main() {
   {
     // The fee-calc route's guard sits after its auth check, so it
     // is verified at source level here (the storefront route's
-    // guard was proven behaviorally in section 1).
+    // guard was proven behaviorally in section 1). The popup
+    // route's guard sits before any validation, so it is proven
+    // behaviorally in smoke-popup-onboarding AND at source level
+    // here — one rule everywhere: Pay in Full or Pay in 3 only.
     const feeCalc = read("src/app/api/fee-calculator-purchase/route.ts");
     assert.match(feeCalc, /Monthly payment plans are not offered/);
     assert.match(feeCalc, /paymentPlan === "monthly_6" \|\| paymentPlan === "monthly_12"/);
     ok("fee-calc route rejects monthly plans fail-closed (source-level; guard after auth)");
+    const popup = read("src/app/api/popup-onboarding/route.ts");
+    assert.match(popup, /Monthly payment plans are not offered/);
+    assert.match(popup, /paymentPlanEarly === "monthly_6" \|\| paymentPlanEarly === "monthly_12"/);
+    ok("popup route rejects monthly plans fail-closed (source-level; guard before validation)");
   }
 
   // --- 6. Copy gates ------------------------------------------------------
@@ -572,11 +580,20 @@ async function main() {
   }
   ok("no $0.00 anywhere in the checkout/cart copy; no test key or test-mode code path in the checkout flow");
   {
-    assert.match(PAPER_TIER_MEANING.premium, /handles everything — completes the forms, files\/mails the paper package/);
-    assert.match(PAPER_TIER_MEANING.standard, /gives you instructions to paper-mail the application/);
-    assert.match(PAPER_TIER_MEANING.basic, /you mail the application yourself/);
+    // Paper tier meanings (founder's exact words, Dec 4, 2026
+    // ~7:00 AM — settled: "we file" is the ONLINE path; on paper
+    // Standard = the client mails it with the preparer's
+    // instructions, Premium = the preparer mails it, Basic = the
+    // client mails it themselves). The shared constant carries a
+    // tier-name prefix ("Standard: ...") so the list reads with
+    // its tier; the sentence after the prefix is the exact word.
+    assert.match(PAPER_TIER_MEANING.premium, /We complete it and mail it for you/);
+    assert.match(PAPER_TIER_MEANING.standard, /We complete the form — you mail it with our instructions/);
+    assert.match(PAPER_TIER_MEANING.basic, /You mail it yourself/);
     const page = read("src/app/p/[slug]/page.tsx");
     assert.ok(page.includes("PAPER_TIER_MEANING"), "page must render the paper tier meanings");
+    const buyForm = read("src/app/buy/BuyForm.tsx");
+    assert.ok(buyForm.includes("PAPER_TIER_MEANING"), "buy form must show the paper tier meanings when paper filing is picked");
     ok("paper tier meanings present verbatim (founder's words)");
   }
   {

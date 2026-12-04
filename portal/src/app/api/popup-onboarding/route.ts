@@ -14,7 +14,8 @@
 //   speed (required: standard|rush|express),
 //   tiers (required, JSON string:
 //     [{"key":"<prep item key>","tier":"basic|standard|premium"}]),
-//   paymentPlan (required: full_upfront|installments_3|monthly_6|monthly_12),
+//   paymentPlan (required: full_upfront|installments_3 —
+//     monthly_6 / monthly_12 are rejected with 400, see (b2)),
 //   userDirection (required, must be "yes"),
 //   additionalForms (optional, JSON string of form codes),
 //   providerSlug (optional; empty = founder default),
@@ -37,8 +38,9 @@
 //       founder sees them as follow-ups. They are NEVER charged.
 //   (e) Resolves the selection to locked Stripe Price(s) BEFORE
 //       creating anything — a selection that cannot be charged
-//       this way (e.g. Monthly on a single form, Pay in 3 on TPS)
-//       fails here with 400 and creates nothing.
+//       this way (e.g. Pay in 3 on TPS) fails here with 400 and
+//       creates nothing. (Monthly never reaches here: it is
+//       rejected fail-closed in (b2) below.)
 //   (f) Creates the order via the shared lib (real client via
 //       Auth invite + accounts row, real case, service order,
 //       draft invoices, payment plan, lead, lifecycle, checklist).
@@ -201,6 +203,23 @@ export async function POST(req: Request) {
     return errorResponse(
       req,
       "To continue, confirm your direction: check the box that says you direct us to prepare your forms. Nothing was created and nothing was charged.",
+      400
+    );
+  }
+
+  // (b2) Monthly is NOT offered (founder, Dec 4, 2026 ~4:55 AM):
+  // Pay in Full or Pay in 3 only. A monthly value — including one
+  // from a stale popup — is rejected fail-closed here, before any
+  // validation or creation, so a monthly subscription is never
+  // created through this route. Same pattern as the monthly guard
+  // in the fee-calculator-purchase route. No Stripe price is
+  // deleted or archived; the Monthly Subscription Schedule
+  // webhook handling stays in code, unused.
+  const paymentPlanEarly = asString(form.get("paymentPlan"));
+  if (paymentPlanEarly === "monthly_6" || paymentPlanEarly === "monthly_12") {
+    return errorResponse(
+      req,
+      "Monthly payment plans are not offered — choose Pay in Full or Pay in 3. Nothing was created and nothing was charged.",
       400
     );
   }

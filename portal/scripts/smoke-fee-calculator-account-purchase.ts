@@ -98,15 +98,19 @@
 //      the hero "Best — we handle everything"), nothing pre-selected
 //      by us.
 //  14. Buy page fixes, Fix 3 — bundle picker (Dec 4, 2026,
-//      refined ~6:20 AM): all 7 forms selected = the locked bundle
-//      price ($999 / $1,799 / $2,799); any subset is priced
-//      form-by-form at the locked single-form prices (Premium,
-//      Rush, 4 of 7 = $3,049); the default selection is the
-//      primary forms (I-131 is NOT pre-selected — it appears only
-//      through the travel question); I-693 is $0, included, no
-//      extra question or fee; Criminal Disposition fees are the
-//      locked add-on Prices ($199 / $599 / $1,050); the
-//      bundle-selection email lists only the forms actually bought.
+//      refined ~6:20 AM + ~7:00 AM): all 7 forms selected = the
+//      locked bundle price ($999 / $1,799 / $2,799); any subset is
+//      priced form-by-form at the locked single-form prices
+//      (Premium, Rush, 4 of 7 = $3,049); the default selection is
+//      the primary forms (I-131 and I-765 are NOT pre-selected —
+//      each appears only through its question: travel / work
+//      permit); I-693 is $0, included, no extra question or fee;
+//      Criminal Disposition fees are the locked add-on Prices
+//      ($199 / $599 / $1,050); the bundle-selection email lists
+//      only the forms actually bought; the paper tier meanings are
+//      the founder's exact words (Standard paper = client mails it
+//      with the preparer's instructions; Premium paper = preparer
+//      mails it) and the online Standard line is unchanged.
 //  15. Buy page fixes, Fix 2 — Pay in 3 dates (Dec 4, 2026): the
 //      client picks the days for instalments 2 and 3 (defaults
 //      +30 / +60 days); the validator refuses a past date, a
@@ -143,6 +147,7 @@ import {
 } from "../src/lib/intakeCalculator";
 import { splitInvoices } from "../src/lib/stripe";
 import {
+  PAPER_TIER_MEANING,
   TIER_PICKER_HERO_LABEL,
   TIER_PICKER_LINE,
 } from "../src/lib/tierDescriptions";
@@ -880,15 +885,45 @@ check("Fix 3 example: Premium family bundle, Rush, 4 of 7 forms (I-130, I-485, I
   assert.deepEqual(splits.map((s) => s.amountCents), [101634, 101633, 101633]);
   assert.equal(splits.reduce((s, x) => s + x.amountCents, 0), 304900);
 });
-check("Fix 3 refinement: the default selection is the primary forms — I-131 is NOT pre-selected", () => {
-  assert.deepEqual(FAMILY_BUNDLE_PRIMARY_FORMS, ["I-130", "I-485", "I-130A", "I-864", "I-765", "I-693"]);
+check("Fix 3 refinement: the default selection is the primary forms — I-131 AND I-765 are NOT pre-selected", () => {
+  assert.deepEqual(FAMILY_BUNDLE_PRIMARY_FORMS, ["I-130", "I-485", "I-130A", "I-864", "I-693"]);
   assert.equal(FAMILY_BUNDLE_PRIMARY_FORMS.includes("I-131"), false);
+  assert.equal(FAMILY_BUNDLE_PRIMARY_FORMS.includes("I-765"), false);
   assert.equal(FAMILY_BUNDLE_PICKER_FORMS.some((f) => f.code === "I-131"), true);
-  // The default 6 cost $2,850 at Premium — $51 MORE than the full bundle ($2,799).
-  // That is the moment the bundle sells itself: answer Yes to the travel question
-  // and the price drops to the bundle price.
-  assert.equal(priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS, "premium").tierTotalCents, 285000);
+  assert.equal(FAMILY_BUNDLE_PICKER_FORMS.some((f) => f.code === "I-765"), true);
+  // The default 5 cost $2,500 at Premium. Say Yes to the
+  // work-permit question alone and it is $2,850 — $51 MORE than
+  // the full bundle ($2,799); say Yes to the travel question
+  // alone and it is $2,900 — $101 more; say Yes to both and the
+  // price drops to the bundle price. That is the moment the
+  // bundle sells itself.
+  assert.equal(priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS, "premium").tierTotalCents, 250000);
+  assert.equal(priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS, "basic").tierTotalCents, 114800);
+  assert.equal(priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS, "standard").tierTotalCents, 187400);
+  assert.equal(priceBundleSelection([...FAMILY_BUNDLE_PRIMARY_FORMS, "I-765"], "premium").tierTotalCents, 285000);
+  assert.equal(priceBundleSelection([...FAMILY_BUNDLE_PRIMARY_FORMS, "I-131"], "premium").tierTotalCents, 290000);
   assert.equal(priceBundleSelection(ALL_SEVEN, "premium").tierTotalCents, 279900);
+});
+check("Fix 3 refinement: I-765 is a question — Yes adds it, No leaves it out, pricing follows the locked rules", () => {
+  // Yes to the work-permit question adds I-765 (locked single
+  // price $350 at Premium); No leaves the default 5 at $2,500.
+  // Either way the subset is form-by-form — the locked bundle
+  // price ($2,799) applies only when all 7 are selected.
+  const withWorkPermit = [...FAMILY_BUNDLE_PRIMARY_FORMS, "I-765"];
+  const pricing = priceBundleSelection(withWorkPermit, "premium");
+  assert.equal(pricing.isFullBundle, false);
+  assert.equal(pricing.perForm.find((f) => f.code === "I-765")!.cents, 35000);
+  assert.equal(pricing.tierTotalCents, 285000);
+  assert.equal(pricing.tierTotalCents > 279900, true);
+  assert.equal(priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS, "premium").tierTotalCents, 250000);
+  assert.equal(priceBundleSelection(ALL_SEVEN, "premium").tierTotalCents, 279900);
+  // The buy form asks the question (same pattern as travel) and
+  // I-765 has no checkbox — it appears only through the answer.
+  assert.ok(buyFormSrc.includes("Do you want a work permit (I-765)?"), "buy form has no work-permit question");
+  assert.ok(buyFormSrc.includes("workPermitAnswer"), "buy form has no work-permit answer state");
+  assert.ok(buyFormSrc.includes("Yes — add I-765"), "buy form has no Yes — add I-765 option");
+  assert.ok(buyFormSrc.includes("No — I do not need a work permit"), "buy form has no No work-permit option");
+  assert.ok(!buyFormSrc.includes("The work permit (I-765) is ticked too"), "buy form still says I-765 is pre-ticked");
 });
 check("Fix 3 refinement: I-693 and I-130A are $0 — the medical exam is included, no extra fee, no extra question", () => {
   const full = priceBundleSelection(ALL_SEVEN, "premium");
@@ -932,12 +967,26 @@ check("Fix 3 refinement: Criminal Disposition fees are the locked add-on Prices 
   assert.equal(getLockedPriceByKey("addon_disposition_basic")!.label, "Disposition Retrieval — Basic");
   assert.equal(getLockedPriceByKey("addon_disposition_deep")!.label, "Disposition Retrieval — Deep Search and Archival");
 });
-check("Fix 3: the buy form asks the travel + criminal questions, and I-131 has no checkbox", () => {
-  assert.ok(buyFormSrc.includes('filter((f) => f.code !== "I-131")'), "buy form still shows I-131 as a checkbox");
+check("Fix 3: the buy form asks the work-permit + travel + criminal questions, and I-765 / I-131 have no checkbox", () => {
+  assert.ok(buyFormSrc.includes('filter(\n                      (f) => f.code !== "I-131" && f.code !== "I-765"'), "buy form still shows I-765 or I-131 as a checkbox");
+  assert.ok(buyFormSrc.includes("Do you want a work permit (I-765)?"), "buy form has no work-permit question");
   assert.ok(buyFormSrc.includes("Do you want a travel document (I-131)?"), "buy form has no travel question");
   assert.ok(buyFormSrc.includes("Do you have a criminal record or criminal history?"), "buy form has no criminal question");
   assert.ok(buyFormSrc.includes("CRIMINAL_DISPOSITION_PRICES"), "buy form does not show the locked disposition fees");
   assert.ok(buyFormSrc.includes("it is NOT included in the total above"), "buy form does not say the disposition fee is additional");
+});
+check("Paper tier meanings are the founder's exact words; the online Standard line is unchanged", () => {
+  assert.equal(PAPER_TIER_MEANING.basic, "Basic: You mail it yourself.");
+  assert.equal(PAPER_TIER_MEANING.standard, "Standard: We complete the form — you mail it with our instructions.");
+  assert.equal(PAPER_TIER_MEANING.premium, "Premium: We complete it and mail it for you.");
+  assert.equal(
+    TIER_PICKER_LINE.standard,
+    "We file the form for you online — but if USCIS sends an RFE or anything else after filing, we do NOT handle it. That is what Premium is for."
+  );
+  // The Buy flow shows the paper meanings when paper filing is
+  // picked (same shared words as the storefront paper box).
+  assert.ok(buyFormSrc.includes("PAPER_TIER_MEANING"), "buy form does not show the paper tier meanings");
+  assert.ok(buyFormSrc.includes('filingMethod === "paper"'), "buy form has no paper-filing display");
 });
 check("Fix 3: the fee-calculator route accepts the subset + the chosen days and passes them into the order", () => {
   assert.ok(routeSrc.includes("bundleSelectedForms"), "route does not accept bundleSelectedForms");

@@ -8,9 +8,11 @@
 // key is used, nothing is written to a real database:
 //   1. Contract validation: the popup route rejects a missing User
 //      Direction (400, nothing created), a missing tier / plan /
-//      speed (400), an unknown goal, a family goal with no
-//      beneficiary location, and any SSN / A-Number / passport
-//      field (400) — before any env var is read.
+//      speed (400), a monthly_6 / monthly_12 paymentPlan (400,
+//      fail-closed — Pay in Full or Pay in 3 only), an unknown
+//      goal, a family goal with no beneficiary location, and any
+//      SSN / A-Number / passport field (400) — before any env var
+//      is read.
 //   2. A well-formed fake popup submission passes validation and
 //      price resolution and stops at 501 "not configured" when
 //      Supabase/Stripe are not wired — i.e. it would create the
@@ -21,9 +23,12 @@
 //      I-765) Pay in 3 and Monthly are refused with 400; a single
 //      form on Monthly is refused with 400; the Family Adjustment
 //      Bundle on Monthly 6 / 12 resolves to the locked
-//      bundle_monthly_standard_6 / _12 Prices; Bundle Monthly
-//      with Rush / Express is refused with 400 (the locked
-//      monthly Prices do not include the speed fee).
+//      bundle_monthly_standard_6 / _12 Prices (LIB-LEVEL ONLY —
+//      the ROUTE rejects monthly_6 / monthly_12 with 400 before
+//      resolution, see §1; no monthly Price is deleted or
+//      archived); Bundle Monthly with Rush / Express is refused
+//      with 400 (the locked monthly Prices do not include the
+//      speed fee).
 //   4. additionalForms are follow-ups only: unknown codes are
 //      refused, codes already in the order are dropped, valid
 //      extra codes are kept — and they are never priced.
@@ -274,6 +279,21 @@ console.log("[1] Popup route contract validation");
   const res = await popupPost(popupForm(fields));
   assert.equal(res.status, 400);
   ok("missing paymentPlan → 400");
+}
+// Monthly plans → 400 (founder Dec 4 ~4:55 AM, route guard Dec 4
+// ~7:00 AM): Pay in Full or Pay in 3 only — the popup route
+// rejects monthly_6 / monthly_12 fail-closed, before any
+// validation or creation. Nothing was created; no Stripe price
+// is deleted or archived.
+{
+  const res = await popupPost(popupForm({ ...GOOD_FIELDS, paymentPlan: "monthly_6" }));
+  assert.equal(res.status, 400);
+  ok("monthly_6 → 400, nothing created");
+}
+{
+  const res = await popupPost(popupForm({ ...GOOD_FIELDS, paymentPlan: "monthly_12" }));
+  assert.equal(res.status, 400);
+  ok("monthly_12 → 400, nothing created");
 }
 // Missing speed → 400.
 {
