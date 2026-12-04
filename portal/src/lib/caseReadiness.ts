@@ -235,4 +235,17 @@ export type MyCaseSummary = {
     status: string;
     blocking: boolean;
   }[];
+  /** Pay-in-3 payment schedule (Dec 4, 2026): the instalments
+   *  still to pay, on the days the client picked, with how each
+   *  is collected ("auto" = charged automatically to the card
+   *  they paid with; "link" = pay with a payment link). Empty
+   *  for Pay in Full. Helpers never see it (redacted with the
+   *  money — see helperAccess.redactSummaryForHelper). */
+  paymentSchedule: {
+    installment: number;
+    amountCents: number;
+    dueDate: string | null;
+    status: string;
+    collection: "auto" | "link";
+  }[];
 };

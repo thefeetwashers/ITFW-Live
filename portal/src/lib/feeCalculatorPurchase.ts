@@ -197,11 +197,18 @@ export interface BuyOrderMapping {
  * Map one picked service to the intake order it becomes.
  * Throws a plain Error (no creation, no charge) when the form
  * has no online purchase — the message is the honest next step.
+ *
+ * Bundle subset (Dec 4, 2026): when `bundleSelectedForms` names
+ * fewer than all 7 family-bundle forms, the tierSelections become
+ * one per selected form (all at the same tier) so the order is
+ * priced form-by-form; all 7 (or no selection) keeps the single
+ * bundle key at the locked bundle price.
  */
 export function resolveBuyItemOrder(args: {
   form: string;
   tier: TierId;
   companionTier?: TierId | null;
+  bundleSelectedForms?: string[] | null;
 }): BuyOrderMapping {
   const form = args.form.toUpperCase();
   const mapping = FEE_CALCULATOR_GOAL_FOR_FORM[form];
@@ -210,6 +217,17 @@ export function resolveBuyItemOrder(args: {
       FEE_CALCULATOR_UNBUYABLE[form] ??
         `Form ${form} cannot be bought online yet — text or call the office at (772) 971-6129 and we will arrange it for you.`
     );
+  }
+  if (form === "BUNDLE" && Array.isArray(args.bundleSelectedForms) && args.bundleSelectedForms.length > 0) {
+    const wanted = args.bundleSelectedForms.map((c) => c.toUpperCase());
+    const selected = FAMILY_ADJUSTMENT_BUNDLE.forms.filter((c) => wanted.includes(c));
+    if (selected.length > 0 && selected.length < FAMILY_ADJUSTMENT_BUNDLE.forms.length) {
+      return {
+        goal: mapping.goal,
+        beneficiaryLocation: mapping.goal === "family" ? "inside_us" : null,
+        tierSelections: selected.map((code) => ({ key: code, tier: args.tier })),
+      };
+    }
   }
   const tierSelections: TierSelection[] = [
     {

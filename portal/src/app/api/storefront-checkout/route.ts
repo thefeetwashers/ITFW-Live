@@ -162,6 +162,17 @@ export async function POST(req: Request) {
   const referralCode = asString(body.referralCode) || null;
   const referrerAccountId = asString(body.referrerAccountId) || null;
   const authUserId = asString(body.authUserId) || null;
+  // Buy-page picker (Dec 4, 2026): the days the client picked for
+  // Pay-in-3 instalments 2 and 3. Re-validated by the shared
+  // validateIntakeOrder (via validateStorefrontCart) — a bad value
+  // is a 400 there, before anything is created.
+  const installmentDueDatesRaw = Array.isArray(body.installmentDueDates)
+    ? (body.installmentDueDates as unknown[]).map((v) => asString(v))
+    : null;
+  const installmentDueDates =
+    installmentDueDatesRaw && installmentDueDatesRaw.length === 2
+      ? (installmentDueDatesRaw as [string, string])
+      : null;
   if (!clientName && !bearer) {
     return NextResponse.json(
       { error: "Enter your name before paying. Nothing was created and nothing was charged." },
@@ -366,6 +377,7 @@ export async function POST(req: Request) {
       clientEmail,
       clientPhone: clientPhone || null,
       preferredLanguage,
+      installmentDueDates,
     });
   } catch (e) {
     if (e instanceof StorefrontCheckoutError) {
@@ -402,10 +414,20 @@ export async function POST(req: Request) {
         typeof (it as { companionTier?: unknown }).companionTier === "string"
           ? ((it as { companionTier: string }).companionTier as "basic" | "standard" | "premium")
           : null,
+      // Bundle picker (Dec 4, 2026): the forms the client checked
+      // off — re-validated at fulfillment, never trusted here.
+      bundleSelectedForms:
+        (it as { kind: string }).kind === "bundle" &&
+        Array.isArray((it as { bundleSelectedForms?: unknown }).bundleSelectedForms)
+          ? ((it as { bundleSelectedForms: unknown[] }).bundleSelectedForms as unknown[])
+              .map((v) => (typeof v === "string" ? v.trim().toUpperCase() : ""))
+              .filter(Boolean)
+          : undefined,
     })),
     addons,
     referralCode,
     referrerAccountId,
+    installmentDueDates,
   };
   const leadNotesLines = [
     `STOREFRONT_CART ${JSON.stringify(cartMeta)}`,

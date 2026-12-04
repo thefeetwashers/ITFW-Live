@@ -185,6 +185,31 @@ export default function RealCasesSection({
                 ))}
               </ul>
             ) : null}
+            {/* Payment schedule (Dec 4, 2026 — Pay in 3): the
+                instalments still to pay, on the days the client
+                picked, with how each is collected. Empty for Pay
+                in Full — the block simply does not render. */}
+            {c.paymentSchedule && c.paymentSchedule.length > 0 ? (
+              <div className="mt-3 rounded border border-slate-300 bg-slate-50 p-3">
+                <p className="text-sm font-semibold text-slate-900">
+                  Payment schedule — Pay in 3
+                </p>
+                <ul className="mt-1 space-y-1 text-sm text-slate-700">
+                  {c.paymentSchedule.map((s) => (
+                    <li key={s.installment}>
+                      Instalment {s.installment}: {formatCents(s.amountCents)}
+                      {s.dueDate ? ` on ${s.dueDate.slice(0, 10)}` : ""} —{" "}
+                      {s.collection === "link"
+                        ? "pay with the link we emailed you before that day."
+                        : "charged automatically to the card you paid with. If the card cannot be charged, we email you a payment link before that day."}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-xs text-slate-500">
+                  Missed-payment rule: if you miss a payment, 50% is added to the total amount.
+                </p>
+              </div>
+            ) : null}
             <p className="mt-3 text-sm">
               <Link
                 href="/today"

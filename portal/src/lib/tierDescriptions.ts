@@ -45,6 +45,27 @@ export const TIER_SHORT: Record<TierKey, string> = {
 
 export const TIER_ORDER: TierKey[] = ["basic", "standard", "premium"];
 
+/** One-line "who does what" for the bundle tier picker on the buy
+ *  page — the founder's own words (Dec 4, 2026 ~6:00 AM + ~6:05 AM).
+ *  Presentation only: the locked TIER_MEANING above is unchanged.
+ *  The Standard line states the RFE exclusion plainly — that is
+ *  what sells Premium — and the contrast is shown side by side.
+ *  This wording is the ONLINE path only: the Standard-on-paper
+ *  question (who mails the paper package) is still open, so the
+ *  paper display keeps using PAPER_TIER_MEANING. */
+export const TIER_PICKER_LINE: Record<TierKey, string> = {
+  basic: "You gather, we guide.",
+  standard:
+    "We file the form for you online — but if USCIS sends an RFE or anything else after filing, we do NOT handle it. That is what Premium is for.",
+  premium: "We handle everything — filing, RFE, even a missing document.",
+};
+
+/** Hero label for the tier picker (founder Dec 4, 2026 ~6:00 AM):
+ *  Premium is the recommended choice — visually the hero, with this
+ *  label. Standard keeps its "Most Popular" badge (TIER_BADGE above);
+ *  the two badges mean different things and both stay visible. */
+export const TIER_PICKER_HERO_LABEL = "Best — we handle everything";
+
 /** The completeness promise — the same wording as the public site. */
 export const COMPLETENESS_PROMISE =
   "Our completeness promise: if USCIS rejects your packet because we used the wrong form edition or the wrong fee, we fix it free. This is a promise about a complete, correct packet — it is not a guarantee of approval.";

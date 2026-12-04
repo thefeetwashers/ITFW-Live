@@ -24,6 +24,13 @@
 //     "providerSlug": "" | "<slug>",   // empty = founder default
 //     "spouseMedicalFlag": false,     // optional
 //     "userDirection": "yes"          // required
+//     "bundleSelectedForms": ["I-130", ...] | null,  // bundle only:
+//       the family-bundle forms the client picked (Dec 4, 2026);
+//       absent or all 7 = the whole bundle at the locked price,
+//       a subset is priced form-by-form (server re-validates).
+//     "installmentDueDates": ["YYYY-MM-DD", "YYYY-MM-DD"] | null,
+//       // Pay in 3 only: the days the client picked for instalments
+//       // 2 and 3 (Dec 4, 2026); absent = system monthly dates.
 //   }
 //
 // What it does, in order:
@@ -260,10 +267,33 @@ export async function POST(req: Request) {
     );
   }
 
+  // Buy-page picker (Dec 4, 2026): the family-bundle forms the
+  // client checked off, and the days they picked for Pay-in-3
+  // instalments 2 and 3. Both are re-validated server-side by
+  // validateIntakeOrder (subset ⊆ the 7 bundle forms; dates after
+  // today, second after first, within a year) — a bad value is a
+  // 400 there, before anything is created.
+  const bundleSelectedFormsRaw = Array.isArray(body.bundleSelectedForms)
+    ? (body.bundleSelectedForms as unknown[])
+        .map((v) => asString(v).toUpperCase())
+        .filter(Boolean)
+    : null;
+  const bundleSelectedForms =
+    bundleSelectedFormsRaw && bundleSelectedFormsRaw.length > 0
+      ? bundleSelectedFormsRaw
+      : null;
+  const installmentDueDatesRaw = Array.isArray(body.installmentDueDates)
+    ? (body.installmentDueDates as unknown[]).map((v) => asString(v))
+    : null;
+  const installmentDueDates =
+    installmentDueDatesRaw && installmentDueDatesRaw.length === 2
+      ? (installmentDueDatesRaw as [string, string])
+      : null;
+
   // (e) Form → goal. A form with no goal fails here, plainly.
   let mapping;
   try {
-    mapping = resolveBuyItemOrder({ form, tier, companionTier });
+    mapping = resolveBuyItemOrder({ form, tier, companionTier, bundleSelectedForms });
   } catch (e) {
     return NextResponse.json(
       { error: `${e instanceof Error ? e.message : "That form cannot be bought online yet."} Nothing was created and nothing was charged.` },
@@ -304,6 +334,8 @@ export async function POST(req: Request) {
       clientEmail,
       clientPhone: undefined,
       preferredLanguage,
+      installmentDueDates,
+      bundleSelectedForms,
     });
   } catch (e) {
     return NextResponse.json(
@@ -362,6 +394,8 @@ export async function POST(req: Request) {
     preferredLanguage,
     qualifierResultId: null,
     spouseMedicalFlag: body.spouseMedicalFlag === true,
+    installmentDueDates,
+    bundleSelectedForms,
   });
   if (!order.ok) {
     return NextResponse.json({ error: `${order.error} Nothing was charged.` }, { status: order.status });

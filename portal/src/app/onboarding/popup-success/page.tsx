@@ -70,6 +70,16 @@ interface OrderSummary {
   prepTotalCents: number | null;
   firstInvoiceStatus: string | null;
   firstInvoiceCents: number | null;
+  /** Pay-in-3 schedule (Dec 4, 2026): the instalments still to
+   *  pay, on the days the client picked. The arrangements exist
+   *  from order time, so this shows even before the webhook has
+   *  created the Stripe schedule. */
+  paymentSchedule: {
+    installment: number;
+    amountCents: number;
+    dueDate: string;
+    collection: "auto" | "link";
+  }[];
 }
 
 export default async function PopupSuccessPage({
@@ -137,7 +147,7 @@ export default async function PopupSuccessPage({
           .maybeSingle();
         const { data: orderRow } = await admin
           .from("service_orders")
-          .select("package_title, ordered_forms, payment_plan_type, total_service_fee_cents")
+          .select("id, package_title, ordered_forms, payment_plan_type, total_service_fee_cents")
           .eq("case_id", caseId)
           .maybeSingle();
         const { data: invoiceRows } = await admin
@@ -147,6 +157,7 @@ export default async function PopupSuccessPage({
           .order("created_at", { ascending: true })
           .limit(1);
         const o = orderRow as {
+          id?: string;
           package_title?: string;
           ordered_forms?: string[];
           payment_plan_type?: string;
@@ -154,6 +165,42 @@ export default async function PopupSuccessPage({
         } | null;
         const c = caseRow as { forms?: string[] } | null;
         const firstInvoice = Array.isArray(invoiceRows) ? (invoiceRows[0] as { status?: string; service_fee_cents?: number } | undefined) : undefined;
+        // Pay-in-3 schedule (Dec 4, 2026): the arrangements the
+        // order created, with the days the client picked. A
+        // payment link on the arrangement means pay-by-link;
+        // otherwise the instalment is charged automatically to
+        // the card they paid with.
+        let paymentSchedule: OrderSummary["paymentSchedule"] = [];
+        if (o?.id) {
+          const { data: arrangementRows } = await admin
+            .from("payment_arrangements")
+            .select("installment_number, due_date, amount_cents, status, stripe_payment_link")
+            .eq("order_id", o.id)
+            .eq("status", "scheduled")
+            .order("installment_number", { ascending: true });
+          paymentSchedule = (Array.isArray(arrangementRows) ? arrangementRows : [])
+            .map((r) => {
+              const row = r as Record<string, unknown>;
+              const installment =
+                typeof row.installment_number === "number" ? row.installment_number : 0;
+              const amountCents =
+                typeof row.amount_cents === "number" ? row.amount_cents : 0;
+              const dueDate = typeof row.due_date === "string" ? row.due_date : "";
+              if (installment < 2 || amountCents <= 0 || !dueDate) return null;
+              return {
+                installment,
+                amountCents,
+                dueDate,
+                collection:
+                  typeof row.stripe_payment_link === "string" && row.stripe_payment_link
+                    ? ("link" as const)
+                    : ("auto" as const),
+              };
+            })
+            .filter(
+              (v): v is OrderSummary["paymentSchedule"][number] => v !== null
+            );
+        }
         order = {
           packageTitle: o?.package_title ?? null,
           forms: o?.ordered_forms ?? c?.forms ?? [],
@@ -161,6 +208,7 @@ export default async function PopupSuccessPage({
           prepTotalCents: o?.total_service_fee_cents ?? null,
           firstInvoiceStatus: firstInvoice?.status ?? null,
           firstInvoiceCents: firstInvoice?.service_fee_cents ?? null,
+          paymentSchedule,
         };
       } catch {
         order = null;
@@ -219,11 +267,30 @@ export default async function PopupSuccessPage({
                 {chargedNowCents !== null ? formatDollars(chargedNowCents) : "—"}
               </p>
               {remainingCents !== null && remainingCents > 0 ? (
-                <p>
-                  <span className="font-medium">Still to pay before filing: </span>
-                  {formatDollars(remainingCents)} (Instalments 2 and 3 — they are
-                  not charged automatically).
-                </p>
+                <div>
+                  <p>
+                    <span className="font-medium">Still to pay before filing: </span>
+                    {formatDollars(remainingCents)} (Instalments 2 and 3).
+                  </p>
+                  {order?.paymentSchedule && order.paymentSchedule.length > 0 ? (
+                    <ul className="mt-1 list-disc space-y-1 pl-5">
+                      {order.paymentSchedule.map((s) => (
+                        <li key={s.installment}>
+                          Instalment {s.installment}: {formatDollars(s.amountCents)} on{" "}
+                          {s.dueDate} —{" "}
+                          {s.collection === "link"
+                            ? "pay with the link we emailed you before that day."
+                            : "charged automatically to the card you paid with. If the card cannot be charged, we email you a payment link before that day."}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-slate-500">
+                      Instalments 2 and 3 are due before filing — the exact days are on your
+                      case page.
+                    </p>
+                  )}
+                </div>
               ) : null}
               {plan === "monthly_6" || plan === "monthly_12" ? (
                 <p>

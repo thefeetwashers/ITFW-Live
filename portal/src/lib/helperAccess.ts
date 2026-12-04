@@ -286,6 +286,9 @@ export function redactSummaryForHelper(
     // The sponsor-qualifier line names an income shortfall in
     // dollars — financial detail a helper is never shown.
     qualifier: null,
+    // Dec 4, 2026: the payment schedule is money too — a helper
+    // never sees it.
+    paymentSchedule: [],
   };
 }
 

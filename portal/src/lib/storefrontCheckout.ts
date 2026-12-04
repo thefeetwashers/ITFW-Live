@@ -114,6 +114,11 @@ export interface StorefrontCartItem {
   tier: StorefrontTier;
   /** TPS (I-821) only: the companion I-765 tier. */
   companionTier?: "basic" | "standard" | "premium" | null;
+  /** Bundle only (Dec 4, 2026): the family-bundle forms the
+   *  client picked from the cheatsheet. Absent or all 7 = the
+   *  whole bundle at the locked price; a subset is priced
+   *  form-by-form. */
+  bundleSelectedForms?: string[];
 }
 
 export interface StorefrontCartAddon {
@@ -137,6 +142,11 @@ export interface ResolvedPayableItem {
    *  only two plans offered, founder Dec 4, 2026 ~4:55 AM). */
   checkoutPlan: "full" | "installments_3";
   installmentBaseCents?: number;
+  /** Bundle subset + Pay-in-3 days (Dec 4, 2026) — carried through
+   *  to fulfillment so createIntakeOrder builds the same order the
+   *  cart validated (same forms, same due dates). */
+  bundleSelectedForms?: string[];
+  installmentDueDates?: [string, string] | null;
 }
 
 export interface LeadOnlyItem {
@@ -232,6 +242,8 @@ export function validateStorefrontCart(args: {
   clientEmail: string;
   clientPhone?: string | null;
   preferredLanguage: string;
+  /** Pay-in-3 days the client picked (Dec 4, 2026). */
+  installmentDueDates?: [string, string] | null;
 }): StorefrontCartResolution {
   const {
     providerSlug,
@@ -279,6 +291,15 @@ export function validateStorefrontCart(args: {
       row.companionTier === "premium"
         ? row.companionTier
         : null;
+    // Bundle picker (Dec 4, 2026): the forms the client checked
+    // off. Validated (subset of the 7 bundle forms) by the shared
+    // validateIntakeOrder below — never trusted here.
+    const bundleSelectedForms =
+      kind === "bundle" && Array.isArray(row.bundleSelectedForms)
+        ? (row.bundleSelectedForms as unknown[])
+            .map((v) => (typeof v === "string" ? v.trim().toUpperCase() : ""))
+            .filter(Boolean)
+        : undefined;
     if (!kind || !form || !tier) {
       throw new StorefrontCheckoutError(
         400,
@@ -288,7 +309,7 @@ export function validateStorefrontCart(args: {
     if (kind === "bundle" && form !== "BUNDLE") {
       throw new StorefrontCheckoutError(400, "The bundle item is malformed — pick the Family Adjustment Bundle again. Nothing was created and nothing was charged.");
     }
-    return { kind, form, tier, companionTier };
+    return { kind, form, tier, companionTier, bundleSelectedForms };
   });
 
   const payable: ResolvedPayableItem[] = [];
@@ -328,6 +349,7 @@ export function validateStorefrontCart(args: {
         form: item.form,
         tier: item.tier,
         companionTier: item.companionTier ?? null,
+        bundleSelectedForms: item.bundleSelectedForms ?? null,
       });
     } catch (e) {
       throw new StorefrontCheckoutError(
@@ -353,6 +375,8 @@ export function validateStorefrontCart(args: {
         clientEmail,
         clientPhone: clientPhone ?? undefined,
         preferredLanguage,
+        installmentDueDates: args.installmentDueDates ?? null,
+        bundleSelectedForms: item.bundleSelectedForms ?? null,
       });
     } catch (e) {
       throw new StorefrontCheckoutError(
@@ -413,6 +437,8 @@ export function validateStorefrontCart(args: {
             })()
           : resolution.plan,
       installmentBaseCents: resolution.installmentBaseCents,
+      bundleSelectedForms: item.bundleSelectedForms ?? undefined,
+      installmentDueDates: args.installmentDueDates ?? null,
     });
   }
 
@@ -489,6 +515,10 @@ export interface StorefrontCartMeta {
   addons: StorefrontCartAddon[];
   referralCode: string | null;
   referrerAccountId: string | null;
+  /** Pay-in-3 days the client picked for instalments 2 and 3
+   *  (Dec 4, 2026). Absent = system monthly dates. Stored with the
+   *  cart so fulfillment re-validates + creates the same order. */
+  installmentDueDates?: [string, string] | null;
 }
 
 export interface FulfilledCase {
@@ -836,6 +866,7 @@ export async function fulfillStorefrontCheckout(args: {
       clientEmail: lead.email,
       clientPhone: lead.phone,
       preferredLanguage: cart.preferredLanguage,
+      installmentDueDates: cart.installmentDueDates ?? null,
     });
   } catch (e) {
     warnings.push(
@@ -898,6 +929,8 @@ export async function fulfillStorefrontCheckout(args: {
           : "en") as LanguageCode,
         spouseMedicalFlag: cart.spouseMedicalFlag,
         mailingAddress: cart.mailingAddress,
+        installmentDueDates: resolved.installmentDueDates ?? null,
+        bundleSelectedForms: resolved.bundleSelectedForms ?? null,
       });
       if (!created.ok) {
         const message = created.error ?? "the case could not be created.";

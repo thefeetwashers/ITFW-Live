@@ -51,6 +51,10 @@
 //     stripe_invoice_id) 'paid' with paid_at. If no row matches, the
 //     event is acknowledged with a warning — no row is invented. A
 //     matching subscriptions row is also flipped to 'active'.
+//     Pay in 3 (Dec 4, 2026): a schedule invoice (instalment 2 or
+//     3) is matched FIRST, by the Price metadata the schedule
+//     wrote — it marks the payment_plans row + the arrangement
+//     paid, and the normal invoice path is skipped for it.
 //   * Everything else: acknowledged, ignored.
 //
 // The database writes live in src/lib/webhookRecords.ts so they can
@@ -77,6 +81,10 @@ import {
 } from "@/lib/webhookRecords";
 import { sendBundleSelectionEmail } from "@/lib/bundleSelectionEmail";
 import { fulfillStorefrontCheckout } from "@/lib/storefrontCheckout";
+import {
+  maybeSchedulePayIn3,
+  recordPayIn3ScheduleInvoicePaid,
+} from "@/lib/payIn3Schedule";
 
 export const runtime = "nodejs";
 
@@ -199,6 +207,33 @@ export async function POST(req: Request) {
           `Storefront order ${outcome.status}: ${outcome.cases.length} case(s) created, ${outcome.failed.length} failed, paid email ${outcome.emailSent ? "sent" : "not sent"}.`
         );
         warnings.push(...outcome.warnings);
+        // Pay in 3 (Dec 4, 2026): schedule instalments 2–3 for
+        // each case on the days the client picked (stored on the
+        // case's payment_arrangements by the order). The helper
+        // self-gates on the payment_plans row, so a Pay-in-Full
+        // case is a no-op. Best-effort — a scheduling failure
+        // never fails the webhook; the warning tells the office.
+        for (const c of outcome.cases) {
+          if (c.plan !== "installments_3") continue;
+          try {
+            const sched = await maybeSchedulePayIn3(admin, getStripe(), {
+              caseId: c.caseId,
+              sessionId: session.id,
+              customerId:
+                typeof session.customer === "string" ? session.customer : null,
+            });
+            warnings.push(
+              sched.scheduled
+                ? `Pay in 3 scheduled for case ${c.caseId} (instalments 2–3 on the days the client picked).`
+                : `Pay in 3 NOT scheduled for case ${c.caseId} — the office must collect instalments 2–3 manually.`
+            );
+            warnings.push(...sched.warnings);
+          } catch (err) {
+            warnings.push(
+              `Pay in 3 scheduling could not be attempted for case ${c.caseId}: ${err instanceof Error ? err.message : "unknown error"}`
+            );
+          }
+        }
       }
       return NextResponse.json({ received: true, event: event.type, warnings });
     }
@@ -212,6 +247,34 @@ export async function POST(req: Request) {
       session
     );
     warnings.push(...recorded.warnings);
+    // Pay in 3 (Dec 4, 2026): after the first instalment is
+    // recorded, schedule instalments 2–3 on the days the client
+    // picked (a Stripe Subscription Schedule on the saved card,
+    // or payment links if the card cannot be saved). The helper
+    // self-gates on the payment_plans row. Best-effort — a
+    // scheduling failure never fails the webhook; the warning
+    // tells the office, and the schedule is shown on the case
+    // page either way.
+    if (plan === "installments_3" && session.payment_status === "paid" && meta.case_id) {
+      try {
+        const sched = await maybeSchedulePayIn3(admin, getStripe(), {
+          caseId: meta.case_id,
+          sessionId: session.id,
+          customerId:
+            typeof session.customer === "string" ? session.customer : null,
+        });
+        warnings.push(
+          sched.scheduled
+            ? "Pay in 3 scheduled (instalments 2–3 on the days the client picked)."
+            : "Pay in 3 NOT scheduled — the office must collect instalments 2–3 manually."
+        );
+        warnings.push(...sched.warnings);
+      } catch (err) {
+        warnings.push(
+          `Pay in 3 scheduling could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+        );
+      }
+    }
     // WhatsApp payment receipt (Stream 1, Dec 3, 2026) —
     // best-effort, NEVER fails the webhook (Stripe must still get
     // its 200). Fires only for a real paid checkout tied to a case,
@@ -273,6 +336,37 @@ export async function POST(req: Request) {
 
   if (event.type === "invoice.paid") {
     const invoice = event.data.object as { id: string; subscription?: string | null };
+    // Pay in 3 (Dec 4, 2026): a schedule invoice (instalment 2 or
+    // 3) is matched FIRST, by the Price metadata the schedule
+    // wrote. If it matched, the normal recordInvoicePaid is
+    // skipped — it would warn "no matching invoice" (schedule
+    // invoices have no public.invoices row) — and the WhatsApp
+    // receipt uses the matched amount, not the full total.
+    const schedulePaid = await recordPayIn3ScheduleInvoicePaid(
+      admin,
+      getStripe(),
+      invoice.id
+    );
+    warnings.push(...schedulePaid.warnings);
+    if (schedulePaid.matched) {
+      if (admin && schedulePaid.caseId && schedulePaid.amountCents > 0) {
+        try {
+          const wa = await dispatchWhatsAppCaseUpdate(admin, {
+            caseId: schedulePaid.caseId,
+            event: "payment_received",
+            vars: { amount: `$${(schedulePaid.amountCents / 100).toFixed(2)}` },
+          });
+          warnings.push(
+            `WhatsApp payment update: ${wa.channel ?? "none"} — ${wa.reason}`
+          );
+        } catch (err) {
+          warnings.push(
+            `WhatsApp payment update could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+          );
+        }
+      }
+      return NextResponse.json({ received: true, event: event.type, warnings });
+    }
     const recorded = await recordInvoicePaid(
       admin as unknown as AdminClient | null,
       invoice

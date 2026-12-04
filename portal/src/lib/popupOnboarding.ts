@@ -201,6 +201,15 @@ export function resolvePopupPrices(args: {
 
   // Pay in 3: one service at a time (TPS has two prep items).
   if (checkoutPlan === "installments_3") {
+    // Bundle subset (Dec 4, 2026): several per-form prep items,
+    // but ONE service — the family bundle bought in part. The
+    // representative Price is the bundle tier Price (its label is
+    // the bundle name); the AMOUNT is the subset total via
+    // installmentBaseCents, never the bundle price.
+    if (determination.isBundleSubset) {
+      const price = lockedPriceOrThrow(`bundle_${tierFor(items[0].key)}`);
+      return { prices: [price], plan: checkoutPlan, installmentBaseCents: prepTotalCents };
+    }
     if (items.length !== 1) {
       throw new PopupPriceError(
         400,
@@ -214,9 +223,22 @@ export function resolvePopupPrices(args: {
   }
 
   // Pay in Full: every prep item + the speed fee (when not Standard).
-  const prices = items.map((item) =>
-    lockedPriceOrThrow(tierPriceKeyForPrepItem(item.key, tierFor(item.key)))
-  );
+  // $0 prep items (I-130A — free with I-130; I-693 — the doctor
+  // charges separately) have no locked Price and contribute $0, so
+  // they add no line item. Any other item without a locked Price
+  // is a price-list gap and still throws.
+  const prices = items.flatMap((item) => {
+    const key = tierPriceKeyForPrepItem(item.key, tierFor(item.key));
+    const price = getLockedPriceByKey(key);
+    if (price) return [price];
+    const zero =
+      item.tierPrices &&
+      item.tierPrices.basic === 0 &&
+      item.tierPrices.standard === 0 &&
+      item.tierPrices.premium === 0;
+    if (zero) return [];
+    return [lockedPriceOrThrow(key)];
+  });
   if (speed === "rush") prices.push(lockedPriceOrThrow("speed_rush"));
   if (speed === "express") prices.push(lockedPriceOrThrow("speed_express"));
   const sumCents = prices.reduce((sum, p) => sum + p.amountCents, 0);

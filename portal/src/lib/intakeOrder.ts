@@ -98,6 +98,15 @@ export interface CreateIntakeOrderInput {
   /** Popup only: validated additional form codes (follow-ups,
    *  never charged). The confirm route passes none. */
   additionalForms?: string[];
+  /** Buy page (Dec 4, 2026): the days the client picked for Pay-in-3
+   *  instalments 2 and 3 (YYYY-MM-DD). Passed through to
+   *  validateIntakeOrder, which overrides the system monthly due
+   *  dates on the instalment invoices + arrangements. */
+  installmentDueDates?: [string, string] | null;
+  /** Buy page (Dec 4, 2026): the family-bundle forms the client
+   *  picked from the cheatsheet. Passed through to
+   *  validateIntakeOrder, which prices a subset form-by-form. */
+  bundleSelectedForms?: string[] | null;
 }
 
 export interface IntakeOrderChecklist {
@@ -176,6 +185,8 @@ export async function createIntakeOrder(
       clientEmail: input.clientEmail,
       clientPhone: input.clientPhone ?? undefined,
       preferredLanguage: input.preferredLanguage,
+      installmentDueDates: input.installmentDueDates ?? null,
+      bundleSelectedForms: input.bundleSelectedForms ?? null,
     });
   } catch (e) {
     return {

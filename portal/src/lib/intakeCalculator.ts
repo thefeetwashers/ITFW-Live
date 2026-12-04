@@ -186,6 +186,139 @@ export interface IntakeDetermination {
    *  CONFIRMED, OPT / STEM EAD only). */
   premiumProcessingLabel?: string;
   notes: string[];
+  /** True when the client bought a SUBSET of the Family Adjustment
+   *  Bundle (not all 7 forms) — priced form-by-form at the locked
+   *  single-form prices, never at the locked bundle price. */
+  isBundleSubset?: boolean;
+}
+
+/** The Family Adjustment Bundle as the buy-page picker shows it —
+ *  the 7 forms of FAMILY_ADJUSTMENT_BUNDLE, with the cheatsheet's
+ *  required / optional marks (Dec 4, 2026). Required forms are
+ *  pre-ticked; optional forms (I-765 work permit, I-131 travel)
+ *  the client ticks. I-130A is required when filing for a spouse
+ *  and is included free with I-130; I-693 is the sealed medical
+ *  exam — the doctor's fee ($250–$500) is paid to the doctor,
+ *  not to us. */
+export interface BundlePickerForm {
+  code: string;
+  label: string;
+  /** True when the bundle cannot be filed without this form. */
+  required: boolean;
+  /** Plain note shown under the form in the picker. */
+  note: string;
+}
+
+export const FAMILY_BUNDLE_PICKER_FORMS: BundlePickerForm[] = [
+  { code: "I-130", label: "Petition for Alien Relative", required: true, note: "Required — the petition that starts the case." },
+  { code: "I-485", label: "Adjustment of Status (green card)", required: true, note: "Required — the green card application itself." },
+  { code: "I-130A", label: "Supplemental Information for Spouse Beneficiary", required: true, note: "Required when filing for a spouse — included free with I-130." },
+  { code: "I-864", label: "Affidavit of Support", required: true, note: "Required — the sponsor's promise to support you." },
+  { code: "I-765", label: "Work permit, category (c)(9)", required: false, note: "Optional — work while your green card is pending." },
+  { code: "I-131", label: "Travel document / Advance Parole", required: false, note: "Optional — travel outside the U.S. and return while your case is pending." },
+  { code: "I-693", label: "Medical Examination (sealed envelope, upfront)", required: true, note: "Required — the sealed medical exam, already included in the family bundle: no extra question, no extra fee. The doctor's fee ($250–$500) is paid to the doctor, not to us." },
+];
+
+/** The forms pre-selected on the buy page (Dec 4, 2026 —
+ *  founder): the required/primary bundle services. I-131
+ *  (travel) is NOT pre-selected — it is added only when the
+ *  client answers Yes to the travel question ("Do you want a
+ *  travel document (I-131)?"). Some people do not want to
+ *  travel; if they say No, I-131 is not selected and they do
+ *  not pay for it. */
+export const FAMILY_BUNDLE_PRIMARY_FORMS: string[] = FAMILY_BUNDLE_PICKER_FORMS.filter(
+  (f) => f.code !== "I-131"
+).map((f) => f.code);
+
+/** Criminal Disposition (Dec 4, 2026 — founder): the additional
+ *  fees that apply when the client says they have a criminal
+ *  record. The three levels are the LOCKED Stripe add-on Prices
+ *  (stripePrices.ts) — Basic / Complex / Deep Search and
+ *  Archival — NOT the bundle tiers, and no other price is ever
+ *  invented. The level depends on how complex the retrieval is;
+ *  the buy page shows all three plainly. The fee is ADDITIONAL
+ *  — it is never folded into the bundle total the button shows,
+ *  because this checkout charges the bundle/subset + speed only.
+ *  Amounts here MUST match the locked Prices; the fee-calculator
+ *  smoke asserts the parity. */
+export const CRIMINAL_DISPOSITION_PRICES: {
+  key: string;
+  label: string;
+  cents: number;
+}[] = [
+  { key: "addon_disposition_basic", label: "Basic", cents: 19900 },
+  { key: "addon_disposition_complex", label: "Complex", cents: 59900 },
+  { key: "addon_disposition_deep", label: "Deep Search and Archival", cents: 105000 },
+];
+
+/** Price a Family Adjustment Bundle selection at one tier, from
+ *  the LOCKED tables only. All 7 forms selected → the locked
+ *  bundle price ($999 / $1,799 / $2,799). Any subset → form-by-form
+ *  at the locked single-form tier prices; I-130A is $0 (free with
+ *  I-130) and I-693 is $0 (the doctor charges separately). NEVER
+ *  invents a combined price — the 16-bundle rule: only the family
+ *  bundle has a locked combined price. Amounts are cents, tier
+ *  only — the speed fee is added separately by computePrepTotal.
+ *  `formByFormCents` is the comparison total (what the same forms
+ *  would cost one by one); for the full bundle it is $1,527 /
+ *  $2,448 / $3,250, so the savings show next to the bundle price. */
+export function priceBundleSelection(
+  formCodes: string[],
+  tier: TierId
+): {
+  isFullBundle: boolean;
+  selected: string[];
+  perForm: { code: string; cents: number }[];
+  formByFormCents: number;
+  tierTotalCents: number;
+} {
+  const wanted = new Set(formCodes.map((c) => c.toUpperCase()));
+  const all = FAMILY_ADJUSTMENT_BUNDLE.forms;
+  const selected = all.filter((c) => wanted.has(c));
+  const perForm = selected.map((code) => {
+    const prices = SINGLE_FORM_TIER_PRICES[code];
+    return { code, cents: prices ? prices[tier] * 100 : 0 };
+  });
+  const formByFormCents = perForm.reduce((s, f) => s + f.cents, 0);
+  const isFullBundle = selected.length === all.length;
+  return {
+    isFullBundle,
+    selected,
+    perForm,
+    formByFormCents,
+    tierTotalCents: isFullBundle
+      ? FAMILY_ADJUSTMENT_BUNDLE.price[tier] * 100
+      : formByFormCents,
+  };
+}
+
+/** Validate client-chosen Pay-in-3 dates (Dec 4, 2026 — founder:
+ *  the client picks the day for instalments 2 and 3). Rules: two
+ *  YYYY-MM-DD dates, both after today, instalment 2 before
+ *  instalment 3, both within 365 days of today. Returns the
+ *  normalized pair or a plain error message (never throws). */
+export function validateInstallmentDates(
+  dates: unknown
+): { ok: true; dates: [string, string] } | { ok: false; error: string } {
+  const bad = "Choose two payment days for instalments 2 and 3 — each a real date after today, with the second payment after the first, both within a year. Nothing was created.";
+  if (!Array.isArray(dates) || dates.length !== 2) return { ok: false, error: bad };
+  const [d2, d3] = dates;
+  if (typeof d2 !== "string" || typeof d3 !== "string") return { ok: false, error: bad };
+  const isRealDate = (s: string): boolean => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const [y, m, d] = s.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return (
+      dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+    );
+  };
+  if (!isRealDate(d2) || !isRealDate(d3)) return { ok: false, error: bad };
+  const today = new Date().toISOString().slice(0, 10);
+  const max = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+  if (d2 <= today || d3 <= d2 || d3 > max) return { ok: false, error: bad };
+  return { ok: true, dates: [d2, d3] };
 }
 
 function tbc(label: string, note: string): GovFeeLine {
@@ -608,6 +741,72 @@ export function installmentsForPlan(totalServiceFeeCents: number, plan: PaymentP
   return splitInvoices(totalServiceFeeCents, plan);
 }
 
+/** Narrow a family determination to the forms the client picked
+ *  from the bundle picker (Dec 4, 2026). The bundle price applies
+ *  ONLY when all 7 forms are selected; any subset is priced
+ *  form-by-form at the locked single-form tier prices (I-130A and
+ *  I-693 contribute $0 — free with I-130, and the doctor's fee).
+ *  The tier comes from the tierSelections (one tier for the whole
+ *  bundle — a mixed-tier subset is rejected). Government-fee lines
+ *  are filtered to the selected forms (matched on the form code
+ *  the line starts with, never a substring — the I-765 line
+ *  mentions I-485 in its note). A subset missing a required form
+ *  is ACCEPTED here — the buy page warns the client, and the
+ *  bundle completion check flags the case incomplete; silently
+ *  re-adding a form the client removed would be worse. */
+function applyBundleSubset(
+  determination: IntakeDetermination,
+  selectedForms: string[],
+  tierSelections: TierSelection[]
+): IntakeDetermination {
+  const all = FAMILY_ADJUSTMENT_BUNDLE.forms;
+  const wanted = selectedForms.map((c) => c.toUpperCase());
+  const unknown = wanted.filter((c) => !all.includes(c));
+  if (unknown.length > 0) {
+    throw new Error(`Those forms are not part of the Family Adjustment Bundle: ${unknown.join(", ")}. Nothing was created.`);
+  }
+  if (wanted.length === 0) {
+    throw new Error("Pick at least one form from the bundle. Nothing was created.");
+  }
+  const selected = all.filter((c) => wanted.includes(c));
+  // One tier for the whole bundle — every tierSelection must agree.
+  const tiers = Array.from(new Set(tierSelections.map((s) => s.tier)));
+  if (tiers.length !== 1) {
+    throw new Error("A bundle has one tier for every form — pick Basic, Standard or Premium for the whole selection. Nothing was created.");
+  }
+  const tier = tiers[0];
+  const pricing = priceBundleSelection(selected, tier);
+  if (pricing.isFullBundle) return determination;
+  const prepItems: PrepItem[] = selected.map((code) => {
+    const picker = FAMILY_BUNDLE_PICKER_FORMS.find((f) => f.code === code);
+    const prices = SINGLE_FORM_TIER_PRICES[code];
+    return {
+      key: code,
+      label: `${code} — ${picker?.label ?? code}`,
+      tierPrices: prices
+        ? { ...prices }
+        : { basic: 0, standard: 0, premium: 0 },
+      note: prices
+        ? `Locked ${code} single-form prep fee — Basic $${prices.basic} / Standard $${prices.standard} / Premium $${prices.premium}.`
+        : code === "I-130A"
+          ? "Included free with I-130 — no prep fee."
+          : "The sealed medical exam is paid to the doctor ($250–$500) — no prep fee to us.",
+    };
+  });
+  const govFees = determination.govFees.filter((line) => {
+    const m = /^USCIS fee — ([A-Z]+-\d+[A-Z]?)/.exec(line.label);
+    return m ? selected.includes(m[1]) : false;
+  });
+  return {
+    ...determination,
+    forms: selected,
+    packageTitle: `Family Adjustment Bundle — ${selected.length} of 7 forms`,
+    prepItems,
+    govFees,
+    isBundleSubset: true,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Server-side order validation (shared by the API route). The browser
 // sends picks, never totals: the server re-derives everything here.
@@ -626,6 +825,13 @@ export interface IntakeOrderInput {
   clientEmail: string;
   clientPhone?: string;
   preferredLanguage: string;
+  /** Client-chosen Pay-in-3 days for instalments 2 and 3
+   *  (YYYY-MM-DD, instalment 2 first). Absent = the system-set
+   *  monthly dates from splitInvoices. */
+  installmentDueDates?: [string, string] | null;
+  /** Family-bundle subset the client picked on the buy page
+   *  (form codes). Absent, empty, or all 7 = the whole bundle. */
+  bundleSelectedForms?: string[] | null;
 }
 
 export interface ValidatedIntakeOrder {
@@ -671,7 +877,22 @@ export function validateIntakeOrder(input: IntakeOrderInput): ValidatedIntakeOrd
   }
   if (errors.length > 0) throw new Error(errors.join(" "));
 
-  const determination = determineIntake(input.goal, input.beneficiaryLocation, input.filingMethod);
+  const determination = (() => {
+    const base = determineIntake(input.goal, input.beneficiaryLocation, input.filingMethod);
+    // Family-bundle subset (buy page, Dec 4, 2026): the client
+    // picked individual forms from the cheatsheet. The
+    // determination's forms + prep items become the selected forms,
+    // priced form-by-form (the bundle price needs all 7).
+    if (
+      input.goal === "family" &&
+      input.beneficiaryLocation === "inside_us" &&
+      Array.isArray(input.bundleSelectedForms) &&
+      input.bundleSelectedForms.length > 0
+    ) {
+      return applyBundleSubset(base, input.bundleSelectedForms, input.tierSelections);
+    }
+    return base;
+  })();
   if (input.premiumProcessing && !determination.premiumProcessingEligible) {
     throw new Error("Premium Processing (Form I-907) is offered only for OPT / STEM EAD (standalone I-765) and for eligible F/J/M categories on Form I-539 — never for I-130 / I-485 or this goal.");
   }
@@ -680,12 +901,23 @@ export function validateIntakeOrder(input: IntakeOrderInput): ValidatedIntakeOrd
     throw new Error(`The order cannot be priced yet: ${prep.missing.join(" ")}`);
   }
   const lockedGovFeeCents = lockedGovSubtotalCents(determination.govFees);
+  // Client-chosen Pay-in-3 days (Dec 4, 2026): instalments 2 and 3
+  // fall on the days the client picked, not the system monthly
+  // offsets. The AMOUNTS still come from splitInvoices — only the
+  // dates are overridden.
+  const installments = installmentsForPlan(prep.prepFeeCents, input.paymentPlan);
+  if (input.paymentPlan === "installments_3" && input.installmentDueDates) {
+    const checked = validateInstallmentDates(input.installmentDueDates);
+    if (!checked.ok) throw new Error(checked.error);
+    installments[1].dueDate = checked.dates[0];
+    installments[2].dueDate = checked.dates[1];
+  }
   return {
     providerSlug,
     determination,
     prep,
     lockedGovFeeCents,
-    installments: installmentsForPlan(prep.prepFeeCents, input.paymentPlan),
+    installments,
   };
 }
 

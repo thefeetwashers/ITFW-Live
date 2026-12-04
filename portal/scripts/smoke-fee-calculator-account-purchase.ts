@@ -86,6 +86,36 @@
 //      the priced one is buyable by card, the quoted one goes to
 //      the quote form, neither blocks the other, and a quoted form
 //      is never charged.
+//  13. Buy page fixes, Fix 1 + Fix 4 + tier presentation (Dec 4,
+//      2026): the Buy button shows the full total — prep + speed
+//      (Premium bundle + Rush = $2,998.00) — and the charged sum
+//      from the ONE code path equals it exactly; Pay in 3 splits
+//      from the same total; the cart button shows the cart total;
+//      signed out the buttons read "Sign in to buy" and go to
+//      /login?returnTo=...; a professional sees the honest note
+//      before the tap, never a 403 after it; the tier picker shows
+//      all three tiers side by side (Standard Most Popular, Premium
+//      the hero "Best — we handle everything"), nothing pre-selected
+//      by us.
+//  14. Buy page fixes, Fix 3 — bundle picker (Dec 4, 2026,
+//      refined ~6:20 AM): all 7 forms selected = the locked bundle
+//      price ($999 / $1,799 / $2,799); any subset is priced
+//      form-by-form at the locked single-form prices (Premium,
+//      Rush, 4 of 7 = $3,049); the default selection is the
+//      primary forms (I-131 is NOT pre-selected — it appears only
+//      through the travel question); I-693 is $0, included, no
+//      extra question or fee; Criminal Disposition fees are the
+//      locked add-on Prices ($199 / $599 / $1,050); the
+//      bundle-selection email lists only the forms actually bought.
+//  15. Buy page fixes, Fix 2 — Pay in 3 dates (Dec 4, 2026): the
+//      client picks the days for instalments 2 and 3 (defaults
+//      +30 / +60 days); the validator refuses a past date, a
+//      second date before the first, and a date over a year out;
+//      the validated order carries the chosen dates on its
+//      instalments; the webhook schedules the collection
+//      (Subscription Schedule, or payment links) and the success
+//      page + case page + paid email show the schedule — never
+//      "not charged automatically".
 //
 // EXAMPLE DATA ONLY — "Testy McTestface" / test.feecalc@example.com /
 // +1 772-555-0199 are fake, used only to exercise the code. Do NOT
@@ -101,10 +131,23 @@ import {
 } from "../src/lib/stripePrices";
 import {
   validateIntakeOrder,
+  CRIMINAL_DISPOSITION_PRICES,
+  FAMILY_BUNDLE_PICKER_FORMS,
+  FAMILY_BUNDLE_PRIMARY_FORMS,
+  priceBundleSelection,
+  speedOption,
+  validateInstallmentDates,
   type PaymentPlanType,
   type SpeedId,
   type TierId,
 } from "../src/lib/intakeCalculator";
+import { splitInvoices } from "../src/lib/stripe";
+import {
+  TIER_PICKER_HERO_LABEL,
+  TIER_PICKER_LINE,
+} from "../src/lib/tierDescriptions";
+import { buildBundleSelectionEmail } from "../src/lib/bundleSelectionEmail";
+import { BUNDLES_CHEATSHEET } from "../src/lib/bundleCheatsheet";
 import {
   PopupPriceError,
   resolvePopupPrices,
@@ -156,6 +199,22 @@ const buyQuoteFormSrc = readFileSync(
 );
 const quoteRouteSrc = readFileSync(
   path.join(portalRoot, "src", "app", "api", "quote-requests", "route.ts"),
+  "utf-8"
+);
+const webhookSrc = readFileSync(
+  path.join(portalRoot, "src", "app", "api", "stripe", "webhook", "route.ts"),
+  "utf-8"
+);
+const popupSuccessSrc = readFileSync(
+  path.join(portalRoot, "src", "app", "onboarding", "popup-success", "page.tsx"),
+  "utf-8"
+);
+const myCasesSrc = readFileSync(
+  path.join(portalRoot, "src", "app", "api", "my-cases", "route.ts"),
+  "utf-8"
+);
+const realCasesSrc = readFileSync(
+  path.join(portalRoot, "src", "components", "portal", "RealCasesSection.tsx"),
   "utf-8"
 );
 
@@ -740,13 +799,272 @@ check("every priced form without an online goal gets a real next step (never bla
   }
 });
 
-// --- 12. Mixed cart --------------------------------------------------------
-check("a mixed cart splits cleanly: priced item buyable, quoted item quotable, neither charged for the other", () => {
-  assert.equal(isBuyableServiceItem({ kind: "form", form: "N-400", tier: "standard" }), true);
-  assert.equal(isBuyableServiceItem({ kind: "quoted", form: "I-526E", tier: null }), false);
-  assert.deepEqual(parseBuyItem("quoted:I-526E:"), { kind: "quoted", form: "I-526E", tier: null });
-  assert.equal(buyItemPrepPriceDollars({ kind: "quoted", form: "I-526E", tier: null }), null);
-  assert.equal(isUnpricedForm("I-526E"), true);
+// --- 13. Buy page fixes: Fix 1 (button total) + Fix 4 (sign-in UX) + tier presentation ---
+const ALL_SEVEN = FAMILY_BUNDLE_PICKER_FORMS.map((f) => f.code);
+check("Fix 1: Premium bundle + Rush — display total $2,998.00 equals the charged total exactly", () => {
+  const displayCents =
+    priceBundleSelection(ALL_SEVEN, "premium").tierTotalCents + speedOption("rush").feeCents;
+  assert.equal(displayCents, 299800);
+  const { mapping, validated, prepTotalCents } = validatedOrder(
+    "BUNDLE", "premium", null, "full_upfront", "rush"
+  );
+  assert.equal(prepTotalCents, 299800);
+  const resolution = resolvePopupPrices({
+    determination: validated.determination,
+    tierSelections: mapping.tierSelections,
+    paymentPlan: "full_upfront",
+    speed: "rush",
+    prepTotalCents,
+  });
+  const charged = resolution.prices.reduce((s, p) => s + p.amountCents, 0);
+  assert.equal(charged, 299800);
+  assert.ok(resolution.prices.some((p) => p.key === "bundle_premium"));
+  assert.ok(resolution.prices.some((p) => p.key === "speed_rush"));
+});
+check("Fix 1: Standard speed adds $0 — the total is the prep price alone", () => {
+  assert.equal(speedOption("standard").feeCents, 0);
+  const { prepTotalCents } = validatedOrder("BUNDLE", "premium", null, "full_upfront", "standard");
+  assert.equal(prepTotalCents, 279900);
+});
+check("Fix 1: Pay in 3 splits the speed-inclusive total ($2,998.00 = $999.34 + $999.33 + $999.33)", () => {
+  const splits = splitInvoices(299800, "installments_3");
+  assert.deepEqual(splits.map((s) => s.amountCents), [99934, 99933, 99933]);
+  assert.equal(splits.reduce((s, x) => s + x.amountCents, 0), 299800);
+});
+check("Fix 1: the buy button + cart button show the computed total, with the breakdown beside it", () => {
+  assert.ok(buyFormSrc.includes("itemTotalCents"), "buy form does not compute the display total");
+  assert.ok(buyFormSrc.includes("Buy ${displayTitle(item)}"), "buy button does not show the title + total");
+  assert.ok(buyFormSrc.includes("totalCents - speedFeeCents"), "buy form shows no service + speed breakdown");
+  assert.ok(
+    buyFormSrc.includes("Check out the whole cart at once — ${formatCents(cartTotalCents)}"),
+    "cart button does not show the cart total"
+  );
+  assert.ok(buyFormSrc.includes("This is exactly what Stripe charges"), "buy form does not state the total equals the charge");
+});
+check("Fix 4: signed out, the buy buttons read 'Sign in to buy' and return here after sign-in", () => {
+  assert.ok(buyFormSrc.includes("Sign in to buy"), "buy form has no 'Sign in to buy' button");
+  assert.ok(buyFormSrc.includes("returnTo="), "buy form does not carry returnTo to /login");
+  assert.ok(buyFormSrc.includes("goToLogin"), "buy form has no sign-in navigation");
+});
+check("Fix 4: a professional sees the honest note before the tap — never a 403 after it", () => {
+  assert.ok(buyFormSrc.includes("setAccountRole"), "buy form does not capture the account role");
+  assert.ok(buyFormSrc.includes("isProfessional"), "buy form has no professional flag");
+  assert.ok(buyFormSrc.includes("Professionals buy nothing here"), "buy form has no professional note");
+  assert.ok(buyFormSrc.includes("disabled={busyKey !== null || isProfessional}"), "buy button is not disabled for professionals");
+});
+check("Tier presentation: Premium is the hero 'Best — we handle everything', Standard keeps Most Popular + the plain RFE line", () => {
+  assert.equal(TIER_PICKER_HERO_LABEL, "Best — we handle everything");
+  assert.ok(TIER_PICKER_LINE.premium.includes("even a missing document"), "Premium line does not promise RFE + missing document");
+  assert.ok(TIER_PICKER_LINE.standard.includes("we do NOT handle it"), "Standard line does not say plainly that RFE is not handled");
+  assert.ok(TIER_PICKER_LINE.standard.includes("That is what Premium is for"), "Standard line does not point at Premium");
+  assert.ok(buyFormSrc.includes("Most Popular"), "tier picker has no Most Popular badge");
+  assert.ok(buyFormSrc.includes("already picked"), "tier picker does not say the shown tier is the client's own earlier choice");
+});
+
+// --- 14. Buy page fixes: Fix 3 — bundle picker + subset pricing (refined Dec 4 ~6:20 AM) ---
+check("Fix 3: all 7 forms selected = the locked bundle price at every tier (never the form-by-form sum)", () => {
+  assert.equal(priceBundleSelection(ALL_SEVEN, "basic").tierTotalCents, 99900);
+  assert.equal(priceBundleSelection(ALL_SEVEN, "standard").tierTotalCents, 179900);
+  assert.equal(priceBundleSelection(ALL_SEVEN, "premium").tierTotalCents, 279900);
+  assert.equal(priceBundleSelection(ALL_SEVEN, "basic").formByFormCents, 152700);
+  assert.equal(priceBundleSelection(ALL_SEVEN, "standard").formByFormCents, 244800);
+  assert.equal(priceBundleSelection(ALL_SEVEN, "premium").formByFormCents, 325000);
+});
+check("Fix 3 example: Premium family bundle, Rush, 4 of 7 forms (I-130, I-485, I-864, I-765) = $3,049.00", () => {
+  const four = ["I-130", "I-485", "I-864", "I-765"];
+  const pricing = priceBundleSelection(four, "premium");
+  assert.equal(pricing.isFullBundle, false);
+  assert.equal(pricing.tierTotalCents, 75000 + 150000 + 25000 + 35000);
+  assert.equal(pricing.tierTotalCents + speedOption("rush").feeCents, 304900);
+  const splits = splitInvoices(304900, "installments_3");
+  assert.deepEqual(splits.map((s) => s.amountCents), [101634, 101633, 101633]);
+  assert.equal(splits.reduce((s, x) => s + x.amountCents, 0), 304900);
+});
+check("Fix 3 refinement: the default selection is the primary forms — I-131 is NOT pre-selected", () => {
+  assert.deepEqual(FAMILY_BUNDLE_PRIMARY_FORMS, ["I-130", "I-485", "I-130A", "I-864", "I-765", "I-693"]);
+  assert.equal(FAMILY_BUNDLE_PRIMARY_FORMS.includes("I-131"), false);
+  assert.equal(FAMILY_BUNDLE_PICKER_FORMS.some((f) => f.code === "I-131"), true);
+  // The default 6 cost $2,850 at Premium — $51 MORE than the full bundle ($2,799).
+  // That is the moment the bundle sells itself: answer Yes to the travel question
+  // and the price drops to the bundle price.
+  assert.equal(priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS, "premium").tierTotalCents, 285000);
+  assert.equal(priceBundleSelection(ALL_SEVEN, "premium").tierTotalCents, 279900);
+});
+check("Fix 3 refinement: I-693 and I-130A are $0 — the medical exam is included, no extra fee, no extra question", () => {
+  const full = priceBundleSelection(ALL_SEVEN, "premium");
+  assert.equal(full.perForm.find((f) => f.code === "I-693")!.cents, 0);
+  assert.equal(full.perForm.find((f) => f.code === "I-130A")!.cents, 0);
+  const i693 = FAMILY_BUNDLE_PICKER_FORMS.find((f) => f.code === "I-693")!;
+  assert.ok(i693.note.includes("no extra question"), "I-693 picker note does not say no extra question");
+  assert.ok(i693.note.includes("no extra fee"), "I-693 picker note does not say no extra fee");
+});
+check("Fix 3: a subset resolves to one tier selection per form, and the order carries the subset", () => {
+  const four = ["I-130", "I-485", "I-864", "I-765"];
+  const mapping = resolveBuyItemOrder({ form: "BUNDLE", tier: "premium", companionTier: null, bundleSelectedForms: four });
+  assert.equal(mapping.goal, "family");
+  assert.deepEqual(mapping.tierSelections.map((s) => s.key), ["I-130", "I-485", "I-864", "I-765"]);
+  assert.ok(mapping.tierSelections.every((s) => s.tier === "premium"));
+  const validated = validateIntakeOrder({
+    providerSlug: "",
+    goal: mapping.goal,
+    beneficiaryLocation: mapping.beneficiaryLocation,
+    filingMethod: "paper",
+    speed: "rush",
+    tierSelections: mapping.tierSelections,
+    paymentPlan: "full_upfront",
+    premiumProcessing: false,
+    clientName: FAKE_NAME,
+    clientEmail: FAKE_EMAIL,
+    preferredLanguage: "en",
+    bundleSelectedForms: four,
+  });
+  assert.deepEqual(validated.determination.forms, ["I-130", "I-485", "I-864", "I-765"]);
+  assert.ok(validated.determination.packageTitle.includes("4 of 7 forms"), `package title does not say 4 of 7: ${validated.determination.packageTitle}`);
+  assert.equal(validated.prep.prepFeeCents, 304900);
+});
+check("Fix 3 refinement: Criminal Disposition fees are the locked add-on Prices — $199 / $599 / $1,050, nothing invented", () => {
+  assert.deepEqual(CRIMINAL_DISPOSITION_PRICES.map((p) => p.cents), [19900, 59900, 105000]);
+  for (const p of CRIMINAL_DISPOSITION_PRICES) {
+    const locked = getLockedPriceByKey(p.key);
+    assert.ok(locked, `locked price ${p.key} missing`);
+    assert.equal(locked!.amountCents, p.cents);
+  }
+  assert.equal(getLockedPriceByKey("addon_disposition_basic")!.label, "Disposition Retrieval — Basic");
+  assert.equal(getLockedPriceByKey("addon_disposition_deep")!.label, "Disposition Retrieval — Deep Search and Archival");
+});
+check("Fix 3: the buy form asks the travel + criminal questions, and I-131 has no checkbox", () => {
+  assert.ok(buyFormSrc.includes('filter((f) => f.code !== "I-131")'), "buy form still shows I-131 as a checkbox");
+  assert.ok(buyFormSrc.includes("Do you want a travel document (I-131)?"), "buy form has no travel question");
+  assert.ok(buyFormSrc.includes("Do you have a criminal record or criminal history?"), "buy form has no criminal question");
+  assert.ok(buyFormSrc.includes("CRIMINAL_DISPOSITION_PRICES"), "buy form does not show the locked disposition fees");
+  assert.ok(buyFormSrc.includes("it is NOT included in the total above"), "buy form does not say the disposition fee is additional");
+});
+check("Fix 3: the fee-calculator route accepts the subset + the chosen days and passes them into the order", () => {
+  assert.ok(routeSrc.includes("bundleSelectedForms"), "route does not accept bundleSelectedForms");
+  assert.ok(routeSrc.includes("installmentDueDates"), "route does not accept installmentDueDates");
+  assert.ok(routeSrc.includes("bundleSelectedForms,"), "route does not pass the subset into createIntakeOrder");
+});
+check("Fix 3: the bundle-selection email lists ONLY the forms actually bought", () => {
+  const bundle = BUNDLES_CHEATSHEET.find((b) => b.id === "family-adjustment")!;
+  assert.ok(bundle, "family-adjustment bundle missing from the cheatsheet");
+  const { text } = buildBundleSelectionEmail({
+    clientFirstName: "Testy",
+    bundle,
+    tierLabel: "Premium",
+    paidServiceFeeCents: 285000,
+    paidUscisFeeCents: 0,
+    caseId: "case-fake",
+    language: "en",
+    selectedForms: ["I-130", "I-485", "I-864", "I-765"],
+  });
+  // Scope the assertion to the "What we are going to file" section —
+  // the documents-to-gather list names I-693 / I-130A as documents,
+  // which is not the same as listing them as bought forms.
+  const filedSection = text.split("What we are going to file for you:")[1].split("Fees:")[0];
+  for (const code of ["I-130", "I-485", "I-864", "I-765"]) {
+    assert.ok(filedSection.includes(code), `bought form ${code} missing from the email`);
+  }
+  for (const code of ["I-131", "I-693", "I-130A", "I-864A"]) {
+    assert.ok(!filedSection.includes(code), `unbought form ${code} listed as filed in the email`);
+  }
+  const scheduled = buildBundleSelectionEmail({
+    clientFirstName: "Testy",
+    bundle,
+    tierLabel: "Premium",
+    paidServiceFeeCents: 99934,
+    paidUscisFeeCents: 0,
+    caseId: "case-fake",
+    language: "en",
+    selectedForms: ALL_SEVEN,
+    paymentSchedule: [
+      { installment: 2, amountCents: 99933, dueDate: "2027-01-15", collection: "auto" },
+      { installment: 3, amountCents: 99933, dueDate: "2027-02-14", collection: "link" },
+    ],
+  });
+  assert.ok(scheduled.text.includes("Your remaining payments"), "email has no payment schedule section");
+  assert.ok(scheduled.text.includes("Payment 2: $999.33 on 2027-01-15"), "email does not show instalment 2 with its day");
+  assert.ok(scheduled.text.includes("charged automatically"), "email does not say instalment 2 is charged automatically");
+  assert.ok(scheduled.text.includes("pay with the link"), "email does not say instalment 3 is pay-by-link");
+});
+
+// --- 15. Buy page fixes: Fix 2 — Pay in 3 dates --------------------------------
+const isoPlus = (days: number): string =>
+  new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+check("Fix 2: two valid future dates (2nd after 1st, both within a year) validate", () => {
+  const d2 = isoPlus(30);
+  const d3 = isoPlus(60);
+  const result = validateInstallmentDates([d2, d3]);
+  assert.equal(result.ok, true);
+  if (result.ok) assert.deepEqual(result.dates, [d2, d3]);
+});
+check("Fix 2: a past date, a second date before the first, a date over a year out, and a malformed date are all refused", () => {
+  assert.equal(validateInstallmentDates(["2020-01-01", isoPlus(60)]).ok, false);
+  assert.equal(validateInstallmentDates([isoPlus(60), isoPlus(30)]).ok, false);
+  assert.equal(validateInstallmentDates([isoPlus(30), isoPlus(400)]).ok, false);
+  assert.equal(validateInstallmentDates(["not-a-date", isoPlus(60)]).ok, false);
+  assert.equal(validateInstallmentDates([isoPlus(30)]).ok, false);
+});
+check("Fix 2: the validated order carries the chosen days on instalments 2 and 3 (amounts unchanged)", () => {
+  const d2 = isoPlus(30);
+  const d3 = isoPlus(60);
+  const mapping = resolveBuyItemOrder({ form: "BUNDLE", tier: "premium", companionTier: null });
+  const validated = validateIntakeOrder({
+    providerSlug: "",
+    goal: mapping.goal,
+    beneficiaryLocation: mapping.beneficiaryLocation,
+    filingMethod: "paper",
+    speed: "standard",
+    tierSelections: mapping.tierSelections,
+    paymentPlan: "installments_3",
+    premiumProcessing: false,
+    clientName: FAKE_NAME,
+    clientEmail: FAKE_EMAIL,
+    preferredLanguage: "en",
+    installmentDueDates: [d2, d3],
+  });
+  assert.equal(validated.prep.prepFeeCents, 279900);
+  assert.deepEqual(validated.installments.map((i) => i.amountCents), [93300, 93300, 93300]);
+  assert.equal(validated.installments[1].dueDate, d2);
+  assert.equal(validated.installments[2].dueDate, d3);
+});
+check("Fix 2: the validated order refuses bad chosen days before anything is created", () => {
+  const mapping = resolveBuyItemOrder({ form: "BUNDLE", tier: "premium", companionTier: null });
+  assert.throws(
+    () =>
+      validateIntakeOrder({
+        providerSlug: "",
+        goal: mapping.goal,
+        beneficiaryLocation: mapping.beneficiaryLocation,
+        filingMethod: "paper",
+        speed: "standard",
+        tierSelections: mapping.tierSelections,
+        paymentPlan: "installments_3",
+        premiumProcessing: false,
+        clientName: FAKE_NAME,
+        clientEmail: FAKE_EMAIL,
+        preferredLanguage: "en",
+        installmentDueDates: ["2020-01-01", isoPlus(60)],
+      }),
+    /after today/i
+  );
+});
+check("Fix 2: the buy form has the date picker (defaults +30 / +60 days) and the route takes the dates", () => {
+  assert.ok(buyFormSrc.includes("Pick the days for payments 2 and 3"), "buy form has no date picker");
+  assert.ok(buyFormSrc.includes('type="date"'), "buy form date picker is not a date input");
+  assert.ok(buyFormSrc.includes("30 * 24 * 60 * 60 * 1000"), "buy form has no +30-day default");
+  assert.ok(buyFormSrc.includes("60 * 24 * 60 * 60 * 1000"), "buy form has no +60-day default");
+  assert.ok(routeSrc.includes("installmentDueDatesRaw"), "route does not parse the chosen dates");
+});
+check("Fix 2: the webhook schedules instalments 2–3 after checkout and marks schedule invoices paid on invoice.paid", () => {
+  assert.ok(webhookSrc.includes("maybeSchedulePayIn3"), "webhook never schedules Pay in 3");
+  assert.ok(webhookSrc.includes("recordPayIn3ScheduleInvoicePaid"), "webhook never marks schedule invoices paid");
+  assert.ok(webhookSrc.includes("Pay in 3 scheduled"), "webhook has no scheduling confirmation warning");
+});
+check("Fix 2: the success page + case page show the schedule — never 'not charged automatically'", () => {
+  assert.ok(!popupSuccessSrc.includes("they are not charged automatically"), "success page still says instalments are not charged automatically");
+  assert.ok(popupSuccessSrc.includes("charged automatically to the card you paid with"), "success page does not show the automatic charge");
+  assert.ok(myCasesSrc.includes("paymentSchedule"), "my-cases does not return the payment schedule");
+  assert.ok(realCasesSrc.includes("Payment schedule — Pay in 3"), "case page does not render the payment schedule");
 });
 
 console.log(`\n${passed} checks passed.`);

@@ -228,6 +228,7 @@ export async function GET(req: Request) {
     { data: invoiceData },
     { data: docData },
     { data: inboxData },
+    { data: orderData },
   ] = await Promise.all([
     admin
       .from("packet_audit_items")
@@ -247,7 +248,57 @@ export async function GET(req: Request) {
       .select("id, case_id, type, status")
       .in("case_id", caseIds)
       .eq("type", "missing_document"),
+    // Dec 4, 2026 (Pay in 3): the service orders, so the payment
+    // arrangements below can be joined to their case.
+    admin
+      .from("service_orders")
+      .select("id, case_id")
+      .in("case_id", caseIds),
   ]);
+
+  // Dec 4, 2026: the Pay-in-3 arrangements still to pay (status
+  // "scheduled") for those orders — the days the client picked,
+  // with how each is collected. Best-effort: a failed read means
+  // an empty schedule, never a failed page.
+  const orderIdToCase = new Map<string, string>();
+  for (const r of asRows(orderData)) {
+    if (str(r.id) && str(r.case_id)) orderIdToCase.set(str(r.id), str(r.case_id));
+  }
+  const arrangementByCase = new Map<string, {
+    installment: number;
+    amountCents: number;
+    dueDate: string | null;
+    status: string;
+    collection: "auto" | "link";
+  }[]>();
+  if (orderIdToCase.size > 0) {
+    try {
+      const { data: arrangementData } = await admin
+        .from("payment_arrangements")
+        .select("order_id, installment_number, due_date, amount_cents, status, stripe_payment_link")
+        .in("order_id", Array.from(orderIdToCase.keys()))
+        .eq("status", "scheduled")
+        .order("installment_number", { ascending: true });
+      for (const r of asRows(arrangementData)) {
+        const caseId = orderIdToCase.get(str(r.order_id));
+        if (!caseId) continue;
+        const list = arrangementByCase.get(caseId) ?? [];
+        list.push({
+          installment: num(r.installment_number),
+          amountCents: num(r.amount_cents),
+          dueDate: str(r.due_date) || null,
+          status: str(r.status),
+          collection:
+            typeof r.stripe_payment_link === "string" && r.stripe_payment_link
+              ? "link"
+              : "auto",
+        });
+        arrangementByCase.set(caseId, list);
+      }
+    } catch {
+      // Empty schedule — the page still renders.
+    }
+  }
 
   // The other side of each case: the client (for professionals) or
   // the assigned provider (for clients). Names + contact only — no
@@ -361,6 +412,10 @@ export async function GET(req: Request) {
       missingDocuments,
       invoices: caseInvoices,
       openInvoiceCents,
+      // Dec 4, 2026: the Pay-in-3 schedule still to pay (empty
+      // for Pay in Full). Redacted for helpers by
+      // redactSummaryForHelper.
+      paymentSchedule: arrangementByCase.get(caseId) ?? [],
       nextStep: deriveNextStep({
         status,
         missingDocuments,

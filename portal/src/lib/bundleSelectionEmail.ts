@@ -75,6 +75,11 @@ const COPY: Record<
     nextStep: string;
     closing: string;
     footer: string;
+    // Pay-in-3 schedule (Dec 4, 2026 — ES/HT agent-drafted,
+    // UNREVIEWED, pending native-speaker review, like the rest).
+    scheduleHeading: string;
+    scheduleAuto: (installment: number, amount: string, date: string) => string;
+    scheduleLink: (installment: number, amount: string, date: string) => string;
   }
 > = {
   en: {
@@ -101,6 +106,11 @@ const COPY: Record<
     closing: "Thank you for trusting us with your case.",
     footer:
       "Immigration with NIPTEI — document preparation only, not a law firm and not affiliated with USCIS. Questions? Call (772) 971-6129.",
+    scheduleHeading: "Your remaining payments",
+    scheduleAuto: (i, amount, date) =>
+      `Payment ${i}: ${amount} on ${date} — charged automatically to the card you paid with.`,
+    scheduleLink: (i, amount, date) =>
+      `Payment ${i}: ${amount} due ${date} — pay with the link we emailed you before that day.`,
   },
   es: {
     greeting: (n) => `Hola ${n},`,
@@ -126,6 +136,11 @@ const COPY: Record<
     closing: "Gracias por confiar en nosotros con su caso.",
     footer:
       "Immigration with NIPTEI — solo preparación de documentos, no es un bufete de abogados y no está afiliado con USCIS. ¿Preguntas? Llame al (772) 971-6129.",
+    scheduleHeading: "Sus pagos restantes",
+    scheduleAuto: (i, amount, date) =>
+      `Pago ${i}: ${amount} el ${date} — se cobra automáticamente a la tarjeta con la que pagó.`,
+    scheduleLink: (i, amount, date) =>
+      `Pago ${i}: ${amount} vence el ${date} — pague con el enlace que le enviamos por correo antes de ese día.`,
   },
   ht: {
     greeting: (n) => `Bonjou ${n},`,
@@ -151,6 +166,11 @@ const COPY: Record<
     closing: "Mèsi paske ou fè nou konfyans ak ka ou.",
     footer:
       "Immigration with NIPTEI — preparasyon dokiman sèlman, se pa yon kabinè avoka epi li pa afilye ak USCIS. Kesyon? Rele (772) 971-6129.",
+    scheduleHeading: "Peman ki rete yo",
+    scheduleAuto: (i, amount, date) =>
+      `Peman ${i}: ${amount} nan dat ${date} — y ap chaje otomatikman sou kat ou te peye avèk li.`,
+    scheduleLink: (i, amount, date) =>
+      `Peman ${i}: ${amount} pou dat ${date} — peye ak lyen nou te voye ba ou pa imèl anvan jou sa a.`,
   },
 };
 
@@ -160,6 +180,15 @@ function firstNameOf(fullName: string): string {
 }
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+export interface BundleSelectionPaymentLine {
+  installment: number;
+  amountCents: number;
+  dueDate: string;
+  /** "auto" = charged automatically to the card the client paid
+   *  with; "link" = the client pays with a payment link. */
+  collection: "auto" | "link";
+}
 
 export interface BundleSelectionEmailInput {
   clientFirstName: string;
@@ -171,6 +200,15 @@ export interface BundleSelectionEmailInput {
   paidUscisFeeCents: number;
   caseId: string;
   language: Lang;
+  /** The forms the client actually bought (Dec 4, 2026). The
+   *  email lists ONLY these — a subset bought from the cheatsheet
+   *  picker is never listed as the whole bundle. Absent = the
+   *  whole bundle. */
+  selectedForms?: string[];
+  /** Pay-in-3 schedule (Dec 4, 2026) — the instalments still to
+   *  pay, with the days and how each is collected. Absent or
+   *  empty = Pay in Full (nothing left to pay). */
+  paymentSchedule?: BundleSelectionPaymentLine[];
 }
 
 /** Subject: no money, no PII. */
@@ -189,7 +227,21 @@ export function buildBundleSelectionEmail(
   lines.push("");
   lines.push(`${c.selectedHeading}: ${input.bundle.title}`);
   if (input.tierLabel) lines.push(`Tier: ${input.tierLabel}`);
-  for (const stage of input.bundle.stages) {
+  // Dec 4, 2026: list ONLY the forms the client bought. A subset
+  // bought from the cheatsheet picker shows its forms; stages
+  // with none of the bought forms are skipped entirely.
+  const selected = input.selectedForms
+    ? new Set(input.selectedForms.map((code) => code.toUpperCase()))
+    : null;
+  const stagesShown = input.bundle.stages
+    .map((stage) => ({
+      ...stage,
+      forms: selected
+        ? stage.forms.filter((f) => selected.has(f.code.toUpperCase()))
+        : stage.forms,
+    }))
+    .filter((stage) => stage.forms.length > 0);
+  for (const stage of stagesShown) {
     lines.push(`  ${stage.title}`);
     for (const form of stage.forms) {
       lines.push(`    - ${form.code} — ${form.label}`);
@@ -197,7 +249,7 @@ export function buildBundleSelectionEmail(
   }
   lines.push("");
   lines.push(`${c.willFileHeading}:`);
-  for (const stage of input.bundle.stages) {
+  for (const stage of stagesShown) {
     lines.push(`  ${stage.title}: ${stage.forms.map((f) => f.code).join(", ")}`);
   }
   lines.push("");
@@ -206,6 +258,21 @@ export function buildBundleSelectionEmail(
   lines.push(`  ${c.uscisFee}: ${dollars(input.paidUscisFeeCents)}`);
   lines.push(`  ${c.uscisFeesLine}`);
   lines.push("");
+  // Dec 4, 2026: the Pay-in-3 schedule — the instalments still
+  // to pay, the days the client picked, and how each is collected.
+  if (input.paymentSchedule && input.paymentSchedule.length > 0) {
+    lines.push(`${c.scheduleHeading}:`);
+    for (const line of input.paymentSchedule) {
+      lines.push(
+        `  ${
+          line.collection === "auto"
+            ? c.scheduleAuto(line.installment, dollars(line.amountCents), line.dueDate)
+            : c.scheduleLink(line.installment, dollars(line.amountCents), line.dueDate)
+        }`
+      );
+    }
+    lines.push("");
+  }
   lines.push(`${c.docsHeading}:`);
   for (const doc of input.bundle.documents ?? []) {
     lines.push(`  - ${doc}`);
@@ -295,6 +362,53 @@ export async function sendBundleSelectionEmail(
       0
     );
 
+    // Dec 4, 2026: the Pay-in-3 schedule — the instalments still
+    // to pay (status "scheduled"), with the days the client picked
+    // and how each is collected (a payment link on the arrangement
+    // = pay by link, otherwise charged automatically to the card).
+    // Best-effort: a failed read means no schedule section, never
+    // a failed send.
+    let paymentSchedule: BundleSelectionPaymentLine[] = [];
+    try {
+      const { data: orderRows } = await admin
+        .from("service_orders")
+        .select("id")
+        .eq("case_id", caseId);
+      const orderIds = (Array.isArray(orderRows) ? orderRows : [])
+        .map((r) => (r as Record<string, unknown>).id)
+        .filter((v): v is string => typeof v === "string");
+      if (orderIds.length > 0) {
+        const { data: arrangementRows } = await admin
+          .from("payment_arrangements")
+          .select("installment_number, due_date, amount_cents, status, stripe_payment_link")
+          .in("order_id", orderIds)
+          .eq("status", "scheduled")
+          .order("installment_number", { ascending: true });
+        paymentSchedule = (Array.isArray(arrangementRows) ? arrangementRows : [])
+          .map((r) => {
+            const row = r as Record<string, unknown>;
+            const installment =
+              typeof row.installment_number === "number" ? row.installment_number : 0;
+            const amountCents =
+              typeof row.amount_cents === "number" ? row.amount_cents : 0;
+            const dueDate = typeof row.due_date === "string" ? row.due_date : "";
+            if (installment < 2 || amountCents <= 0 || !dueDate) return null;
+            return {
+              installment,
+              amountCents,
+              dueDate,
+              collection:
+                typeof row.stripe_payment_link === "string" && row.stripe_payment_link
+                  ? ("link" as const)
+                  : ("auto" as const),
+            };
+          })
+          .filter((v): v is BundleSelectionPaymentLine => v !== null);
+      }
+    } catch {
+      paymentSchedule = [];
+    }
+
     // Idempotency: a stored copy means it already went out.
     const { data: existing } = await admin
       .from("messages")
@@ -331,6 +445,11 @@ export async function sendBundleSelectionEmail(
       paidUscisFeeCents,
       caseId,
       language,
+      // Dec 4, 2026: the case's forms are the forms the client
+      // actually bought (a subset when they picked from the
+      // cheatsheet) — the email lists only those.
+      selectedForms: forms,
+      paymentSchedule,
     });
 
     const sent = await sendEmail({ to: clientEmail, subject, text });

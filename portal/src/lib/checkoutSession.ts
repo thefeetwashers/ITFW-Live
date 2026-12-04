@@ -15,8 +15,11 @@
 //     allowed ONLY with plan "full"); "installments_3" (one-time
 //     Prices only — Stripe has NO native Pay-in-3, so Checkout
 //     charges Instalment 1 only as a custom one-time amount and
-//     instalments 2–3 are recorded in public.payment_plans and
-//     collected before filing, NOT auto-charged);
+//     instalments 2–3 are collected on the days the client picked
+//     through a Stripe Subscription Schedule created by the webhook
+//     (lib/payIn3Schedule.ts) — the card is saved at checkout via
+//     setup_future_usage "off_session"; when no card can be saved,
+//     payment links are emailed instead);
 //     "monthly_6" / "monthly_12" (bundle monthly Prices only —
 //     the 6/12-payment stop is applied by the webhook via a
 //     Subscription Schedule on checkout.session.completed).
@@ -377,8 +380,11 @@ export async function createCheckoutSession(
     // Stripe has no native Pay-in-3. The locked Price is NOT charged in
     // full here; the first split instalment (see lib/stripe.ts
     // splitInvoices — $1,799 splits $599.67 / $599.67 / $599.66) is
-    // charged now, and instalments 2–3 are recorded below and collected
-    // before filing. They are NOT auto-charged.
+    // charged now, and instalments 2–3 are collected on the days the
+    // client picked through a Stripe Subscription Schedule created
+    // by the webhook (lib/payIn3Schedule.ts). The card is saved at
+    // checkout (payment_method_options.card.setup_future_usage,
+    // above) so the schedule can charge it.
     if (effectivePlan === "installments_3" && single) {
       const splits = splitInvoices(installmentBaseCents, "installments_3");
       const first = splits[0];
@@ -431,6 +437,16 @@ export async function createCheckoutSession(
             quantity: 1,
           },
         ],
+        // Pay-in-3 scheduling (Dec 4, 2026): save the card the
+        // client pays with, so the webhook can charge instalments
+        // 2 and 3 automatically on the days the client picked
+        // (Stripe Subscription Schedule — lib/payIn3Schedule.ts).
+        // Without this, no card is saved and the schedule cannot
+        // charge; a card that cannot be saved off-session falls
+        // back to payment links (the webhook handles it).
+        payment_method_options: {
+          card: { setup_future_usage: "off_session" },
+        },
         metadata: { ...metadata, installment: "1_of_3", installment_amount_cents: String(first.amountCents) },
         success_url: successUrl,
         cancel_url: cancelUrl,
@@ -448,7 +464,7 @@ export async function createCheckoutSession(
         chargedNowCents: first.amountCents,
         totalCents: installmentBaseCents,
         remainingInstalments: splits.slice(1).map((s) => ({ label: s.label, amountCents: s.amountCents, dueDate: s.dueDate })),
-        note: "Pay in 3: only Instalment 1 is charged at checkout. Instalments 2 and 3 are NOT auto-charged — they are due before filing and must be collected (invoice / checkout link). The 50% missed-payment rule is handled manually; Stripe cannot enforce it.",
+        note: "Pay in 3: only Instalment 1 is charged at checkout. Instalments 2 and 3 are charged automatically on the days the client picked, to the card used here (Stripe Subscription Schedule, created by the webhook after payment). If no card can be saved for automatic charging, payment links are emailed instead. The 50% missed-payment rule is handled manually; Stripe cannot enforce it.",
         warnings,
         paymentPlanSkipped: Boolean(input.skipPaymentPlanInsert),
         paymentPlanRecorded,
