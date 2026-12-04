@@ -81,6 +81,28 @@ export default function ClientDashboardPage() {
         <JourneyMap map={null} />
       </div>
 
+      {/* Consular Journey (Dec 4, 2026): the full path to a green card
+          for overseas cases — NVC, the Department of State, the
+          embassy, the interview, the visa, travel, and the green card
+          — step by step, per case, from the case's own stored data.
+          The page shows its honest empty state when no consular case
+          is on file. */}
+      <section aria-label="Consular journey" className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="text-base font-semibold">Your consular journey — NVC to green card</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Step by step from USCIS approval to your embassy interview,
+          travel, and green card — what is needed from you now, at each
+          step, for your own case. NVC schedules the interview; we never
+          ask for or store a CEAC password.
+        </p>
+        <Link
+          href="/portal/consular-journey"
+          className="mt-3 inline-block rounded bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
+        >
+          Open your consular journey →
+        </Link>
+      </section>
+
       {/* Tell-a-friend: your referral link, on your dashboard home.
           No referral rows are loaded on this front-door page, so the
           card shows 0 / 0 with the honest empty state and the reward

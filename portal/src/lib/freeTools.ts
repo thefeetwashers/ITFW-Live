@@ -1,6 +1,6 @@
-// Free tools hub — the five free lead magnets (Nov 28, 2026).
+// Free tools hub — the six free lead magnets (Nov 28, 2026).
 //
-// WHAT THIS IS: one registry of the five free tools that bring people
+// WHAT THIS IS: one registry of the six free tools that bring people
 // in daily. Each tool already exists — this file only gathers them
 // into one public hub (/free-tools) with a one-line description and a
 // call-to-action each. No tool is rebuilt here.
@@ -58,7 +58,7 @@
 import { SITE_URL } from "./seo";
 import { FOUNDER_SLUG } from "./founder";
 
-/** The five free tools. `arrivalChannel` is the value stored on the
+/** The six free tools. `arrivalChannel` is the value stored on the
  *  lead (migration 0028 check values): the two tools with their own
  *  channel keep it; the three newer tools record "other" for the
  *  channel and their precise tool id in `tool_used` (migration 0033). */
@@ -133,6 +133,17 @@ export const FREE_TOOLS: FreeTool[] = [
     cta: "Check my priority date →",
     reuses: "src/lib/visaBulletin.ts matchPriorityDate() (strictly-before rule, cross-chargeability, chart labelled)",
     limit: "No cutoff dates are stored here — you enter the cutoff from the official bulletin at travel.state.gov, and the result always tells you to verify it there before filing.",
+    arrivalChannel: "other",
+  },
+  {
+    id: "filing_guide",
+    title: "USCIS filing guides — every form, in plain English",
+    oneLine:
+      "The questions from the official USCIS instructions for every form in our catalog — what USCIS asks, where to file, and which edition to use. Free.",
+    href: "/free-tools/filing-guide",
+    cta: "Open the filing guides →",
+    reuses: "src/lib/uscisFilingGuides.ts (verified against uscis.gov Dec 4, 2026; pending forms named, never silently dropped) + src/components/filing-guides/FilingGuideTool.tsx (answers stay on the page — not saved or sent anywhere)",
+    limit: "A preparation checklist, not legal advice. Full guides were verified Dec 4, 2026; partial and pending guides say so plainly — always confirm the edition and filing address on uscis.gov before filing.",
     arrivalChannel: "other",
   },
 ];

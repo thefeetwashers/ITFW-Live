@@ -1,6 +1,6 @@
 // /free-tools — the public free-tools hub (Nov 28, 2026).
 //
-// One page gathering all five free lead magnets, each with a
+// One page gathering all six free lead magnets, each with a
 // one-line description and a call-to-action, reusing the existing
 // tools (src/lib/freeTools.ts FREE_TOOLS). No tool is rebuilt here.
 // ?ref= / ?provider= are preserved into every tool link, so a
@@ -51,7 +51,7 @@ export default function FreeToolsPage({
       <p className="text-sm font-semibold text-niptei-blue">Immigration with NIPTEI</p>
       <h1 className="mt-2 text-3xl font-bold text-niptei-navy">Free tools — check first, pay nothing to try</h1>
       <p className="mt-3 text-slate-700">
-        Five free tools. Each one answers a real question before you spend
+        Six free tools. Each one answers a real question before you spend
         anything — and each one ends with the same offer: tell us what you
         need, and we will contact you once about it. No tool here decides
         eligibility or promises an approval. Immigration with NIPTEI is a

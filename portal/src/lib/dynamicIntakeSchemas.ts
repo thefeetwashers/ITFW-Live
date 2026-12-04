@@ -1819,6 +1819,57 @@ const RAW_REGISTRY_SCHEMAS: RawRegistrySchema[] = [
         ],
       },
       {
+        id: "i589-uscis-tool",
+        heading: "The USCIS Filing Instructions Tool — where to file",
+        note: "USCIS has a Filing Instructions Tool for Form I-589 (uscis.gov/humanitarian/form-i-589-filing-instructions-tool). These are the tool's questions, in plain English. Your answers here decide whether you file with USCIS or with the immigration court, and which lockbox your application goes to.",
+        fields: [
+          rf("i589_in_proceedings", "Are you currently in removal proceedings before an immigration judge?", "select", true, {
+            options: [
+              "Yes",
+              "No",
+              "I am not sure — I need to check with EOIR (call 800-898-7180)",
+            ],
+            help: "If yes, you usually file with the immigration court (EOIR), not USCIS. Exception: unaccompanied children file with USCIS even in proceedings.",
+          }),
+          rf("i589_uac", "Are you an unaccompanied alien child (under 18, arrived without a parent or guardian)?", "select", false, {
+            options: ["Yes", "No"],
+            help: "A child who arrived without a parent or guardian files with USCIS even if in proceedings.",
+          }),
+          rf("i589_ms_l", "Are you a member of the Ms. L. settlement class?", "select", false, {
+            options: ["Yes", "No"],
+            help: "If yes, file by mail and write \"Ms. L Settlement Class Member\" on the first page of your application.",
+          }),
+          rf("i589_final_action", "Was your asylum case already decided by USCIS or the immigration court (a final-action case)?", "select", false, {
+            options: ["Yes", "No"],
+            help: "Final-action cases file by mail to the lockbox — postmarked on or after Oct 15, 2026.",
+          }),
+          rf("i589_nunc_pro_tunc", "Are you filing a Nunc Pro Tunc asylum application (asking USCIS to treat a late filing as if it were on time)?", "select", false, {
+            options: ["Yes", "No"],
+            help: "Nunc Pro Tunc cases go to the Asylum Intake Unit, not the lockbox.",
+          }),
+          rf("i589_state", "What state do you live in?", "select", true, {
+            options: [
+              "Florida",
+              "Georgia",
+              "Maryland",
+              "New Jersey",
+              "Pennsylvania",
+              "Texas",
+              "Another state",
+            ],
+            help: "Florida, Georgia, Maryland, New Jersey, Pennsylvania, and Texas file to the Dallas lockbox; all other states to the Chicago lockbox.",
+          }),
+          rf("i589_filed_before", "Have you filed Form I-589 before?", "select", false, {
+            options: ["Yes", "No"],
+          }),
+          rNoteField(
+            "i589_where_to_file",
+            "Where your application goes",
+            "USCIS or the immigration court, and Dallas or Chicago lockbox, is decided by your answers above — never by an address from memory. The exact address is on the USCIS Form I-589 page and in the Filing Instructions Tool. Form I-589 edition 07/28/26. Filing fee $100 plus $105 per year Asylum Application Fee while the case is pending (H.R. 1 fees paused Feb 5, 2026 — confirm on the USCIS Fee Schedule). See the free filing guide at /free-tools/filing-guide/I-589."
+          ),
+        ],
+      },
+      {
         id: "i589-claim",
         heading: "Your claim — in your own words",
         fields: [
