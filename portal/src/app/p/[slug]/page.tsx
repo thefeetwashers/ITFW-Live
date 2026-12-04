@@ -240,6 +240,20 @@ function levelPriceCents(formCode: string, level: ServiceLevel): number | null {
   return null;
 }
 
+/** True when a form has NO locked prep price: no Basic/Standard/Premium
+ *  Stripe price and no flat price. Such a form is sold as "Request a
+ *  quote" — never with a $0.00 fee and never through Stripe checkout.
+ *  Quotability derives from the locked price table, NOT from the fee
+ *  value (a quoted formFee row carries custom_fee_cents = 0 as a
+ *  placeholder that must never be displayed). */
+function isQuotedForm(formCode: string): boolean {
+  if (getLockedPriceByKey(formTierPriceKey(formCode, "basic"))) return false;
+  if (getLockedPriceByKey(formTierPriceKey(formCode, "standard"))) return false;
+  if (getLockedPriceByKey(formTierPriceKey(formCode, "premium"))) return false;
+  if (getLockedPriceByKey(`${formCode.toLowerCase()}_flat`)) return false;
+  return true;
+}
+
 const LEVEL_LABEL: Record<ServiceLevel, string> = {
   diy: "DIY — $25 per form",
   review: "Review — $99 per form",
@@ -727,7 +741,20 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     setBookingSending(false);
   };
 
+  // A quoted form has no locked price: send the visitor to the quote
+  // form (pre-filled with the form code) instead of checkout.
+  const requestQuoteFor = (formCode: string) => {
+    setQMessage(`Request a quote for ${formCode}.`);
+    setQuoteResult(null);
+    document.getElementById("quote-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   const startOrder = (formCode: string) => {
+    // A quoted form never enters the 5-step checkout.
+    if (isQuotedForm(formCode)) {
+      requestQuoteFor(formCode);
+      return;
+    }
     setCoForm(formCode);
     setCoLevel(null);
     setCoPlan(null);
@@ -739,6 +766,12 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   const submitOrder = async () => {
     setCoResult(null);
     if (!coForm || !coLevel || !coPlan || !coName.trim() || !coEmail.trim() || !profile) return;
+    // Belt and braces: a quoted form must never place an order here —
+    // it is sold through the quote form only.
+    if (isQuotedForm(coForm)) {
+      setCoResult("This service is priced by quote — please use the quote form below instead of checkout.");
+      return;
+    }
     setCoSending(true);
     const addonText =
       selectedAddons.length > 0
@@ -1521,16 +1554,26 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             <div className="mt-3 space-y-3">
               {formFees.map((f) => {
                 const tpl = BUNDLE_TEMPLATES.find((b) => b.formCode === f.form_code);
+                // Quoted forms carry custom_fee_cents = 0 as a placeholder
+                // that must never be displayed — the card shows
+                // "Request a quote" instead of any fee or tier price.
+                const quoted = isQuotedForm(f.form_code);
                 return (
                   <div key={f.form_code} className="rounded border border-slate-200 p-3">
                     <p className="font-bold text-niptei-navy">
                       {f.form_code}
                       {tpl ? ` — ${tpl.name}` : ""}
                     </p>
-                    <p className="mt-1 text-sm text-slate-600">
-                      This professional&apos;s listed prep fee: {formatCents(f.custom_fee_cents)}.
-                    </p>
-                    {(() => {
+                    {quoted ? (
+                      <p className="mt-1 text-sm font-semibold text-niptei-navy">
+                        {t("requestQuote", lang)}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-sm text-slate-600">
+                        This professional&apos;s listed prep fee: {formatCents(f.custom_fee_cents)}.
+                      </p>
+                    )}
+                    {quoted ? null : (() => {
                       const basic = levelPriceCents(f.form_code, "basic");
                       const standard = levelPriceCents(f.form_code, "standard");
                       const premium = levelPriceCents(f.form_code, "premium");
@@ -1553,13 +1596,23 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                       );
                     })()}
                     <p className="mt-1 text-sm text-slate-600">{govFeeNoteFor(f.form_code)}</p>
-                    <button
-                      type="button"
-                      onClick={() => startOrder(f.form_code)}
-                      className="mt-2 rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white"
-                    >
-                      {t("orderThisService", lang)}
-                    </button>
+                    {quoted ? (
+                      <button
+                        type="button"
+                        onClick={() => requestQuoteFor(f.form_code)}
+                        className="mt-2 rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white"
+                      >
+                        {t("requestQuote", lang)}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => startOrder(f.form_code)}
+                        className="mt-2 rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white"
+                      >
+                        {t("orderThisService", lang)}
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -1587,7 +1640,12 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
 
               {coStep === 1 && (
                 <div className="mt-3 space-y-2">
-                  {formFees.map((f) => (
+                  {/* Quoted forms never enter checkout — they are sold
+                      through the quote form only, so they are not listed
+                      here as a service to check out. */}
+                  {formFees
+                    .filter((f) => !isQuotedForm(f.form_code))
+                    .map((f) => (
                     <label key={f.form_code} className="block rounded border border-slate-300 px-3 py-2 text-sm">
                       <input
                         type="radio"
@@ -1849,7 +1907,11 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                           : coAddonIds.filter((id) => id !== a.id)
                       );
                       if (e.target.checked && !checkoutOpen && formFees.length > 0) {
-                        setCoForm(formFees[0].form_code);
+                        // Open checkout with the first PRICED form — a
+                        // quoted form must never enter checkout.
+                        const firstPriced = formFees.find((f) => !isQuotedForm(f.form_code));
+                        if (!firstPriced) return;
+                        setCoForm(firstPriced.form_code);
                         setCoStep(1);
                         setCheckoutOpen(true);
                       }
@@ -2000,7 +2062,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
           </div>
 
           {/* Quote request */}
-          <form onSubmit={submitQuote} className="rounded border border-slate-300 bg-white p-5">
+          <form id="quote-form" onSubmit={submitQuote} className="rounded border border-slate-300 bg-white p-5">
             <h2 className="text-lg font-bold text-niptei-navy">{t("requestQuote", lang)}</h2>
             <p className="mt-1 text-sm text-slate-600">
               Your request drops into this professional&apos;s Lead Sheet — and nobody
