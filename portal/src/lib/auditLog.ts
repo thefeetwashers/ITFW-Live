@@ -57,7 +57,8 @@ export type AuditAction =
   | "letter_reclassified"
   | "letter_explanation_approved"
   | "letter_explanation_sent"
-  | "popup_user_direction";
+  | "popup_user_direction"
+  | "fee_calculator_purchase_user_direction";
 
 export interface AuditLogInput {
   actorId?: string | null;

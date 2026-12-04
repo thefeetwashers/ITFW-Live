@@ -26,6 +26,15 @@
 //   400 invalid input (name / email / formCode / message)
 //   501 Supabase not configured — nothing was saved
 //   500 save failed (database error, message only, no internals)
+//
+// Optional `providerSlug` in the body names the professional the
+// client is buying from (the /buy page passes it). When it resolves
+// to a professional with an account email, the notification goes to
+// THAT professional; otherwise — and for the public catalog form,
+// which sends no slug — it goes to the platform intake contact
+// (nipteiapp@gmail.com, the founder's admin mailbox). The row is
+// saved the same way either way; the email recipient never changes
+// what is saved.
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -167,12 +176,42 @@ export async function POST(req: Request) {
     });
   }
 
-  // Notify the professional (platform intake contact) by SES email.
-  // Honest result: when SES is unconfigured the send returns
+  // Notify the professional by SES email. When the request names a
+  // provider slug, the notification goes to that professional's
+  // account email; otherwise it goes to the platform intake contact
+  // (nipteiapp@gmail.com — the founder's admin mailbox). Honest
+  // result: when SES is unconfigured the send returns
   // not_configured and the response says the email was NOT sent —
   // the saved request (status pending) is still the record.
+  // The recipient is resolved from the database only — never from
+  // the request body (a caller cannot redirect the notification
+  // to an arbitrary address).
+  let notifyEmail = QUOTE_NOTIFICATION_EMAIL;
+  let notifyLabel = "the platform intake contact";
+  const providerSlug =
+    typeof body.providerSlug === "string" ? body.providerSlug.trim() : "";
+  if (providerSlug) {
+    const { data: profile } = await admin
+      .from("professional_profiles")
+      .select("account_id")
+      .eq("slug", providerSlug)
+      .maybeSingle();
+    const profileRow = profile as unknown as { account_id: string } | null;
+    if (profileRow?.account_id) {
+      const { data: account } = await admin
+        .from("accounts")
+        .select("email")
+        .eq("id", profileRow.account_id)
+        .maybeSingle();
+      const accountRow = account as unknown as { email: string | null } | null;
+      if (accountRow?.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountRow.email)) {
+        notifyEmail = accountRow.email;
+        notifyLabel = "the professional";
+      }
+    }
+  }
   const emailResult = await sendEmail({
-    to: QUOTE_NOTIFICATION_EMAIL,
+    to: notifyEmail,
     subject: quoteNotificationSubject(row.form_code),
     text: quoteNotificationBody(row),
   });
@@ -187,7 +226,7 @@ export async function POST(req: Request) {
       message:
         "Your pricing-quote request was saved. A professional will reply with a quote for your situation — no price has been shown or invented.",
       email: emailResult.ok
-        ? { sent: true, note: "The professional was notified by email." }
+        ? { sent: true, note: `The professional was notified by email (${notifyLabel}).` }
         : {
             sent: false,
             code: emailResult.code,

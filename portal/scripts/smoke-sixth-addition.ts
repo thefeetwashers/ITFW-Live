@@ -70,10 +70,14 @@ async function main() {
   ok("I-526 is unpriced", isUnpricedForm("I-526"));
   ok("I-829 is unpriced", isUnpricedForm("I-829"));
   ok("I-693 is unpriced (free booking)", isUnpricedForm("I-693"));
+  // I-907 joined the unpriced list Dec 3, 2026 (Fee Calculator /
+  // cart purchase — the founder named it quoted; it has no locked
+  // price, so the buy page's quote form accepts it too).
+  ok("I-907 is unpriced", isUnpricedForm("I-907"));
   ok("I-485 is priced, not quoted", !isUnpricedForm("I-485"));
   ok(
-    "unpriced list is exactly the four forms",
-    UNPRICED_FORM_CODES.join(",") === "I-526E,I-526,I-829,I-693"
+    "unpriced list is exactly the five forms",
+    UNPRICED_FORM_CODES.join(",") === "I-526E,I-526,I-829,I-693,I-907"
   );
   for (const f of UNPRICED_FORMS) {
     ok(

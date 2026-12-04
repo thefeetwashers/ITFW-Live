@@ -23,12 +23,18 @@
 //      the locked per-form fees and locked add-on prices used in the
 //      pack match the locked lists in src/lib/bundles.ts and
 //      src/lib/storefront.ts exactly.
-//   5. Item 8 (Dec 3, 2026): the cart checkout (#ctCheckoutBtn) and the
-//      storefront checkout (#sfCheckoutBtn, second handler) no longer
-//      render the in-page "Order Confirmation" — both open the founder's
-//      storefront in a new tab instead. "Add to cart" still adds to the
-//      cart (a selection preview only); addDIY / addReview only add to
-//      the cart too, so they are covered by the checkout retarget.
+//   5. Item 8 (Dec 3, 2026) + Fee Calculator purchase (Dec 3, 2026):
+//      the storefront checkout (#sfCheckoutBtn, second handler) still
+//      opens the founder's storefront in a new tab and never renders
+//      the in-page "Order Confirmation". The CART checkout
+//      (#ctCheckoutBtn) no longer opens the storefront: it carries
+//      the cart selection to the portal buy page (/buy) with item /
+//      speed / plan params, where the signed-in client pays by Stripe
+//      and the case + invoices land in their account. "Add to cart"
+//      still adds to the cart (a selection preview only); addDIY /
+//      addReview only add to the cart too, so they are covered by the
+//      checkout retarget. Cart items now carry structured kind /
+//      form / tier fields so the buy page can read the selection.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -86,9 +92,9 @@ const EXPECTED_CTAS: Array<[string, number]> = [
   ["Open the full Path Finder", 1],
 ];
 
-check("25 founder-URL occurrences in index.html (23 CTA anchors + 2 checkout window.open calls)", () => {
+check("24 founder-URL occurrences in index.html (23 CTA anchors + 1 checkout window.open call)", () => {
   const count = html.split(FOUNDER_URL).length - 1;
-  assert.equal(count, 25, `expected 25, found ${count}`);
+  assert.equal(count, 24, `expected 24, found ${count}`);
 });
 
 check("every listed CTA label links at the founder URL (not an in-page anchor)", () => {
@@ -124,15 +130,24 @@ check("no retargeted CTA still carries data-go (router would swallow the click)"
   }
 });
 
-// --- 1b. Item 8: checkout opens the founder storefront, no fake order --
-check("#ctCheckoutBtn handler opens the founder URL in a new tab", () => {
+// --- 1b. Item 8: storefront checkout opens the founder storefront;
+//      cart checkout carries the selection to the portal buy page ----
+check("#ctCheckoutBtn handler opens the portal buy page with the cart selection in a new tab", () => {
   const start = html.indexOf('getElementById("ctCheckoutBtn")');
   assert.ok(start >= 0, "ctCheckoutBtn handler not found");
   const end = html.indexOf("})();", start);
   const handler = html.slice(start, end);
   assert.ok(
-    handler.includes(`window.open("${FOUNDER_URL}","_blank","noopener")`),
-    "ctCheckoutBtn handler does not window.open the founder URL with _blank + noopener"
+    handler.includes(`window.open("https://immigration-niptei.vercel.app/buy?"+parts.join("&"),"_blank","noopener")`),
+    "ctCheckoutBtn handler does not window.open the portal /buy URL with _blank + noopener"
+  );
+  assert.ok(
+    handler.includes("item=") && handler.includes("speed=") && handler.includes("plan="),
+    "ctCheckoutBtn handler does not carry the cart selection (item / speed / plan) to /buy"
+  );
+  assert.ok(
+    !handler.includes(FOUNDER_URL),
+    "ctCheckoutBtn handler still opens the founder storefront instead of the portal buy page"
   );
   assert.ok(!handler.includes('go("orderconfirm")'), "ctCheckoutBtn handler still navigates to orderconfirm");
   assert.ok(!handler.includes("ocItems"), "ctCheckoutBtn handler still writes the order-confirmation items");
@@ -155,7 +170,7 @@ check("no checkout handler anywhere still renders the in-page order confirmation
   assert.equal(html.split('go("orderconfirm")').length - 1, 0, 'go("orderconfirm") still present');
   assert.equal(html.split("go('orderconfirm')").length - 1, 0, "go('orderconfirm') still present");
   const opens = html.split(`window.open("${FOUNDER_URL}","_blank","noopener")`).length - 1;
-  assert.equal(opens, 2, `expected 2 founder window.open calls (cart + storefront checkout), found ${opens}`);
+  assert.equal(opens, 1, `expected 1 founder window.open call (storefront checkout only — the cart checkout now opens /buy), found ${opens}`);
 });
 
 check("no [data-add] / DIY / Review handler renders the order confirmation", () => {

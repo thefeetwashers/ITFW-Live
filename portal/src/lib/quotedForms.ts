@@ -3,6 +3,8 @@
 // Which forms have NO locked price in this codebase (see the note at the
 // bottom of src/lib/stripePrices.ts — "NOT created, by design"):
 //   * I-526E / I-526 / I-829 — quoted individually.
+//   * I-907 — quoted individually (premium processing — the price
+//     depends on the underlying petition, so no locked price exists).
 //   * I-693 — free booking; the doctor's fee ($250–$500) is paid to the
 //     doctor, not here (see src/lib/formChains.ts + src/lib/bundles.ts).
 //
@@ -44,7 +46,7 @@ export const QUOTE_NOTIFICATION_EMAIL = CONTACT_EMAIL;
 
 /** A form with no locked price — the price is quoted individually. */
 export interface UnpricedForm {
-  formCode: "I-526E" | "I-526" | "I-829" | "I-693";
+  formCode: "I-526E" | "I-526" | "I-829" | "I-693" | "I-907";
   name: string;
   /** Why there is no price shown — the honest state, in plain words. */
   pricingState: string;
@@ -81,6 +83,13 @@ export const UNPRICED_FORMS: UnpricedForm[] = [
       "Free booking — no preparation price. The doctor's fee ($250–$500) is paid to the doctor, not here.",
     nextStep:
       "Book a USCIS-designated civil surgeon — the doctor completes and seals the form. Use the quote form below only if you want a professional to help arrange the booking.",
+  },
+  {
+    formCode: "I-907",
+    name: "Form I-907 — Request for Premium Processing Service",
+    pricingState: "Quoted individually — no price invented.",
+    nextStep:
+      "Request a pricing quote below. A professional replies with a quote for your situation — no price is shown until they do.",
   },
 ];
 
