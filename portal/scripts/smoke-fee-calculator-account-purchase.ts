@@ -573,12 +573,16 @@ check('bundle add requires a tier tap first ("nothing is pre-selected")', () => 
     "bundle add does not block until a tier is tapped"
   );
 });
-check("bundle add requires a payment choice first (plan + term)", () => {
+check("bundle add requires a payment choice first (Pay in Full or Pay in 3 — no monthly term)", () => {
+  // Founder decision Dec 4, 2026: clients get ONLY Pay in Full or Pay in 3.
+  // Monthly 6/12 was removed from the static page, so the bundle add must
+  // not check (or mention) a monthly term anymore.
   const start = html.indexOf('if(code==="BUNDLE")');
   const branch = html.slice(start, start + 2000);
   assert.ok(branch.includes('pcPlan("bd")'), "bundle add does not check the bundle payment choice");
   assert.ok(branch.includes("Please choose how you want to pay"), "bundle add does not ask for a payment choice");
-  assert.ok(branch.includes('pcTerm("bd")'), "bundle add does not check the monthly term");
+  assert.ok(!branch.includes('pcTerm("bd")'), "bundle add still checks a monthly term");
+  assert.ok(!branch.toLowerCase().includes("monthly"), "bundle add still mentions a monthly plan");
 });
 check('per-form "Add to cart" requires a tier tap first', () => {
   assert.ok(

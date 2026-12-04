@@ -1780,10 +1780,10 @@ var lm=document.getElementById("langMenu");if(lm){lm.addEventListener("click",fu
 
 <div class="card" style="margin-top:16px;border:2px solid var(--navy)">
 <h3 style="margin-top:0">✉️ Send me an invoice — Stripe invoice by email</h3>
-<p class="small">Pick your bundle and payment plan, enter your email, and a Stripe invoice is sent to you for that bundle and plan: Pay in Full = one invoice for the full amount; Pay in 3 / Monthly = an invoice schedule. Monthly payments are scheduled via Stripe — first payment today, the rest auto-charged monthly.</p>
+<p class="small">Pick your bundle and payment plan, enter your email, and a Stripe invoice is sent to you for that bundle and plan: Pay in Full = one invoice for the full amount; Pay in 3 = an invoice schedule.</p>
 <div class="kvgrid">
 <div><label for="piInvTier">Bundle tier</label><select id="piInvTier"><option value="">Choose…</option><option value="basic">Basic — $999</option><option value="standard">Standard — $1,799</option><option value="premium">Premium — $2,799</option></select></div>
-<div><label for="piInvPlan">Payment plan</label><select id="piInvPlan"><option value="">Choose…</option><option value="full">Pay in Full — full amount now</option><option value="pay3">Pay in 3 — 3 equal payments, no extra fee</option><option value="monthly6">Monthly Payment Plan — 6 months, via Stripe</option><option value="monthly12">Monthly Payment Plan — 12 months, via Stripe</option></select></div>
+<div><label for="piInvPlan">Payment plan</label><select id="piInvPlan"><option value="">Choose…</option><option value="full">Pay in Full — full amount now</option><option value="pay3">Pay in 3 — 3 equal payments, no extra fee</option></select></div>
 <div><label for="piInvEmail">Email for the invoice</label><input type="email" id="piInvEmail" placeholder="you@example.com" autocomplete="email"></div>
 </div>
 <p><button type="button" class="btn btn-gold" id="piInvBtn">Send Me an Invoice</button></p>
@@ -4040,15 +4040,14 @@ ceacLoad();
 </div></section>
 
 <section class="view" id="view-payments"><div class="wrap">
-<h2>Payments — Pay in Full, Pay in 3, or Monthly, via Stripe</h2>
-<p>Pay NIPTEI preparer fees your way: in full, in 3, or on a scheduled monthly plan through Stripe. Government fees are never collected by NIPTEI — you pay USCIS and the State Department directly.</p>
-<div class="card"><h3>Your three payment choices — nothing pre-selected, you must tap one</h3>
+<h2>Payments — Pay in Full or Pay in 3, via Stripe</h2>
+<p>Pay NIPTEI preparer fees your way: in full or in 3 through Stripe. Government fees are never collected by NIPTEI — you pay USCIS and the State Department directly.</p>
+<div class="card"><h3>Your two payment choices — nothing pre-selected, you must tap one</h3>
 <p><b>1 · Pay in Full</b> — the full amount now: Green Card Bundle Basic <b>$999</b> · Standard <b>$1,799</b> · Premium <b>$2,799</b>.</p>
 <p><b>2 · Pay in 3</b> — no extra fee, 3 equal payments, total stays the same: Basic <b>$333.00 × 3</b> · Standard <b>$599.67 × 3</b> · Premium <b>$933.00 × 3</b>. First payment to start, the rest before we file. If you choose Pay in 3, you review and sign the Installment Contract first.</p>
-<p><b>3 · Monthly Payment Plan</b> — scheduled monthly payments via Stripe: first payment today, the rest auto-charged monthly by Stripe, total stays the same, no extra fee. Basic <b>$166.50/mo × 6</b> or <b>$83.25/mo × 12</b> · Standard <b>$299.83/mo × 6</b> or <b>$149.92/mo × 12</b> · Premium <b>$466.50/mo × 6</b> or <b>$233.25/mo × 12</b>. If you choose Monthly, you review and sign the Installment Contract first.</p>
-<div class="warn" style="font-size:1rem"><b>⚠ MISSED-PAYMENT RULE — for Pay in 3 and for Monthly: If you miss a payment, 50% is added to the total amount.</b><br>Basic $999 → +$499.50 → $1,498.50 · Standard $1,799 → +$899.50 → $2,698.50 · Premium $2,799 → +$1,399.50 → $4,198.50.</div>
-<p>Every bundle tier can use any of the three choices — on the bundle card and again in the cart. Single-form orders of <b>$99 or more</b> also get all three choices in the cart; <b>orders under $99 are Pay in Full only</b>.</p>
-<p><b>✉️ Send me an invoice:</b> in the cart, at checkout, and in your Client Portal you can enter your email and have a Stripe invoice sent to you for your bundle and payment plan — Pay in Full is one invoice for the full amount; Pay in 3 / Monthly is an invoice schedule. The founder can also create and send a Stripe invoice to a client by email from the Admin dashboard.</p>
+<div class="warn" style="font-size:1rem"><b>⚠ MISSED-PAYMENT RULE — for Pay in 3: If you miss a payment, 50% is added to the total amount.</b><br>Basic $999 → +$499.50 → $1,498.50 · Standard $1,799 → +$899.50 → $2,698.50 · Premium $2,799 → +$1,399.50 → $4,198.50.</div>
+<p>Every bundle tier can use either choice — on the bundle card and again in the cart. Single-form orders of <b>$99 or more</b> also get both choices in the cart; <b>orders under $99 are Pay in Full only</b>.</p>
+<p><b>✉️ Send me an invoice:</b> in the cart, at checkout, and in your Client Portal you can enter your email and have a Stripe invoice sent to you for your bundle and payment plan — Pay in Full is one invoice for the full amount; Pay in 3 is an invoice schedule. The founder can also create and send a Stripe invoice to a client by email from the Admin dashboard.</p>
 <div class="honest"><b>Stripe note:</b> Payments are processed securely by Stripe. Live Stripe checkout is connected in production — on this static page the payment choice is saved with your order and a Stripe payment link / invoice is sent to you. No card is charged on this page, and no invoice is actually emailed from this page — real Stripe invoices are sent from production. To start today, text (772) 971-6129 or email nipteiapp@gmail.com.</div></div>
 </div></section>
 
@@ -4297,7 +4296,7 @@ ceacLoad();
 <p>I-485 (paper filing): <b>$1,440</b><br>I-130: <b>$675</b><br>I-751 (paper filing): <b>$750</b><br>I-730: <b>$0</b></p>
 <p class="small">Confirm every government fee on Form G-1055 at uscis.gov on filing day — USCIS rejects packets sent with an old fee. These totals are <b>never</b> added to the service-fee column.</p></div>
 </div>
-<p style="margin-top:12px"><b>How you pay the service fee — your choice, nothing pre-selected:</b> <b>Pay in Full</b> (full amount now, one payment, no extra fee), <b>Pay in 3</b> (3 equal payments, no extra fee — bundle: $333.00 × 3 / $599.67 × 3 / $933.00 × 3), or the <b>Monthly Payment Plan</b> (scheduled monthly payments via Stripe — 6 or 12 months, first payment today, the rest auto-charged monthly by Stripe, total stays the same, no extra fee — bundle: $166.50/mo or $83.25/mo · $299.83/mo or $149.92/mo · $466.50/mo or $233.25/mo). If you choose Pay in 3 or Monthly, you review and sign an <b>Installment Contract</b> before paying — it states your total, the amounts and due dates, that USCIS fees are separate and not part of the installments, that work starts on the first payment, and that filing happens only after all payments are received. The contract is a draft template for a licensed attorney to review before live use, and the checkout shows it in full. Payments are processed securely by Stripe. Live Stripe checkout is connected in production — on this static page the payment choice is saved with your order and a Stripe payment link / invoice is sent to you.</p>
+<p style="margin-top:12px"><b>How you pay the service fee — your choice, nothing pre-selected:</b> <b>Pay in Full</b> (full amount now, one payment, no extra fee), <b>Pay in 3</b> (3 equal payments, no extra fee — bundle: $333.00 × 3 / $599.67 × 3 / $933.00 × 3). If you choose Pay in 3, you review and sign an <b>Installment Contract</b> before paying — it states your total, the amounts and due dates, that USCIS fees are separate and not part of the installments, that work starts on the first payment, and that filing happens only after all payments are received. The contract is a draft template for a licensed attorney to review before live use, and the checkout shows it in full. Payments are processed securely by Stripe. Live Stripe checkout is connected in production — on this static page the payment choice is saved with your order and a Stripe payment link / invoice is sent to you.</p>
 <div class="warn" style="font-size:1rem"><b>⚠ MISSED-PAYMENT RULE — stated plainly, not in small print: If you miss a payment, 50% is added to the total amount.</b><br>Example: on a <b>$999</b> total, a missed payment adds <b>$499.50</b>, making the total <b>$1,498.50</b>. The rule for any total: <b>missed payment = total × 50% added</b>.</div>
 <p><b>USCIS fees are different money.</b> They are paid to USCIS — in our packets, electronically with <b>Form G-1450</b> (card) or <b>Form G-1650</b> (ACH) only, <b>no paper checks</b>. And USCIS states that its fees are <b>non-refundable regardless of the decision</b>: a denied case does not get its government fees back. That is all USCIS says — we do not add to it.</p>
 <p class="small">Sources: USCIS fee schedule, Form G-1055 — <a href="https://www.uscis.gov/g-1055" target="_blank" rel="noopener">uscis.gov/g-1055 ↗</a> · Form G-1450 — <a href="https://www.uscis.gov/g-1450" target="_blank" rel="noopener">uscis.gov/g-1450 ↗</a> · General information, not legal advice.</p>
@@ -4832,13 +4831,10 @@ ceacLoad();
 <label class="lockrow"><input type="radio" name="sfPayChoice" value="full"><span><b>Pay in Full</b> — full amount now: <b>one payment of <span id="sfFullAmt">$0</span></b>, no extra fee.</span></label>
 <label class="lockrow"><input type="radio" name="sfPayChoice" value="pay3"><span><b>Pay in 3</b> — no extra fee: <b>3 equal payments — <span id="sfP3Amt">tick a form above to see the split</span></b>. Your total stays the same. Work starts on your first payment. If you choose Pay in 3, you review and sign the <b>Installment Contract</b> below before you pay. Bundle splits: Basic $333.00 × 3 · Standard $599.67 × 3 · Premium $933.00 × 3.</span></label>
 <div class="warn" style="margin-top:10px;font-size:1rem"><b>⚠ MISSED-PAYMENT RULE — read this before you choose Pay in 3: If you miss a payment, 50% is added to the total amount.</b><br>Examples: Basic $999 → +$499.50 → $1,498.50 · Standard $1,799 → +$899.50 → $2,698.50 · Premium $2,799 → +$1,399.50 → $4,198.50. The rule for any total: <b>missed payment = total × 50% added</b>.</div>
-<label class="lockrow"><input type="radio" name="sfPayChoice" value="monthly"><span><b>Monthly Payment Plan</b> — scheduled monthly payments via Stripe: <b>6 months: <span id="sfMo6Amt">tick a form above to see the amount</span></b> · <b>12 months: <span id="sfMo12Amt">tick a form above to see the amount</span></b>. First payment today, the rest auto-charged monthly by Stripe. Your total stays the same, no extra fee. Bundle monthly: Basic $166.50/mo ×6 or $83.25/mo ×12 · Standard $299.83/mo ×6 or $149.92/mo ×12 · Premium $466.50/mo ×6 or $233.25/mo ×12. If you choose Monthly, you review and sign the <b>Installment Contract</b> below before you pay.</span></label>
-<div style="margin:6px 0 6px 12px"><span class="small"><b>Monthly term — pick one:</b></span><label class="lockrow"><input type="radio" name="sfMoTerm" value="6"><span><b>6 months</b></span></label><label class="lockrow"><input type="radio" name="sfMoTerm" value="12"><span><b>12 months</b></span></label></div>
-<div class="warn" style="margin-top:10px;font-size:1rem"><b>⚠ MISSED-PAYMENT RULE — read this before you choose Monthly: If you miss a payment, 50% is added to the total amount.</b><br>Examples: Basic $999 → +$499.50 → $1,498.50 · Standard $1,799 → +$899.50 → $2,698.50 · Premium $2,799 → +$1,399.50 → $4,198.50.</div>
-<p class="small" id="sfUnder99" style="display:none"><b>Orders under $99 are Pay in Full only</b> — Pay in 3 and the Monthly Payment Plan are offered on orders of $99 or more.</p>
+<p class="small" id="sfUnder99" style="display:none"><b>Orders under $99 are Pay in Full only</b> — Pay in 3 is offered on orders of $99 or more.</p>
 <div id="sfContract" style="display:none;margin-top:12px"></div>
 <p class="small"><b>Payments are processed securely by Stripe. Live Stripe checkout is connected in production — on this static page the payment choice is saved with your order and a Stripe payment link / invoice is sent to you.</b> No card is charged on this page.</p>
-<div class="card" style="background:var(--card);margin-top:12px"><h3 style="font-size:1.02rem;margin-top:0">✉️ Send me an invoice</h3><p class="small" style="margin:4px 0">Enter your email and we send a Stripe invoice for your order and the payment plan you chose above (Pay in Full = one invoice for the full amount; Pay in 3 / Monthly = an invoice schedule).</p><label for="sfInvEmail">Email for the invoice</label><input type="email" id="sfInvEmail" placeholder="you@example.com" autocomplete="email"><p><button type="button" class="btn btn-navy" id="sfInvBtn">Send Me an Invoice</button></p><div class="result" id="sfInvResult" aria-live="polite"></div><p class="small" style="margin-bottom:0">On this static page this is a working in-page demo — the invoice request is saved with your order in this tab; real Stripe invoices are sent from production.</p></div>
+<div class="card" style="background:var(--card);margin-top:12px"><h3 style="font-size:1.02rem;margin-top:0">✉️ Send me an invoice</h3><p class="small" style="margin:4px 0">Enter your email and we send a Stripe invoice for your order and the payment plan you chose above (Pay in Full = one invoice for the full amount; Pay in 3 = an invoice schedule).</p><label for="sfInvEmail">Email for the invoice</label><input type="email" id="sfInvEmail" placeholder="you@example.com" autocomplete="email"><p><button type="button" class="btn btn-navy" id="sfInvBtn">Send Me an Invoice</button></p><div class="result" id="sfInvResult" aria-live="polite"></div><p class="small" style="margin-bottom:0">On this static page this is a working in-page demo — the invoice request is saved with your order in this tab; real Stripe invoices are sent from production.</p></div>
 </div>
 <div class="card" style="background:var(--bg);margin-top:14px"><h3 style="font-size:1.02rem;margin-top:0">⏱ Your completion date &amp; time — pick your speed</h3>
 <p class="small">When you order, we give you a date and time of completion. This is <b>our completion time</b> to check, prepare, and complete your packet — <b>NOT USCIS processing time</b>.</p>
@@ -5020,14 +5016,11 @@ ceacLoad();
 <label class="lockrow"><input type="radio" name="ctPayChoice" value="full"><span><b>Pay in Full</b> — full amount now: <b>one payment of <span id="ctFullAmt">$0</span></b>, no extra fee.</span></label>
 <label class="lockrow"><input type="radio" name="ctPayChoice" value="pay3"><span><b>Pay in 3</b> — no extra fee: <b>3 equal payments — <span id="ctP3Amt">add a form to see the split</span></b>. Your total stays the same. Work starts on your first payment. If you choose Pay in 3, you review and sign the <b>Installment Contract</b> below before you pay. Bundle splits: Basic $333.00 × 3 · Standard $599.67 × 3 · Premium $933.00 × 3.</span></label>
 <div class="warn" style="margin-top:10px;font-size:1rem"><b>⚠ MISSED-PAYMENT RULE — read this before you choose Pay in 3: If you miss a payment, 50% is added to the total amount.</b><br>Examples: Basic $999 → +$499.50 → $1,498.50 · Standard $1,799 → +$899.50 → $2,698.50 · Premium $2,799 → +$1,399.50 → $4,198.50. The rule for any total: <b>missed payment = total × 50% added</b>.</div>
-<label class="lockrow"><input type="radio" name="ctPayChoice" value="monthly"><span><b>Monthly Payment Plan</b> — scheduled monthly payments via Stripe: <b>6 months: <span id="ctMo6Amt">add a form to see the amount</span></b> · <b>12 months: <span id="ctMo12Amt">add a form to see the amount</span></b>. First payment today, the rest auto-charged monthly by Stripe. Your total stays the same, no extra fee. Bundle monthly: Basic $166.50/mo ×6 or $83.25/mo ×12 · Standard $299.83/mo ×6 or $149.92/mo ×12 · Premium $466.50/mo ×6 or $233.25/mo ×12. If you choose Monthly, you review and sign the <b>Installment Contract</b> below before you pay.</span></label>
-<div style="margin:6px 0 6px 12px"><span class="small"><b>Monthly term — pick one:</b></span><label class="lockrow"><input type="radio" name="ctMoTerm" value="6"><span><b>6 months</b></span></label><label class="lockrow"><input type="radio" name="ctMoTerm" value="12"><span><b>12 months</b></span></label></div>
-<div class="warn" style="margin-top:10px;font-size:1rem"><b>⚠ MISSED-PAYMENT RULE — read this before you choose Monthly: If you miss a payment, 50% is added to the total amount.</b><br>Examples: Basic $999 → +$499.50 → $1,498.50 · Standard $1,799 → +$899.50 → $2,698.50 · Premium $2,799 → +$1,399.50 → $4,198.50.</div>
-<p class="small" id="ctUnder99" style="display:none"><b>Orders under $99 are Pay in Full only</b> — Pay in 3 and the Monthly Payment Plan are offered on orders of $99 or more.</p>
+<p class="small" id="ctUnder99" style="display:none"><b>Orders under $99 are Pay in Full only</b> — Pay in 3 is offered on orders of $99 or more.</p>
 <div id="ctContract" style="display:none;margin-top:12px"></div>
 <div class="result" id="ctPayErr" aria-live="polite"></div>
 <p class="small"><b>Payments are processed securely by Stripe. Live Stripe checkout is connected in production — on this static page the payment choice is saved with your order and a Stripe payment link / invoice is sent to you.</b> No card is charged on this page.</p>
-<div class="card" style="background:var(--bg);margin-top:12px"><h3 style="font-size:1.02rem;margin-top:0">✉️ Send me an invoice</h3><p class="small" style="margin:4px 0">Enter your email and we send a Stripe invoice for your order and the payment plan you chose above (Pay in Full = one invoice for the full amount; Pay in 3 / Monthly = an invoice schedule).</p><label for="ctInvEmail">Email for the invoice</label><input type="email" id="ctInvEmail" placeholder="you@example.com" autocomplete="email"><p><button type="button" class="btn btn-navy" id="ctInvBtn">Send Me an Invoice</button></p><div class="result" id="ctInvResult" aria-live="polite"></div><p class="small" style="margin-bottom:0">On this static page this is a working in-page demo — the invoice request is saved with your order in this tab; real Stripe invoices are sent from production.</p></div>
+<div class="card" style="background:var(--bg);margin-top:12px"><h3 style="font-size:1.02rem;margin-top:0">✉️ Send me an invoice</h3><p class="small" style="margin:4px 0">Enter your email and we send a Stripe invoice for your order and the payment plan you chose above (Pay in Full = one invoice for the full amount; Pay in 3 = an invoice schedule).</p><label for="ctInvEmail">Email for the invoice</label><input type="email" id="ctInvEmail" placeholder="you@example.com" autocomplete="email"><p><button type="button" class="btn btn-navy" id="ctInvBtn">Send Me an Invoice</button></p><div class="result" id="ctInvResult" aria-live="polite"></div><p class="small" style="margin-bottom:0">On this static page this is a working in-page demo — the invoice request is saved with your order in this tab; real Stripe invoices are sent from production.</p></div>
 </div>
 <p><button type="button" class="btn btn-gold" id="ctCheckoutBtn" style="width:100%">Buy now — secure checkout →</button></p>
 <div class="result" id="ctCheckoutResult" aria-live="polite"></div>
@@ -5216,13 +5209,10 @@ h+='<p class="small">Nothing is pre-selected — you must tap one. Every choice 
 h+='<label class="lockrow"><input type="radio" name="bdPayChoice" value="full"><span><b>Pay in Full</b> — full amount now: <b>one payment of <span id="bdFullAmt">tap Basic, Standard, or Premium above first</span></b>, no extra fee. Bundle prices: Basic $999 · Standard $1,799 · Premium $2,799.</span></label>';
 h+='<label class="lockrow"><input type="radio" name="bdPayChoice" value="pay3"><span><b>Pay in 3</b> — no extra fee: <b>3 equal payments — <span id="bdP3Amt">Basic $333.00 × 3 · Standard $599.67 × 3 · Premium $933.00 × 3</span></b>. Your total stays the same: $999 / $1,799 / $2,799 (Standard splits exactly as $599.67 / $599.67 / $599.66). Work starts on your first payment. If you choose Pay in 3, you review and sign the <b>Installment Contract</b> below before you pay.</span></label>';
 h+='<div class="warn" style="margin-top:10px;font-size:1rem"><b>⚠ MISSED-PAYMENT RULE — read this before you choose Pay in 3: If you miss a payment, 50% is added to the total amount.</b><br>Basic $999 → +$499.50 → $1,498.50 · Standard $1,799 → +$899.50 → $2,698.50 · Premium $2,799 → +$1,399.50 → $4,198.50.</div>';
-h+='<label class="lockrow"><input type="radio" name="bdPayChoice" value="monthly"><span><b>Monthly Payment Plan</b> — scheduled monthly payments via Stripe: <b>6 months: <span id="bdMo6Amt">Basic $166.50/mo · Standard $299.83/mo · Premium $466.50/mo</span></b> · <b>12 months: <span id="bdMo12Amt">Basic $83.25/mo · Standard $149.92/mo · Premium $233.25/mo</span></b>. First payment today, the rest auto-charged monthly by Stripe. Your total stays the same, no extra fee. Pick your term below. If you choose Monthly, you review and sign the <b>Installment Contract</b> below before you pay.</span></label>';
-h+='<div style="margin:6px 0 6px 12px"><span class="small"><b>Monthly term — pick one:</b></span><label class="lockrow"><input type="radio" name="bdMoTerm" value="6"><span><b>6 months</b></span></label><label class="lockrow"><input type="radio" name="bdMoTerm" value="12"><span><b>12 months</b></span></label></div>';
-h+='<div class="warn" style="margin-top:10px;font-size:1rem"><b>⚠ MISSED-PAYMENT RULE — read this before you choose Monthly: If you miss a payment, 50% is added to the total amount.</b><br>Basic $999 → +$499.50 → $1,498.50 · Standard $1,799 → +$899.50 → $2,698.50 · Premium $2,799 → +$1,399.50 → $4,198.50.</div>';
 h+='<div class="result" id="bdPayErr" aria-live="polite"></div>';
 h+='<div id="bdContract" style="display:none;margin-top:12px"></div>';
 h+='<p class="small"><b>Payments are processed securely by Stripe. Live Stripe checkout is connected in production — on this static page the payment choice is saved with your order and a Stripe payment link / invoice is sent to you.</b> No card is charged on this page.</p>';
-h+='<div class="card" style="background:var(--card);margin-top:12px"><h4 style="margin:0 0 6px">✉️ Send me an invoice</h4><p class="small" style="margin:4px 0">Enter your email and we send a Stripe invoice for this bundle and the payment plan you chose above (Pay in Full = one invoice for the full amount; Pay in 3 / Monthly = an invoice schedule).</p><label for="bdInvEmail">Email for the invoice</label><input type="email" id="bdInvEmail" placeholder="you@example.com" autocomplete="email"><p><button type="button" class="btn btn-navy" id="bdInvBtn">Send Me an Invoice</button></p><div class="result" id="bdInvResult" aria-live="polite"></div><p class="small" style="margin-bottom:0">On this static page this is a working in-page demo — the invoice request is saved with your order in this tab; real Stripe invoices are sent from production.</p></div>';
+h+='<div class="card" style="background:var(--card);margin-top:12px"><h4 style="margin:0 0 6px">✉️ Send me an invoice</h4><p class="small" style="margin:4px 0">Enter your email and we send a Stripe invoice for this bundle and the payment plan you chose above (Pay in Full = one invoice for the full amount; Pay in 3 = an invoice schedule).</p><label for="bdInvEmail">Email for the invoice</label><input type="email" id="bdInvEmail" placeholder="you@example.com" autocomplete="email"><p><button type="button" class="btn btn-navy" id="bdInvBtn">Send Me an Invoice</button></p><div class="result" id="bdInvResult" aria-live="polite"></div><p class="small" style="margin-bottom:0">On this static page this is a working in-page demo — the invoice request is saved with your order in this tab; real Stripe invoices are sent from production.</p></div>';
 h+='</div>';return h;}
 function bundleHTML(){
 var tiers=[[999,1527],[1799,2448],[2799,3250]];
@@ -5257,8 +5247,7 @@ document.querySelectorAll("[data-compare]").forEach(function(b){b.onclick=functi
 function toast(msg){var t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");setTimeout(function(){t.classList.remove("show");},3400);}
 function addToCart(code){
 if(code==="BUNDLE"){if(selTier["BUNDLE"]==null){toast("Please tap Basic, Standard, or Premium on the bundle first — nothing is pre-selected.");return;}var prices=[999,1799,2799],one=[1527,2448,2799+451];var i=selTier["BUNDLE"];
-if(typeof pcPlan==="function"&&!pcPlan("bd")){toast("Please choose how you want to pay");var be=document.getElementById("bdPayErr");if(be){be.className="result show stop";be.innerHTML="<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b>, <b>Pay in 3</b>, or <b>Monthly Payment Plan</b> in the Payment Choice section on this bundle card — nothing is pre-selected.</p>";}var bp=document.getElementById("bdPayChoice");if(bp)bp.scrollIntoView({behavior:"smooth",block:"center"});return;}
-if(typeof pcPlan==="function"&&pcPlan("bd")==="monthly"&&typeof pcTerm==="function"&&!pcTerm("bd")){toast("Please choose how you want to pay — pick 6 or 12 months");var be2=document.getElementById("bdPayErr");if(be2){be2.className="result show stop";be2.innerHTML="<h3>Please choose how you want to pay</h3><p>For the Monthly Payment Plan, tap <b>6 months</b> or <b>12 months</b> in the Payment Choice section above.</p>";}var bp2=document.getElementById("bdPayChoice");if(bp2)bp2.scrollIntoView({behavior:"smooth",block:"center"});return;}
+if(typeof pcPlan==="function"&&!pcPlan("bd")){toast("Please choose how you want to pay");var be=document.getElementById("bdPayErr");if(be){be.className="result show stop";be.innerHTML="<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b> or <b>Pay in 3</b> in the Payment Choice section on this bundle card — nothing is pre-selected.</p>";}var bp=document.getElementById("bdPayChoice");if(bp)bp.scrollIntoView({behavior:"smooth",block:"center"});return;}
 var be3=document.getElementById("bdPayErr");if(be3){be3.className="result";be3.innerHTML="";}
 var payLbl=(typeof payLabelFor==="function")?payLabelFor("bd",prices[i]):"";
 cart.push({name:"Green Card Bundle — "+TIER_NAMES[i],price:prices[i],save:one[i]-prices[i],kind:"bundle",form:"BUNDLE",tier:i,payPlan:(typeof pcPlan==="function"?pcPlan("bd"):""),payLabel:payLbl});renderCart();toast("Bundle added — "+TIER_NAMES[i]+" "+money(prices[i])+", you save "+money(one[i]-prices[i])+(payLbl?". Payment choice: "+payLbl:"")+".");return;}
@@ -5273,7 +5262,7 @@ function renderCart(){document.getElementById("cartCount").textContent=cart.leng
 var box=document.getElementById("cartItems");if(!cart.length){box.innerHTML='<p class="small">Your cart is empty.</p>';document.getElementById("cartTotals").innerHTML="";return;}
 box.innerHTML=cart.map(function(it,i){return '<div class="cartitem"><b>'+esc(it.name)+'</b>'+(it.payLabel?'<br><b>Payment choice:</b> '+esc(it.payLabel):'')+'<br>'+(it.quoted?"Quoted individually":money(it.price)+(it.save?" · Pay in 3: "+pay3(it.price):" · Pay in 3: "+pay3(it.price)))+(it.save?'<br><span style="color:var(--green)"><b>You save '+money(it.save)+' on the bundle</b></span>':"")+'<br><button type="button" class="btn btn-ghost" data-remove="'+i+'" style="min-height:36px;padding:4px 10px">Remove</button></div>';}).join("");
 var total=cart.reduce(function(s,it){return s+(it.price||0);},0);var save=cart.reduce(function(s,it){return s+(it.save||0);},0);
-document.getElementById("cartTotals").innerHTML='<p><b>Our fees total: '+money(total)+'</b>'+(save?'<br><span style="color:var(--green)"><b>Bundle savings: '+money(save)+'</b></span>':"")+'<br><span class="small">Pay in 3 on the total: '+pay3(total)+' — first payment to start, remaining before we file.'+(typeof pcMoText==="function"?' Monthly Payment Plan: '+pcMoText(total,6)+' or '+pcMoText(total,12)+' — first payment today, rest auto-charged monthly by Stripe.':'')+(total>0&&total<99?' <b>Orders under $99 are Pay in Full only.</b>':'')+' USCIS government fees are separate, paid to USCIS, and are not in this total.</span></p>';
+document.getElementById("cartTotals").innerHTML='<p><b>Our fees total: '+money(total)+'</b>'+(save?'<br><span style="color:var(--green)"><b>Bundle savings: '+money(save)+'</b></span>':"")+'<br><span class="small">Pay in 3 on the total: '+pay3(total)+' — first payment to start, remaining before we file.'+(total>0&&total<99?' <b>Orders under $99 are Pay in Full only.</b>':'')+' USCIS government fees are separate, paid to USCIS, and are not in this total.</span></p>';
 box.querySelectorAll("[data-remove]").forEach(function(b){b.onclick=function(){cart.splice(parseInt(b.getAttribute("data-remove"),10),1);renderCart();};});}
 function openCompare(code){var f=FORMS.filter(function(x){return x.code===code;})[0];document.getElementById("cmpTitle").textContent="Compare options — "+code;document.getElementById("cmpDiy").textContent=(f&&f.diy?money(f.diy):"$25")+" per form · Review $99 · Review + Human Review $199";document.getElementById("cmpPrepDesc").textContent=f&&f.code==="I-730"?"We type it from your exact answers for one flat fee — this form has no Basic / Standard / Premium tiers and no price range. We tell you every document needed, gather and check them with you, and submit them for you. No legal advice.":"We type it from your exact answers at the tier you pick; Standard and Premium add document gathering, checks, and submission help. No legal advice.";document.getElementById("cmpPrep").textContent=f&&f.code==="I-730"?"$299.00 flat (USCIS fee $0)":(f&&f.tiers?money(f.tiers[0])+" / "+money(f.tiers[1])+" / "+money(f.tiers[2])+" (Basic / Standard / Premium)":"Quoted individually");document.getElementById("compareModal").classList.add("open");}
 document.getElementById("cmpClose").onclick=function(){document.getElementById("compareModal").classList.remove("open");};
@@ -7384,8 +7373,7 @@ if(view){view.addEventListener("change",compute);var tp=$("sfTransPages");if(tp)
 var co=$("sfCheckoutBtn");
 if(co)co.addEventListener("click",function(){
  var r=compute();var box=$("sfReqResult");if(!box)return;
- if(typeof pcPlan==="function"&&!pcPlan("sf")){box.className="result show stop";box.innerHTML="<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b>, <b>Pay in 3</b>, or <b>Monthly Payment Plan</b> in the Payment Choice section above — nothing is pre-selected.</p>";var pe=document.getElementById("sfPayChoice");if(pe)pe.scrollIntoView({behavior:"smooth",block:"center"});return;}
- if(typeof pcPlan==="function"&&pcPlan("sf")==="monthly"&&typeof pcTerm==="function"&&!pcTerm("sf")){box.className="result show stop";box.innerHTML="<h3>Please choose how you want to pay</h3><p>For the Monthly Payment Plan, tap <b>6 months</b> or <b>12 months</b> in the Payment Choice section above.</p>";return;}
+ if(typeof pcPlan==="function"&&!pcPlan("sf")){box.className="result show stop";box.innerHTML="<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b> or <b>Pay in 3</b> in the Payment Choice section above — nothing is pre-selected.</p>";var pe=document.getElementById("sfPayChoice");if(pe)pe.scrollIntoView({behavior:"smooth",block:"center"});return;}
  var attyNote=r.complex?"<div class='warn' style='margin-top:10px'><b>⚖ Attorney option — a Complex RFE / NOID is in your request.</b> It involves legal analysis and legal help is strongly recommended — but <b>nothing is locked</b>: your preparer can organize the clerical packet, and you can bring in a licensed attorney or DOJ-accredited nonprofit to do the legal work. An attorney can protect you and the preparer. <a href='#directory' data-go='directory'>Find a Licensed Attorney</a> · <a href='#help' data-go='help'>Find a DOJ Nonprofit</a> — and do not wait: RFE deadlines do not move.</div>":"";
  if(r.svcT<=0){box.className="result show stop";box.innerHTML="<h3>Choose at least one form first</h3><p>Tick a form (or a bundle tier) in Step 1 so your request has something in it.</p>";return;}
  var lines=r.svc.map(function(l){return l[0]+": "+money(l[1]);}).join("\n");
@@ -7480,8 +7468,7 @@ var co=$("sfCheckoutBtn");
 if(co)co.addEventListener("click",function(){
  var complex=document.querySelector(".sf-rfe[value='complex']");
  if(complex&&complex.checked)return;
- if(typeof pcPlan==="function"&&!pcPlan("sf")){var rr=$("sfReqResult");if(rr){rr.className="result show stop";rr.innerHTML="<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b>, <b>Pay in 3</b>, or <b>Monthly Payment Plan</b> in the Payment Choice section above — nothing is pre-selected.</p>";}var pe2=document.getElementById("sfPayChoice");if(pe2)pe2.scrollIntoView({behavior:"smooth",block:"center"});return;}
- if(typeof pcPlan==="function"&&pcPlan("sf")==="monthly"&&typeof pcTerm==="function"&&!pcTerm("sf")){var rr2=$("sfReqResult");if(rr2){rr2.className="result show stop";rr2.innerHTML="<h3>Please choose how you want to pay</h3><p>For the Monthly Payment Plan, tap <b>6 months</b> or <b>12 months</b> in the Payment Choice section above.</p>";}return;}
+ if(typeof pcPlan==="function"&&!pcPlan("sf")){var rr=$("sfReqResult");if(rr){rr.className="result show stop";rr.innerHTML="<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b> or <b>Pay in 3</b> in the Payment Choice section above — nothing is pre-selected.</p>";}var pe2=document.getElementById("sfPayChoice");if(pe2)pe2.scrollIntoView({behavior:"smooth",block:"center"});return;}
  var svcT=$("sfSvcTotal")?$("sfSvcTotal").textContent:"";
  if(!svcT||svcT==="$0")return;
  /* Owner platform (Dec 4, 2026): checkout completes on the platform
@@ -7507,7 +7494,6 @@ if(co)co.addEventListener("click",function(){
  var sfP=pcPlan("sf");
  var sfPlanParam="full_upfront";
  if(sfP==="pay3")sfPlanParam="installments_3";
- else if(sfP==="monthly"){var sfTerm=(typeof pcTerm==="function")?pcTerm("sf"):null;sfPlanParam=(sfTerm===12)?"monthly_12":"monthly_6";}
  sfParts.push("plan="+encodeURIComponent(sfPlanParam));
  var sfHasExtras=(document.querySelector("input.sf-rec:checked")&&document.querySelector("input.sf-rec:checked").value!=="none")||($("sfAddTrans")&&$("sfAddTrans").checked)||($("sfAddNotary")&&$("sfAddNotary").checked)||($("sfAddPhotos")&&$("sfAddPhotos").checked);
  window.open("https://immigration.niptei.com/app/buy?"+sfParts.join("&"),"_blank","noopener");
@@ -7602,21 +7588,14 @@ document.addEventListener("click",function(e){var a=e.target.closest?e.target.cl
 function pcMoney(n){var r=Math.round(n*100)/100;return "$"+r.toLocaleString("en-US",{minimumFractionDigits:(r%1!==0)?2:0,maximumFractionDigits:2});}
 function pcSplit(t){var a=Math.round(t*100/3)/100;var c=Math.round((t-2*a)*100)/100;return[a,a,c];}
 function pcSplitText(t){if(t===999)return "$333.00 × 3";if(t===1799)return "$599.67 × 3";if(t===2799)return "$933.00 × 3";var s=pcSplit(t);if(s[0]===s[2])return pcMoney(s[0])+" × 3";return pcMoney(s[0])+" / "+pcMoney(s[1])+" / "+pcMoney(s[2]);}
-var PC_MO={999:{6:166.50,12:83.25},1799:{6:299.83,12:149.92},2799:{6:466.50,12:233.25}};
-function pcMo(t,m){if(PC_MO[t]&&PC_MO[t][m])return PC_MO[t][m];return Math.round(t/m*100)/100;}
-function pcMoText(t,m){var a=pcMo(t,m);var last=Math.round((t-a*(m-1))*100)/100;if(Math.abs(last-a)<0.005)return pcMoney(a)+"/mo × "+m;return pcMoney(a)+"/mo × "+m+" (final payment "+pcMoney(last)+" — rounding, total stays "+pcMoney(t)+")";}
 function pcPlan(p){var sel=document.querySelector("input[name='"+p+"PayChoice']:checked");return sel?sel.value:"";}
-function pcMonths(p){var t=document.querySelector("input[name='"+p+"MoTerm']:checked");return t?parseInt(t.value,10):6;}
 function pcDate(d){return d.toLocaleDateString("en-US",{year:"numeric",month:"long",day:"numeric"});}
 function pcDates(){var t=new Date(),d1=new Date(t.getTime()+30*86400000),d2=new Date(t.getTime()+60*86400000);return[pcDate(t),pcDate(d1),pcDate(d2)];}
 function pcContractHTML(p,total,plan,months){
  var s=pcSplit(total),dt=pcDates(),miss=Math.round(total*50)/100,newT=Math.round((total+miss)*100)/100;
- var monthly=(plan==="monthly"),n=monthly?(months||6):3,mo=monthly?pcMo(total,n):0,moLast=monthly?Math.round((total-mo*(n-1))*100)/100:0;
- var sched;
- if(monthly){sched="<li><b>You pay monthly, no extra fee — scheduled monthly payments via Stripe:</b> <b>"+n+" monthly payments of "+pcMoney(mo)+"</b>"+(Math.abs(moLast-mo)>=0.005?" (final payment "+pcMoney(moLast)+" — a one-cent rounding adjustment, so your total stays exactly "+pcMoney(total)+")":"")+". Payment 1 is due <b>"+dt[0]+"</b> (today, when you sign); the rest are <b>auto-charged monthly by Stripe</b> on the same day each month. Your total stays <b>"+pcMoney(total)+"</b>.</li>";}
- else{sched="<li><b>You pay in 3 installments, no extra fee:</b> Payment 1 — <b>"+pcMoney(s[0])+"</b>, due <b>"+dt[0]+"</b> (today, when you sign). Payment 2 — <b>"+pcMoney(s[1])+"</b>, due <b>"+dt[1]+"</b>. Payment 3 — <b>"+pcMoney(s[2])+"</b>, due <b>"+dt[2]+"</b>"+(Math.abs(s[2]-s[0])>=0.005?" (the final payment is adjusted by one cent for rounding, so your total stays exactly "+pcMoney(total)+")":"")+".</li>";}
+ var sched="<li><b>You pay in 3 installments, no extra fee:</b> Payment 1 — <b>"+pcMoney(s[0])+"</b>, due <b>"+dt[0]+"</b> (today, when you sign). Payment 2 — <b>"+pcMoney(s[1])+"</b>, due <b>"+dt[1]+"</b>. Payment 3 — <b>"+pcMoney(s[2])+"</b>, due <b>"+dt[2]+"</b>"+(Math.abs(s[2]-s[0])>=0.005?" (the final payment is adjusted by one cent for rounding, so your total stays exactly "+pcMoney(total)+")":"")+".</li>";
  return "<div class='card' style='background:var(--card);margin:0'>"
- +"<h3 style='font-size:1.05rem;margin-top:0'>"+(monthly?"Installment Contract — Monthly Payment Plan":"Installment Contract — Pay in 3")+"</h3>"
+ +"<h3 style='font-size:1.05rem;margin-top:0'>"+"Installment Contract — Pay in 3"+"</h3>"
  +"<div class='warn' style='margin:0 0 10px'><b>This is the live contract, reviewed by a licensed attorney.</b> On this static page it is shown for your review only — nothing is signed, saved, or charged here.</div>"
  +"<p class='small'>Between <b>you, the client</b> (your typed name below is your signature) and <b>the professional named on this storefront</b> (the document preparer or attorney you are hiring — on this example page, NIPTEI — Document Preparation).</p>"
  +"<ol style='margin-left:18px;padding:0'>"
@@ -7637,28 +7616,23 @@ function pcContractHTML(p,total,plan,months){
 }
 function pcWire(p,getTotal){
  function refresh(){
-  var total=getTotal(),full=document.getElementById(p+"FullAmt"),p3=document.getElementById(p+"P3Amt"),m6=document.getElementById(p+"Mo6Amt"),m12=document.getElementById(p+"Mo12Amt"),u99=document.getElementById(p+"Under99");
+  var total=getTotal(),full=document.getElementById(p+"FullAmt"),p3=document.getElementById(p+"P3Amt"),u99=document.getElementById(p+"Under99");
   var under=total>0&&total<99;
   if(full)full.textContent=total>0?pcMoney(total):(p==="bd"?"tap Basic, Standard, or Premium above first":"$0");
   if(p3){if(total>0)p3.textContent=pcSplitText(total);else if(p!=="bd")p3.textContent=(p==="sf"?"tick a form above to see the split":"add a form to see the split");}
-  if(m6&&total>0)m6.textContent=pcMoText(total,6);
-  if(m12&&total>0)m12.textContent=pcMoText(total,12);
-  document.querySelectorAll("input[name='"+p+"PayChoice']").forEach(function(r){if(r.value==="pay3"||r.value==="monthly"){r.disabled=under;var lr=r.closest?r.closest(".lockrow"):null;if(lr)lr.style.opacity=under?".55":"";if(under&&r.checked)r.checked=false;}});
+  document.querySelectorAll("input[name='"+p+"PayChoice']").forEach(function(r){if(r.value==="pay3"){r.disabled=under;var lr=r.closest?r.closest(".lockrow"):null;if(lr)lr.style.opacity=under?".55":"";if(under&&r.checked)r.checked=false;}});
   if(u99)u99.style.display=under?"block":"none";
   var plan=pcPlan(p),box=document.getElementById(p+"Contract");
-  var term=(typeof pcTerm==="function")?pcTerm(p):null;
-  if(box&&plan==="monthly"&&total>=99&&!term){box.innerHTML="<div class='card' style='background:var(--card);margin:0'><p style='margin:0'><b>Please choose how you want to pay</b> — tap <b>6 months</b> or <b>12 months</b> above to see your Monthly Payment Plan amounts and your Installment Contract. Nothing is pre-selected.</p></div>";box.style.display="block";}
-  else if(box&&(plan==="pay3"||plan==="monthly")&&total>=99){var mm=plan==="monthly"?(term||6):6;box.innerHTML=pcContractHTML(p,total,plan,mm);box.style.display="block";wireContract(p,total,plan,mm);}
+  if(box&&plan==="pay3"&&total>=99){box.innerHTML=pcContractHTML(p,total,plan,3);box.style.display="block";wireContract(p,total,plan,3);}
   else if(box){box.style.display="none";box.innerHTML="";}
  }
  document.querySelectorAll("input[name='"+p+"PayChoice']").forEach(function(r){r.addEventListener("change",refresh);});
- document.querySelectorAll("input[name='"+p+"MoTerm']").forEach(function(r){r.addEventListener("change",refresh);});
  return refresh;
 }
 function wireContract(p,total,plan,months){
- plan=plan||"pay3";months=months||6;
+ plan=plan||"pay3";
  var dl=document.getElementById(p+"Dl"),ag=document.getElementById(p+"Agree"),nm=document.getElementById(p+"SignName");
- var planName=plan==="monthly"?("Monthly Payment Plan — "+months+" months, via Stripe"):"Pay in 3";
+ var planName="Pay in 3";
  function check(){
   var r=document.getElementById(p+"SignResult");if(!r)return;
   if(ag&&ag.checked&&nm&&nm.value.trim()){
@@ -7670,9 +7644,8 @@ function wireContract(p,total,plan,months){
  if(dl)dl.addEventListener("click",function(){
   var s=pcSplit(total),dt=pcDates(),miss=Math.round(total*50)/100;
   var schedLine;
-  if(plan==="monthly"){var mo=pcMo(total,months),moLast=Math.round((total-mo*(months-1))*100)/100;schedLine="2. Monthly Payment Plan, no extra fee: "+months+" monthly payments of "+pcMoney(mo)+(Math.abs(moLast-mo)>=0.005?" (final payment "+pcMoney(moLast)+" — rounding adjustment, total stays exactly "+pcMoney(total)+")":"")+". First payment due "+dt[0]+"; the rest are auto-charged monthly by Stripe.\n";}
-  else{schedLine="2. Three installments, no extra fee: "+pcMoney(s[0])+" due "+dt[0]+"; "+pcMoney(s[1])+" due "+dt[1]+"; "+pcMoney(s[2])+" due "+dt[2]+".\n";}
-  var txt="INSTALLMENT CONTRACT — "+(plan==="monthly"?"MONTHLY PAYMENT PLAN":"PAY IN 3")+"\n"
+  schedLine="2. Three installments, no extra fee: "+pcMoney(s[0])+" due "+dt[0]+"; "+pcMoney(s[1])+" due "+dt[1]+"; "+pcMoney(s[2])+" due "+dt[2]+".\n";
+  var txt="INSTALLMENT CONTRACT — PAY IN 3\n"
   +"This is the live contract, reviewed by a licensed attorney.\n\n"
   +"Client (signature): "+(nm&&nm.value.trim()?nm.value.trim():"______________________")+"\n"
   +"Professional: the professional named on the storefront (example: NIPTEI — Document Preparation)\n\n"
@@ -7684,7 +7657,7 @@ function wireContract(p,total,plan,months){
   +"6. MISSED-PAYMENT RULE: If you miss a payment, 50% is added to the total amount. On this total of "+pcMoney(total)+", a missed payment adds "+pcMoney(miss)+", making the total "+pcMoney(Math.round((total+miss)*100)/100)+". Rule for any total: missed payment = total x 50% added.\n"
   +"7. No outcome is promised or guaranteed. A document preparer is not an attorney and gives no legal advice.\n\n"
   +"Signed (typed name): "+(nm&&nm.value.trim()?nm.value.trim():"______________________")+"   Date: "+dt[0]+"\n";
-  var blob=new Blob([txt],{type:"text/plain"});var u=URL.createObjectURL(blob);var a=document.createElement("a");a.href=u;a.download=plan==="monthly"?"installment-contract-monthly-plan.txt":"installment-contract-pay-in-3.txt";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u);},2000);
+  var blob=new Blob([txt],{type:"text/plain"});var u=URL.createObjectURL(blob);var a=document.createElement("a");a.href=u;a.download="installment-contract-pay-in-3.txt";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u);},2000);
  });
 }
 /* Storefront wiring */
@@ -7704,10 +7677,10 @@ function wireInvoice(p,getDesc){
   var v=em.value.trim();
   if(!v||v.indexOf("@")<1||v.indexOf(".")<0){r.className="result show stop";r.innerHTML="<h3>Please enter a valid email</h3><p>We need the email the Stripe invoice should be sent to.</p>";return;}
   var d="";try{d=getDesc?getDesc():"";}catch(e){}
-  r.className="result show ok";r.innerHTML="<h3>✓ Invoice will be sent to "+esc(v)+"</h3><p>"+(d?esc(d)+". ":"")+"A Stripe invoice for the plan you chose (Pay in Full = one invoice for the full amount; Pay in 3 / Monthly = an invoice schedule). <b>On this static page this is a working in-page demo:</b> your invoice request is saved with your order in this tab — no invoice was actually emailed here; real Stripe invoices are sent from production.</p>";
+  r.className="result show ok";r.innerHTML="<h3>✓ Invoice will be sent to "+esc(v)+"</h3><p>"+(d?esc(d)+". ":"")+"A Stripe invoice for the plan you chose (Pay in Full = one invoice for the full amount; Pay in 3 = an invoice schedule). <b>On this static page this is a working in-page demo:</b> your invoice request is saved with your order in this tab — no invoice was actually emailed here; real Stripe invoices are sent from production.</p>";
  });
 }
-function planDesc(p){var v=pcPlan(p);if(v==="monthly"){var t=(typeof pcTerm==="function")?pcTerm(p):null;return t?("Monthly Payment Plan ("+t+" months)"):"Monthly Payment Plan (6 or 12 months — not picked yet)";}return v==="full"?"Pay in Full":v==="pay3"?"Pay in 3":"no payment plan picked yet";}
+function planDesc(p){var v=pcPlan(p);return v==="full"?"Pay in Full":v==="pay3"?"Pay in 3":"no payment plan picked yet";}
 wireInvoice("ct",function(){return "Cart order — Our Service Fee "+pcMoney(ctTotal())+" · "+planDesc("ct");});
 wireInvoice("sf",function(){var el=document.getElementById("sfSvcTotal");var t=el?parseFloat(String(el.textContent).replace(/[^0-9.]/g,""))||0:0;return "Storefront order — Our Service Fee "+pcMoney(t)+" · "+planDesc("sf");});
 /* Bundle card wiring — the bundle card re-renders when a tier is tapped, so re-wire after each render */
@@ -7717,7 +7690,7 @@ function initBundlePay(){if(!document.getElementById("bdPayChoice"))return;bdRef
 initBundlePay();
 /* Client Portal invoice requests */
 (function(){
- function planLabel(v){return v==="full"?"Pay in Full":v==="pay3"?"Pay in 3":v==="monthly6"?"Monthly Payment Plan — 6 months":"Monthly Payment Plan — 12 months";}
+ function planLabel(v){return v==="full"?"Pay in Full":v==="pay3"?"Pay in 3":"no payment plan picked yet";}
  function tierAmt(v){return {basic:999,standard:1799,premium:2799}[v]||0;}
  function tierLabel(v){return {basic:"Basic — $999",standard:"Standard — $1,799",premium:"Premium — $2,799"}[v]||v;}
  function wireSimple(pre){
@@ -7727,7 +7700,7 @@ initBundlePay();
    var tv=document.getElementById(pre+"InvTier").value,pv=document.getElementById(pre+"InvPlan").value,v=em.value.trim();
    if(!tv||!pv){r.className="result show stop";r.innerHTML="<h3>Choose a tier and a payment plan first</h3><p>Use the “Choose…” boxes above and pick your bundle tier and how you want to pay — nothing is pre-selected.</p>";return;}
    if(!v||v.indexOf("@")<1||v.indexOf(".")<0){r.className="result show stop";r.innerHTML="<h3>Please enter a valid email</h3><p>We need the email the Stripe invoice should be sent to.</p>";return;}
-   r.className="result show ok";r.innerHTML="<h3>✓ Invoice will be sent to "+esc(v)+"</h3><p>Green Card Bundle — "+tierLabel(tv)+" ("+pcMoney(tierAmt(tv))+") · "+planLabel(pv)+". Pay in Full = one invoice for the full amount; Pay in 3 / Monthly = an invoice schedule. <b>On this static page this is a working in-page demo:</b> the invoice request is saved in this tab — no invoice was actually emailed here; real Stripe invoices are sent from production.</p>";
+   r.className="result show ok";r.innerHTML="<h3>✓ Invoice will be sent to "+esc(v)+"</h3><p>Green Card Bundle — "+tierLabel(tv)+" ("+pcMoney(tierAmt(tv))+") · "+planLabel(pv)+". Pay in Full = one invoice for the full amount; Pay in 3 = an invoice schedule. <b>On this static page this is a working in-page demo:</b> the invoice request is saved in this tab — no invoice was actually emailed here; real Stripe invoices are sent from production.</p>";
   });
  }
  wireSimple("pi");wireSimple("oi");
@@ -7737,7 +7710,7 @@ initBundlePay();
    if(!tv||!pv){var el0=document.getElementById("admInvAmt");if(el0)el0.textContent="Choose… — pick a bundle tier and a payment plan above.";return;}
    if(pv==="full")txt=pcMoney(amt)+" — one invoice, Pay in Full";
    else if(pv==="pay3")txt=pcSplitText(amt)+" — Pay in 3, total stays "+pcMoney(amt);
-   else{var m=pv==="monthly6"?6:12;txt=pcMoText(amt,m)+" — Monthly Payment Plan, total stays "+pcMoney(amt);}
+   else txt="Choose… — pick a bundle tier and a payment plan above.";
    var el=document.getElementById("admInvAmt");if(el)el.textContent=txt;};
   document.getElementById("admInvTier").addEventListener("change",upd);
   document.getElementById("admInvPlan").addEventListener("change",upd);
@@ -7755,31 +7728,28 @@ initBundlePay();
 </script>
 <script>
 /* ===== Payment Choice enforcement — helpers + cart checkout (nothing pre-selected, choice saved with the order) ===== */
-function pcTerm(p){var t=document.querySelector("input[name='"+p+"MoTerm']:checked");return t?parseInt(t.value,10):null;}
 function payLabelFor(p,total){
  var plan=(typeof pcPlan==="function")?pcPlan(p):"";if(!plan)return "";
  if(plan==="full")return "Pay in Full — "+pcMoney(total)+" now";
  if(plan==="pay3")return "Pay in 3 — "+pcSplitText(total)+" (total "+pcMoney(total)+", no extra fee)";
- var t=pcTerm(p);if(!t)return "Monthly Payment Plan — pick 6 or 12 months";
- return "Monthly Payment Plan — "+pcMoText(total,t)+" via Stripe (total "+pcMoney(total)+")";
+ return "";
 }
-function showPayErr(id,termOnly){
+function showPayErr(id){
  var e=document.getElementById(id);if(!e)return;
  e.className="result show stop";
- e.innerHTML=termOnly?"<h3>Please choose how you want to pay</h3><p>For the Monthly Payment Plan, tap <b>6 months</b> or <b>12 months</b> — nothing is pre-selected.</p>":"<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b>, <b>Pay in 3</b>, or <b>Monthly Payment Plan</b> — nothing is pre-selected.</p>";
+ e.innerHTML="<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b> or <b>Pay in 3</b> — nothing is pre-selected.</p>";
  e.scrollIntoView({behavior:"smooth",block:"center"});
 }
 function payGuard(p,errId){
  var plan=(typeof pcPlan==="function")?pcPlan(p):"";
- if(!plan){showPayErr(errId,false);if(typeof toast==="function")toast("Please choose how you want to pay");return false;}
- if(plan==="monthly"&&!pcTerm(p)){showPayErr(errId,true);if(typeof toast==="function")toast("Please choose how you want to pay — pick 6 or 12 months");return false;}
+ if(!plan){showPayErr(errId);if(typeof toast==="function")toast("Please choose how you want to pay");return false;}
  var e=document.getElementById(errId);if(e){e.className="result";e.innerHTML="";}
  return true;
 }
 document.addEventListener("change",function(ev){
  var n=ev.target&&ev.target.name?ev.target.name:"";
- var map={bdPayChoice:"bdPayErr",bdMoTerm:"bdPayErr",ctPayChoice:"ctPayErr",ctMoTerm:"ctPayErr"};
- if(map[n]){var e=document.getElementById(map[n]);if(e&&(typeof pcPlan==="function")&&pcPlan(n.slice(0,2))&&(n.indexOf("MoTerm")<0||pcTerm(n.slice(0,2)))){e.className="result";e.innerHTML="";}}
+ var map={bdPayChoice:"bdPayErr",ctPayChoice:"ctPayErr"};
+ if(map[n]){var e=document.getElementById(map[n]);if(e&&(typeof pcPlan==="function")&&pcPlan(n.slice(0,2))){e.className="result";e.innerHTML="";}}
 });
 (function(){
  var btn=document.getElementById("ctCheckoutBtn");if(!btn)return;
@@ -7803,7 +7773,6 @@ document.addEventListener("change",function(ev){
   if(speed==="sameday"||speed==="weekend"){if(r){r.className="result show stop";r.innerHTML="<h3>That speed is priced by your professional</h3><p>Same-Day Review and Weekend Completion have no locked online price — text (772) 971-6129 and your preparer will price it for you. Pick Standard, Rush, or 24-Hour Express to buy online.</p>";}return;}
   var planParam="full_upfront";
   if(plan==="pay3")planParam="installments_3";
-  else if(plan==="monthly"){var term=(typeof pcTerm==="function")?pcTerm("ct"):null;planParam=(term===12)?"monthly_12":"monthly_6";}
   var parts=cart.map(function(it){
    var kind=it.kind||"form",form=it.form||"",tier=it.tier;
    var tierName=(tier===0||tier===1||tier===2)?["basic","standard","premium"][tier]:"";
@@ -8779,7 +8748,7 @@ upd();
         <div id="poPlanWrap">
           <label data-po="po.planQ">How do you want to pay?</label>
           <div class="po-choice" id="poPlans"></div>
-          <p class="po-note" id="poTpsPlanNote" hidden data-po="po.tpsPlanNote">Pay in 3 and Monthly apply to one service at a time &mdash; your TPS order has two forms, so it is Pay in Full. Ask your preparer about splitting it.</p>
+          <p class="po-note" id="poTpsPlanNote" hidden data-po="po.tpsPlanNote">Pay in 3 applies to one service at a time &mdash; your TPS order has two forms, so it is Pay in Full. Ask your preparer about splitting it.</p>
         </div>
         <div>
           <label data-po="po.extraQ">Anything else you need filed?</label>
@@ -8917,9 +8886,7 @@ var I18N={
 "po.planQ":{es:"\u00bfC\u00f3mo quiere pagar?",ht:"Ki jan ou vle peye?"},
 "po.planFull":{es:"Pagar todo",ht:"Peye tout"},
 "po.plan3":{es:"Pagar en 3 (sin cargo extra)",ht:"Peye an 3 fwa (san fr\u00e8 anplis)"},
-"po.plan6":{es:"Mensual \u2014 6 meses",ht:"Chak mwa \u2014 6 mwa"},
-"po.plan12":{es:"Mensual \u2014 12 meses",ht:"Chak mwa \u2014 12 mwa"},
-"po.tpsPlanNote":{es:"Pagar en 3 y Mensual aplican a un servicio a la vez \u2014 su pedido de TPS tiene dos formularios, as\u00ed que es Pago Total. Pregunte a su preparador sobre dividirlo.",ht:"Peye an 3 fwa ak Chak mwa aplike pou yon s\u00e8l s\u00e8vis alafwa \u2014 l\u00f2d TPS ou a gen de f\u00f2m, donk se Peye tout. Mande preparat\u00e8 ou sou fason pou separe l."},
+"po.tpsPlanNote":{es:"Pagar en 3 aplica a un servicio a la vez \u2014 su pedido de TPS tiene dos formularios, as\u00ed que es Pago Total. Pregunte a su preparador sobre dividirlo.",ht:"Peye an 3 fwa aplike pou yon s\u00e8l s\u00e8vis alafwa \u2014 l\u00f2d TPS ou a gen de f\u00f2m, donk se Peye tout. Mande preparat\u00e8 ou sou fason pou separe l."},
 "po.extraQ":{es:"\u00bfAlgo m\u00e1s que necesite presentar?",ht:"Gen l\u00f2t bagay ou bezwen depoze?"},
 "po.extraNote":{es:"Lo agregaremos a su cuenta despu\u00e9s \u2014 usted pagar\u00e1 solo su precio fijo entonces.",ht:"N ap ajoute l nan kont ou apre \u2014 w ap peye s\u00e8lman pri fiks li l\u00e8 sa a."},
 "po.disclosure":{es:"No somos abogados y no damos asesoramiento legal. No se garantiza ninguna aprobaci\u00f3n. No estamos afiliados con USCIS.",ht:"Nou pa avoka epi nou pa bay kons\u00e8y legal. Okenn apwobasyon pa garanti. Nou pa afilye ak USCIS."},
@@ -9005,9 +8972,7 @@ var EN={
 "po.planQ":"How do you want to pay?",
 "po.planFull":"Pay in Full",
 "po.plan3":"Pay in 3 (no extra charge)",
-"po.plan6":"Monthly \u2014 6 months",
-"po.plan12":"Monthly \u2014 12 months",
-"po.tpsPlanNote":"Pay in 3 and Monthly apply to one service at a time \u2014 your TPS order has two forms, so it is Pay in Full. Ask your preparer about splitting it.",
+"po.tpsPlanNote":"Pay in 3 applies to one service at a time \u2014 your TPS order has two forms, so it is Pay in Full. Ask your preparer about splitting it.",
 "po.extraQ":"Anything else you need filed?",
 "po.extraNote":"We will add this to your account after \u2014 you will pay only its locked price then.",
 "po.disclosure":"We are not attorneys and do not give legal advice. No approval is guaranteed. We are not affiliated with USCIS.",
@@ -9147,24 +9112,14 @@ function renderItems(){
 function renderPlans(){
  var box=document.getElementById("poPlans");if(!box)return;
  var single=goal!==null&&(goal!=="tps");
- /* Monthly is bundle-only AND Standard speed only: the locked monthly
-    Prices are the bundle tier split over 6/12 payments and do not
-    include the Rush/Express fee, and no monthly Price exists for a
-    single form — the server refuses both (400), so do not offer them. */
- var _items=currentItems();
- var monthlyOk=_items.length===1&&_items[0].key==="family-adjustment-bundle"&&speed==="standard";
- if((plan==="monthly_6"||plan==="monthly_12")&&!monthlyOk)plan=null;
- var plans=[{id:"full_upfront",label:t("po.planFull")},{id:"installments_3",label:t("po.plan3")},{id:"monthly_6",label:t("po.plan6")},{id:"monthly_12",label:t("po.plan12")}];
+ var plans=[{id:"full_upfront",label:t("po.planFull")},{id:"installments_3",label:t("po.plan3")}];
  var total=serviceTotal();
  var h="";
  plans.forEach(function(p){
   if(!single&&p.id!=="full_upfront")return;
-  if((p.id==="monthly_6"||p.id==="monthly_12")&&!monthlyOk)return;
   var amt="";
   if(total!=null){
    if(p.id==="installments_3")amt=" \u2014 3 \u00d7 "+money(total/3);
-   else if(p.id==="monthly_6")amt=" \u2014 6 \u00d7 "+money(total/6);
-   else if(p.id==="monthly_12")amt=" \u2014 12 \u00d7 "+money(total/12);
    else amt=" \u2014 "+money(total);
   }
   h+='<button type="button" data-plan="'+p.id+'" class="'+(plan===p.id?"sel":"")+'"><span>'+p.label+'</span><small>'+t("po.planAmt")+amt+'</small></button>';
