@@ -170,9 +170,50 @@ export default function AppointmentsRenewals({
   const [timezone, setTimezone] = useState("America/New_York");
   const [proposedFor, setProposedFor] = useState<string | null>(null);
   const [proposedTime, setProposedTime] = useState("");
+  const [proposedStartsAt, setProposedStartsAt] = useState("");
+  const [acceptFor, setAcceptFor] = useState<string | null>(null);
+  const [acceptStartsAt, setAcceptStartsAt] = useState("");
   const [result, setResult] = useState<string | null>(null);
 
-  const decide = async (id: string, decision: BookingDecision, proposed?: string) => {
+  // Calendar result copy (Dec 4, 2026, part E): the PATCH response
+  // says what actually happened — a real event, no event because
+  // the calendar is not connected, or no time picked. Never a
+  // hard-coded "no calendar event was created" line.
+  function calendarResultText(
+    calendar: {
+      created?: boolean;
+      reason?: string;
+      notRecorded?: string;
+      emailSent?: boolean;
+      htmlLink?: string | null;
+    } | null
+  ): string {
+    if (!calendar) return "No calendar event was created — confirm the time by message.";
+    if (calendar.created) {
+      const parts = ["A real calendar event was created on your connected Google Calendar."];
+      if (calendar.emailSent) parts.push("The client was emailed the booking.");
+      else if (calendar.emailSent === false) parts.push("The client email could not be sent — confirm the time by message.");
+      if (calendar.notRecorded) parts.push(calendar.notRecorded);
+      return parts.join(" ");
+    }
+    if (calendar.reason === "not_connected") {
+      return "Booking calendar NOT connected — this form collects your request instead. No booking is made and no calendar event is created; the professional confirms the time with you directly. Connect Google Calendar in Settings → Integrations to book real events.";
+    }
+    if (calendar.reason === "reconnect_needed") {
+      return "Your Google Calendar needs reconnecting (Settings → Integrations) — no calendar event was created. Confirm the time by message.";
+    }
+    if (typeof calendar.reason === "string" && calendar.reason.startsWith("invalid_time")) {
+      return "That date and time are not valid — no calendar event was created. Pick a future date and time.";
+    }
+    return "No calendar event was created — confirm the time by message.";
+  }
+
+  const decide = async (
+    id: string,
+    decision: BookingDecision,
+    proposed?: string,
+    startsAt?: string
+  ) => {
     setResult(null);
     // Optimistic local update; the PATCH below confirms it (or the
     // error replaces it). Every row here is real — the example row
@@ -185,15 +226,28 @@ export default function AppointmentsRenewals({
       )
     );
     try {
+      // PATCH is caller-authenticated (Dec 4, 2026, part E): the
+      // session Bearer token goes with the decision, exactly like
+      // the POST below. Without it the route 401s.
+      const token = await sessionToken();
+      if (!token) {
+        setResult("Sign in first — the decision could not be saved without a signed-in session.");
+        return;
+      }
       const res = await fetch(apiUrl("/api/bookings"), {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, decision, proposedTime: proposed ?? undefined }),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          id,
+          decision,
+          proposedTime: proposed ?? undefined,
+          startsAt: startsAt?.trim() ? startsAt.trim() : undefined,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       setResult(
         res.ok
-          ? `Decision saved: ${decision}. No calendar event was created — confirm the time by message.`
+          ? `Decision saved: ${decision}. ${calendarResultText((data as { calendar?: Parameters<typeof calendarResultText>[0] }).calendar ?? null)}`
           : (data.error as string) || "Decision was NOT saved. Nothing was stored."
       );
     } catch {
@@ -201,6 +255,9 @@ export default function AppointmentsRenewals({
     }
     setProposedFor(null);
     setProposedTime("");
+    setProposedStartsAt("");
+    setAcceptFor(null);
+    setAcceptStartsAt("");
   };
 
   const logRequest = async () => {
@@ -303,7 +360,7 @@ export default function AppointmentsRenewals({
                 {r.decision === "pending"
                   ? "Awaiting your decision"
                   : r.decision === "accepted"
-                    ? "Accepted — confirm the time by message (no calendar event created)"
+                    ? "Accepted — confirm the time by message (a calendar event is created only when you accept with a date and time on a connected calendar)"
                     : r.decision === "proposed"
                       ? `You proposed ${r.proposedTime ?? "another time"} — awaiting the client`
                       : "Declined"}
@@ -311,13 +368,42 @@ export default function AppointmentsRenewals({
             </p>
             {r.decision === "pending" && (
               <span className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void decide(r.id, "accepted")}
-                  className="rounded bg-green-700 px-3 py-1 text-xs font-semibold text-white"
-                >
-                  Accept
-                </button>
+                {acceptFor === r.id ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="datetime-local"
+                      value={acceptStartsAt}
+                      onChange={(e) => setAcceptStartsAt(e.target.value)}
+                      className="rounded border border-slate-300 px-2 py-1 text-xs"
+                      aria-label="Date and time for the consultation"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void decide(r.id, "accepted", undefined, acceptStartsAt || undefined)}
+                      className="rounded bg-green-700 px-3 py-1 text-xs font-semibold text-white"
+                    >
+                      {acceptStartsAt ? "Accept & add to calendar" : "Accept (no time yet)"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAcceptFor(null);
+                        setAcceptStartsAt("");
+                      }}
+                      className="rounded border border-slate-300 px-3 py-1 text-xs"
+                    >
+                      Cancel
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAcceptFor(r.id)}
+                    className="rounded bg-green-700 px-3 py-1 text-xs font-semibold text-white"
+                  >
+                    Accept
+                  </button>
+                )}
                 {proposedFor === r.id ? (
                   <span className="flex flex-wrap items-center gap-2">
                     <input
@@ -327,9 +413,16 @@ export default function AppointmentsRenewals({
                       placeholder="Proposed time, e.g. Wed 4pm"
                       className="rounded border border-slate-300 px-2 py-1 text-xs"
                     />
+                    <input
+                      type="datetime-local"
+                      value={proposedStartsAt}
+                      onChange={(e) => setProposedStartsAt(e.target.value)}
+                      className="rounded border border-slate-300 px-2 py-1 text-xs"
+                      aria-label="Date and time to propose"
+                    />
                     <button
                       type="button"
-                      onClick={() => void decide(r.id, "proposed", proposedTime.trim() || undefined)}
+                      onClick={() => void decide(r.id, "proposed", proposedTime.trim() || undefined, proposedStartsAt || undefined)}
                       disabled={!proposedTime.trim()}
                       className="rounded bg-slate-900 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
                     >
@@ -340,6 +433,7 @@ export default function AppointmentsRenewals({
                       onClick={() => {
                         setProposedFor(null);
                         setProposedTime("");
+                        setProposedStartsAt("");
                       }}
                       className="rounded border border-slate-300 px-3 py-1 text-xs"
                     >

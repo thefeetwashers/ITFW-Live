@@ -43,6 +43,7 @@ import CommunicationHubPreparer from "@/components/preparer/CommunicationHubPrep
 import DashboardEmailComposer from "@/components/comms/DashboardEmailComposer";
 import CaseStatusSync from "@/components/preparer/CaseStatusSync";
 import CaseStatusInlineChecker from "@/components/case-status/CaseStatusInlineChecker";
+import ServiceAgreementCountersign from "@/components/preparer/ServiceAgreementCountersign";
 import AttorneyHandoff from "@/components/preparer/AttorneyHandoff";
 import StudentSupervisionGuardrail from "@/components/preparer/StudentSupervisionGuardrail";
 import VisaBulletinManager from "@/components/preparer/VisaBulletinManager";
@@ -379,7 +380,23 @@ export default function PreparerDashboard() {
               >
                 Filing Companion →
               </a>
+              {" · "}
+              {/* Case workspace (Dec 4, 2026, prof-missing-pieces
+                  build, part B): the single-case workspace for the
+                  open assigned case. */}
+              <a
+                href={appPath(`/portal/case/${openCaseId}/workspace`)}
+                className="font-semibold text-blue-700 underline"
+              >
+                Case workspace →
+              </a>
             </p>
+          ) : null}
+          {/* Service agreement countersign (Dec 4, 2026, part C):
+              after the client signs, the assigned professional
+              countersigns here. Students never countersign. */}
+          {openCaseId ? (
+            <ServiceAgreementCountersign caseId={openCaseId} />
           ) : null}
           <NotificationInbox />
           {/* EXPERT FEATURES, INSIDE THE DASHBOARD (Nov 28, 2026) —

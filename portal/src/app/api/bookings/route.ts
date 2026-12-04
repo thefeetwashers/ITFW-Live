@@ -1,6 +1,14 @@
 // Booking API — /api/bookings
-// Consultation requests are COLLECTED, not auto-booked: the calendar
-// is NOT connected and no calendar event is ever created here.
+// Consultation requests are COLLECTED, not auto-booked. POST creates
+// a request only — no calendar event is ever created at request
+// time. PATCH is where a real event is created: when the
+// professional accepts / proposes WITH a concrete date and time
+// (startsAt, ISO) AND their Google Calendar is connected, a real
+// event is created on their calendar (Meet link for video) and the
+// client is emailed; when the calendar is NOT connected, no event
+// is created and the response says so honestly — the professional
+// confirms the time by message (Dec 4, 2026, prof-missing-pieces
+// build, part E). The free call is never a required step.
 // GET — the caller's OWN requests. No preparerId: the list is the
 //      signed-in professional's (Bearer token, resolveDiyCaller).
 //      A preparerId that is present must be the caller's own account
@@ -47,15 +55,29 @@
 //      licensed attorney. POST is rate-limited like /api/leads
 //      (10/minute per IP, honest 429, never a fake success).
 // PATCH — the professional answers: { id, decision: accepted |
-//      proposed | declined, proposedTime?, declinedReason? }.
-//      Accepting records the decision only — the professional confirms
-//      the time with the client by message; nothing claims a sync.
+//      proposed | declined, proposedTime?, declinedReason?,
+//      startsAt? (ISO date-time), manualVideoLink? }.
+//      Caller-authenticated (Bearer token, resolveDiyCaller) — the
+//      caller must own the request or be an admin; PATCH was
+//      unauthenticated before Dec 4, 2026. Accepting / proposing
+//      WITH a startsAt creates a real Google Calendar event when
+//      connected (Meet link for video; client emailed in their
+//      preferred language); without a startsAt, or when the calendar
+//      is not connected, the decision is recorded only and the
+//      response says so — nothing claims a booking that was not made.
+//      The event id is recorded on the row once migration 0058 runs.
+// Until Supabase env vars are set this route returns 501 and stores
+// nothing. If migration 0017 has not run, the insert fails on the
+// missing decision columns and the error says so plainly.
 // Until Supabase env vars are set this route returns 501 and stores
 // nothing. If migration 0017 has not run, the insert fails on the
 // missing decision columns and the error says so plainly.
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { resolveDiyCaller } from "@/lib/diy";
+import { createGoogleCalendarEvent } from "@/lib/googleCalendar";
+import { buildBookingConfirmedEmail, emailLang } from "@/lib/emailCopy";
+import { sendEmail } from "@/lib/email";
 import { bookingPriceCents, type ConsultationMode, type TimePreference } from "@/lib/booking";
 import { resolveVideoMeeting } from "@/lib/expertTools";
 import { FOUNDER_ACCOUNT_ID, FOUNDER_BOOKING_NOTE } from "@/lib/founder";
@@ -298,12 +320,141 @@ export async function PATCH(req: Request) {
       { status: 400 }
     );
   }
-  // Video link (migration 0033): the professional's own pasted link
-  // only. Google Meet is NOT connected, so no Meet link is ever
-  // generated here — resolveVideoMeeting() validates the paste and
-  // refuses anything that is not a valid https URL.
-  let videoLinkPatch: { video_link: string; video_link_source: "manual" } | {} = {};
-  if (typeof body.manualVideoLink === "string" && body.manualVideoLink.trim()) {
+  // Caller auth (Dec 4, 2026, part E): PATCH was UNAUTHENTICATED —
+  // anyone could decide any booking. Now the caller is resolved
+  // from their own Bearer token and must own the request (or be an
+  // admin). No decision is ever saved for a stranger.
+  const caller = await resolveDiyCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json({ error: caller.error }, { status: caller.status });
+  }
+  const { data: row, error: rowError } = await admin
+    .from("preparer_appointments")
+    .select(
+      "id, preparer_id, case_id, requester_name, requester_email, consultation_mode, consultation_type, preferred_time, price_cents, timezone, language, video_link, video_link_source, decision"
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (rowError || !row) {
+    return NextResponse.json({ error: "Booking request not found." }, { status: 404 });
+  }
+  const appt = row as {
+    id: string;
+    preparer_id: string;
+    case_id: string | null;
+    requester_name: string;
+    requester_email: string | null;
+    consultation_mode: string;
+    consultation_type: string;
+    preferred_time: string | null;
+    price_cents: number;
+    timezone: string | null;
+    language: string | null;
+    video_link: string | null;
+    video_link_source: string | null;
+    decision: string | null;
+  };
+  const { data: accountRow } = await admin
+    .from("accounts")
+    .select("role")
+    .eq("id", caller.accountId)
+    .maybeSingle();
+  const callerRole = ((accountRow as { role?: string } | null)?.role ?? "") as string;
+  if (appt.preparer_id !== caller.accountId && callerRole !== "admin") {
+    return NextResponse.json(
+      { error: "That booking request belongs to another account." },
+      { status: 403 }
+    );
+  }
+  // Concrete start time (new, optional): a real ISO date-time the
+  // professional picks (datetime-local in the back office). Free-text
+  // preferred_time is NEVER parsed into an event. No startsAt means
+  // no event is created — the decision is saved exactly as before.
+  let startsAtIso: string | null = null;
+  if (typeof body.startsAt === "string" && body.startsAt.trim()) {
+    const parsed = new Date(body.startsAt.trim());
+    if (Number.isNaN(parsed.getTime())) {
+      return NextResponse.json(
+        { error: "startsAt must be a valid date and time." },
+        { status: 400 }
+      );
+    }
+    startsAtIso = parsed.toISOString();
+  }
+  const lengthMinutes = appt.price_cents === 9900 ? 30 : 15;
+
+  // Real calendar event (Dec 4, 2026, part E): only for accept /
+  // propose WITH a concrete time. When the professional's Google
+  // Calendar is connected, a real event is created (with a Meet
+  // link for video) and the client is emailed. When it is NOT
+  // connected, no event is created and the response says so
+  // honestly — the request stays a collected request and the
+  // professional confirms the time by message, exactly as before.
+  let calendar: {
+    created: boolean;
+    eventId: string | null;
+    htmlLink: string | null;
+    meetLink: string | null;
+    reason: string;
+    notRecorded?: string;
+    emailSent?: boolean;
+  } | null = null;
+  let meetLinkFromEvent: string | null = null;
+  if ((decision === "accepted" || decision === "proposed") && startsAtIso) {
+    const endsAtIso = new Date(
+      new Date(startsAtIso).getTime() + lengthMinutes * 60_000
+    ).toISOString();
+    const ev = await createGoogleCalendarEvent({
+      accountId: appt.preparer_id,
+      req,
+      summary: `Consultation — ${appt.requester_name} (Immigration with NIPTEI)`,
+      description: `Free ${lengthMinutes}-minute consultation for ${appt.requester_name}. Booked through Immigration with NIPTEI. The professional confirms any change directly with the client.`,
+      startsAtIso,
+      endsAtIso,
+      timeZone: appt.timezone ?? "America/New_York",
+      attendeeEmail: appt.requester_email,
+      requestMeetLink: appt.consultation_mode === "video",
+    });
+    if (ev.ok) {
+      meetLinkFromEvent = ev.meetLink;
+      calendar = {
+        created: true,
+        eventId: ev.eventId,
+        htmlLink: ev.htmlLink || null,
+        meetLink: ev.meetLink,
+        reason: "created",
+      };
+    } else {
+      calendar = {
+        created: false,
+        eventId: null,
+        htmlLink: null,
+        meetLink: null,
+        reason: ev.code === "not_connected"
+          ? "not_connected"
+          : ev.code === "reconnect_needed"
+            ? "reconnect_needed"
+            : ev.code === "invalid_time"
+              ? `invalid_time:${ev.error}`
+              : `google_error:${ev.error}`,
+      };
+    }
+  }
+
+  // Video link: a Meet link from a real event wins; otherwise the
+  // professional's own pasted link (validated, https only). Google
+  // Meet is never generated without an event.
+  let videoLinkPatch: { video_link: string; video_link_source: "google_meet" | "manual" } | {} = {};
+  if (meetLinkFromEvent) {
+    const resolved = resolveVideoMeeting({
+      googleCalendarConnected: true,
+      googleMeetLinkFromEvent: meetLinkFromEvent,
+      manualLink: typeof body.manualVideoLink === "string" ? (body.manualVideoLink as string) : null,
+    });
+    if (resolved.source === "google_meet" && resolved.link) {
+      videoLinkPatch = { video_link: resolved.link, video_link_source: "google_meet" };
+    }
+  } else if (typeof body.manualVideoLink === "string" && body.manualVideoLink.trim()) {
     const resolved = resolveVideoMeeting({
       googleCalendarConnected: false,
       googleMeetLinkFromEvent: null,
@@ -327,5 +478,68 @@ export async function PATCH(req: Request) {
   if (error) {
     return NextResponse.json({ error: `Decision was NOT saved: ${error.message}` }, { status: 500 });
   }
-  return NextResponse.json({ ok: true, decision });
+
+  // Record the event id on the row (migration 0058, file only,
+  // owed). Until 0058 runs, the update fails on the missing column
+  // and the response says so honestly — the event still exists in
+  // Google Calendar and its id + link are in the response.
+  if (calendar?.created) {
+    const { error: evError } = await admin
+      .from("preparer_appointments")
+      .update({
+        google_event_id: calendar.eventId,
+        calendar_event_created_at: new Date().toISOString(),
+      })
+      .eq("id", id);
+    if (evError) {
+      calendar.notRecorded =
+        "Migration 0058 (google_event_id on preparer_appointments) has not run, so the event id could not be recorded on the row. The event exists in Google Calendar — see eventId / htmlLink above.";
+    }
+    // Client email (best-effort, never fails the decision): only
+    // when a real event was created, in the client's preferred
+    // language. A collected request with no event gets NO
+    // "booked" email — that would be a lie.
+    if (appt.requester_email) {
+      try {
+        const { data: profRow } = await admin
+          .from("accounts")
+          .select("full_name")
+          .eq("id", appt.preparer_id)
+          .maybeSingle();
+        const professionalName =
+          ((profRow as { full_name?: string } | null)?.full_name ?? "").trim() ||
+          "Immigration with NIPTEI";
+        const { lang, pendingNote } = emailLang(appt.language);
+        const startsText = new Date(startsAtIso as string).toLocaleString("en-US", {
+          timeZone: appt.timezone ?? "America/New_York",
+        });
+        const modeLabel =
+          appt.consultation_mode === "video"
+            ? "video call"
+            : appt.consultation_mode === "in_person"
+              ? "in person"
+              : "phone call";
+        const email = buildBookingConfirmedEmail({
+          firstName: (appt.requester_name ?? "").trim().split(/\s+/)[0] || "there",
+          lang,
+          pendingNote,
+          professionalName,
+          startsAtText: startsText,
+          timezone: appt.timezone ?? "America/New_York",
+          modeLabel,
+          lengthMinutes: lengthMinutes === 30 ? 30 : 15,
+          meetLink: meetLinkFromEvent,
+        });
+        const mailed = await sendEmail({
+          to: appt.requester_email,
+          subject: email.subject,
+          text: email.text,
+        });
+        calendar.emailSent = mailed.ok;
+      } catch {
+        calendar.emailSent = false;
+      }
+    }
+  }
+  return NextResponse.json({ ok: true, decision, calendar });
 }

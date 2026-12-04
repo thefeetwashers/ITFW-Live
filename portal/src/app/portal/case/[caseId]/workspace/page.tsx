@@ -48,6 +48,7 @@ import CaseUploads from "@/components/case-workspace/CaseUploads";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
 import DashboardEmailComposer from "@/components/comms/DashboardEmailComposer";
 import CaseStatusInlineChecker from "@/components/case-status/CaseStatusInlineChecker";
+import ServiceAgreementCountersign from "@/components/preparer/ServiceAgreementCountersign";
 
 function fmt(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US", {
@@ -229,6 +230,12 @@ export default function CaseWorkspacePage({
       <CaseUploads caseId={summary.id} />
 
       {isClient ? null : <DocumentReviewQueue caseId={summary.id} />}
+
+      {/* Service agreement countersign (Dec 4, 2026, part C): after
+          the client signs, the assigned professional countersigns
+          here. The component shows the state and enforces the rules
+          server-side — students never countersign. */}
+      {isClient ? null : <ServiceAgreementCountersign caseId={summary.id} />}
 
       {isClient ? null : (
         <DashboardEmailComposer

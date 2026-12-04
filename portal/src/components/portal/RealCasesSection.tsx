@@ -121,6 +121,17 @@ export default function RealCasesSection({
               >
                 Filing Companion →
               </Link>
+              {" · "}
+              {/* Case workspace (Dec 4, 2026, prof-missing-pieces
+                  build, part B): the single-case workspace — missing
+                  documents, uploads, review queue, email composer,
+                  honest deadlines, case-status check. */}
+              <Link
+                href={appPath(`/portal/case/${c.id}/workspace`)}
+                className="font-semibold text-blue-700 underline"
+              >
+                Case workspace →
+              </Link>
             </p>
             {c.qualifier ? (
               <div className="mt-3 rounded border border-green-600 bg-green-50 p-3">

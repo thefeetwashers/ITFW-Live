@@ -89,7 +89,7 @@ async function loadCallerAndCase(
   req: Request,
   caseId: string
 ): Promise<
-  | { ok: true; caller: Caller; caseRow: { id: string; client_id: string; forms: string[] | null } }
+  | { ok: true; caller: Caller; caseRow: { id: string; client_id: string; forms: string[] | null; assigned_provider_id: string | null } }
   | { ok: false; status: number; error: string }
 > {
   const caller = await resolveDiyCaller(req);
@@ -125,6 +125,15 @@ async function loadFee(admin: SupabaseClient, caseId: string) {
   return resolveAgreementFee(((data ?? []) as unknown) as InvoiceFeeRow[]);
 }
 
+interface LoadedSignatureRow {
+  id: string;
+  signed_at: string;
+  document_id: string | null;
+  countersigned_by?: string | null;
+  countersigned_at?: string | null;
+  countersigner_full_name?: string | null;
+}
+
 async function loadSigned(
   admin: SupabaseClient,
   caseId: string
@@ -134,18 +143,43 @@ async function loadSigned(
   storagePath: string;
   documentId: string | null;
   signedUrl: string | null;
+  countersign: {
+    countersignedBy: string | null;
+    countersignedAt: string | null;
+    countersignerName: string | null;
+  } | null;
 } | null> {
-  const { data: sig } = await admin
+  // Countersign columns (migration 0057, Dec 4, 2026) are read when
+  // they exist; until 0057 runs live the select falls back to the
+  // pre-0057 columns and countersign is null — the agreement still
+  // loads, it just cannot record a countersign yet (PATCH returns
+  // 501 naming 0057 in that case).
+  let sig: LoadedSignatureRow | null = null;
+  const withCountersign = await admin
     .from("signatures")
-    .select("id, signed_at, document_id")
+    .select("id, signed_at, document_id, countersigned_by, countersigned_at, countersigner_full_name")
     .eq("case_id", caseId)
     .eq("form_code", SERVICE_AGREEMENT_FORM_CODE)
     .not("signed_at", "is", null)
     .order("signed_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (!withCountersign.error && withCountersign.data) {
+    sig = withCountersign.data as LoadedSignatureRow;
+  } else {
+    const { data } = await admin
+      .from("signatures")
+      .select("id, signed_at, document_id")
+      .eq("case_id", caseId)
+      .eq("form_code", SERVICE_AGREEMENT_FORM_CODE)
+      .not("signed_at", "is", null)
+      .order("signed_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    sig = (data as LoadedSignatureRow | null) ?? null;
+  }
   if (!sig) return null;
-  const s = sig as { id: string; signed_at: string; document_id: string | null };
+  const s = sig;
   let storagePath = "";
   if (s.document_id) {
     const { data: doc } = await admin
@@ -168,6 +202,14 @@ async function loadSigned(
     storagePath,
     documentId: s.document_id,
     signedUrl,
+    countersign:
+      s.countersigned_at || s.countersigner_full_name
+        ? {
+            countersignedBy: s.countersigned_by ?? null,
+            countersignedAt: s.countersigned_at ?? null,
+            countersignerName: s.countersigner_full_name ?? null,
+          }
+        : null,
   };
 }
 
@@ -191,6 +233,19 @@ export async function GET(req: Request) {
   const c = (client ?? {}) as { full_name?: string; email?: string; phone?: string | null; preferred_language?: string };
   const fee = await loadFee(admin, caseId);
   const signed = await loadSigned(admin, caseId);
+  // Countersign permission (Dec 4, 2026, part C): the assigned
+  // preparer / attorney / nonprofit, or an admin — never the
+  // client, never a student, never a non-participant (the gate
+  // above already 404s non-participants). Only while the client
+  // has signed and the office has not countersigned yet.
+  const canCountersign =
+    Boolean(signed) &&
+    !signed?.countersign &&
+    (gate.caller.role === "admin" ||
+      ((gate.caller.role === "preparer" ||
+        gate.caller.role === "attorney" ||
+        gate.caller.role === "nonprofit") &&
+        caseRow.assigned_provider_id === gate.caller.accountId));
   return NextResponse.json({
     ok: true,
     caseId,
@@ -203,6 +258,7 @@ export async function GET(req: Request) {
     forms: (caseRow.forms ?? []) as string[],
     fee,
     signed,
+    canCountersign,
     officeEmail: SERVICE_AGREEMENT_OFFICE_EMAIL,
     emailConfigured: isEmailConfigured(),
   });
@@ -464,5 +520,127 @@ export async function POST(req: Request) {
     storagePath: `${VAULT_BUCKET}/${storagePath}`,
     signedUrl,
     email: { status: emailStatus, detail: emailDetail, messageId: sesMessageId },
+  });
+}
+
+// PATCH /api/service-agreement — preparer countersign (Dec 4, 2026,
+// prof-missing-pieces build, part C). After the client signs, the
+// assigned preparer / attorney / nonprofit (or an admin) countersigns
+// with their typed full name. The signed copy records "PENDING" until
+// this happens, then records who countersigned and when
+// (signatures.countersigned_by / countersigned_at /
+// countersigner_full_name — migration 0057, file only, owed).
+//
+// Rules, enforced here (never only in the UI):
+//   - Non-participants 404 via loadCallerAndCase (same as POST).
+//   - The client, a student, or any other participant who is not
+//     the assigned professional / admin gets 403. Students NEVER
+//     countersign.
+//   - No client signature yet → 400. Already countersigned → 409
+//     (a countersigned agreement is never re-countersigned).
+//   - Until migration 0057 runs live, the countersign columns do
+//     not exist → 501 naming 0057 (same honest pattern as 0047).
+//   - The live contract wording is NOT changed and no draft label
+//     is re-added. The vault PDF is the client-signed original; the
+//     countersign is recorded on the signature row + audit log and
+//     shown by GET / this component (re-rendering the PDF with the
+//     countersignature is a follow-up, not done here).
+export async function PATCH(req: Request) {
+  const admin = serviceClient();
+  if (!admin) {
+    return NextResponse.json(
+      { ok: false, error: "Service agreement not configured — Supabase env vars are not set. Nothing was countersigned." },
+      { status: 501 }
+    );
+  }
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ ok: false, error: "Invalid JSON body." }, { status: 400 });
+  }
+  const b = (body ?? {}) as Record<string, unknown>;
+  const caseId = typeof b.caseId === "string" ? b.caseId.trim() : "";
+  const typedName = typeof b.typedName === "string" ? b.typedName.trim() : "";
+  if (!caseId) {
+    return NextResponse.json({ ok: false, error: "caseId is required." }, { status: 400 });
+  }
+  if (typedName.length < 2) {
+    return NextResponse.json(
+      { ok: false, error: "Type your full name to countersign." },
+      { status: 400 }
+    );
+  }
+  const gate = await loadCallerAndCase(admin, req, caseId);
+  if (!gate.ok) return NextResponse.json({ ok: false, error: gate.error }, { status: gate.status });
+  const { caller, caseRow } = gate;
+  const isAssignedProfessional =
+    (caller.role === "preparer" || caller.role === "attorney" || caller.role === "nonprofit") &&
+    caseRow.assigned_provider_id === caller.accountId;
+  if (!isAssignedProfessional && caller.role !== "admin") {
+    return NextResponse.json(
+      { ok: false, error: "Only the assigned professional (or an admin) can countersign the agreement. Students never countersign." },
+      { status: 403 }
+    );
+  }
+  const signed = await loadSigned(admin, caseId);
+  if (!signed) {
+    return NextResponse.json(
+      { ok: false, error: "The client has not signed the agreement yet. Countersigning opens after the client signs." },
+      { status: 400 }
+    );
+  }
+  if (signed.countersign) {
+    return NextResponse.json(
+      { ok: false, error: "This agreement was already countersigned. A countersigned agreement is never re-countersigned.", countersign: signed.countersign },
+      { status: 409 }
+    );
+  }
+  const countersignedAtIso = new Date().toISOString();
+  const { data: updated, error: updateError } = await admin
+    .from("signatures")
+    .update({
+      countersigned_by: caller.accountId,
+      countersigned_at: countersignedAtIso,
+      countersigner_full_name: typedName,
+    })
+    .eq("id", signed.signatureId)
+    .is("countersigned_at", null)
+    .select("id")
+    .maybeSingle();
+  if (updateError) {
+    const detail = updateError.message ?? "";
+    const needsMigration = detail.includes("countersigned");
+    return NextResponse.json(
+      {
+        ok: false,
+        error: needsMigration
+          ? "Countersigning is not ready yet — migration 0057 (service-agreement countersign columns) has not run. Run 0057, then countersign again; nothing was recorded."
+          : `Countersignature was NOT recorded: ${detail}.`,
+      },
+      { status: needsMigration ? 501 : 500 }
+    );
+  }
+  if (!updated) {
+    return NextResponse.json(
+      { ok: false, error: "This agreement was already countersigned. A countersigned agreement is never re-countersigned." },
+      { status: 409 }
+    );
+  }
+  await writeAuditLog(admin, {
+    actorId: caller.accountId,
+    action: "service_agreement_countersigned",
+    entityType: "signature",
+    entityId: signed.signatureId,
+    caseId,
+    detail: { provider: "in_platform", status: "completed" },
+  });
+  return NextResponse.json({
+    ok: true,
+    countersigned: true,
+    signatureId: signed.signatureId,
+    countersignedBy: caller.accountId,
+    countersignedAt: countersignedAtIso,
+    countersignerName: typedName,
   });
 }

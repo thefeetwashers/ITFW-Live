@@ -269,7 +269,7 @@ export function resolveVideoMeeting(input: VideoMeetingInput): VideoMeetingResol
       source: "none",
       link: null,
       status: "google_connected_no_event",
-      note: "Google Calendar is connected, but no video link exists yet. A Meet link appears only when a real calendar event is created — this build does not create calendar events. The professional can paste their own meeting link.",
+      note: "Google Calendar is connected, but no video link exists yet. A Meet link appears only when a real calendar event is created (PATCH /api/bookings creates one when the professional accepts or proposes with a date and time). The professional can paste their own meeting link.",
     };
   }
   const manual = (input.manualLink ?? "").trim();

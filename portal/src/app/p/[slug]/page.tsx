@@ -118,6 +118,9 @@ interface ProfileRow {
   accreditation_level: string | null;
   years_experience: number | null;
   service_area: unknown;
+  // Optional: the base-table fallback select does not fetch it (the
+  // public view row does). Readers must tolerate undefined.
+  amenities?: string[];
   updated_at: string | null;
 }
 
@@ -242,6 +245,20 @@ function serviceAreaText(area: unknown): string | null {
   return null;
 }
 
+// Amenities a professional may offer (Dec 4, 2026, prof-missing-pieces
+// build, part A). Stored in professional_profiles.amenities (text[],
+// migration 0001 — no new column). Only these four exist — never
+// invented, never a free-text claim. The free call keeps its exact
+// honest wording everywhere: a booking form only, never a required
+// step, no calendar event created unless the professional accepts
+// with a date and time on a connected calendar.
+const AMENITY_OPTIONS = [
+  "Free 15-minute call",
+  "Free Packet Health Check",
+  "Virtual appointments",
+  "In-person appointments",
+] as const;
+
 /** Price (cents) of a service level for a form, or null when not offered. */
 function levelPriceCents(formCode: string, level: ServiceLevel): number | null {
   if (level === "diy") return DIY_PER_FORM_CENTS;
@@ -333,6 +350,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   const [eAddress, setEAddress] = useState("");
   const [eShowAddress, setEShowAddress] = useState(false);
   const [eOfficeHours, setEOfficeHours] = useState("");
+  const [eAmenities, setEAmenities] = useState<string[]>([]);
+  const [eServiceArea, setEServiceArea] = useState("");
   const [eLawStudent, setELawStudent] = useState(false);
   const [eSupervisor, setESupervisor] = useState("");
   const [editSections, setEditSections] = useState<SectionRow[]>([]);
@@ -476,6 +495,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
           accreditation_level: viewRow.accreditation_level,
           years_experience: null,
           service_area: viewRow.service_area,
+          amenities: viewRow.amenities ?? [],
           updated_at: null,
         };
         setAccount({
@@ -489,7 +509,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
         const { data, error } = await supabase
           .from("professional_profiles")
           .select(
-            "id, account_id, role, company_name, slug, bio, languages_spoken, is_published, subscription_plan, bar_number, bar_states, eoir_number, accreditation_level, years_experience, service_area, updated_at"
+            "id, account_id, role, company_name, slug, bio, languages_spoken, is_published, subscription_plan, bar_number, bar_states, eoir_number, accreditation_level, years_experience, service_area, amenities, updated_at"
           )
           .eq("slug", slug)
           .maybeSingle();
@@ -658,6 +678,12 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             setEAddress(sfRow?.public_address_text ?? "");
             setEShowAddress(sfRow?.show_address ?? false);
             setEOfficeHours(sfRow?.office_hours ?? "");
+            setEAmenities(
+              Array.isArray(row.amenities)
+                ? row.amenities.filter((a): a is string => typeof a === "string")
+                : []
+            );
+            setEServiceArea(serviceAreaText(row.service_area) ?? "");
             setELawStudent(sfRow?.is_law_student ?? false);
             setESupervisor(
               sfRow?.supervising_attorney_name ?? ""
@@ -1253,6 +1279,14 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
         public_address_text: eAddress.trim() || null,
         show_address: eShowAddress,
         office_hours: eOfficeHours.trim() || null,
+        // Amenities + service area (Dec 4, 2026, part A): both
+        // columns exist since migration 0001. Amenities are the
+        // four fixed options only; service area is saved as
+        // { label } — the same shape serviceAreaText() reads.
+        amenities: eAmenities.filter((a) =>
+          (AMENITY_OPTIONS as readonly string[]).includes(a)
+        ),
+        service_area: eServiceArea.trim() ? { label: eServiceArea.trim() } : {},
         is_law_student: eLawStudent,
         supervising_attorney_name: eLawStudent ? eSupervisor.trim() : null,
       })
@@ -1607,6 +1641,37 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   ))}
                 </div>
               </fieldset>
+              <fieldset className="rounded border border-slate-300 p-3">
+                <legend className="px-1 text-sm font-medium">What your office offers</legend>
+                <div className="flex flex-wrap gap-3">
+                  {AMENITY_OPTIONS.map((a) => (
+                    <label key={a} className="text-sm">
+                      <input
+                        type="checkbox"
+                        checked={eAmenities.includes(a)}
+                        onChange={(e) =>
+                          setEAmenities(
+                            e.target.checked
+                              ? [...eAmenities, a]
+                              : eAmenities.filter((x) => x !== a)
+                          )
+                        }
+                        className="mr-1"
+                      />
+                      {a}
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-1 text-xs text-slate-600">
+                  The free 15-minute call is a booking form only — never a
+                  required step, and no calendar event is created unless you
+                  accept a request with a date and time on a connected calendar.
+                </p>
+              </fieldset>
+              <label className="block text-sm">
+                <span className="font-medium">Service area (where you serve clients)</span>
+                <input type="text" value={eServiceArea} onChange={(e) => setEServiceArea(e.target.value)} placeholder="e.g. Fort Pierce / Treasure Coast & South Florida, and nationwide — virtual" className={inputCls} />
+              </label>
               {profile.role === "preparer" && (
                 <fieldset className="rounded border border-slate-300 p-3">
                   <legend className="px-1 text-sm font-medium">Law student</legend>
@@ -1895,6 +1960,14 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             )}
             {serviceAreaText(profile.service_area) && (
               <p className="mt-1 text-sm">Service area: {serviceAreaText(profile.service_area)}</p>
+            )}
+            {profile.amenities && profile.amenities.length > 0 && (
+              <p className="mt-1 text-sm">
+                What this office offers:{" "}
+                {profile.amenities
+                  .filter((a) => (AMENITY_OPTIONS as readonly string[]).includes(a))
+                  .join(" · ")}
+              </p>
             )}
             {storefront?.office_hours && (
               <p className="mt-1 text-sm">Office hours: {storefront.office_hours}</p>

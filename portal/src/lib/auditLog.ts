@@ -42,6 +42,7 @@ export type AuditAction =
   | "diy_unlock_recorded"
   | "signature_completed"
   | "service_agreement_signed"
+  | "service_agreement_countersigned"
   | "helper_invited"
   | "helper_accepted"
   | "helper_revoked"

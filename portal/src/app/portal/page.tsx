@@ -55,6 +55,7 @@ import SmartIntakeCalculator from "@/components/SmartIntakeCalculator";
 import RoleNotice, { setRoleNotice } from "@/components/RoleNotice";
 import { getSupabase } from "@/lib/supabase";
 import RealCasesSection from "@/components/portal/RealCasesSection";
+import PreferredLanguagePicker from "@/components/portal/PreferredLanguagePicker";
 import type { MyCaseSummary } from "@/lib/caseReadiness";
 
 import {apiUrl, appPath} from "@/lib/apiPath";
@@ -291,6 +292,10 @@ export default function PortalPage() {
             role={myCases?.role ?? ""}
             onShowExample={() => setShowExample(true)}
           />
+          {/* Preferred language (Dec 4, 2026, part F): the portal +
+              the invoice / paid / booking emails follow the client's
+              preferred language where a translation exists. */}
+          <PreferredLanguagePicker />
         </div>
       ) : isClient && !hasRealCases && !showExample ? (
         <div className="space-y-4">
@@ -308,6 +313,8 @@ export default function PortalPage() {
               open your daily home →
             </Link>
           </p>
+          {/* Preferred language (Dec 4, 2026, part F). */}
+          <PreferredLanguagePicker />
           <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="text-base font-semibold">Want to see what a case looks like?</h2>
             <p className="mt-1 text-sm text-slate-600">

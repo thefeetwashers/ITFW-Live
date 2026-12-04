@@ -84,6 +84,7 @@ import {
   type AdminClient,
 } from "@/lib/webhookRecords";
 import { sendBundleSelectionEmail } from "@/lib/bundleSelectionEmail";
+import { sendInvoicePaidEmail } from "@/lib/invoiceEmails";
 import { fulfillStorefrontCheckout } from "@/lib/storefrontCheckout";
 import {
   maybeSchedulePayIn3,
@@ -390,6 +391,30 @@ export async function POST(req: Request) {
           `Bundle selection email could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
         );
       }
+      // M2 — paid confirmation email (Dec 4, 2026,
+      // prof-missing-pieces build, email-consistency audit §6):
+      // only when the generic record marked THAT invoice paid
+      // (rail (a), metadata invoice_id). Best-effort, NEVER fails
+      // the webhook. Idempotent via notification_logs — a duplicate
+      // webhook event re-sends nothing. This email confirms the
+      // payment only; the bundle list above went out separately,
+      // and M2 never lists forms that were not paid.
+      if (recorded.markedInvoicePaid && recorded.invoiceId) {
+        try {
+          const paid = await sendInvoicePaidEmail(admin, {
+            invoiceId: recorded.invoiceId,
+          });
+          warnings.push(
+            paid.sent
+              ? "Invoice paid confirmation email sent to the client."
+              : `Invoice paid confirmation email not sent: ${paid.reason}`
+          );
+        } catch (err) {
+          warnings.push(
+            `Invoice paid confirmation email could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+          );
+        }
+      }
     }
     return NextResponse.json({ received: true, event: event.type, warnings });
   }
@@ -442,10 +467,11 @@ export async function POST(req: Request) {
       try {
         const { data: invRow } = await admin
           .from("invoices")
-          .select("case_id, service_fee_cents, uscis_fee_cents")
+          .select("id, case_id, service_fee_cents, uscis_fee_cents")
           .eq("stripe_invoice_id", invoice.id)
           .maybeSingle();
         const inv = (invRow ?? {}) as Record<string, unknown>;
+        const invoiceId = typeof inv.id === "string" ? inv.id : "";
         const caseId = typeof inv.case_id === "string" ? inv.case_id : "";
         const amountCents =
           (typeof inv.service_fee_cents === "number" ? inv.service_fee_cents : 0) +
@@ -459,6 +485,41 @@ export async function POST(req: Request) {
           warnings.push(
             `WhatsApp payment update: ${wa.channel ?? "none"} — ${wa.reason}`
           );
+        }
+        // M2 — paid confirmation email (Dec 4, 2026,
+        // prof-missing-pieces build, email-consistency audit §6):
+        // this invoice was paid through Stripe Billing, not
+        // through Checkout, so checkout.session.completed never
+        // fired for it — the bundle-selection email also goes out
+        // here (paid-only, idempotent itself). Best-effort, never
+        // fails the webhook.
+        if (invoiceId) {
+          try {
+            const paid = await sendInvoicePaidEmail(admin, { invoiceId });
+            warnings.push(
+              paid.sent
+                ? "Invoice paid confirmation email sent to the client."
+                : `Invoice paid confirmation email not sent: ${paid.reason}`
+            );
+          } catch (err) {
+            warnings.push(
+              `Invoice paid confirmation email could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+            );
+          }
+        }
+        if (caseId) {
+          try {
+            const email = await sendBundleSelectionEmail(admin, { caseId });
+            warnings.push(
+              email.sent
+                ? "Bundle selection email sent to the client."
+                : `Bundle selection email not sent: ${email.reason}`
+            );
+          } catch (err) {
+            warnings.push(
+              `Bundle selection email could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+            );
+          }
         }
       } catch (err) {
         warnings.push(

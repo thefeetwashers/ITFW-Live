@@ -4,16 +4,20 @@
 //        rule shown per open/past-due invoice ("If you miss a payment,
 //        50% is added to the total amount" — src/lib/order.ts).
 // POST { invoiceId, toEmail } — send the invoice by platform AWS SES
-//        (src/lib/email.ts). When SES is not configured this returns
-//        501 and the invoice is NOT sent — nothing is ever claimed
-//        sent. No DOB / A-Number / SSN / passport number in the subject
-//        or body; only the invoice description and amounts from the row.
-//        The platform never charges here — sending an invoice is not a
-//        payment, and payment is confirmed only by the Stripe webhook.
+//        (src/lib/email.ts) WITH its payment link — M1 (Dec 4, 2026,
+//        email-consistency audit §6, src/lib/invoiceEmails.ts). When
+//        SES is not configured this returns 501 and the invoice is
+//        NOT sent — nothing is ever claimed sent. No DOB / A-Number /
+//        SSN / passport number in the subject or body; only the
+//        invoice description and amounts from the row. The email goes
+//        only to the client on file for the invoice. The platform
+//        never charges here — sending an invoice is not a payment,
+//        and payment is confirmed only by the Stripe webhook.
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
-import { isEmailConfigured, sendEmail } from "@/lib/email";
+import { isEmailConfigured } from "@/lib/email";
+import { sendInvoiceEmailWithLink } from "@/lib/invoiceEmails";
 import {
   invoiceSendBlockedReason,
   listProfessionalInvoices,
@@ -91,30 +95,42 @@ export async function POST(req: Request) {
   }
   const { data, error } = await admin
     .from("invoices")
-    .select("id,description,form_code,service_fee_cents,uscis_fee_cents,status,due_at")
+    .select("id,client_id,description,form_code,service_fee_cents,uscis_fee_cents,status,due_at")
     .eq("id", invoiceId)
     .single();
   if (error || !data) {
     return NextResponse.json({ error: "Invoice not found.", sent: false }, { status: 404 });
   }
-  const result = await sendEmail({
-    to: toEmail,
-    subject: `Your invoice — ${data.description}`,
-    text: [
-      `Invoice: ${data.description}`,
-      data.form_code ? `Form: ${data.form_code}` : null,
-      `Service fee: $${(data.service_fee_cents / 100).toFixed(2)}`,
-      `USCIS government fee: $${(data.uscis_fee_cents / 100).toFixed(2)}`,
-      `Status: ${data.status}`,
-      data.due_at ? `Due: ${data.due_at.slice(0, 10)}` : null,
-      `If you miss a payment, 50% is added to the total amount.`,
-      `Immigration with NIPTEI — document preparation only, not a law firm, not affiliated with USCIS.`,
-    ]
-      .filter(Boolean)
-      .join("\n"),
-  });
-  if (!result.ok) {
-    return NextResponse.json({ error: result.error, sent: false }, { status: 501 });
+  // M1 (Dec 4, 2026, prof-missing-pieces build, email-consistency
+  // audit §6): the invoice email WITH its payment link, in the
+  // client's preferred language, via the shared scanner standard
+  // (src/lib/invoiceEmails.ts + src/lib/emailCopy.ts). The old bare
+  // "Your invoice — {description}" note with NO payment link is
+  // gone. The email goes ONLY to the client on file for this
+  // invoice — a payment link must never be sent to an arbitrary
+  // address typed into this endpoint.
+  const { data: clientRow } = await admin
+    .from("accounts")
+    .select("email")
+    .eq("id", data.client_id)
+    .maybeSingle();
+  const clientEmail = ((clientRow as { email?: unknown } | null)?.email ?? "").toString().trim().toLowerCase();
+  if (!clientEmail || clientEmail !== toEmail.toLowerCase()) {
+    return NextResponse.json(
+      { error: "The invoice email goes to the client on file for this invoice. No email was sent.", sent: false },
+      { status: 400 }
+    );
   }
-  return NextResponse.json({ sent: true, messageId: result.messageId });
+  const mailed = await sendInvoiceEmailWithLink(admin, { invoiceId });
+  if (!mailed.sent) {
+    return NextResponse.json(
+      { error: `The invoice email could not be sent (${mailed.reason}). No email was sent.`, sent: false },
+      { status: 501 }
+    );
+  }
+  return NextResponse.json({
+    sent: true,
+    paymentLinkIncluded: mailed.paymentLinkIncluded,
+    reason: mailed.reason,
+  });
 }

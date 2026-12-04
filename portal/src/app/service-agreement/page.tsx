@@ -121,6 +121,11 @@ interface SignedInfo {
   storagePath: string;
   documentId: string | null;
   signedUrl: string | null;
+  countersign: {
+    countersignedBy: string | null;
+    countersignedAt: string | null;
+    countersignerName: string | null;
+  } | null;
 }
 
 interface AgreementGet {
@@ -311,6 +316,8 @@ export default function ServiceAgreementPage() {
         storagePath: body.storagePath ?? "",
         documentId: body.documentId ?? null,
         signedUrl: body.signedUrl ?? null,
+        // Just signed — the office has not countersigned yet.
+        countersign: null,
       });
       setEmailStatus(body.email ? `${body.email.status}: ${body.email.detail}` : "");
     } catch {
@@ -410,6 +417,16 @@ export default function ServiceAgreementPage() {
               <p className="mt-2 text-sm text-green-900">
                 A copy was sent to the office. The office representative countersigns later — this copy is not auto-signed by the office.
               </p>
+              {signed.countersign?.countersignedAt ? (
+                <p className="mt-1 text-sm text-green-900">
+                  Countersigned by {signed.countersign.countersignerName ?? "the office representative"}
+                  {` on ${new Date(signed.countersign.countersignedAt).toLocaleString()}`}.
+                </p>
+              ) : (
+                <p className="mt-1 text-sm text-green-900">
+                  Office representative signature: PENDING — the assigned professional countersigns in their dashboard.
+                </p>
+              )}
               {emailStatus && <p className="mt-1 text-xs text-green-900">Office email: {emailStatus}</p>}
             </section>
           )}

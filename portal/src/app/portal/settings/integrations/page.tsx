@@ -7,10 +7,10 @@
 //
 // Four sections, all reusing existing wiring — nothing parallel:
 //   1. Practice identity — read from professional_profiles via
-//      /api/me (additive `profile` field). The live profile
-//      EDITOR is still not built (PreparerProfileCard is local-only
-//      example) — the page says so honestly instead of linking to
-//      a dead editor.
+//      /api/me (additive `profile` field). The live profile editor
+//      is the owner editor on the professional's own public page
+//      /p/<slug> (Dec 4, 2026, prof-missing-pieces build, part A) —
+//      this page links to it instead of editing anything itself.
 //   2. Stripe Connect — the existing StripeConnectSettings
 //      component (BYO Stripe, migration 0039): client payments go
 //      to the provider's own Stripe account. The platform never
@@ -32,8 +32,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
-import { apiUrl } from "@/lib/apiPath";
+import { apiUrl, appPath } from "@/lib/apiPath";
 import StripeConnectSettings from "@/components/comms/StripeConnectSettings";
 import ByoSettings from "@/components/comms/ByoSettings";
 import ByoMessagingSettings from "@/components/comms/ByoMessagingSettings";
@@ -152,10 +153,15 @@ export default function PortalIntegrationsPage() {
           </div>
         </dl>
         <p className="mt-2 text-sm text-gray-600">
-          Your profile is set at registration. A live profile editor is
-          not built yet — the profile card on your dashboard is still
-          example-only, so ask support if your practice name, languages,
-          or public page need changing.
+          Your profile is edited on your own public page — open{" "}
+          <Link href={profile?.slug ? appPath(`/p/${profile.slug}`) : appPath("/professionals")} className="font-semibold text-blue-700 underline">
+            your storefront
+          </Link>{" "}
+          and use the owner editor there (company, photo / logo, public
+          email / phone / WhatsApp, languages, office hours, service
+          area, amenities, sections and additional services). Prices
+          stay locked — the founder&apos;s prices cannot be changed
+          from the editor.
         </p>
       </section>
 
