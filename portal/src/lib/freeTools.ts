@@ -56,6 +56,7 @@
 //   * No DOB, A-Number, SSN, or passport number is asked for by any
 //     tool here, stored, logged, or put in an email subject.
 import { SITE_URL } from "./seo";
+import { withBase } from "./apiPath";
 import { FOUNDER_SLUG } from "./founder";
 
 /** The six free tools. `arrivalChannel` is the value stored on the
@@ -219,9 +220,14 @@ export interface ShareLinks {
 
 /** Share links for a public page. The URLs carry no tracking
  *  parameters (no utm_, no referrer id): sharing is a plain link
- *  to a public page, and nothing about the sharer is recorded. */
+ *  to a public page, and nothing about the sharer is recorded.
+ *  Portal pages live under /app (basePath), so the path is prefixed
+ *  with /app (idempotently — a path already starting with /app is
+ *  left alone): without it the shared link 404s on the static site.
+ *  This fixes every ShareButtons call site at once (/free-tools,
+ *  /free-tools/sponsor-income, /free-tools/visa-bulletin, /scanner). */
 export function shareLinks(path: string, title: string): ShareLinks {
-  const url = `${SITE_URL}${path}`;
+  const url = `${SITE_URL}${withBase(path)}`;
   const text = `${title} — ${url}`;
   return {
     url,

@@ -5,7 +5,8 @@
 // it in preparer_appointments — the canonical table for booking
 // requests (NOT consultation_requests, which nothing writes to).
 // ?provider=<slug> is also accepted and passed through as
-// providerSlug: the API resolves it server-side and 400s when the
+// providerSlug (?slug=<slug> is accepted as a fallback for the same
+// value): the API resolves it server-side and 400s when the
 // slug matches no profile, never silently falling back to the founder.
 //
 // Honest copy throughout: the booking calendar is NOT connected —
@@ -35,10 +36,13 @@ const inputCls =
 
 function BookInner() {
   const searchParams = useSearchParams();
-  // A provider slug from a professional's link (?provider=<slug>).
-  // Passed straight through to /api/bookings — the API resolves it
-  // server-side. Absent = no provider link = founder default.
-  const providerSlug = searchParams.get("provider")?.trim() || null;
+  // A provider slug from a professional's link (?provider=<slug>,
+  // or ?slug=<slug> as a fallback — professional slug links use
+  // ?slug=). Passed straight through to /api/bookings — the API
+  // resolves it server-side. Absent = no provider link = founder
+  // default. ?provider= wins when both are given.
+  const providerSlug =
+    searchParams.get("provider")?.trim() || searchParams.get("slug")?.trim() || null;
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

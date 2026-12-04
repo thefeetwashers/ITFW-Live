@@ -130,7 +130,7 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
   if (!filingMethod) missingSteps.push("Answer question 3 — online or paper filing?");
   if (!speed) missingSteps.push("Answer question 4 — how fast do you need the packet prepared?");
   if (determination && prep && prep.missing.length > 0) missingSteps.push(...prep.missing);
-  if (!paymentPlan) missingSteps.push("Choose a payment plan — Pay in Full, Pay in 3, Monthly 6 or Monthly 12.");
+  if (!paymentPlan) missingSteps.push("Choose a payment plan — Pay in Full or Pay in 3.");
   if (!clientName.trim()) missingSteps.push("Enter your full name.");
   if (!emailValid) missingSteps.push("Enter a valid email.");
 
@@ -422,7 +422,10 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
             <legend className="text-sm font-bold">How do you want to pay the preparation fee?</legend>
             <p className="mt-1 text-xs text-slate-500">Government fees are paid separately, directly to USCIS / the Department of State — they are never on a payment plan here.</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-4">
-              {LOCKED_PAYMENT_PLANS.map((p) => (
+              {/* Founder rule (Dec 4, 2026): Pay in Full or Pay in 3 ONLY.
+                  Monthly 6/12 Stripe prices stay in code, unused — never
+                  delete or archive a Stripe price. */}
+              {LOCKED_PAYMENT_PLANS.filter((p) => p.id === "full_upfront" || p.id === "installments_3").map((p) => (
                 <button key={p.id} type="button" aria-pressed={paymentPlan === p.id} onClick={() => setPaymentPlan(p.id)} className={pickBtn(paymentPlan === p.id)}>
                   {p.label}
                 </button>
