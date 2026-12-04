@@ -57,6 +57,7 @@ import { getSupabase } from "@/lib/supabase";
 import RealCasesSection from "@/components/portal/RealCasesSection";
 import type { MyCaseSummary } from "@/lib/caseReadiness";
 
+import {apiUrl, appPath} from "@/lib/apiPath";
 const STEPS = ["Intake", "Docs", "Drafting", "E-Sign", "USCIS Filed"] as const;
 
 const PRIORITY_ICONS: Record<string, string> = {
@@ -157,7 +158,7 @@ export default function PortalPage() {
         return;
       }
       try {
-        const res = await fetch("/api/my-cases", {
+        const res = await fetch(apiUrl("/api/my-cases"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json()) as {
@@ -730,15 +731,15 @@ export default function PortalPage() {
               deadline taken from your letter.
             </p>
             <p className="mt-2 text-sm">
-              <a href="/post-filing" className="font-semibold text-blue-700 underline">
+              <a href={appPath("/post-filing")} className="font-semibold text-blue-700 underline">
                 See your post-filing journey →
               </a>{" "}
               ·{" "}
-              <a href="/rfe" className="font-semibold text-blue-700 underline">
+              <a href={appPath("/rfe")} className="font-semibold text-blue-700 underline">
                 Guided RFE response →
               </a>{" "}
               ·{" "}
-              <a href="/interview-simulator" className="font-semibold text-blue-700 underline">
+              <a href={appPath("/interview-simulator")} className="font-semibold text-blue-700 underline">
                 Timed interview simulator →
               </a>
             </p>

@@ -16,6 +16,7 @@ import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import { validateReturnAccount } from "@/lib/stripeConnectDefs";
 
+import { apiUrl } from "@/lib/apiPath";
 function backOfficeForRole(role: string | null): string {
   if (role === "attorney" || role === "nonprofit") return "/legal-back-office";
   if (role === "preparer") return "/back-office";
@@ -53,7 +54,7 @@ export default function StripeConnectRefreshPage() {
       }
       let me: { ok?: boolean; accountId?: string; role?: string; error?: string } | null = null;
       try {
-        const res = await fetch("/api/me", { headers: { Authorization: `Bearer ${accessToken}` } });
+        const res = await fetch(apiUrl("/api/me"), { headers: { Authorization: `Bearer ${accessToken}` } });
         me = (await res.json()) as { ok?: boolean; accountId?: string; role?: string; error?: string };
       } catch {
         if (!cancelled) {
@@ -90,7 +91,7 @@ export default function StripeConnectRefreshPage() {
     if (!token) return;
     setBusy(true);
     try {
-      const res = await fetch("/api/stripe/connect/create", {
+      const res = await fetch(apiUrl("/api/stripe/connect/create"), {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });

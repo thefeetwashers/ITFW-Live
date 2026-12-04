@@ -236,11 +236,11 @@ async function main() {
   process.env.MSG_ENCRYPTION_KEY = key;
   process.env.GOOGLE_CLIENT_ID = "fake-client-id.apps.googleusercontent.com";
   process.env.GOOGLE_CLIENT_SECRET = "fake-client-secret";
-  process.env.NEXT_PUBLIC_APP_URL = "https://immigration-niptei.vercel.app";
+  process.env.NEXT_PUBLIC_APP_URL = "https://immigration.niptei.com/app";
   const cfg = google.googleOAuthConfig();
   check("fake env -> config present", cfg !== null);
   check("redirect URI defaults from NEXT_PUBLIC_APP_URL",
-    cfg!.redirectUri === "https://immigration-niptei.vercel.app/api/google-connections/callback");
+    cfg!.redirectUri === "https://immigration.niptei.com/app/api/google-connections/callback");
   process.env.GOOGLE_REDIRECT_URI = "https://immigration-niptei.com/app/api/google-connections/callback";
   check("GOOGLE_REDIRECT_URI wins over the default",
     google.googleOAuthConfig()!.redirectUri === "https://immigration-niptei.com/app/api/google-connections/callback");
@@ -289,12 +289,14 @@ async function main() {
   check("expired state fails",
     google.verifyGoogleStateCookie(`${oldPayload}.${oldSig}`, "old-state") === null);
   check("safeReturnTo rejects absolute URLs and //host",
-    google.safeReturnTo("https://evil.com/x") === "/preparer-dashboard" &&
-    google.safeReturnTo("//evil.com/x") === "/preparer-dashboard" &&
-    google.safeReturnTo("/\\evil") === "/preparer-dashboard" &&
-    google.safeReturnTo("") === "/preparer-dashboard");
-  check("safeReturnTo keeps a same-origin path",
-    google.safeReturnTo("/back-office") === "/back-office");
+    google.safeReturnTo("https://evil.com/x") === "/app/preparer-dashboard" &&
+    google.safeReturnTo("//evil.com/x") === "/app/preparer-dashboard" &&
+    google.safeReturnTo("/\\evil") === "/app/preparer-dashboard" &&
+    google.safeReturnTo("") === "/app/preparer-dashboard");
+  check("safeReturnTo keeps a same-origin path (under /app)",
+    google.safeReturnTo("/back-office") === "/app/back-office");
+  check("safeReturnTo is idempotent on an already-/app path",
+    google.safeReturnTo("/app/portal") === "/app/portal");
 
   // ---- Mocked Google fetch from here on. ----
   const calls: { url: string; body: string; headers: Record<string, string> }[] = [];

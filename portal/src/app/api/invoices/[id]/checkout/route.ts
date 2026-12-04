@@ -40,7 +40,7 @@ import {
 export const runtime = "nodejs";
 
 const APP_URL =
-  process.env.NEXT_PUBLIC_APP_URL || "https://immigration.niptei.com";
+  process.env.NEXT_PUBLIC_APP_URL || "https://immigration.niptei.com/app";
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

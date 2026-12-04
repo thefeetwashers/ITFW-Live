@@ -16,6 +16,7 @@
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { LANGUAGES, type LanguageCode } from "@/lib/i18n";
+import { apiUrl } from "@/lib/apiPath";
 
 async function getToken(): Promise<string | null> {
   const sb = getSupabase();
@@ -52,7 +53,7 @@ export default function WhatsAppUpdatesOptIn({
       }
       try {
         const res = await fetch(
-          `/api/whatsapp-case-updates/consent?caseId=${encodeURIComponent(caseId)}`,
+          apiUrl(`/api/whatsapp-case-updates/consent?caseId=${encodeURIComponent(caseId)}`),
           { headers: { Authorization: `Bearer ${token}` } }
         );
         const body = (await res.json()) as {
@@ -100,7 +101,7 @@ export default function WhatsAppUpdatesOptIn({
       return;
     }
     try {
-      const res = await fetch("/api/whatsapp-case-updates/consent", {
+      const res = await fetch(apiUrl("/api/whatsapp-case-updates/consent"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

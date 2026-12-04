@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import type { MoneyLadderExample } from "@/lib/adminVerifications";
 
+import {apiUrl, appPath} from "@/lib/apiPath";
 // Admin — Money Ladder example (founder / admin only).
 //
 // The DIY money-ladder example was removed from the public static
@@ -50,7 +51,7 @@ export default function AdminMoneyLadderPage() {
         return;
       }
       try {
-        const res = await fetch("/api/admin/money-ladder", {
+        const res = await fetch(apiUrl("/api/admin/money-ladder"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json()) as {
@@ -117,7 +118,7 @@ export default function AdminMoneyLadderPage() {
       {load.kind === "signed_out" && (
         <p className="rounded border border-slate-300 bg-white px-4 py-6 text-sm text-slate-600">
           Sign in as the admin to see this example.{" "}
-          <a className="font-semibold text-blue-700 underline" href="/login">
+          <a className="font-semibold text-blue-700 underline" href={appPath("/login")}>
             Sign in →
           </a>
         </p>

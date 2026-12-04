@@ -31,7 +31,7 @@
 
 import type { LanguageCode } from "./i18n";
 
-export const PORTAL_URL = "https://immigration.niptei.com";
+export const PORTAL_URL = "https://immigration.niptei.com/app";
 
 // Placeholder sender — NOT verified. Do not change this to a real
 // sending address until the niptei.com domain is verified in AWS SES;

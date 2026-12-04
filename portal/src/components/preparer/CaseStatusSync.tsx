@@ -43,6 +43,7 @@
 
 import { useMemo, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/apiPath";
 import {
   DRAFT_TEMPLATES,
   renderDraft,
@@ -172,7 +173,7 @@ export default function CaseStatusSync({
     setError(null);
     setResult(null);
     try {
-      const res = await fetch("/api/case-status", {
+      const res = await fetch(apiUrl("/api/case-status"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -233,8 +234,7 @@ export default function CaseStatusSync({
     setSandboxError(null);
     setSandboxResult(null);
     try {
-      const res = await fetch(
-        `/api/uscis/case-status?receipt=${encodeURIComponent(receipt)}&caseId=${encodeURIComponent(caseId)}`,
+      const res = await fetch(apiUrl(`/api/uscis/case-status?receipt=${encodeURIComponent(receipt)}&caseId=${encodeURIComponent(caseId)}`),
         { headers: { Authorization: `Bearer ${token}` } }
       );
       const data = (await res.json()) as SandboxCheckResult & {
@@ -315,7 +315,7 @@ export default function CaseStatusSync({
       return;
     }
     try {
-      const res = await fetch("/api/case-status/draft-email", {
+      const res = await fetch(apiUrl("/api/case-status/draft-email"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({

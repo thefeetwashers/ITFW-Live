@@ -40,6 +40,7 @@ import { safeReturnTo } from "@/lib/qualifierResults";
 import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
 import RoleNotice from "@/components/RoleNotice";
 
+import {apiUrl, appPath} from "@/lib/apiPath";
 const inputCls =
   "w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm";
 const labelCls = "block text-sm font-medium text-slate-700";
@@ -145,7 +146,7 @@ export default function LoginPage() {
     }
     setBusy(true);
     try {
-      const response = await fetch("/api/auth/login", {
+      const response = await fetch(apiUrl("/api/auth/login"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password }),
@@ -201,7 +202,7 @@ export default function LoginPage() {
         const { data } = sb ? await sb.auth.getSession() : { data: { session: null } };
         oauthAccessToken = data.session?.access_token;
       }
-      const response = await fetch("/api/auth/verify-code", {
+      const response = await fetch(apiUrl("/api/auth/verify-code"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -250,7 +251,7 @@ export default function LoginPage() {
       setError(
         "You are signed in, but no role has been chosen for this account yet. Continue onboarding and choose ONE role."
       );
-      window.location.assign("/onboarding");
+      window.location.assign(appPath("/onboarding"));
     } catch {
       setError("Could not reach the login service. Check your connection and try again.");
     } finally {

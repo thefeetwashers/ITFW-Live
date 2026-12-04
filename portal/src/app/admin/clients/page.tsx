@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import type { AdminClientRow } from "@/lib/adminVerifications";
 
+import {apiUrl, appPath} from "@/lib/apiPath";
 // Admin — Clients (read-only list from GET /api/admin/clients).
 // Names + contact + role + verification only. No admin write
 // action exists on this view.
@@ -37,7 +38,7 @@ export default function AdminClientsPage() {
         return;
       }
       try {
-        const res = await fetch("/api/admin/clients", {
+        const res = await fetch(apiUrl("/api/admin/clients"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json()) as {
@@ -102,7 +103,7 @@ export default function AdminClientsPage() {
       {load.kind === "signed_out" && (
         <p className="rounded border border-slate-300 bg-white px-4 py-6 text-sm text-slate-600">
           Sign in as the admin to see the client list.{" "}
-          <a className="font-semibold text-blue-700 underline" href="/login">
+          <a className="font-semibold text-blue-700 underline" href={appPath("/login")}>
             Sign in →
           </a>
         </p>

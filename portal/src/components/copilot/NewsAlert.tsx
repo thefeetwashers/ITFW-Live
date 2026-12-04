@@ -14,6 +14,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { apiUrl } from "@/lib/apiPath";
 import {
   LIVE_NEWS_FEED_STATUS,
   type CaseNewsFlag,
@@ -34,7 +35,7 @@ export default function NewsAlert(props: { caseForms?: string[] }) {
       caseForms.length > 0
         ? `?forms=${encodeURIComponent(caseForms.join(","))}`
         : "";
-    fetch(`/api/news${query}`)
+    fetch(apiUrl(`/api/news${query}`))
       .then((res) => res.json())
       .then((data: { items?: NewsItem[]; flags?: CaseNewsFlag[] }) => {
         if (cancelled) return;

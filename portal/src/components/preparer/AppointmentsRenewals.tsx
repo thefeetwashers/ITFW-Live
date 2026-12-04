@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import InterviewMedicalCard from "@/components/portal/InterviewMedicalCard";
+import { apiUrl } from "@/lib/apiPath";
 import {
   CONSULTATION_30_MIN_LABEL,
   CONSULTATION_MODE_LABEL,
@@ -134,7 +135,7 @@ export default function AppointmentsRenewals({
         return;
       }
       try {
-        const res = await fetch("/api/bookings", {
+        const res = await fetch(apiUrl("/api/bookings"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const data = (await res.json().catch(() => ({}))) as {
@@ -184,7 +185,7 @@ export default function AppointmentsRenewals({
       )
     );
     try {
-      const res = await fetch("/api/bookings", {
+      const res = await fetch(apiUrl("/api/bookings"), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, decision, proposedTime: proposed ?? undefined }),
@@ -216,7 +217,7 @@ export default function AppointmentsRenewals({
       return;
     }
     try {
-      const res = await fetch("/api/bookings", {
+      const res = await fetch(apiUrl("/api/bookings"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({

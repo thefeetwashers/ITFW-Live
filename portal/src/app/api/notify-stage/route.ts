@@ -44,7 +44,7 @@ import {
 // This route NEVER claims a message was sent when it was not.
 //
 // Corrections vs the pasted draft (do not re-introduce them):
-//  * Portal URL is https://immigration.niptei.com (NOT https://niptei.com).
+//  * Portal URL is https://immigration.niptei.com/app (NOT https://niptei.com).
 //  * Sender is updates@niptei.com via AWS SES (platform sender,
 //    src/lib/email.ts) — UNVERIFIED until the niptei.com domain
 //    identity is verified in SES and the DKIM records are added in

@@ -307,7 +307,7 @@ export function notificationStageForLifecycle(
 export async function notifyStage(req: NotifyRequest, baseUrl = ""): Promise<NotifyResponse> {
   try {
     const { accessToken, ...payload } = req;
-    const res = await fetch(`${baseUrl}/api/notify-stage`, {
+    const res = await fetch(originApiUrl(baseUrl, "/api/notify-stage"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -395,6 +395,7 @@ import type {
   CaseStatusUpdateInput,
   CaseStatusSyncResponse,
 } from "./caseStatusSync";
+import { originApiUrl } from "@/lib/apiPath";
 
 export async function syncCaseStatusUpdate(
   input: CaseStatusUpdateInput,
@@ -402,7 +403,7 @@ export async function syncCaseStatusUpdate(
   accessToken?: string
 ): Promise<CaseStatusSyncResponse> {
   try {
-    const res = await fetch(`${baseUrl}/api/case-status`, {
+    const res = await fetch(originApiUrl(baseUrl, "/api/case-status"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

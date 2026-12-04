@@ -11,6 +11,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { NO_REVIEWS_YET, type ReviewRow } from "@/lib/reviews";
 
+import { apiUrl } from "@/lib/apiPath";
 export default function ReviewsSection({
   reviews,
   professionalName,
@@ -32,7 +33,7 @@ export default function ReviewsSection({
     setReplyResult(null);
     if (!replyText.trim()) return;
     try {
-      const res = await fetch("/api/reviews", {
+      const res = await fetch(apiUrl("/api/reviews"), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: reviewId, replyText: replyText.trim() }),

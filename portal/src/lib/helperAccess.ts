@@ -51,7 +51,7 @@ import type { MyCaseSummary } from "./caseReadiness";
 /** Portal base URL for invite links (the stripeConnect.ts pattern). */
 export function helperPortalUrl(): string {
   return (
-    process.env.NEXT_PUBLIC_APP_URL || "https://immigration-niptei.vercel.app"
+    process.env.NEXT_PUBLIC_APP_URL || "https://immigration.niptei.com/app"
   );
 }
 

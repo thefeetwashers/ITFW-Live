@@ -18,6 +18,7 @@ import AskNipteiChat from "@/components/copilot/AskNipteiChat";
 import RoleCheatsheet from "@/components/cheatsheets/RoleCheatsheet";
 import CaseCommandPanel from "@/components/nextstep/CaseCommandPanel";
 
+import { apiUrl } from "@/lib/apiPath";
 // ---------------------------------------------------------------------------
 // Role-Gated Legal Back Office — Roles 3, 4, 5 ONLY.
 //   Role 3 — Licensed Immigration Attorney ($99/mo)
@@ -115,7 +116,7 @@ export default function LegalBackOfficePage() {
       }
       let res: Response;
       try {
-        res = await fetch("/api/me", {
+        res = await fetch(apiUrl("/api/me"), {
           headers: { Authorization: `Bearer ${token}` },
         });
       } catch {
@@ -312,7 +313,7 @@ export default function LegalBackOfficePage() {
         </p>
       ) : (
         <p className="mt-4 rounded border border-green-300 bg-green-50 px-3 py-2 text-sm font-semibold text-green-900" role="status">
-          Verified &amp; Listed at https://immigration.niptei.com/p/your-name | Active Plan: {plan}
+          Verified &amp; Listed at https://immigration.niptei.com/app/p/your-name | Active Plan: {plan}
           {" "}(DEMO preview — replace “your-name” with your real public slug once verified.)
         </p>
       )}
@@ -359,7 +360,7 @@ export default function LegalBackOfficePage() {
           )}
           <p className="mt-4 text-xs text-slate-500">
             Public profile (once verified):{" "}
-            <span className="font-mono">immigration.niptei.com/p/your-name</span>
+            <span className="font-mono">immigration.niptei.com/app/p/your-name</span>
           </p>
         </nav>
 

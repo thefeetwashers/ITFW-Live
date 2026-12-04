@@ -163,7 +163,7 @@ export default function CompanyBackOfficePage() {
         : t === "NVC Fee Reminder"
           ? "Reminder: your NVC fees ($120 AOS + $325 IV per applicant) are paid in CEAC, separate from our preparation fee. See uscis.gov/fees for USCIS fees."
           : t === "Booking Link"
-            ? "You can request a phone / video consultation here: https://immigration.niptei.com/p/your-name (booking calendar not connected — requests are collected, not auto-booked)."
+            ? "You can request a phone / video consultation here: https://immigration.niptei.com/app/p/your-name (booking calendar not connected — requests are collected, not auto-booked)."
             : "Here is your payment link for your preparation fee (USCIS / NVC government fees are separate and paid directly to the government).";
     setDraft(text);
   };
@@ -478,7 +478,7 @@ export default function CompanyBackOfficePage() {
               <p className="mt-1 text-sm text-slate-600">
                 Your public profile (once verified + subscribed):{" "}
                 <Link href="/p/your-name" className="font-semibold text-blue-700 underline">
-                  immigration.niptei.com/p/your-name
+                  immigration.niptei.com/app/p/your-name
                 </Link>{" "}
                 — replace “your-name” with your real slug. Unverified profiles are NOT listed.
               </p>

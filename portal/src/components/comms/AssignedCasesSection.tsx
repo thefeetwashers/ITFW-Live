@@ -21,6 +21,7 @@ import { getSupabase } from "@/lib/supabase";
 import type { MyCaseSummary } from "@/lib/caseReadiness";
 import RealCasesSection from "@/components/portal/RealCasesSection";
 
+import { apiUrl } from "@/lib/apiPath";
 export default function AssignedCasesSection({
   title = "Your assigned cases",
 }: {
@@ -53,7 +54,7 @@ export default function AssignedCasesSection({
         return;
       }
       try {
-        const res = await fetch("/api/my-cases", {
+        const res = await fetch(apiUrl("/api/my-cases"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json()) as {

@@ -9,6 +9,7 @@
 "use client";
 
 import { useState } from "react";
+import { apiUrl } from "@/lib/apiPath";
 import {
   RESEND_CHANNEL_LABELS,
   maskRecipient,
@@ -39,7 +40,7 @@ export default function DocumentResendPanel({
     setBusyChannel(channel);
     setResult(null);
     try {
-      const res = await fetch("/api/documents/resend", {
+      const res = await fetch(apiUrl("/api/documents/resend"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

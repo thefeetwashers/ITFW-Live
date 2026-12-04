@@ -1,3 +1,4 @@
+import { PORTAL_PUBLIC_URL } from "@/lib/apiPath";
 // Refer-a-Family program — migration 0017.
 // A client/professional gets a referral link; the referred person
 // lands on that professional's storefront; the referral is recorded
@@ -60,11 +61,11 @@ export function referralCounts(
   };
 }
 
-/** immigration.niptei.com/r/<code> — resolves to the professional's storefront. */
+/** immigration.niptei.com/app/r/<code> — resolves to the professional's storefront. */
 export function referralLink(code: string): string {
-  return `https://immigration.niptei.com/r/${code}`;
+  return `${PORTAL_PUBLIC_URL}/r/${code}`;
 }
 
 export function storefrontLink(slug: string): string {
-  return `https://immigration.niptei.com/p/${slug}`;
+  return `${PORTAL_PUBLIC_URL}/p/${slug}`;
 }

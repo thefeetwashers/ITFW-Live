@@ -9,6 +9,7 @@ import ClientPipeline from "@/components/pipeline/ClientPipeline";
 import { PIPELINE_ROLES, type PipelineClientRow, type PipelineRole } from "@/lib/pipeline";
 import { usePreferredDir } from "@/lib/usePreferredDir";
 
+import { apiUrl } from "@/lib/apiPath";
 export default function PipelinePageClient() {
   const params = useSearchParams();
   const dir = usePreferredDir();
@@ -32,8 +33,7 @@ export default function PipelinePageClient() {
     setNotice(null);
     setLoadError(null);
     try {
-      const res = await fetch(
-        `/api/pipeline?role=${role}&providerId=${encodeURIComponent(providerId)}`
+      const res = await fetch(apiUrl(`/api/pipeline?role=${role}&providerId=${encodeURIComponent(providerId)}`)
       );
       const data = (await res.json()) as {
         error?: string;

@@ -308,7 +308,7 @@ export interface SitemapEntry {
  *  that day. */
 export function sitemapEntries(): SitemapEntry[] {
   return PUBLIC_SITEMAP_PATHS.filter(isPublicSitemapUrl).map((path) => ({
-    url: `${SITE_URL}${path}`,
+    url: `${SITE_URL}/app${path}`,
     lastModified: "2026-11-28",
   }));
 }
@@ -752,7 +752,7 @@ export function publicMetadata(path: string): Metadata | null {
     else if (path.startsWith("/r/") && path.length > 3) meta = REFERRAL_META;
     else return null;
   }
-  const canonical = `${SITE_URL}${path}`;
+  const canonical = `${SITE_URL}/app${path}`;
   return {
     title: meta.title,
     description: meta.description,

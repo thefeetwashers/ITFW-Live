@@ -32,6 +32,7 @@ import type { Session } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
 import { lookupAccount } from "@/lib/googleAuth";
 
+import {apiUrl, appPath} from "@/lib/apiPath";
 type State =
   | { kind: "working"; message: string }
   | { kind: "error"; message: string }
@@ -125,7 +126,7 @@ export default function AuthCallbackPage() {
         }
         if (!cancelled)
           setState({ kind: "working", message: "Sending your login code…" });
-        const loginRes = await fetch("/api/auth/login", {
+        const loginRes = await fetch(apiUrl("/api/auth/login"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email, oauthAccessToken: session.access_token }),
@@ -143,13 +144,13 @@ export default function AuthCallbackPage() {
           return;
         }
         window.location.assign(
-          `/login?step=code&email=${encodeURIComponent(email)}&oauth=1`
+          appPath(`/login?step=code&email=${encodeURIComponent(email)}&oauth=1`)
         );
         return;
       }
       if (account.found === false) {
         // New Google user — role selection is still required.
-        window.location.assign("/onboarding?google=1");
+        window.location.assign(appPath("/onboarding?google=1"));
         return;
       }
       // Lookup failed: do not guess, do not create anything.

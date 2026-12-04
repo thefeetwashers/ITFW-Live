@@ -129,6 +129,7 @@ import {
   type GoogleConnection,
   type GoogleProduct,
 } from "./googleIntegrations";
+import { withBase, APP_BASE_PATH } from "@/lib/apiPath";
 
 export const GOOGLE_CLIENT_ID_ENV = "GOOGLE_CLIENT_ID";
 export const GOOGLE_CLIENT_SECRET_ENV = "GOOGLE_CLIENT_SECRET";
@@ -360,12 +361,12 @@ export function verifyGoogleStateCookie(
  *  (no protocol, no //host, no backslash). Anything else falls back
  *  to the preparer dashboard — never an open redirect. */
 export function safeReturnTo(raw: unknown): string {
-  if (typeof raw !== "string") return "/preparer-dashboard";
+  if (typeof raw !== "string") return `${APP_BASE_PATH}/preparer-dashboard`;
   const t = raw.trim();
   if (!t.startsWith("/") || t.startsWith("//") || t.includes("\\")) {
-    return "/preparer-dashboard";
+    return `${APP_BASE_PATH}/preparer-dashboard`;
   }
-  return t;
+  return withBase(t);
 }
 
 // ---------------------------------------------------------------------------

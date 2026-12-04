@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
+import {apiUrl, appPath} from "@/lib/apiPath";
 import type {
   AdminPaidInvoiceRow,
   AdminSubscriptionRow,
@@ -53,7 +54,7 @@ export default function AdminPaymentsPage() {
         return;
       }
       try {
-        const res = await fetch("/api/admin/payments", {
+        const res = await fetch(apiUrl("/api/admin/payments"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json()) as {
@@ -127,7 +128,7 @@ export default function AdminPaymentsPage() {
       {load.kind === "signed_out" && (
         <p className="rounded border border-slate-300 bg-white px-4 py-6 text-sm text-slate-600">
           Sign in as the admin to see payments.{" "}
-          <a className="font-semibold text-blue-700 underline" href="/login">
+          <a className="font-semibold text-blue-700 underline" href={appPath("/login")}>
             Sign in →
           </a>
         </p>

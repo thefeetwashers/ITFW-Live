@@ -45,6 +45,7 @@
 // the interview "Use the interview preparation in your portal" were
 // dropped. Everything else is a faithful translation of the source.
 import type { LanguageCode } from "./i18n";
+import { apiUrl } from "@/lib/apiPath";
 
 /** The public home page (static site) — the popup onboarding trigger
  *  ("Start your case — real account, real payment") lives there. */
@@ -57,7 +58,7 @@ export const USCIS_CASE_STATUS_ONLINE_URL =
   "https://egov.uscis.gov/casestatus/landing.do";
 
 /** Public API path the checker component calls (no auth). */
-export const PUBLIC_CASE_STATUS_API_PATH = "/api/public/case-status";
+export const PUBLIC_CASE_STATUS_API_PATH = apiUrl("/api/public/case-status");
 
 /** Per-IP rate limit for the public checker: 10 checks / minute. */
 export const PUBLIC_CHECKER_RATE_LIMIT = { limit: 10, windowMs: 60_000 };

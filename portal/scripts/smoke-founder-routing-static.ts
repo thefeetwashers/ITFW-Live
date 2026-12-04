@@ -7,15 +7,15 @@
 // FILE-ONLY. No Supabase, Stripe, SES, or USCIS call is made. It reads
 // the static v33 site in static-site/ (../../static-site/index.html) and proves:
 //   1. Every visitor service-selection CTA points at the founder's
-//      storefront (https://immigration-niptei.vercel.app/p/ernaj) —
+//      storefront (https://immigration.niptei.com/app/p/ernaj) —
 //      25 anchors on 20 lines (24 CTAs + the Sponsor Qualifier intake
 //      page's storefront link, added Dec 3, 2026) — and none of them
 //      still carries the in-page data-go router attribute (the router
 //      at index.html:5755 / :6452 preventDefaults every a[data-go]
 //      click, so a retargeted CTA that kept data-go would never leave
 //      the page).
-//   2. The portal-move URL shape is NOT used yet
-//      (immigration.niptei.com/app is decided but not started).
+//   2. The portal-move URL shape IS used: every portal link is
+//      immigration.niptei.com/app/... (portal moved Dec 3, 2026).
 //   3. No other v33 content changed: the locked prices $999 / $1,799 /
 //      $2,799 are still present, the /p/niptei sample copy is untouched,
 //      and no invented content was added.
@@ -46,7 +46,7 @@ import { LOCKED_ADDONS } from "../src/lib/storefront";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const html = readFileSync(path.join(__dirname, "..", "..", "static-site", "index.html"), "utf-8");
 
-const FOUNDER_URL = "https://immigration-niptei.vercel.app/p/ernaj";
+const FOUNDER_URL = "https://immigration.niptei.com/app/p/ernaj";
 const FOUNDER_SLUG_URL = "/p/ernaj";
 
 let passed = 0;
@@ -121,7 +121,7 @@ check("every listed CTA label links at the founder URL (not an in-page anchor)",
 check("no retargeted CTA still carries data-go (router would swallow the click)", () => {
   const hits = html.split(`href="${FOUNDER_URL}" data-go=`).length - 1;
   assert.equal(hits, 0, `found ${hits} founder-URL anchors still carrying data-go`);
-  const anchored = html.match(/<a [^>]*href="https:\/\/immigration-niptei\.vercel\.app\/p\/ernaj"[^>]*>/g) ?? [];
+  const anchored = html.match(/<a [^>]*href="https:\/\/immigration\.niptei\.com\/app\/p\/ernaj"[^>]*>/g) ?? [];
   assert.equal(anchored.length, 23, `expected 23 founder anchors, found ${anchored.length}`);
   for (const a of anchored) {
     assert.ok(!a.includes("data-go"), `founder anchor still has data-go: ${a}`);
@@ -138,7 +138,7 @@ check("#ctCheckoutBtn handler opens the portal buy page with the cart selection 
   const end = html.indexOf("})();", start);
   const handler = html.slice(start, end);
   assert.ok(
-    handler.includes(`window.open("https://immigration-niptei.vercel.app/buy?"+parts.join("&"),"_blank","noopener")`),
+    handler.includes(`window.open("https://immigration.niptei.com/app/buy?"+parts.join("&"),"_blank","noopener")`),
     "ctCheckoutBtn handler does not window.open the portal /buy URL with _blank + noopener"
   );
   assert.ok(
@@ -191,10 +191,10 @@ check("no [data-add] / DIY / Review handler renders the order confirmation", () 
   assert.ok(html.includes('addToCart(b.getAttribute("data-add"))'), "[data-add] binding no longer calls addToCart");
 });
 
-// --- 2. Portal-move URL shape is NOT used yet ----------------------------
-check("no /app URL shape in index.html (portal move not started)", () => {
-  assert.ok(!html.includes("immigration.niptei.com/app"), "found immigration.niptei.com/app in index.html");
-  assert.ok(!html.includes("immigration-niptei.vercel.app/app"), "found /app shape on the portal domain");
+// --- 2. Portal-move URL shape IS used (portal moved Dec 3, 2026) ---------
+check("portal links use the /app shape; no vercel.app portal link remains", () => {
+  assert.ok(html.includes("immigration.niptei.com/app"), "no immigration.niptei.com/app link in index.html");
+  assert.ok(!html.includes("immigration-niptei.vercel.app"), "a vercel.app portal link remains in index.html");
 });
 
 // --- 3. No other v33 content changed (spot checks) -----------------------

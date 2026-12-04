@@ -18,6 +18,7 @@ import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import { validateReturnAccount } from "@/lib/stripeConnectDefs";
 
+import { apiUrl } from "@/lib/apiPath";
 type StatusBody = {
   ok?: boolean;
   status?: string;
@@ -64,7 +65,7 @@ export default function StripeConnectReturnPage() {
       }
       let me: { ok?: boolean; accountId?: string; role?: string; error?: string } | null = null;
       try {
-        const res = await fetch("/api/me", { headers: { Authorization: `Bearer ${token}` } });
+        const res = await fetch(apiUrl("/api/me"), { headers: { Authorization: `Bearer ${token}` } });
         me = (await res.json()) as { ok?: boolean; accountId?: string; role?: string; error?: string };
       } catch {
         if (!cancelled) {
@@ -88,7 +89,7 @@ export default function StripeConnectReturnPage() {
       }
       let body: StatusBody | null = null;
       try {
-        const res = await fetch("/api/stripe/connect/status", {
+        const res = await fetch(apiUrl("/api/stripe/connect/status"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         body = (await res.json()) as StatusBody;

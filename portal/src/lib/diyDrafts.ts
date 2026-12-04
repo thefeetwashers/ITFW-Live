@@ -1,3 +1,4 @@
+import { appPath } from "@/lib/apiPath";
 // DIY save-and-resume — pure draft logic (sanitize, mask, summarize).
 //
 // WHY THIS FILE EXISTS: a half-finished DIY form is real work, and
@@ -136,5 +137,5 @@ export function diyDraftResumeUrl(
 ): string {
   const params = new URLSearchParams({ caseId, form: formCode });
   if (draftId) params.set("draft", draftId);
-  return `/diy?${params.toString()}`;
+  return appPath(`/diy?${params.toString()}`);
 }

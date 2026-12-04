@@ -38,6 +38,7 @@ import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import type { MyCaseSummary } from "@/lib/caseReadiness";
 
+import { apiUrl } from "@/lib/apiPath";
 type LoadState = "loading" | "signed-out" | "signed-in" | "unavailable";
 
 export default function PacketAuditPage() {
@@ -59,7 +60,7 @@ export default function PacketAuditPage() {
         return;
       }
       try {
-        const res = await fetch("/api/my-cases", {
+        const res = await fetch(apiUrl("/api/my-cases"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json()) as {

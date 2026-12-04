@@ -10,6 +10,7 @@
 
 import { useState } from "react";
 
+import { apiUrl } from "@/lib/apiPath";
 export default function CheckoutButton({
   priceId,
   items,
@@ -42,7 +43,7 @@ export default function CheckoutButton({
     setBusy(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/checkout", {
+      const res = await fetch(apiUrl("/api/checkout"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ priceId, items, plan, email, accountId, caseId, formCode }),

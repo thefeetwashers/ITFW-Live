@@ -57,10 +57,10 @@
 //       insert is skipped (see lib/checkoutSession.ts).
 //   (i) On success responds 303 redirect to the Stripe Checkout
 //       URL. Success/cancel URLs are built from the REQUEST ORIGIN
-//       (not NEXT_PUBLIC_APP_URL, which points at the public site)
-//       so the client lands back on the real portal:
-//       <origin>/onboarding/popup-success?session_id={CHECKOUT_SESSION_ID}&caseId=<id>
-//       <origin>/onboarding/popup-cancelled?caseId=<id>
+//       (not NEXT_PUBLIC_APP_URL) plus the /app base path, so the
+//       client lands back on the real portal:
+//       <origin>/app/onboarding/popup-success?session_id={CHECKOUT_SESSION_ID}&caseId=<id>
+//       <origin>/app/onboarding/popup-cancelled?caseId=<id>
 //
 // On failure the response is JSON when the request Accepts
 // application/json, else a minimal styled HTML error page (honest
@@ -95,6 +95,7 @@ import {
 import { writeAuditLog } from "@/lib/auditLog";
 import { getStripe } from "@/lib/stripeClient";
 import type { LanguageCode } from "@/lib/i18n";
+import { APP_BASE_PATH } from "@/lib/apiPath";
 
 export const runtime = "nodejs";
 
@@ -394,8 +395,8 @@ export async function POST(req: Request) {
     skipPaymentPlanInsert: true,
     installmentBaseCents:
       resolution.plan === "installments_3" ? resolution.installmentBaseCents : undefined,
-    successUrl: `${origin}/onboarding/popup-success?session_id={CHECKOUT_SESSION_ID}&caseId=${order.caseId}`,
-    cancelUrl: `${origin}/onboarding/popup-cancelled?caseId=${order.caseId}`,
+    successUrl: `${origin}${APP_BASE_PATH}/onboarding/popup-success?session_id={CHECKOUT_SESSION_ID}&caseId=${order.caseId}`,
+    cancelUrl: `${origin}${APP_BASE_PATH}/onboarding/popup-cancelled?caseId=${order.caseId}`,
   });
   if (!checkout.ok) {
     // The order is deliberately KEPT: the case is real, the

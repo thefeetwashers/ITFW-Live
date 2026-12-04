@@ -41,6 +41,7 @@ import {
   type SpeedId,
 } from "@/lib/intakeCalculator";
 import { FOUNDER_SLUG } from "@/lib/founder";
+import { appPath } from "@/lib/apiPath";
 import BuyForm from "./BuyForm";
 
 export const runtime = "nodejs";
@@ -52,7 +53,7 @@ export const metadata = {
 };
 
 const OFFICE_PHONE = "(772) 971-6129";
-const PORTAL_ORIGIN = "https://immigration-niptei.vercel.app";
+const PORTAL_ORIGIN = appPath("/");
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -245,7 +246,7 @@ export default async function BuyPage({
           You can still buy from the founder instead, or pick a form again on the Fee Calculator.
         </p>
         <p className="mt-4">
-          <a className="font-semibold text-blue-700 underline" href="/buy">
+          <a className="font-semibold text-blue-700 underline" href={appPath("/buy")}>
             Buy from the founder
           </a>
           {" · "}

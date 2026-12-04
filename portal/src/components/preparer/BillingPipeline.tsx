@@ -16,6 +16,7 @@ import { FAMILY_ADJUSTMENT_BUNDLE } from "@/lib/bundles";
 import { NUDGE_INTERVAL_HOURS, shouldNudge } from "@/lib/nudges";
 import { getSupabase } from "@/lib/supabase";
 
+import { apiUrl } from "@/lib/apiPath";
 const PIPELINE_BUCKETS = [
   "Paid in Full",
   "Active Payment Arrangement",
@@ -84,7 +85,7 @@ export default function BillingPipeline() {
         setPaymentError("Sign in first — the payment link is created for your signed-in account.");
         return;
       }
-      const res = await fetch(`/api/invoices/${encodeURIComponent(id)}/checkout`, {
+      const res = await fetch(apiUrl(`/api/invoices/${encodeURIComponent(id)}/checkout`), {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });

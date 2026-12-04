@@ -24,6 +24,7 @@ import {
   type PaymentPlanType,
 } from "@/lib/intakeCalculator";
 import { FOUNDER_PREPARER_NAME, FOUNDER_PROFILE_PATH, FOUNDER_SLUG } from "@/lib/founder";
+import {apiUrl, appPath} from "@/lib/apiPath";
 import { SPOUSE_MEDICAL_FLAG_STORAGE_KEY } from "@/lib/spouseMedicalFlag";
 import { NON_REFUNDABLE_NOTICE } from "@/lib/bundleSelectionEmail";
 
@@ -59,7 +60,7 @@ const pickBtn = (active: boolean) =>
   }`;
 
 export interface SmartIntakeCalculatorProps {
-  /** Professional's storefront slug (immigration.niptei.com/p/<slug>).
+  /** Professional's storefront slug (immigration.niptei.com/app/p/<slug>).
    *  Omit when embedding without a storefront (e.g. /portal or
    *  /intake): the order then goes to the FOUNDER (slug 'ernaj') —
    *  the named default for provider-less intake (Dec 3, 2026). */
@@ -144,7 +145,7 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
     if (!readyToConfirm || !goal || !filingMethod || !speed || !paymentPlan || !prep || prep.prepFeeCents === null) return;
     setSubmitting(true);
     try {
-      const res = await fetch("/api/confirm-intake-order", {
+      const res = await fetch(apiUrl("/api/confirm-intake-order"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -215,11 +216,11 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
       {routedToFounder && (
         <p className="mt-1 text-sm text-slate-600">
           Your preparer: {FOUNDER_PREPARER_NAME} — NIPTEI founder (
-          <a className="text-blue-700 underline" href={FOUNDER_PROFILE_PATH}>
+          <a className="text-blue-700 underline" href={appPath(FOUNDER_PROFILE_PATH)}>
             /p/ernaj
           </a>
           ) —{" "}
-          <a className="text-blue-700 underline" href="/professionals">
+          <a className="text-blue-700 underline" href={appPath("/professionals")}>
             you can pick a different professional
           </a>
           .

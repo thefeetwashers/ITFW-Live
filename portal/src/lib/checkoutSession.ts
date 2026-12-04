@@ -95,7 +95,7 @@ export interface CreateCheckoutSessionInput {
   successPath?: string;
   cancelPath?: string;
   /** Base URL for success/cancel URLs. Default: the existing
-   *  NEXT_PUBLIC_APP_URL fallback (https://immigration.niptei.com). */
+   *  NEXT_PUBLIC_APP_URL fallback (https://immigration.niptei.com/app). */
   appUrl?: string;
   /** Absolute success/cancel URL overrides (popup: request origin). */
   successUrl?: string;
@@ -331,7 +331,7 @@ export async function createCheckoutSession(
         );
 
   const appUrl =
-    (input.appUrl ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://immigration.niptei.com").replace(/\/$/, "");
+    (input.appUrl ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://immigration.niptei.com/app").replace(/\/$/, "");
   const successPath = safePath(input.successPath, "/portal?checkout=success");
   const cancelPath = safePath(input.cancelPath, "/portal?checkout=cancelled");
   const successUrl =

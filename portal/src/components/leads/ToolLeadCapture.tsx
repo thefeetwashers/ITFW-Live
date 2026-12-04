@@ -27,6 +27,7 @@ import {
   toolLeadCaptureTarget,
 } from "@/lib/freeTools";
 import { FOUNDER_SLUG } from "@/lib/founder";
+import { apiUrl } from "@/lib/apiPath";
 
 const SERVICE_OPTIONS = (
   Object.keys(SERVICE_REQUESTED_LABELS) as ServiceRequested[]
@@ -67,7 +68,7 @@ export default function ToolLeadCapture({ toolId }: { toolId: string }) {
     }
     setSubmitting(true);
     try {
-      const res = await fetch(target.postTo, {
+      const res = await fetch(apiUrl(target.postTo), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

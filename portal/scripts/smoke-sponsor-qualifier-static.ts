@@ -36,7 +36,7 @@
 //      i-131 / i-485 / beneficiary-assets) and the intake + checklists +
 //      hub views exist with the router ids.
 //  11. The v33 guardrails still hold: locked prices $999 / $1,799 /
-//      $2,799 present; no /app URL shape (portal move not started);
+//      $2,799 present; portal links use the /app shape (portal moved);
 //      the money-ladder example stays absent ("17,812" not present).
 //
 // The shipped qualifier JS is executed, not copied: the script block
@@ -446,7 +446,7 @@ check("sticky WhatsApp/SMS button: wa.me + sms: + dismiss + scoped by JS", () =>
 });
 
 check("portal links use the fixed free-tools paths", () => {
-  const base = "https://immigration-niptei.vercel.app";
+  const base = "https://immigration.niptei.com/app";
   for (const p of [
     "/free-tools/sponsor-income",
     "/free-tools/sponsor-intake",
@@ -473,10 +473,10 @@ check("hero card + pricing link point at the qualifier", () => {
 });
 
 // --- 9. v33 guardrails -------------------------------------------------------
-check("locked prices $999 / $1,799 / $2,799 still present; no /app URL shape", () => {
+check("locked prices $999 / $1,799 / $2,799 still present; portal links use the /app shape", () => {
   for (const price of ["$999", "$1,799", "$2,799"]) assert.ok(html.includes(price), `locked price missing: ${price}`);
-  assert.ok(!html.includes("immigration.niptei.com/app"), "portal-move /app shape must not appear yet");
-  assert.ok(!html.includes("immigration-niptei.vercel.app/app"), "portal-move /app shape must not appear yet");
+  assert.ok(html.includes("immigration.niptei.com/app"), "portal-move /app shape missing from index.html");
+  assert.ok(!html.includes("immigration-niptei.vercel.app"), "a vercel.app portal link remains in index.html");
 });
 
 check("money-ladder example stays absent from the public site", () => {

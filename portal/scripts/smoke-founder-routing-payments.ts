@@ -291,7 +291,7 @@ async function main() {
   const stripe = fakeStripeClient();
   const inv = invoiceRow();
   check("invoice total is service + USCIS cents", invoiceTotalCents(inv) === 59967);
-  const params = buildInvoiceCheckoutParams(inv, "https://immigration-niptei.vercel.app");
+  const params = buildInvoiceCheckoutParams(inv, "https://immigration.niptei.com/app");
   check("checkout session is a one-time payment", params.mode === "payment");
   const line = params.line_items?.[0] as { price_data?: { unit_amount?: number } };
   check("checkout charges the invoice total in cents", line?.price_data?.unit_amount === 59967);
@@ -301,7 +301,7 @@ async function main() {
       params.metadata?.account_id === CLIENT_ID &&
       params.metadata?.invoice_id === "inv-1"
   );
-  const created = await createInvoiceCheckoutSession(stripe, inv, "https://immigration-niptei.vercel.app");
+  const created = await createInvoiceCheckoutSession(stripe, inv, "https://immigration.niptei.com/app");
   check("checkout returns a hosted Stripe URL", created.url.startsWith("https://checkout.stripe.com/"));
   check("checkout returns the session id", created.sessionId === "cs_test_invoice_123");
 

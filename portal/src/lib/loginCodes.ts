@@ -17,6 +17,7 @@
 // client component may import it — the login page gets its redirect
 // from the /api/auth/verify-code response instead.
 import { createHash, randomInt } from "crypto";
+import { withBase } from "@/lib/apiPath";
 
 export const LOGIN_CODE_LENGTH = 6;
 export const LOGIN_CODE_TTL_MINUTES = 10;
@@ -131,19 +132,19 @@ export function pickLatestUnusedCode(
 export function redirectAfterLogin(role: string): string {
   switch (role) {
     case "client":
-      return "/portal";
+      return withBase("/portal");
     case "preparer":
-      return "/preparer-dashboard";
+      return withBase("/preparer-dashboard");
     case "attorney":
     case "nonprofit":
     case "law_student":
-      return "/legal-back-office";
+      return withBase("/legal-back-office");
     case "teacher":
-      return "/teacher-dashboard";
+      return withBase("/teacher-dashboard");
     case "founder":
     case "admin":
-      return "/admin/verifications";
+      return withBase("/admin/verifications");
     default:
-      return "/portal";
+      return withBase("/portal");
   }
 }

@@ -258,17 +258,17 @@ async function main() {
       meSrc.includes("role: row.role")
   );
   check(
-    "redirectAfterLogin sends admin to /admin/verifications",
-    redirectAfterLogin("admin") === "/admin/verifications"
+    "redirectAfterLogin sends admin to /app/admin/verifications",
+    redirectAfterLogin("admin") === "/app/admin/verifications"
   );
   check(
-    "redirectAfterLogin sends founder to /admin/verifications",
-    redirectAfterLogin("founder") === "/admin/verifications"
+    "redirectAfterLogin sends founder to /app/admin/verifications",
+    redirectAfterLogin("founder") === "/app/admin/verifications"
   );
   check(
-    "redirectAfterLogin still sends preparer to /preparer-dashboard and client to /portal",
-    redirectAfterLogin("preparer") === "/preparer-dashboard" &&
-      redirectAfterLogin("client") === "/portal"
+    "redirectAfterLogin still sends preparer to /app/preparer-dashboard and client to /app/portal",
+    redirectAfterLogin("preparer") === "/app/preparer-dashboard" &&
+      redirectAfterLogin("client") === "/app/portal"
   );
   const paywallEvidence: PaidAccessEvidence = {
     role: "admin",
@@ -642,7 +642,7 @@ async function main() {
     const pageSrc = file("../src/app/admin/money-ladder/page.tsx");
     check(
       "money-ladder page fetches the example from the API route",
-      pageSrc.includes('fetch("/api/admin/money-ladder"')
+      (pageSrc.includes('fetch(apiUrl("/api/admin/money-ladder")') || pageSrc.includes('fetch("/api/admin/money-ladder"'))
     );
     check(
       "money-ladder page source holds no example figure",

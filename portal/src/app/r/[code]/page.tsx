@@ -1,4 +1,4 @@
-// Refer-a-Family landing — immigration.niptei.com/r/<code>.
+// Refer-a-Family landing — immigration.niptei.com/app/r/<code>.
 // Resolves the referral code via /api/referrals?code=<code> (the ONE
 // resolution path — the API resolves a professional's
 // professional_profiles.referral_code AND a client's
@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { REFERRAL_REWARD_LABEL } from "@/lib/referrals";
 
+import { apiUrl } from "@/lib/apiPath";
 export default function ReferralLandingPage() {
   const params = useParams<{ code: string }>();
   const router = useRouter();
@@ -25,8 +26,7 @@ export default function ReferralLandingPage() {
   useEffect(() => {
     const run = async () => {
       try {
-        const res = await fetch(
-          `/api/referrals?code=${encodeURIComponent(code)}`
+        const res = await fetch(apiUrl(`/api/referrals?code=${encodeURIComponent(code)}`)
         );
         const data = (await res.json().catch(() => ({}))) as {
           slug?: string;

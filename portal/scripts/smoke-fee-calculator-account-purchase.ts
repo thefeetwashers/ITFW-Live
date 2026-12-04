@@ -504,7 +504,7 @@ check("Fee Calculator has a real 'Buy this service' button that hands the pick t
   assert.ok(html.includes('id="fcBuyBtn"'), "Fee Calculator has no Buy button");
   assert.ok(html.includes("function fcBuy()"), "fcBuy function missing");
   assert.ok(
-    html.includes('window.open("https://immigration-niptei.vercel.app/buy?item="+encodeURIComponent("form:"+f.code+":"+["basic","standard","premium"][t])'),
+    html.includes('window.open("https://immigration.niptei.com/app/buy?item="+encodeURIComponent("form:"+f.code+":"+["basic","standard","premium"][t])'),
     "fcBuy does not open the portal /buy URL with the picked form + tier"
   );
   assert.ok(html.includes('id="fcI730Note"'), "I-730 no-online-purchase note missing");
@@ -523,7 +523,7 @@ check("cart checkout opens the portal /buy URL with the cart selection", () => {
   const end = html.indexOf("})();", start);
   const handler = html.slice(start, end);
   assert.ok(
-    handler.includes('window.open("https://immigration-niptei.vercel.app/buy?"+parts.join("&"),"_blank","noopener")'),
+    handler.includes('window.open("https://immigration.niptei.com/app/buy?"+parts.join("&"),"_blank","noopener")'),
     "cart checkout does not open the portal /buy URL"
   );
   assert.ok(handler.includes('"item="+encodeURIComponent(kind+":"+(form||"")+":"+tierName)'), "cart checkout does not carry the items");

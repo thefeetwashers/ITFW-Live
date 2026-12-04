@@ -9,6 +9,7 @@ import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import type { PaywallSurface } from "@/lib/paywall";
 
+import { apiUrl } from "@/lib/apiPath";
 type State =
   | { kind: "no-session" }
   | { kind: "checking" }
@@ -34,8 +35,7 @@ export default function AccessStatus({ surface }: { surface: PaywallSurface }) {
         return;
       }
       try {
-        const res = await fetch(
-          `/api/access?surface=${encodeURIComponent(surface)}`,
+        const res = await fetch(apiUrl(`/api/access?surface=${encodeURIComponent(surface)}`),
           { headers: { Authorization: `Bearer ${token}` } }
         );
         const body = (await res.json().catch(() => ({}))) as {

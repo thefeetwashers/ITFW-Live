@@ -174,7 +174,7 @@ async function main() {
   // 5) File checks — the wiring is in the code.
   console.log("file checks");
   const portalPage = file("../src/app/portal/page.tsx");
-  check("/portal fetches /api/my-cases", portalPage.includes('fetch("/api/my-cases"'));
+  check("/portal fetches /api/my-cases", (portalPage.includes('fetch(apiUrl("/api/my-cases")') || portalPage.includes('fetch("/api/my-cases"')));
   check("/portal gates the example behind the labelled button", portalPage.includes("See an example case (example data — not your case)"));
   check("old clientHasNoCases gate is gone", !portalPage.includes("clientHasNoCases"));
   check("stale 'Stripe checkout is NOT connected' banner is gone", !portalPage.includes("Stripe checkout is NOT connected"));
@@ -265,7 +265,7 @@ async function main() {
   const studentDash = file("../src/app/student-dashboard/page.tsx");
   check(
     "student dashboard keeps its own /api/student/cases wiring (untouched)",
-    studentDash.includes('fetch("/api/student/cases"')
+    (studentDash.includes('fetch(apiUrl("/api/student/cases")') || studentDash.includes('fetch("/api/student/cases"'))
   );
   check(
     "student dashboard does not mount the generic AssignedCasesSection",
@@ -279,7 +279,7 @@ async function main() {
     const page = file(p);
     check(`${p} still mounts AssignedCasesSection (unchanged)`, page.includes("<AssignedCasesSection"));
   }
-  check("/portal still fetches /api/my-cases directly (unchanged)", portalPage.includes('fetch("/api/my-cases"'));
+  check("/portal still fetches /api/my-cases directly (unchanged)", (portalPage.includes('fetch(apiUrl("/api/my-cases")') || portalPage.includes('fetch("/api/my-cases"')));
 
   // 6) No migration 0040 was needed.
   console.log("no migration needed");

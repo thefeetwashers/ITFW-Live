@@ -171,7 +171,7 @@ export async function POST(req: Request) {
 
   if (role === "preparer" || role === "attorney" || role === "nonprofit") {
     if (!slug || !SLUG_RE.test(slug))
-      errors.push("Public profile slug is required: 3–61 chars, lowercase letters, numbers and hyphens only (immigration.niptei.com/p/<slug>).");
+      errors.push("Public profile slug is required: 3–61 chars, lowercase letters, numbers and hyphens only (immigration.niptei.com/app/p/<slug>).");
     if (role === "preparer" && body.uplAgreed !== true)
       errors.push("The UPL (Unauthorized Practice of Law) agreement must be accepted.");
     if (invalidLanguages.length > 0)

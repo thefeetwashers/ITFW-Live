@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/apiPath";
 import {
   GOOGLE_PRODUCTS,
   GOOGLE_SETUP_NOT_DONE_NOTE,
@@ -140,7 +141,7 @@ export default function GoogleConnectionsPanel({
       // "verified live with Google just now" note) after the rows
       // were deleted, even after a full reload (Dec 3, 2026).
       // Never trust a stored copy for live status.
-      const res = await fetch("/api/google-connections/status", {
+      const res = await fetch(apiUrl("/api/google-connections/status"), {
         cache: "no-store",
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -277,7 +278,7 @@ export default function GoogleConnectionsPanel({
       const token = await sessionToken();
       if (!token || cancelled) return;
       try {
-        const res = await fetch("/api/me", {
+        const res = await fetch(apiUrl("/api/me"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const data = (await res.json()) as { ok?: boolean; accountId?: string };
@@ -300,7 +301,7 @@ export default function GoogleConnectionsPanel({
     setBusy(true);
     setNote(null);
     try {
-      const res = await fetch("/api/google-connections/connect", {
+      const res = await fetch(apiUrl("/api/google-connections/connect"), {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -344,7 +345,7 @@ export default function GoogleConnectionsPanel({
     setBusy(true);
     setNote(null);
     try {
-      const res = await fetch("/api/google-connections/disconnect", {
+      const res = await fetch(apiUrl("/api/google-connections/disconnect"), {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -430,7 +431,7 @@ export default function GoogleConnectionsPanel({
     setContactSaved(false);
     setNote(null);
     try {
-      const res = await fetch("/api/google-connections", {
+      const res = await fetch(apiUrl("/api/google-connections"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "save_contact", accountId, profileId, googleEmail, googlePhone }),

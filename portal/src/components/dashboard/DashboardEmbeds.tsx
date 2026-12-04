@@ -17,6 +17,7 @@ import { DIY_FORM_CODES } from "@/lib/diy";
 import { PACKET_RESCUE_PRICE_LABEL } from "@/lib/packetRescue";
 import type { FamilyMember } from "@/lib/familyCase";
 
+import { apiUrl } from "@/lib/apiPath";
 function Card({
   title,
   children,
@@ -102,7 +103,7 @@ export function LeadsPipelineSummary({ role }: { role: "preparer" | "attorney" |
         return;
       }
       try {
-        const res = await fetch(`/api/dashboard-summary?role=${role}`, {
+        const res = await fetch(apiUrl(`/api/dashboard-summary?role=${role}`), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json().catch(() => ({}))) as {

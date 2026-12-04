@@ -29,6 +29,7 @@ import {
 } from "@/lib/pipeline";
 import { stageDef } from "@/lib/lifecycle";
 
+import { apiUrl } from "@/lib/apiPath";
 interface ClientPipelineProps {
   role: PipelineRole;
   rows: PipelineClientRow[];
@@ -66,7 +67,7 @@ export default function ClientPipeline({ role, rows, live, onRefresh }: ClientPi
     setSending(true);
     setSendResult(null);
     try {
-      const res = await fetch("/api/pipeline/draft-email", {
+      const res = await fetch(apiUrl("/api/pipeline/draft-email"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

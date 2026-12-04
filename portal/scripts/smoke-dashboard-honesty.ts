@@ -100,7 +100,7 @@ async function main() {
   // --- Fix 2b: real cases via /api/my-cases with the session token. ---
   check(
     "Fix2: packet-audit page fetches /api/my-cases",
-    packetAuditPage.includes('fetch("/api/my-cases"')
+    (packetAuditPage.includes('fetch(apiUrl("/api/my-cases")') || packetAuditPage.includes('fetch("/api/my-cases"'))
   );
   check(
     "Fix2: packet-audit page sends the session Bearer token",

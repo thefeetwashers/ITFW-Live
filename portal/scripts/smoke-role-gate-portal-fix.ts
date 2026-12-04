@@ -57,7 +57,7 @@ async function main() {
   // ---- Fix 2: Legal Back Office role gate ----
   const legal = src("src/app/legal-back-office/page.tsx");
   check("legal page has no Preview As Role switcher UI", !legal.includes('aria-label="Preview as role"') && !legal.includes("setRole("));
-  check("legal page fetches /api/me", legal.includes('fetch("/api/me"'));
+  check("legal page fetches /api/me", (legal.includes('fetch(apiUrl("/api/me")') || legal.includes('fetch("/api/me"')));
   check("legal page shows only a checking message until the gate allows", legal.includes("Checking your role"));
   check("legal page redirects preparers to /back-office", legal.includes('router.replace("/back-office")'));
   check("legal page redirects other non-legal roles to /portal", legal.includes('router.replace("/portal")'));
@@ -77,7 +77,7 @@ async function main() {
   const portal = src("src/app/portal/page.tsx");
   check("portal shows the empty state for a client with no cases", portal.includes("No cases on file yet"));
   check("portal offers the example case behind an explicit labelled action", portal.includes("See an example case (example data — not your case)"));
-  check("portal lists real cases via /api/my-cases (Dec 1, 2026 real-case wiring)", portal.includes('fetch("/api/my-cases"'));
+  check("portal lists real cases via /api/my-cases (Dec 1, 2026 real-case wiring)", (portal.includes('fetch(apiUrl("/api/my-cases")') || portal.includes('fetch("/api/my-cases"')));
   check("portal example view is labelled when shown to a no-case client", portal.includes("Hide the example"));
   const auditScore = computePacketReadiness(EXAMPLE_AUDIT_ITEMS).score;
   check("example audit score is 88 (computed, not hardcoded)", auditScore === 88);

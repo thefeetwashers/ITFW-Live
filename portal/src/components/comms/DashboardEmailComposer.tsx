@@ -30,6 +30,7 @@
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 
+import { apiUrl } from "@/lib/apiPath";
 type TemplateEntry = {
   kind: "draft_email" | "cover_letter";
   id: string;
@@ -79,7 +80,7 @@ export default function DashboardEmailComposer(props: {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/dashboard-email")
+    fetch(apiUrl("/api/dashboard-email"))
       .then((r) => r.json())
       .then((j) => {
         if (cancelled) return;
@@ -107,7 +108,7 @@ export default function DashboardEmailComposer(props: {
         const { data } = await sb.auth.getSession();
         const token = data.session?.access_token ?? null;
         if (!token) return;
-        const res = await fetch("/api/google-connections/status", {
+        const res = await fetch(apiUrl("/api/google-connections/status"), {
           // cache: "no-store" — live status: a cached Connected
           // response would keep offering the BYO Gmail sender
           // after a disconnect (same Dec 3, 2026 defect as the
@@ -162,7 +163,7 @@ export default function DashboardEmailComposer(props: {
         setBusy(false);
         return;
       }
-      const res = await fetch("/api/dashboard-email", {
+      const res = await fetch(apiUrl("/api/dashboard-email"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -209,7 +210,7 @@ export default function DashboardEmailComposer(props: {
         setBusy(false);
         return;
       }
-      const res = await fetch("/api/dashboard-email", {
+      const res = await fetch(apiUrl("/api/dashboard-email"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({

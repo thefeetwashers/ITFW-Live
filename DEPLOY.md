@@ -57,7 +57,7 @@ Set in Vercel project `itfw-live` (nipteiapp account). Supabase keys are
 - `NEXT_PUBLIC_SUPABASE_URL` (= https://jdxjskqdvwqarfhcqjlg.supabase.co)
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` (server-only, never `NEXT_PUBLIC_`)
-- `NEXT_PUBLIC_APP_URL` (= https://immigration.niptei.com)
+- `NEXT_PUBLIC_APP_URL` (= https://immigration.niptei.com/app)
 - Stripe (account CONFIRMED Nov 24, 2026 — IMMIGRATION WITH THE FEET
   WASHERS, acct_1UVh7DPfd9SRUcvh, LIVE mode, USD; 132 Prices created
   Nov 24, 2026; 63 old Oct 29 Prices archived, nothing deleted).
@@ -70,7 +70,7 @@ Set in Vercel project `itfw-live` (nipteiapp account). Supabase keys are
   `STRIPE_PRICE_STUDENT_35`, `STRIPE_PRICE_EMPLOYER_49`,
   `STRIPE_PRICE_MEMBER_MONTHLY_980`, `STRIPE_PRICE_MEMBER_YEARLY_9800`.
   Webhook endpoint (real route):
-  `https://immigration.niptei.com/api/stripe/webhook`
+  `https://immigration.niptei.com/app/api/stripe/webhook`
   (NOT `/api/webhooks/stripe` — that route does not exist).
   Register it in Stripe (Dashboard → Developers → Webhooks) with events
   `checkout.session.completed` + `invoice.paid` — NOT registered yet.
@@ -249,7 +249,7 @@ for Immigration work.**
    `STRIPE_WEBHOOK_SECRET` in Vercel project `itfw-live`
    (Production + Preview).
 2. Register the webhook endpoint in Stripe:
-   `https://immigration.niptei.com/api/stripe/webhook`, events
+   `https://immigration.niptei.com/app/api/stripe/webhook`, events
    `checkout.session.completed` + `invoice.paid`.
 3. **Monthly stop is NOT set on the Prices** — Stripe's Add-price
    dialog has no cycles field. The stop is applied by the webhook
@@ -791,7 +791,7 @@ per-topic / per-language landing pages, sitemap, robots, JSON-LD) is
 code in `portal/` — see the full guide in `portal/DEPLOY.md` §15,
 including the exact founder-only steps for Google Search Console and
 Bing Webmaster Tools and the sitemap URL to submit
-(`https://immigration.niptei.com/sitemap.xml`).
+(`https://immigration.niptei.com/app/sitemap.xml`).
 
 Short version: after the portal is deployed, the founder — signed in
 to her own Google and Microsoft accounts — verifies
@@ -1851,3 +1851,60 @@ set, the client portal must show it labelled sandbox/mock, and the
 notification email must name the sandbox source. Negative check (b)
 ("Case not found" for a case the preparer does not participate in)
 still needs a live proof path — see the report.
+
+## §25 Portal move to immigration.niptei.com/app (Dec 3, 2026)
+
+Built + verified in an isolated GitHub-mirroring copy at base c9aaef80.
+NOT pushed yet. Full report:
+`portal/docs/portal-move-to-app-2026-12-03.md`. Manifest:
+`~/workspace/itfw-portal-move-to-app-push-manifest.txt` (111 paths, no migration).
+
+What it is: the portal moves to immigration.niptei.com/app (basePath '/app');
+the public site stays at the root. All 103 portal `/api` fetch sites now go
+through `apiUrl()` (new `portal/src/lib/apiPath.ts`), all 16 raw portal
+anchors through `appPath()`, safeReturnTo / redirectAfterLogin / roleDestination
+return `/app` paths, PORTAL_URL and the five env fallbacks point at
+`https://immigration.niptei.com/app`, sitemap/canonical/robots are `/app`-aware,
+static-site vercel.json rewrites `/app` and `/app/:path*` to the portal
+deployment, and all 77 static-site portal links now point at
+`https://immigration.niptei.com/app/...` (zero vercel.app portal links remain).
+
+Verification in the copy: `npx tsc --noEmit` exit 0; `npm run build` exit 0;
+local serve proved /app/login, /app/case-status, /app/free-tools/sponsor-income,
+/app/p/ernaj, /app/portal all 200, bare /login and /api/public/case-status 404,
+/app/api/public/case-status 501 (no USCIS env vars — honest). 25 smokes green
+incl. the NEW smoke-portal-move-to-app 16/16. Prices still 132; founder
+exemption intact.
+
+HEAD moved during the build: c9aaef80 -> 145b7846 (styling fix, globals.css
+only) -> 2a6c7f7b (four-feature, 45 paths). The push MUST re-base onto the
+then-current HEAD. Exactly 2 files overlap four-feature and need their move
+hunks re-applied on top of the 2a6c7f7b versions (do NOT push the c9aaef80-based
+copies whole): portal/src/components/SmartIntakeCalculator.tsx (4 hunks) and
+portal/src/app/student-dashboard/page.tsx (2 hunks) — exact hunks in the report
+§6. No overlap with the styling fix. Fee-calculator overlap: static-site/index.html
+(merge its 15 hunks) + buy/page.tsx PORTAL_ORIGIN must become appPath("/").
+
+Dashboard steps owed (parent/founder, NOT done by the build):
+- Vercel immigration-niptei: NEXT_PUBLIC_APP_URL ->
+  https://immigration.niptei.com/app; GOOGLE_REDIRECT_URI ->
+  https://immigration.niptei.com/app/api/google-connections/callback.
+- Supabase: ADD redirect URLs https://immigration.niptei.com/app/login,
+  https://immigration.niptei.com/app/auth/callback,
+  https://immigration.niptei.vercel.app/app/login (keep existing; Site URL stays
+  https://immigration-niptei.vercel.app). NOTE: vercel.app/login (no prefix) 404s
+  after the move; the working direct URL is vercel.app/app/login.
+- Google Cloud: register BOTH
+  https://immigration.niptei.com/app/api/google-connections/callback AND
+  https://immigration.niptei.vercel.app/app/api/google-connections/callback.
+- Stripe: BOTH webhook endpoints move to /app/ URLs —
+  we_1UfTffPfd9SRUcvh0XHcaGKr -> https://immigration.niptei.com/app/api/stripe/webhook;
+  we_1UgW98Pfd9SRUcvhD33ITkiT -> https://immigration.niptei.vercel.app/app/api/stripe/webhook.
+  (Editing an existing endpoint's URL does not rotate its secret.)
+- DNS: NO CHANGE.
+
+Known limits: Google connect from direct vercel.app access fails the host-only
+OAuth state check (works from the canonical niptei.com/app front door); the
+/guest invite link is a pre-existing broken link (route does not exist), out of
+scope; buy/page.tsx is local-only (fee-calc build); static robots.txt/sitemap.xml
+do not exist on GitHub. Live-verification steps (13) in the report §9.

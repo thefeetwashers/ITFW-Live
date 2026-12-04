@@ -6,6 +6,7 @@ import { LANGUAGES, type LanguageCode } from "@/lib/i18n";
 import { getSupabase } from "@/lib/supabase";
 import type { OnboardingStatus } from "./OnboardingProgress";
 
+import { apiUrl } from "@/lib/apiPath";
 export type RoleId =
   | "client"
   | "preparer"
@@ -267,7 +268,7 @@ export default function RoleForms({
         }
         const { password: _password, ...googlePayload } = payload;
         void _password;
-        const res = await fetch("/api/google-profile", {
+        const res = await fetch(apiUrl("/api/google-profile"), {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -302,7 +303,7 @@ export default function RoleForms({
         }
         return { ok: true, message, nextType: next?.type, accountId: data.accountId };
       }
-      const res = await fetch("/api/register-role", {
+      const res = await fetch(apiUrl("/api/register-role"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -588,7 +589,7 @@ export default function RoleForms({
         )}
         <Field label="Public slug" required>
           <span className="flex items-center gap-1">
-            <span className="text-sm text-slate-500">immigration.niptei.com/p/</span>
+            <span className="text-sm text-slate-500">immigration.niptei.com/app/p/</span>
             <input
               className={inputCls}
               required
@@ -678,7 +679,7 @@ export default function RoleForms({
         )}
         <Field label="Public slug" required>
           <span className="flex items-center gap-1">
-            <span className="text-sm text-slate-500">immigration.niptei.com/p/</span>
+            <span className="text-sm text-slate-500">immigration.niptei.com/app/p/</span>
             <input
               className={inputCls}
               required
@@ -763,7 +764,7 @@ export default function RoleForms({
         )}
         <Field label="Public slug" required>
           <span className="flex items-center gap-1">
-            <span className="text-sm text-slate-500">immigration.niptei.com/p/</span>
+            <span className="text-sm text-slate-500">immigration.niptei.com/app/p/</span>
             <input
               className={inputCls}
               required

@@ -27,6 +27,7 @@ import {
 import { referralLink } from "@/lib/referrals";
 import { FOUNDER_PREPARER_NAME, FOUNDER_PROFILE_PATH, FOUNDER_SLUG } from "@/lib/founder";
 
+import {apiUrl, appPath} from "@/lib/apiPath";
 const SERVICE_OPTIONS = (
   Object.keys(SERVICE_REQUESTED_LABELS) as ServiceRequested[]
 ).map((id) => ({ id, label: SERVICE_REQUESTED_LABELS[id] }));
@@ -91,7 +92,7 @@ export default function LeadGenerator({
     }
     setSubmitting(true);
     try {
-      const res = await fetch("/api/leads", {
+      const res = await fetch(apiUrl("/api/leads"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -144,11 +145,11 @@ export default function LeadGenerator({
       {routedToFounder && (
         <p className="mt-3 rounded border border-slate-200 bg-slate-50 p-3 text-sm">
           Your enquiry goes to {FOUNDER_PREPARER_NAME} — NIPTEI founder (
-          <a className="text-blue-700 underline" href={FOUNDER_PROFILE_PATH}>
+          <a className="text-blue-700 underline" href={appPath(FOUNDER_PROFILE_PATH)}>
             /p/ernaj
           </a>
           ). You can pick a different professional on{" "}
-          <a className="text-blue-700 underline" href="/professionals">
+          <a className="text-blue-700 underline" href={appPath("/professionals")}>
             the professionals page
           </a>
           .
@@ -317,7 +318,7 @@ export default function LeadGenerator({
             )}
             <p className="mt-2">
               For the full quote with payment plans, use the{" "}
-              <a className="text-blue-700 underline" href="/portal/questionnaire">
+              <a className="text-blue-700 underline" href={appPath("/portal/questionnaire")}>
                 Smart Intake Calculator
               </a>
               .

@@ -407,7 +407,10 @@ async function main() {
         const guardAt = dashSrc.indexOf("if (!token) {");
         if (guardAt < 0) return false;
         const guard = dashSrc.slice(guardAt, guardAt + 200);
-        const fetchAt = dashSrc.indexOf('fetch("/api/my-cases"');
+        const fetchAt = Math.max(
+          dashSrc.indexOf('fetch(apiUrl("/api/my-cases")'),
+          dashSrc.indexOf('fetch("/api/my-cases"')
+        );
         const caseLoadAt = dashSrc.indexOf("setOpenCaseId(cases[0]");
         return (
           guard.includes('setGateState("signed-out")') &&

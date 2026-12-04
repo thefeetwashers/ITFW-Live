@@ -11,6 +11,7 @@ import {
 import CheckoutButton from "@/components/CheckoutButton";
 import type { RoleId } from "./RoleForms";
 
+import { apiUrl } from "@/lib/apiPath";
 // Subscription Price for each paid role (locked Stripe Prices, Nov 24,
 // 2026). Nonprofits pick Standard or Full in the form above — the
 // register route returns the exact Price ID; this summary uses Standard
@@ -107,7 +108,7 @@ export default function CheckoutSummary({
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch("/api/checkout");
+        const res = await fetch(apiUrl("/api/checkout"));
         if (!res.ok) return;
         const data = (await res.json()) as { stripeConfigured?: unknown };
         if (!cancelled && typeof data.stripeConfigured === "boolean") {

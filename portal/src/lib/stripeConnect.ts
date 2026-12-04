@@ -85,7 +85,7 @@ export const runtime = "nodejs";
  *  expression as /api/checkout: NEXT_PUBLIC_APP_URL, falling back
  *  to the public site. The return/refresh pages live on the portal. */
 export const CONNECT_APP_URL =
-  process.env.NEXT_PUBLIC_APP_URL || "https://immigration-niptei.vercel.app";
+  process.env.NEXT_PUBLIC_APP_URL || "https://immigration.niptei.com/app";
 
 /** Professional roles allowed to connect Stripe. Clients, students
  *  and admins never get a connected account. */

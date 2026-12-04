@@ -18,6 +18,7 @@ import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import { passwordChecks } from "@/components/onboarding/RoleForms";
 
+import { apiUrl } from "@/lib/apiPath";
 const inputCls =
   "w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm";
 const labelCls = "block text-sm font-medium text-slate-700";
@@ -78,7 +79,7 @@ export default function AccountSettingsPage() {
     }
     setBusy(true);
     try {
-      const res = await fetch("/api/auth/change-password", {
+      const res = await fetch(apiUrl("/api/auth/change-password"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

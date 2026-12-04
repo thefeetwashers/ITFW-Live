@@ -28,6 +28,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 
+import { apiUrl } from "@/lib/apiPath";
 export type StripeConnectState = {
   status: "not_connected" | "onboarding_incomplete" | "connected";
   stripeAccountIdMasked: string | null;
@@ -65,7 +66,7 @@ export default function StripeConnectSettings(props: { profileLabel: string }) {
 
   const loadStatus = useCallback(async (accessToken: string) => {
     try {
-      const res = await fetch("/api/stripe/connect/status", {
+      const res = await fetch(apiUrl("/api/stripe/connect/status"), {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       const data = (await res.json()) as StripeConnectState & { error?: string };
@@ -88,7 +89,7 @@ export default function StripeConnectSettings(props: { profileLabel: string }) {
     if (!token) return;
     setBusy("connect");
     try {
-      const res = await fetch("/api/stripe/connect/create", {
+      const res = await fetch(apiUrl("/api/stripe/connect/create"), {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -115,7 +116,7 @@ export default function StripeConnectSettings(props: { profileLabel: string }) {
     if (!token) return;
     setBusy("disconnect");
     try {
-      const res = await fetch("/api/stripe/connect/disconnect", {
+      const res = await fetch(apiUrl("/api/stripe/connect/disconnect"), {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });

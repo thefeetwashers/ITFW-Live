@@ -16,6 +16,7 @@
 
 import { useMemo, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/apiPath";
 import {
   SUPPORTED_FORMS,
   templateStoragePath,
@@ -72,7 +73,7 @@ export default function TemplateVerification() {
       const data = new FormData();
       data.append("file", file);
       data.append("formCode", formCode);
-      const res = await fetch("/api/templates/check", { method: "POST", body: data });
+      const res = await fetch(apiUrl("/api/templates/check"), { method: "POST", body: data });
       const json = await res.json();
       if (!res.ok) {
         setCheckError(json.error ?? "Field-check failed.");

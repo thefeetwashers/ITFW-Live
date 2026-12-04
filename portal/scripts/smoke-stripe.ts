@@ -206,7 +206,11 @@ console.log("CheckoutSummary — live status read, no hardcoded 501 claim");
     new URL("../src/components/onboarding/CheckoutSummary.tsx", import.meta.url),
     "utf8"
   );
-  ok("CheckoutSummary fetches the live checkout status", summary.includes('fetch("/api/checkout")'));
+  ok(
+    "CheckoutSummary fetches the live checkout status",
+    summary.includes('fetch(apiUrl("/api/checkout")') ||
+      summary.includes('fetch("/api/checkout")')
+  );
   ok("CheckoutSummary shows the connected state", summary.includes("Stripe checkout is connected"));
   ok(
     "CheckoutSummary no longer hardcodes the old 501 claim",

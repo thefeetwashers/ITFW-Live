@@ -35,6 +35,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import CheckoutButton from "@/components/CheckoutButton";
+import { apiUrl } from "@/lib/apiPath";
 import {
   QUALIFIER_RED_FLAG_IDS,
   QUALIFIER_RED_FLAG_LABELS,
@@ -95,7 +96,7 @@ export default function QualifierHumanHelpHandoff({
     }
     setSubmitting(true);
     try {
-      const res = await fetch("/api/qualifier-handoff", {
+      const res = await fetch(apiUrl("/api/qualifier-handoff"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

@@ -25,6 +25,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { apiUrl } from "@/lib/apiPath";
 import {
   checkFeeWaiver,
   FEE_WAIVER_GROUND_LABEL,
@@ -108,7 +109,7 @@ export default function FeeWaiverCheckerSection({
     if (!caseId || !checkedByAccountId) return;
     setSaveState({ kind: "saving" });
     try {
-      const res = await fetch("/api/waiver-checks", {
+      const res = await fetch(apiUrl("/api/waiver-checks"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

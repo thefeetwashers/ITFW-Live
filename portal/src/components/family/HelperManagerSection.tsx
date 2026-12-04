@@ -21,6 +21,7 @@
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import type { MyCaseSummary } from "@/lib/caseReadiness";
+import { apiUrl } from "@/lib/apiPath";
 
 type HelperRow = {
   id: string;
@@ -67,7 +68,7 @@ function CaseHelpers({ caseId, forms }: { caseId: string; forms: string[] }) {
       return;
     }
     try {
-      const res = await fetch(`/api/helpers?caseId=${encodeURIComponent(caseId)}`, {
+      const res = await fetch(apiUrl(`/api/helpers?caseId=${encodeURIComponent(caseId)}`), {
         headers: { Authorization: `Bearer ${token}` },
       });
       const body = (await res.json()) as {
@@ -101,7 +102,7 @@ function CaseHelpers({ caseId, forms }: { caseId: string; forms: string[] }) {
     }
     setInviting(true);
     try {
-      const res = await fetch("/api/helpers/invite", {
+      const res = await fetch(apiUrl("/api/helpers/invite"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -151,7 +152,7 @@ function CaseHelpers({ caseId, forms }: { caseId: string; forms: string[] }) {
     if (!token) return;
     setRevokingId(memberId);
     try {
-      const res = await fetch("/api/helpers/revoke", {
+      const res = await fetch(apiUrl("/api/helpers/revoke"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -317,7 +318,7 @@ export default function HelperManagerSection() {
         return;
       }
       try {
-        const res = await fetch("/api/my-cases", {
+        const res = await fetch(apiUrl("/api/my-cases"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json()) as {

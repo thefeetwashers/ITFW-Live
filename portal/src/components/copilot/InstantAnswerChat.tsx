@@ -29,6 +29,7 @@ import { SYSTEM_LABEL } from "@/lib/instantChat";
 import { LANGUAGES, type LanguageCode } from "@/lib/i18n";
 import NewsAlert from "@/components/copilot/NewsAlert";
 
+import { apiUrl } from "@/lib/apiPath";
 interface InstantChatMessage {
   id: string;
   result: InstantChatResult;
@@ -63,7 +64,7 @@ export default function InstantAnswerChat(props: {
     setError(null);
     setInput("");
     try {
-      const res = await fetch("/api/ask-niptei", {
+      const res = await fetch(apiUrl("/api/ask-niptei"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, language, instantChat: true, caseId }),

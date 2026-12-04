@@ -22,6 +22,7 @@ import {
 import TodayHome from "@/components/today/TodayHome";
 import { usePreferredDir } from "@/lib/usePreferredDir";
 
+import { apiUrl } from "@/lib/apiPath";
 export default function TodayPage() {
   const todayIso = new Date().toISOString().slice(0, 10);
   const dir = usePreferredDir();
@@ -57,7 +58,7 @@ export default function TodayPage() {
       return;
     }
     try {
-      const res = await fetch("/api/today", {
+      const res = await fetch(apiUrl("/api/today"), {
         headers: { Authorization: `Bearer ${token}` },
       });
       const body = (await res.json()) as {
@@ -95,7 +96,7 @@ export default function TodayPage() {
     }
     setCheckinBusy(true);
     try {
-      const res = await fetch("/api/today/checkin", {
+      const res = await fetch(apiUrl("/api/today/checkin"), {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,

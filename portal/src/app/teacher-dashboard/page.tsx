@@ -33,6 +33,7 @@ import RoleCheatsheet from "@/components/cheatsheets/RoleCheatsheet";
 import DashboardTop from "@/components/nextstep/DashboardTop";
 import { getSupabase } from "@/lib/supabase";
 
+import { apiUrl } from "@/lib/apiPath";
 type StudentRow = {
   studentAccountId: string;
   fullName: string;
@@ -71,7 +72,7 @@ export default function TeacherDashboardPage() {
       return;
     }
     try {
-      const res = await fetch("/api/teacher/students", {
+      const res = await fetch(apiUrl("/api/teacher/students"), {
         headers: { Authorization: `Bearer ${token}` },
       });
       const body = (await res.json().catch(() => ({}))) as {
@@ -111,7 +112,7 @@ export default function TeacherDashboardPage() {
       return;
     }
     try {
-      const res = await fetch("/api/teacher/students", {
+      const res = await fetch(apiUrl("/api/teacher/students"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -42,6 +42,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/apiPath";
 import {
   PENDING_QUALIFIER_STORAGE_KEY,
   parsePendingQualifierResult,
@@ -122,7 +123,7 @@ export default function QualifierResultSaveButton({
         return;
       }
       try {
-        const res = await fetch("/api/qualifier-results", {
+        const res = await fetch(apiUrl("/api/qualifier-results"), {
           method: "POST",
           headers: {
             "content-type": "application/json",

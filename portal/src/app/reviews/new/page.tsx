@@ -13,6 +13,7 @@ import Link from "next/link";
 import PortalShell from "@/components/portal/PortalShell";
 import { NO_REVIEWS_YET, validateReview, type DisplayNameChoice } from "@/lib/reviews";
 
+import { apiUrl } from "@/lib/apiPath";
 export default function NewReviewPage() {
   const [caseId, setCaseId] = useState("");
   const [professionalAccountId, setProfessionalAccountId] = useState("");
@@ -46,7 +47,7 @@ export default function NewReviewPage() {
     }
     setSaving(true);
     try {
-      const res = await fetch("/api/reviews", {
+      const res = await fetch(apiUrl("/api/reviews"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

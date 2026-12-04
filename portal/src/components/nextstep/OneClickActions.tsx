@@ -29,6 +29,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 
+import { apiUrl } from "@/lib/apiPath";
 // The case-status route Bearer-verifies the caller (Dec 3, 2026
 // hardening). The status action carries the session token.
 async function sessionToken(): Promise<string | null> {
@@ -64,7 +65,7 @@ export default function OneClickActions(props: {
     setBusy("draft");
     setDraftResult(null);
     try {
-      const res = await fetch("/api/case-status/draft-email", {
+      const res = await fetch(apiUrl("/api/case-status/draft-email"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -110,7 +111,7 @@ export default function OneClickActions(props: {
     setBusy("status");
     setStatusResult(null);
     try {
-      const res = await fetch("/api/case-status", {
+      const res = await fetch(apiUrl("/api/case-status"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

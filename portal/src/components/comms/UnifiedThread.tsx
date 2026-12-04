@@ -42,6 +42,7 @@ import { LANGUAGES } from "@/lib/i18n";
 import { TRANSLATION_WARNING, TRANSLATION_NOT_CONFIGURED_NOTE, isRtl } from "@/lib/translate";
 import { MESSAGE_TEMPLATES, fillTemplate, type TemplateId } from "@/lib/messageTemplates";
 import type { IsolationRole } from "@/lib/isolation";
+import { apiUrl } from "@/lib/apiPath";
 import {
   isQuestionLike,
   type InstantChatResult,
@@ -174,7 +175,7 @@ export default function UnifiedThread(props: {
     let status: DeliveryStatus = "not_configured";
     let detail = "Not configured — nothing was sent.";
     try {
-      const res = await fetch("/api/messages/send", {
+      const res = await fetch(apiUrl("/api/messages/send"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ caseId, channel, body: text, phone: phone.trim() || undefined, email: email.trim() || undefined, senderRole: viewerRole }),
@@ -209,7 +210,7 @@ export default function UnifiedThread(props: {
 
   async function fetchInstantAnswer(question: string) {
     try {
-      const res = await fetch("/api/ask-niptei", {
+      const res = await fetch(apiUrl("/api/ask-niptei"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, language: clientLanguage, instantChat: true, caseId }),

@@ -97,7 +97,9 @@ ok(
   entries.every(
     (e) =>
       !PRIVATE_PATH_PREFIXES.some((p) =>
-        new URL(e.url).pathname.startsWith(p)
+        new URL(e.url).pathname
+          .replace(/^\/app(?=\/)/, "")
+          .startsWith(p)
       )
   )
 );
@@ -116,7 +118,9 @@ for (const p of [
 ]) {
   ok(`private path ${p} is rejected by the sitemap guard`, !isPublicSitemapUrl(p));
 }
-const paths = entries.map((e) => new URL(e.url).pathname);
+const paths = entries.map((e) =>
+  new URL(e.url).pathname.replace(/^\/app(?=\/)/, "")
+);
 for (const p of [
   "/free-tools",
   "/free-tools/sponsor-income",

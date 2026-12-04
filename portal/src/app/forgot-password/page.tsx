@@ -22,6 +22,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { passwordChecks } from "@/components/onboarding/RoleForms";
 
+import { apiUrl } from "@/lib/apiPath";
 const inputCls =
   "w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm";
 const labelCls = "block text-sm font-medium text-slate-700";
@@ -52,7 +53,7 @@ export default function ForgotPasswordPage() {
     setNote(null);
     setBusy(true);
     try {
-      const res = await fetch("/api/auth/forgot-password", {
+      const res = await fetch(apiUrl("/api/auth/forgot-password"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim() }),
@@ -85,7 +86,7 @@ export default function ForgotPasswordPage() {
     }
     setBusy(true);
     try {
-      const res = await fetch("/api/auth/reset-password", {
+      const res = await fetch(apiUrl("/api/auth/reset-password"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

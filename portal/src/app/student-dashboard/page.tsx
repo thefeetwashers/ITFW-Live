@@ -28,6 +28,7 @@ import {
 } from "@/components/dashboard/DashboardEmbeds";
 import DashboardTop from "@/components/nextstep/DashboardTop";
 import BundlesCheatsheet from "@/components/cheatsheets/BundlesCheatsheet";
+import { apiUrl } from "@/lib/apiPath";
 
 interface AssignedCase {
   caseId: string;
@@ -80,7 +81,7 @@ export default function StudentDashboardPage() {
         return;
       }
       try {
-        const res = await fetch("/api/student/cases", {
+        const res = await fetch(apiUrl("/api/student/cases"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json().catch(() => ({}))) as Partial<StudentPayload> & {

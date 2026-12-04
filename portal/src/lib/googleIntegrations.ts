@@ -269,7 +269,7 @@ export const GOOGLE_OAUTH_SETUP_STEPS: { step: number; title: string; detail: st
     step: 4,
     title: "Create the OAuth client (Web application)",
     detail:
-      "APIs & Services → Credentials → Create Credentials → OAuth client ID → Web application. Authorized redirect URI (exact): the portal's Google OAuth callback — https://immigration-niptei.vercel.app/api/google-connections/callback (or the value of GOOGLE_REDIRECT_URI). After the portal move to immigration.niptei.com/app, register https://immigration-niptei.com/app/api/google-connections/callback too. This redirect URI is DIFFERENT from the Supabase Auth callback (https://jdxjskqdvwqarfhcqjlg.supabase.co/auth/v1/callback) — do not reuse it.",
+      "APIs & Services → Credentials → Create Credentials → OAuth client ID → Web application. Authorized redirect URI (exact): the portal's Google OAuth callback — https://immigration.niptei.com/app/api/google-connections/callback (or the value of GOOGLE_REDIRECT_URI). The old vercel.app callback URI stopped working when the portal moved to /app. Do not register it. This redirect URI is DIFFERENT from the Supabase Auth callback (https://jdxjskqdvwqarfhcqjlg.supabase.co/auth/v1/callback) — do not reuse it.",
   },
   {
     step: 5,

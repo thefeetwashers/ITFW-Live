@@ -21,6 +21,7 @@
 import { useState } from "react";
 import { BYO_PROVIDERS, last4, type ProviderConnection, type ProviderKey } from "@/lib/byo";
 
+import { apiUrl } from "@/lib/apiPath";
 const INITIAL: Record<ProviderKey, ProviderConnection> = Object.fromEntries(
   BYO_PROVIDERS.map((p) => [
     p.key,
@@ -75,7 +76,7 @@ export default function ByoSettings(props: { profileLabel: string }) {
     }
     setTesting(key);
     try {
-      const res = await fetch("/api/byo/test-send", {
+      const res = await fetch(apiUrl("/api/byo/test-send"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ provider: key, ownEmail: ownEmail.trim() || undefined, ownPhone: ownPhone.trim() || undefined }),

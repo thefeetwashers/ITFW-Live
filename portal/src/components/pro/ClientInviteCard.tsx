@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { CLIENT_INVITE_HONEST_NOTE } from "@/lib/proDiscovery";
 
+import { apiUrl } from "@/lib/apiPath";
 export default function ClientInviteCard({
   invitedBy,
   referralCode,
@@ -27,7 +28,7 @@ export default function ClientInviteCard({
     setBusy(true);
     setNote(null);
     try {
-      const res = await fetch("/api/professionals/invite-client", {
+      const res = await fetch(apiUrl("/api/professionals/invite-client"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ invitedBy, referralCode }),

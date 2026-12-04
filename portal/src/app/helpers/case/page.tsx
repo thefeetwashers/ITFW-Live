@@ -18,6 +18,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import type { HelperCaseView } from "@/lib/helperAccess";
+import { apiUrl } from "@/lib/apiPath";
 
 const VAULT_CATEGORIES = [
   "Identity",
@@ -63,7 +64,7 @@ function HelperCaseInner() {
       return;
     }
     try {
-      const res = await fetch(`/api/helpers/case?caseId=${encodeURIComponent(caseId)}`, {
+      const res = await fetch(apiUrl(`/api/helpers/case?caseId=${encodeURIComponent(caseId)}`), {
         headers: { Authorization: `Bearer ${token}` },
       });
       const body = (await res.json()) as {
@@ -108,7 +109,7 @@ function HelperCaseInner() {
       form.append("file", file);
       form.append("caseId", caseId);
       form.append("vaultCategory", vaultCategory);
-      const res = await fetch("/api/documents/upload", {
+      const res = await fetch(apiUrl("/api/documents/upload"), {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
         body: form,

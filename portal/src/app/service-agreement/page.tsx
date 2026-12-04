@@ -17,6 +17,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/apiPath";
 import {
   AGREEMENT_LANGUAGES,
   AGREEMENT_SERVICE_KEYS,
@@ -199,7 +200,7 @@ export default function ServiceAgreementPage() {
       if (!id) {
         // No case on the link: list the caller's real cases to pick one.
         try {
-          const res = await fetch("/api/my-cases", { headers: { Authorization: `Bearer ${token}` } });
+          const res = await fetch(apiUrl("/api/my-cases"), { headers: { Authorization: `Bearer ${token}` } });
           const body = (await res.json()) as { ok?: boolean; cases?: { id: string; forms: string[] }[]; error?: string };
           if (res.ok && body.ok) {
             setCaseChoices((body.cases ?? []).map((c) => ({ id: c.id, forms: c.forms ?? [] })));
@@ -216,7 +217,7 @@ export default function ServiceAgreementPage() {
       }
       setCaseId(id);
       try {
-        const res = await fetch(`/api/service-agreement?caseId=${encodeURIComponent(id)}`, {
+        const res = await fetch(apiUrl(`/api/service-agreement?caseId=${encodeURIComponent(id)}`), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json()) as AgreementGet;
@@ -259,7 +260,7 @@ export default function ServiceAgreementPage() {
     }
     setSubmitting(true);
     try {
-      const res = await fetch("/api/service-agreement", {
+      const res = await fetch(apiUrl("/api/service-agreement"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({

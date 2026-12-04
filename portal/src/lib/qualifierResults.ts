@@ -1,3 +1,4 @@
+import { withBase } from "@/lib/apiPath";
 // Qualifier results — a saved sponsor-qualifier / scanner result
 // becomes the visitor's case (Dec 3, 2026, Stream A).
 //
@@ -639,5 +640,5 @@ export function safeReturnTo(value: string | null | undefined): string | null {
   const path = v.split("?")[0].split("#")[0];
   if (path === "/login" || path === "/register") return null;
   if (path.startsWith("/api/") || path.startsWith("/auth/")) return null;
-  return v.slice(0, 500);
+  return withBase(v.slice(0, 500));
 }

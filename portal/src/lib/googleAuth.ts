@@ -50,6 +50,7 @@
 //     never logged.
 import { getSupabase } from "./supabase";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { withBase, APP_BASE_PATH } from "@/lib/apiPath";
 
 // Shown wherever the Google button appears while Supabase is not wired.
 export const GOOGLE_NOT_LIVE_NOTE =
@@ -69,24 +70,24 @@ export type GoogleRole =
 export function roleDestination(role: string): string {
   switch (role) {
     case "client":
-      return "/portal";
+      return withBase("/portal");
     case "preparer":
-      return "/preparer-dashboard";
+      return withBase("/preparer-dashboard");
     case "attorney":
-      return "/legal-back-office";
+      return withBase("/legal-back-office");
     case "nonprofit":
-      return "/legal-back-office";
+      return withBase("/legal-back-office");
     case "law_student":
-      return "/legal-back-office";
+      return withBase("/legal-back-office");
     case "teacher":
       // Same destination as email login (redirectAfterLogin in
       // src/lib/loginCodes.ts): the teacher dashboard, where teachers
       // confirm students. NOT /admin/verifications — that is the
       // Founder/Admin queue. The page exists now
       // (src/app/teacher-dashboard/page.tsx, built Nov 19–20, 2026).
-      return "/teacher-dashboard";
+      return withBase("/teacher-dashboard");
     default:
-      return "/portal";
+      return withBase("/portal");
   }
 }
 
@@ -125,7 +126,7 @@ export async function signInWithGoogle(): Promise<string | null> {
     provider: "google",
     options: {
       // Back to the portal callback, which sorts existing vs new users.
-      redirectTo: `${window.location.origin}/auth/callback`,
+      redirectTo: `${window.location.origin}${APP_BASE_PATH}/auth/callback`,
     },
   });
   if (error) return `Google sign-in could not start: ${error.message}`;

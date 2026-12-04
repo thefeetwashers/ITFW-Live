@@ -5,6 +5,7 @@ import { getSupabase } from "@/lib/supabase";
 import type { VerificationQueueRow } from "@/lib/adminVerifications";
 import EoirRosterLinks from "@/components/EoirRosterLinks";
 
+import {apiUrl, appPath} from "@/lib/apiPath";
 type Filter = "all" | "pending" | "verified" | "rejected" | "expired";
 
 interface AuditEntry {
@@ -73,7 +74,7 @@ export default function VerificationQueue() {
         return;
       }
       try {
-        const res = await fetch("/api/admin/verifications", {
+        const res = await fetch(apiUrl("/api/admin/verifications"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json()) as {
@@ -164,7 +165,7 @@ export default function VerificationQueue() {
       prev.map((r) => (r.id === row.id ? { ...r, deciding: true } : r))
     );
     try {
-      const res = await fetch("/api/admin/verifications", {
+      const res = await fetch(apiUrl("/api/admin/verifications"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -230,7 +231,7 @@ export default function VerificationQueue() {
     return (
       <p className="rounded border border-slate-300 bg-white px-4 py-6 text-sm text-slate-600">
         Sign in as the admin to see the verification queue.{" "}
-        <a className="font-semibold text-blue-700 underline" href="/login">
+        <a className="font-semibold text-blue-700 underline" href={appPath("/login")}>
           Sign in →
         </a>
       </p>

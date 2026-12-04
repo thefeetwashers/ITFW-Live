@@ -44,6 +44,7 @@ import {
 } from "@/lib/n648";
 import { fpgThreshold, type SponsorRegion } from "@/lib/formChecklists";
 
+import { apiUrl } from "@/lib/apiPath";
 const REGIONS: { id: SponsorRegion; label: string }[] = [
   { id: "contiguous", label: "48 contiguous states + D.C." },
   { id: "alaska", label: "Alaska" },
@@ -133,7 +134,7 @@ export default function Scanner() {
     try {
       const serviceRequested =
         applicationType === "n400" ? "N-400" : applicationType === "i130_i485" ? "family_bundle" : "other";
-      const res = await fetch("/api/leads", {
+      const res = await fetch(apiUrl("/api/leads"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -174,7 +175,7 @@ export default function Scanner() {
     }
     setEmailSending(true);
     try {
-      const res = await fetch("/api/scanner/email-result", {
+      const res = await fetch(apiUrl("/api/scanner/email-result"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

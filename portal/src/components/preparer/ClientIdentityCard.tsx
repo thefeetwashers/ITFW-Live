@@ -86,7 +86,7 @@ export default function ClientIdentityCard() {
       </ul>
 
       <p className="mt-4 text-xs text-slate-500">
-        Public profile: immigration.niptei.com/p/your-name
+        Public profile: immigration.niptei.com/app/p/your-name
       </p>
     </section>
   );

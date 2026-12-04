@@ -71,6 +71,7 @@ import {
 } from "@/lib/diyTransfer";
 import type { DiyDraftAnswers } from "@/lib/diyDrafts";
 
+import { apiUrl } from "@/lib/apiPath";
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -216,8 +217,7 @@ export default function DiyGuidedFlow({
       return;
     }
     try {
-      const res = await fetch(
-        `/api/diy/chain-status?caseId=${encodeURIComponent(caseId)}&formCode=${encodeURIComponent(formCode)}`,
+      const res = await fetch(apiUrl(`/api/diy/chain-status?caseId=${encodeURIComponent(caseId)}&formCode=${encodeURIComponent(formCode)}`),
         { headers: { Authorization: `Bearer ${token}` } }
       );
       const body = (await res.json().catch(() => ({}))) as {
@@ -304,8 +304,7 @@ export default function DiyGuidedFlow({
       return;
     }
     try {
-      const res = await fetch(
-        `/api/diy/unlock-status?caseId=${encodeURIComponent(caseId)}&formCode=${encodeURIComponent(formCode)}`,
+      const res = await fetch(apiUrl(`/api/diy/unlock-status?caseId=${encodeURIComponent(caseId)}&formCode=${encodeURIComponent(formCode)}`),
         { headers: { Authorization: `Bearer ${token}` } }
       );
       const body = (await res.json().catch(() => ({}))) as {
@@ -374,8 +373,7 @@ export default function DiyGuidedFlow({
       return;
     }
     try {
-      const res = await fetch(
-        `/api/diy/drafts?caseId=${encodeURIComponent(caseId)}&formCode=${encodeURIComponent(formCode)}`,
+      const res = await fetch(apiUrl(`/api/diy/drafts?caseId=${encodeURIComponent(caseId)}&formCode=${encodeURIComponent(formCode)}`),
         { headers: { Authorization: `Bearer ${token}` } }
       );
       if (res.status === 404) {
@@ -432,7 +430,7 @@ export default function DiyGuidedFlow({
       setSaveState({ kind: "saving" });
       const position = resumePositionFor(formCode, flatAnswers);
       try {
-        const res = await fetch("/api/diy/drafts", {
+        const res = await fetch(apiUrl("/api/diy/drafts"), {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify({
@@ -523,7 +521,7 @@ export default function DiyGuidedFlow({
     }
     setTransfer({ kind: "loading" });
     try {
-      const res = await fetch("/api/diy/transfer", {
+      const res = await fetch(apiUrl("/api/diy/transfer"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ caseId, formCode }),
@@ -631,8 +629,7 @@ export default function DiyGuidedFlow({
     try {
       const token = await getToken();
       if (token) {
-        const draftRes = await fetch(
-          `/api/diy/drafts?caseId=${encodeURIComponent(caseId)}&formCode=${encodeURIComponent(formCode)}`,
+        const draftRes = await fetch(apiUrl(`/api/diy/drafts?caseId=${encodeURIComponent(caseId)}&formCode=${encodeURIComponent(formCode)}`),
           { headers: { Authorization: `Bearer ${token}` } }
         );
         if (draftRes.ok) {
@@ -711,7 +708,7 @@ export default function DiyGuidedFlow({
       return;
     }
     try {
-      const res = await fetch("/api/diy/packet", {
+      const res = await fetch(apiUrl("/api/diy/packet"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ caseId, formCode }),
@@ -754,7 +751,7 @@ export default function DiyGuidedFlow({
       return;
     }
     try {
-      const res = await fetch("/api/diy/email-packet", {
+      const res = await fetch(apiUrl("/api/diy/email-packet"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ caseId, formCode }),

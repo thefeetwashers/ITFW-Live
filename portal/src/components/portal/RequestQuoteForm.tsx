@@ -15,6 +15,7 @@
 import { useState } from "react";
 import { UNPRICED_FORMS } from "@/lib/quotedForms";
 
+import { apiUrl } from "@/lib/apiPath";
 export default function RequestQuoteForm(props: {
   accountId?: string;
   caseId?: string;
@@ -36,7 +37,7 @@ export default function RequestQuoteForm(props: {
     setBusy(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/quote-requests", {
+      const res = await fetch(apiUrl("/api/quote-requests"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

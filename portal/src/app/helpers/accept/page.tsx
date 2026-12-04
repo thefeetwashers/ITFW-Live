@@ -18,6 +18,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/apiPath";
 
 type InviteSummary = {
   helperName: string;
@@ -60,7 +61,7 @@ function AcceptView() {
       }
       try {
         const res = await fetch(
-          `/api/helpers/invite?token=${encodeURIComponent(token)}`
+          apiUrl(`/api/helpers/invite?token=${encodeURIComponent(token)}`)
         );
         const body = (await res.json()) as {
           ok?: boolean;
@@ -101,7 +102,7 @@ function AcceptView() {
     }
     setSubmitting(true);
     try {
-      const res = await fetch("/api/helpers/accept", {
+      const res = await fetch(apiUrl("/api/helpers/accept"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

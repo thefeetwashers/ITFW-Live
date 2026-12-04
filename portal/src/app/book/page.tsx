@@ -29,6 +29,7 @@ import {
 } from "@/lib/booking";
 import { FOUNDER_PREPARER_NAME, FOUNDER_PROFILE_PATH } from "@/lib/founder";
 
+import { apiUrl } from "@/lib/apiPath";
 const inputCls =
   "mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm";
 
@@ -61,7 +62,7 @@ function BookInner() {
     if (!name.trim() || !email.trim()) return;
     setSending(true);
     try {
-      const res = await fetch("/api/bookings", {
+      const res = await fetch(apiUrl("/api/bookings"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

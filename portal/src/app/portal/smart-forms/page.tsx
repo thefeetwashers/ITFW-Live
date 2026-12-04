@@ -31,6 +31,7 @@ import PaywallLocked from "@/components/paywall/PaywallLocked";
 import { DRAFT_SCHEMA_NOTICE } from "@/lib/dynamicIntakeSchemas";
 import type { IntakeMode } from "@/lib/dynamicIntakeSchemas";
 
+import { apiUrl } from "@/lib/apiPath";
 type GateState =
   | { kind: "checking" }
   | { kind: "no-session" }
@@ -63,7 +64,7 @@ function SmartFormsInner() {
         return;
       }
       try {
-        const res = await fetch("/api/access?surface=smart_forms", {
+        const res = await fetch(apiUrl("/api/access?surface=smart_forms"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json().catch(() => ({}))) as {

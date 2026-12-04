@@ -40,9 +40,9 @@ function check(name: string, fn: () => void): void {
   console.log(`ok ${passed} - ${name}`);
 }
 
-const INTAKE_URL = "https://immigration-niptei.vercel.app/intake";
-const BOOK_URL = "https://immigration-niptei.vercel.app/book";
-const FREE_TOOLS_URL = "https://immigration-niptei.vercel.app/free-tools";
+const INTAKE_URL = "https://immigration.niptei.com/app/intake";
+const BOOK_URL = "https://immigration.niptei.com/app/book";
+const FREE_TOOLS_URL = "https://immigration.niptei.com/app/free-tools";
 const PORTAL_OK = new Set([INTAKE_URL, BOOK_URL, FREE_TOOLS_URL]);
 
 // The new homepage sections run from id="mh-tools" to the MASTER-HOMEPAGE:END

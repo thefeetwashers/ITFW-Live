@@ -29,6 +29,7 @@ import { LANGUAGES, type LanguageCode } from "@/lib/i18n";
 import type { AuditItem } from "@/lib/audit";
 import type { TimelineGap } from "@/lib/validator";
 
+import { apiUrl } from "@/lib/apiPath";
 export type CopilotContext =
   | "client"
   | "family"
@@ -78,7 +79,7 @@ export default function AskNipteiChat(props: {
     setError(null);
     setInput("");
     try {
-      const res = await fetch("/api/ask-niptei", {
+      const res = await fetch(apiUrl("/api/ask-niptei"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

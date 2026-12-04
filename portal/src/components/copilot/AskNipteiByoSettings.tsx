@@ -33,6 +33,7 @@ import {
 } from "@/lib/copilotByo";
 import { LANGUAGES, type LanguageCode } from "@/lib/i18n";
 
+import { apiUrl } from "@/lib/apiPath";
 export default function AskNipteiByoSettings(props: {
   profileLabel: string;
 }) {
@@ -88,7 +89,7 @@ export default function AskNipteiByoSettings(props: {
   async function testConnection() {
     setTesting(true);
     try {
-      const res = await fetch("/api/ask-niptei");
+      const res = await fetch(apiUrl("/api/ask-niptei"));
       const data = (await res.json()) as { note?: string; status?: string };
       setNotice(
         `Test (no live AI call made): ${res.status} — ${data.status ?? "not_configured"}. ${data.note ?? "AI not configured."}`

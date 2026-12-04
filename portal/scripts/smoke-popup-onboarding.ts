@@ -205,7 +205,7 @@ function validatedN400(
 function popupForm(fields: Record<string, string>): Request {
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
-  return new Request("https://immigration-niptei.vercel.app/api/popup-onboarding", {
+  return new Request("https://immigration.niptei.com/app/api/popup-onboarding", {
     method: "POST",
     body: form,
   });

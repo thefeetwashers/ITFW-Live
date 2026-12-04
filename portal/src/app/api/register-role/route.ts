@@ -56,6 +56,7 @@ import {
   isFounderExempt,
 } from "@/lib/founderExemption";
 import { parseServiceLanguages } from "@/lib/i18n";
+import { PORTAL_PUBLIC_URL } from "@/lib/apiPath";
 //   * Password: 12+ characters, enforced here and by the live strength
 //     meter on the register form.
 
@@ -209,7 +210,7 @@ export async function POST(req: Request) {
 
   if (role === "preparer" || role === "attorney" || role === "nonprofit") {
     if (!slug || !SLUG_RE.test(slug))
-      errors.push("Public profile slug is required: 3–61 chars, lowercase letters, numbers and hyphens only (immigration.niptei.com/p/<slug>).");
+      errors.push("Public profile slug is required: 3–61 chars, lowercase letters, numbers and hyphens only (immigration.niptei.com/app/p/<slug>).");
     if (role === "preparer" && body.uplAgreed !== true)
       errors.push("The UPL (Unauthorized Practice of Law) agreement must be accepted.");
     if (invalidLanguages.length > 0)
@@ -433,7 +434,7 @@ export async function POST(req: Request) {
   // honestly and NEVER claims an email was sent.
   const appUrl = (
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
-    "https://immigration-niptei.vercel.app"
+    "https://immigration.niptei.com/app"
   ).replace(/\/$/, "");
   let confirmationEmail: {
     sent: boolean;
@@ -609,7 +610,7 @@ export async function POST(req: Request) {
       plan: founderExemptPreparer
         ? `${plan} — ${FOUNDER_EXEMPTION_LABEL}`
         : `${plan} (${PLAN_PRICE[plan] ?? "price not locked"})`,
-      publicProfile: `https://immigration.niptei.com/p/${slug ?? ""}`,
+      publicProfile: `${PORTAL_PUBLIC_URL}/p/${slug ?? ""}`,
       // FOUNDER EXEMPTION: no checkout is ever required for her —
       // the response says so and offers no Stripe Checkout step.
       // Every other paid role keeps the stripe_checkout next below.

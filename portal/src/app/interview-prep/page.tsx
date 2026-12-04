@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import PaywallLocked from "@/components/paywall/PaywallLocked";
+import { apiUrl } from "@/lib/apiPath";
 import type {
   InterviewBank,
   VideoScript,
@@ -59,7 +60,7 @@ export default function InterviewPrepPage() {
         return;
       }
       try {
-        const res = await fetch("/api/interview-prep", {
+        const res = await fetch(apiUrl("/api/interview-prep"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json().catch(() => ({}))) as Partial<InterviewPrepPayload> & {

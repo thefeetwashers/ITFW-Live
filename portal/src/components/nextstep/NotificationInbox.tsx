@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { unreadInboxCount, type InboxEvent } from "@/lib/finalSweep";
 
+import { apiUrl } from "@/lib/apiPath";
 type Filter = "all" | "notification" | "message";
 
 export default function NotificationInbox() {
@@ -40,7 +41,7 @@ export default function NotificationInbox() {
       return;
     }
     try {
-      const res = await fetch("/api/notifications", {
+      const res = await fetch(apiUrl("/api/notifications"), {
         headers: { Authorization: `Bearer ${token}` },
       });
       const body = (await res.json()) as {

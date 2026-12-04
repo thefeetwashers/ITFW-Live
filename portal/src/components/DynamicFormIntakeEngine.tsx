@@ -98,6 +98,7 @@ import {
 } from "@/lib/steppedIntake";
 import { GetAnAttorneyButtons, UPL_BADGE_TEXT } from "@/components/preparer/UplBadge";
 
+import { apiUrl } from "@/lib/apiPath";
 export type IntakeMode = "client_diy" | "preparer_assisted";
 
 export type GovPaymentOption =
@@ -686,7 +687,7 @@ export default function DynamicFormIntakeEngine({
             notice: PREPARER_BLOCK_NOTICE,
           }
         : null;
-      const res = await fetch("/api/generate-packet", {
+      const res = await fetch(apiUrl("/api/generate-packet"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

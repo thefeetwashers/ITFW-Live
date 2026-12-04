@@ -8,6 +8,7 @@ import {
 } from "@/lib/bundleCompletion";
 import type { AuditItem } from "@/lib/audit";
 import type { MyCaseSummary } from "@/lib/caseReadiness";
+import { apiUrl } from "@/lib/apiPath";
 
 // Bundle Completion Check — Stream 4, Addition A (founder Dec 3,
 // 2026 ~4:27 PM). The cheatsheet as the LIVE completion checklist
@@ -64,7 +65,7 @@ export default function BundleCompletionCheck({
     if (!bundle) return;
     let cancelled = false;
     void fetch(
-      `/api/cases/${encodeURIComponent(caseSummary.id)}/bundle-completion-override`
+      apiUrl(`/api/cases/${encodeURIComponent(caseSummary.id)}/bundle-completion-override`)
     )
       .then(async (res) => {
         if (cancelled) return;
@@ -97,7 +98,7 @@ export default function BundleCompletionCheck({
     setError(null);
     try {
       const res = await fetch(
-        `/api/cases/${encodeURIComponent(caseSummary.id)}/bundle-completion-override`,
+        apiUrl(`/api/cases/${encodeURIComponent(caseSummary.id)}/bundle-completion-override`),
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -134,7 +135,7 @@ export default function BundleCompletionCheck({
     setError(null);
     try {
       const res = await fetch(
-        `/api/cases/${encodeURIComponent(caseSummary.id)}/bundle-completion-override`,
+        apiUrl(`/api/cases/${encodeURIComponent(caseSummary.id)}/bundle-completion-override`),
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },

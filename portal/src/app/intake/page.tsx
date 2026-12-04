@@ -47,6 +47,7 @@ import {
   SPOUSE_MEDICAL_FLAG_YES_COPY,
 } from "@/lib/spouseMedicalFlag";
 import type { QualifierResultSummary } from "@/lib/qualifierResults";
+import { apiUrl } from "@/lib/apiPath";
 import {
   INTAKE_FREE_PAID_BOUNDARY,
   INTAKE_STEPS,
@@ -96,7 +97,7 @@ function IntakePageContent() {
         setQualifierState("signed-out");
         return;
       }
-      void fetch(`/api/qualifier-results?id=${encodeURIComponent(qualifierResultId)}`, {
+      void fetch(apiUrl(`/api/qualifier-results?id=${encodeURIComponent(qualifierResultId)}`), {
         headers: { Authorization: `Bearer ${token}` },
       })
         .then(async (res) => {

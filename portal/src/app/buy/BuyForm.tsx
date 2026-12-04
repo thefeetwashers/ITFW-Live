@@ -22,6 +22,7 @@ import { getSupabase } from "@/lib/supabase";
 import type { BuyPageItem } from "./page";
 import BuyQuoteRequestForm from "./QuoteRequestForm";
 import type { PaymentPlanType, SpeedId, TierId } from "@/lib/intakeCalculator";
+import { apiUrl, appPath } from "@/lib/apiPath";
 
 interface BuyFormProps {
   items: BuyPageItem[];
@@ -94,7 +95,7 @@ export default function BuyForm({
       // purchase route resolves the caller from the token itself).
       if (token) {
         try {
-          const res = await fetch("/api/me", {
+          const res = await fetch(apiUrl("/api/me"), {
             headers: { Authorization: `Bearer ${token}` },
           });
           const body = (await res.json()) as { accountId?: string };
@@ -166,7 +167,7 @@ export default function BuyForm({
     }
     setBusyKey(item.key);
     try {
-      const res = await fetch("/api/fee-calculator-purchase", {
+      const res = await fetch(apiUrl("/api/fee-calculator-purchase"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -221,13 +222,13 @@ export default function BuyForm({
           <p className="mt-3 flex flex-wrap gap-2">
             <a
               className="rounded bg-slate-900 px-4 py-2 font-semibold text-white"
-              href={`/login?returnTo=${encodeURIComponent(returnTo)}`}
+              href={appPath(`/login?returnTo=${encodeURIComponent(returnTo)}`)}
             >
               Sign in
             </a>
             <a
               className="rounded border border-slate-400 bg-white px-4 py-2 font-semibold text-slate-800"
-              href="/register"
+              href={appPath("/register")}
             >
               Create an account
             </a>
@@ -516,7 +517,7 @@ export default function BuyForm({
         <h2 className="text-base font-bold text-slate-900">Prefer a lawyer — or want a second check?</h2>
         <p className="mt-2">
           A licensed attorney or DOJ-accredited nonprofit can take your case instead —{" "}
-          <a className="font-semibold text-blue-700 underline" href="/professionals">
+          <a className="font-semibold text-blue-700 underline" href={appPath("/professionals")}>
             find a verified professional
           </a>{" "}
           or see the official{" "}

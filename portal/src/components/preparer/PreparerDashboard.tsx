@@ -68,6 +68,7 @@ import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
 import FeeWaiverCheckerSection from "@/components/dashboard/FeeWaiverCheckerSection";
 import TotalCostEstimatorSection from "@/components/dashboard/TotalCostEstimatorSection";
 import VaultExpirySection from "@/components/dashboard/VaultExpirySection";
+import {apiUrl, appPath} from "@/lib/apiPath";
 import {
   LeadsPipelineSummary,
   TodayRemindersBanner,
@@ -148,7 +149,7 @@ export default function PreparerDashboard() {
         return;
       }
       try {
-        const res = await fetch("/api/my-cases", {
+        const res = await fetch(apiUrl("/api/my-cases"), {
           headers: { Authorization: `Bearer ${token}` },
         });
         const body = (await res.json()) as {
@@ -175,7 +176,7 @@ export default function PreparerDashboard() {
         // Command Center sections — same token, same server-side
         // role gate, via GET /api/preparer-dashboard.
         try {
-          const dashRes = await fetch("/api/preparer-dashboard", {
+          const dashRes = await fetch(apiUrl("/api/preparer-dashboard"), {
             headers: { Authorization: `Bearer ${token}` },
           });
           const dash = (await dashRes.json()) as {
@@ -240,7 +241,7 @@ export default function PreparerDashboard() {
         className="rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900"
       >
         Sign in to see your Command Center.{" "}
-        <a href="/login" className="font-semibold text-blue-700 underline">
+        <a href={appPath("/login")} className="font-semibold text-blue-700 underline">
           Sign in
         </a>
       </p>
@@ -255,7 +256,7 @@ export default function PreparerDashboard() {
         This Command Center is for document preparers, attorneys,
         DOJ-accredited nonprofits and supervised law students. Your
         cases are in the{" "}
-        <a href="/portal" className="font-semibold text-blue-700 underline">
+        <a href={appPath("/portal")} className="font-semibold text-blue-700 underline">
           Client Portal
         </a>
         .

@@ -65,7 +65,7 @@ import { PORTAL_URL } from "@/lib/notificationTemplates";
 //    shown for transparency. Prep fee and USCIS government fees are
 //    ALWAYS separate (service_orders.total_service_fee_cents vs
 //    estimated_uscis_gov_fee_cents) — never combined into one total.
-//  * Domain: https://immigration.niptei.com (PORTAL_URL). Never niptei.com.
+//  * Domain: https://immigration.niptei.com/app (PORTAL_URL). Never niptei.com.
 //  * E-Sign: NO E-Sign provider is connected yet. The packet is a draft
 //    awaiting review + E-Sign; this route does not sign anything.
 //  * Vercel deploy / custom domain / local Stripe webhook testing are

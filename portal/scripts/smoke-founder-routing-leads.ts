@@ -831,7 +831,7 @@ async function main() {
   // --- 14. Call-site checks: /book page + storefront submitBooking -----
   const bookPage = srcFile("../src/app/book/page.tsx");
   check("/book page exists", bookPage.length > 0);
-  check("/book posts to /api/bookings", bookPage.includes('fetch("/api/bookings"'));
+  check("/book posts to /api/bookings", (bookPage.includes('fetch(apiUrl("/api/bookings")') || bookPage.includes('fetch("/api/bookings"')));
   check(
     "/book sends providerSlug only when ?provider= is present (provider-less otherwise)",
     bookPage.includes("...(providerSlug ? { providerSlug } : {})")
@@ -866,7 +866,7 @@ async function main() {
   check("storefront submitBooking exists", submitBookingBlock.length > 0);
   check(
     "storefront submitBooking POSTs /api/bookings",
-    submitBookingBlock.includes('fetch("/api/bookings"')
+    (submitBookingBlock.includes('fetch(apiUrl("/api/bookings")') || submitBookingBlock.includes('fetch("/api/bookings"'))
   );
   check(
     "storefront submitBooking sends the profile's account_id as preparerId",
@@ -990,7 +990,7 @@ async function main() {
   const queue = srcFile("../src/components/preparer/AppointmentsRenewals.tsx");
   check(
     "queue fetches GET /api/bookings on mount with the session Bearer <redacted>",
-    queue.includes('fetch("/api/bookings"') && queue.includes("Authorization: `Bearer ${token}`")
+    (queue.includes('fetch(apiUrl("/api/bookings")') || queue.includes('fetch("/api/bookings"')) && queue.includes("Authorization: `Bearer ${token}`")
   );
   check(
     "queue no longer seeds an example request",

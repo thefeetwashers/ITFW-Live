@@ -47,7 +47,7 @@ export default function PreparerProfileCard() {
           href={`/p/${slugOk ? slug : "your-name"}`}
           className="font-semibold text-blue-700 underline"
         >
-          immigration.niptei.com/p/{slugOk ? slug : "your-name"}
+          immigration.niptei.com/app/p/{slugOk ? slug : "your-name"}
         </Link>
         . Unverified profiles are NOT listed in the directory.
       </p>

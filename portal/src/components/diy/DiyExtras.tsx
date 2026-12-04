@@ -23,6 +23,7 @@ import {
 } from "@/lib/diyReviewUpsell";
 import { referralAfterPrint } from "@/lib/diyReferral";
 import { summarizeDraft } from "@/lib/diyDrafts";
+import { appPath } from "@/lib/apiPath";
 
 // --- Free Packet Health Check -------------------------------------------
 
@@ -224,9 +225,9 @@ export function DiyReviewUpsell(props: {
       <p>{DIY_REVIEW_UPSELL_NOTE}</p>
       <p>
         {DIY_REVIEW_PREPARER_NOTE}{" "}
-        <a href={reviewer.profilePath}>{reviewer.name} — /p/{reviewer.slug}</a>{" "}
+        <a href={appPath(reviewer.profilePath)}>{reviewer.name} — /p/{reviewer.slug}</a>{" "}
         or{" "}
-        <a href={reviewer.directoryPath}>pick a different professional</a>.
+        <a href={appPath(reviewer.directoryPath)}>pick a different professional</a>.
       </p>
       <ul>
         {options.map((option) => (

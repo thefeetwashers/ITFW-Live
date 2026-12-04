@@ -380,7 +380,7 @@ async function main() {
   );
   check(
     "preparer dashboard loads its assigned cases from /api/my-cases",
-    dashSrc.includes('fetch("/api/my-cases"') && dashSrc.includes("accountId")
+    (dashSrc.includes('fetch(apiUrl("/api/my-cases")') || dashSrc.includes('fetch("/api/my-cases"')) && dashSrc.includes("accountId")
   );
   check(
     "preparer dashboard passes the open case id into the composer",

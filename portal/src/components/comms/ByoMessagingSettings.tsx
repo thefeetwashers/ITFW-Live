@@ -28,6 +28,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { apiUrl } from "@/lib/apiPath";
 import {
   MESSAGING_PROVIDER_DEFS,
   type MessagingProvider,
@@ -77,7 +78,7 @@ export default function ByoMessagingSettings(props: {
 
   const loadStatus = useCallback(async (accessToken: string) => {
     try {
-      const res = await fetch("/api/byo/messaging/status", {
+      const res = await fetch(apiUrl("/api/byo/messaging/status"), {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       const data = (await res.json()) as {
@@ -109,7 +110,7 @@ export default function ByoMessagingSettings(props: {
     }
     setBusy(`connect:${key}`);
     try {
-      const res = await fetch("/api/byo/messaging/connect", {
+      const res = await fetch(apiUrl("/api/byo/messaging/connect"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ provider: key, values }),
@@ -138,7 +139,7 @@ export default function ByoMessagingSettings(props: {
     if (!token) return;
     setBusy(`disconnect:${key}`);
     try {
-      const res = await fetch("/api/byo/messaging/disconnect", {
+      const res = await fetch(apiUrl("/api/byo/messaging/disconnect"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ provider: key }),
@@ -160,7 +161,7 @@ export default function ByoMessagingSettings(props: {
     }
     setBusy(`test:${key}`);
     try {
-      const res = await fetch("/api/byo/messaging/test-send", {
+      const res = await fetch(apiUrl("/api/byo/messaging/test-send"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ provider: key, ownPhone: ownPhone.trim() }),
