@@ -1,19 +1,20 @@
-// Smoke test: Founder routing — Step 5 static-site CTAs + Step 8 guardrails
-// (Dec 3, 2026, founder-routing build, Steps 5 + 8).
+// Smoke test: Static CTAs — owner-platform retargeting + Step 8 guardrails
+// (Dec 4, 2026, owner-platform retarget; founder-routing build Steps 5 + 8).
 // Run with:  npx -y tsx scripts/smoke-founder-routing-static.ts
 // (tsx is NOT a project dependency; it is fetched on demand for this
 // test only, as in scripts/smoke-final-sweep.ts.)
 //
 // FILE-ONLY. No Supabase, Stripe, SES, or USCIS call is made. It reads
 // the static v33 site in static-site/ (../../static-site/index.html) and proves:
-//   1. Every visitor service-selection CTA points at the founder's
-//      storefront (https://immigration.niptei.com/app/p/ernaj) —
-//      25 anchors on 20 lines (24 CTAs + the Sponsor Qualifier intake
-//      page's storefront link, added Dec 3, 2026) — and none of them
-//      still carries the in-page data-go router attribute (the router
-//      at index.html:5755 / :6452 preventDefaults every a[data-go]
-//      click, so a retargeted CTA that kept data-go would never leave
-//      the page).
+//   1. Every visitor service-selection CTA orders IN-PAGE on the
+//      platform (no /p/ernaj sales funnel): 12 Path Finder labels
+//      -> #pathfinder, 11 service labels -> #forms (same tab, with
+//      data-go — the router at index.html:5755 / :6452 switches the
+//      view on a[data-go] clicks). The Green Card Bundle CTA keeps
+//      data-bundle="1". The founder profile URL
+//      (https://immigration.niptei.com/app/p/ernaj) appears nowhere
+//      on the static site; /p/ernaj stays live as her public listing,
+//      it is simply no longer the sales funnel.
 //   2. The portal-move URL shape IS used: every portal link is
 //      immigration.niptei.com/app/... (portal moved Dec 3, 2026).
 //   3. No other v33 content changed: the locked prices $999 / $1,799 /
@@ -23,11 +24,17 @@
 //      the locked per-form fees and locked add-on prices used in the
 //      pack match the locked lists in src/lib/bundles.ts and
 //      src/lib/storefront.ts exactly.
-//   5. Item 8 (Dec 3, 2026) + Fee Calculator purchase (Dec 3, 2026):
-//      the storefront checkout (#sfCheckoutBtn, second handler) still
-//      opens the founder's storefront in a new tab and never renders
-//      the in-page "Order Confirmation". The CART checkout
-//      (#ctCheckoutBtn) no longer opens the storefront: it carries
+//   5. Owner-platform retargeting (Dec 4, 2026) + Fee Calculator
+//      purchase (Dec 3, 2026): the storefront checkout
+//      (#sfCheckoutBtn, second handler) now opens the portal buy page
+//      (/app/buy) with the storefront selection as item= / plan=
+//      params, and never renders the in-page "Order Confirmation".
+//      No provider param is passed — the buy page defaults
+//      providerSlug to the founder (ernaj), so the case + invoices
+//      land in HER dashboard. Speed is NOT passed: the storefront's
+//      delivery speeds (Rush +$75, Express +$150) are a different
+//      product from the portal's locked prep speeds (Rush +$199,
+//      Express +$399). The CART checkout (#ctCheckoutBtn) carries
 //      the cart selection to the portal buy page (/buy) with item /
 //      speed / plan params, where the signed-in client pays by Stripe
 //      and the case + invoices land in their account. "Add to cart"
@@ -56,50 +63,57 @@ function check(name: string, fn: () => void): void {
   console.log(`ok ${passed} - ${name}`);
 }
 
-// --- 1. Every service-selection CTA points at the founder -----------------
-// (label → minimum founder-anchor occurrences.) Line pins were
-// removed Dec 3, 2026 by the stay-and-return coordinator: they
-// drifted twice (Sponsor Qualifier build, popup build) while the
-// guarantee — at least these CTAs point at the founder, never at an
-// in-page anchor — never changed. Counts are the stable form: the
-// same labels also occur in nav links (href="#…") and headings,
-// which this check deliberately ignores; it counts only occurrences
-// enclosed in an anchor whose href is the founder URL.
+// --- 1. Every service-selection CTA orders in-page on the platform --------
+// (label → minimum in-page-anchor occurrences, Dec 4, 2026 retarget.)
+// Line pins were removed Dec 3, 2026 by the stay-and-return coordinator:
+// they drifted twice (Sponsor Qualifier build, popup build) while the
+// guarantee — at least these CTAs point at the founder — never changed.
+// Dec 4, 2026: the guarantee flips — the CTAs now point IN-PAGE
+// (#pathfinder / #forms, same tab, data-go) and the founder URL
+// appears nowhere on the static site; /p/ernaj stays live as her
+// public listing, it is simply no longer the sales funnel. Counts are
+// the stable form: the same labels also occur in nav links (href="#…")
+// and headings, which this check deliberately ignores; it counts only
+// occurrences enclosed in an anchor whose href is the in-page target.
 // Dec 3, 2026 (master homepage): the hero's "Start with the Path
 // Finder" and "Choose a Form" CTAs were replaced by the spec's hero
-// CTAs (intake + sponsor qualifier), so those two labels drop 3 → 2
-// and the founder-anchor totals drop 25 → 23 / 27 → 25. The founder
-// storefront is still one tap away from home (bundle banner, "Where
-// do you want to start?" cards, "Order a Service" links).
-const EXPECTED_CTAS: Array<[string, number]> = [
-  ["Start here — 5 questions, 2 minutes, free", 1],
-  ["Open the Path Finder", 1],
-  ["Start with the Path Finder", 2],
-  ["Choose a Form", 2],
-  ["File Online — All 50 States", 1],
-  ["Start with the Path Finder — free", 2],
-  ["Order a Service — Choose a Form", 1],
-  ["Order on a Professional's Storefront", 1],
-  ["Choose a form — see our fee and the USCIS fee side by side", 1],
-  ["See the bundle &amp; pick a tier", 1],
-  ["Find your family route — Path Finder", 1],
-  ["Start here — free Path Finder", 1],
-  ["Choose My Help &amp; Form", 1],
-  ["Book free — I-693 card", 1],
-  ["Choose a Form — see the two fee columns", 1],
-  ["Free Path Finder — find your route", 2],
-  ["Start My Case →", 1],
-  ["Open the full Path Finder", 1],
+// CTAs (intake + sponsor qualifier), so those two labels drop 3 → 2.
+// [label, minimum occurrences, in-page target, needs data-bundle="1"].
+// Path Finder labels -> #pathfinder (12 anchors; the JS-injected
+// "Open the full Path Finder" is one of them). Service labels -> #forms
+// (11 anchors). "Choose a Form" is a substring of two other labels, so
+// its counted occurrences (4) exceed its anchor count (1).
+const EXPECTED_CTAS: Array<[string, number, "pathfinder" | "forms", boolean?]> = [
+  ["Start here — 5 questions, 2 minutes, free", 1, "pathfinder"],
+  ["Open the Path Finder", 1, "pathfinder"],
+  ["Start with the Path Finder", 2, "pathfinder"],
+  ["Choose a Form", 2, "forms"],
+  ["File Online — All 50 States", 1, "forms"],
+  ["Start with the Path Finder — free", 2, "pathfinder"],
+  ["Order a Service — Choose a Form", 1, "forms"],
+  ["Order on a Professional's Storefront", 1, "forms"],
+  ["Choose a form — see our fee and the USCIS fee side by side", 1, "forms"],
+  ["See the bundle &amp; pick a tier", 1, "forms", true],
+  ["Find your family route — Path Finder", 1, "pathfinder"],
+  ["Start here — free Path Finder", 1, "pathfinder"],
+  ["Choose My Help &amp; Form", 1, "forms"],
+  ["Book free — I-693 card", 1, "forms"],
+  ["Choose a Form — see the two fee columns", 1, "forms"],
+  ["Free Path Finder — find your route", 2, "pathfinder"],
+  ["Start My Case →", 1, "forms"],
+  ["Open the full Path Finder", 1, "pathfinder"],
+  ["Open Path Finder", 1, "pathfinder"],
+  ["Founder's storefront — choose a form", 1, "forms"],
 ];
 
-check("24 founder-URL occurrences in index.html (23 CTA anchors + 1 checkout window.open call)", () => {
+check("0 founder-URL occurrences in index.html (no /p/ernaj sales funnel)", () => {
   const count = html.split(FOUNDER_URL).length - 1;
-  assert.equal(count, 24, `expected 24, found ${count}`);
+  assert.equal(count, 0, `expected 0, found ${count}`);
 });
 
-check("every listed CTA label links at the founder URL (not an in-page anchor)", () => {
-  for (const [label, minFounder] of EXPECTED_CTAS) {
-    let founderCount = 0;
+check("every listed CTA label links in-page (#pathfinder / #forms, same tab, data-go)", () => {
+  for (const [label, minCount, target, needsBundle] of EXPECTED_CTAS) {
+    let inPageCount = 0;
     let idx = -1;
     while ((idx = html.indexOf(label, idx + 1)) >= 0) {
       const anchorStart = html.lastIndexOf("<a ", idx);
@@ -109,25 +123,40 @@ check("every listed CTA label links at the founder URL (not an in-page anchor)",
       const close = html.indexOf("</a>", tagEnd);
       if (close >= 0 && close < idx) continue;
       const anchor = html.slice(anchorStart, tagEnd + 1);
-      if (anchor.includes(`href="${FOUNDER_URL}"`)) founderCount++;
+      if (!anchor.includes(`href="#${target}"`)) continue;
+      assert.ok(
+        anchor.includes(`data-go="${target}"`),
+        `CTA "${label}": anchor links #${target} but lacks data-go="${target}": ${anchor}`
+      );
+      assert.ok(
+        !anchor.includes('target="_blank"'),
+        `CTA "${label}": in-page anchor must not open a new tab: ${anchor}`
+      );
+      if (needsBundle) {
+        assert.ok(
+          anchor.includes('data-bundle="1"'),
+          `CTA "${label}": bundle CTA must keep data-bundle="1": ${anchor}`
+        );
+      }
+      inPageCount++;
     }
     assert.ok(
-      founderCount >= minFounder,
-      `CTA "${label}": expected at least ${minFounder} founder-URL anchor(s), found ${founderCount}`
+      inPageCount >= minCount,
+      `CTA "${label}": expected at least ${minCount} in-page #${target} anchor(s), found ${inPageCount}`
     );
   }
 });
 
-check("no retargeted CTA still carries data-go (router would swallow the click)", () => {
-  const hits = html.split(`href="${FOUNDER_URL}" data-go=`).length - 1;
-  assert.equal(hits, 0, `found ${hits} founder-URL anchors still carrying data-go`);
-  const anchored = html.match(/<a [^>]*href="https:\/\/immigration\.niptei\.com\/app\/p\/ernaj"[^>]*>/g) ?? [];
-  assert.equal(anchored.length, 23, `expected 23 founder anchors, found ${anchored.length}`);
-  for (const a of anchored) {
-    assert.ok(!a.includes("data-go"), `founder anchor still has data-go: ${a}`);
-    assert.ok(a.includes('target="_blank"'), `founder anchor missing target="_blank": ${a}`);
-    assert.ok(a.includes('rel="noopener"'), `founder anchor missing rel="noopener": ${a}`);
-  }
+check("JS-injected Path Finder CTA (dsResult) is retargeted in-page", () => {
+  const idx = html.indexOf("Open the full Path Finder");
+  assert.ok(idx >= 0, "JS-injected CTA label missing");
+  const anchorStart = html.lastIndexOf("<a ", idx);
+  assert.ok(anchorStart >= 0, "JS-injected CTA has no enclosing anchor");
+  const tagEnd = html.indexOf(">", anchorStart);
+  const anchor = html.slice(anchorStart, tagEnd + 1);
+  assert.ok(anchor.includes('href="#pathfinder"'), `JS-injected CTA must link #pathfinder, got: ${anchor}`);
+  assert.ok(anchor.includes('data-go="pathfinder"'), `JS-injected CTA must carry data-go="pathfinder", got: ${anchor}`);
+  assert.ok(!anchor.includes('target="_blank"'), `JS-injected CTA must not open a new tab: ${anchor}`);
 });
 
 // --- 1b. Item 8: storefront checkout opens the founder storefront;
@@ -153,15 +182,27 @@ check("#ctCheckoutBtn handler opens the portal buy page with the cart selection 
   assert.ok(!handler.includes("ocItems"), "ctCheckoutBtn handler still writes the order-confirmation items");
 });
 
-check("#sfCheckoutBtn handler opens the founder URL in a new tab", () => {
+check("#sfCheckoutBtn handler opens the portal buy page with the storefront selection (no founder profile)", () => {
   const first = html.indexOf('var co=$("sfCheckoutBtn");');
   const second = html.indexOf('var co=$("sfCheckoutBtn");', first + 1);
   assert.ok(second > first, "second sfCheckoutBtn handler not found");
   const end = html.indexOf("var SFT={", second);
   const handler = html.slice(second, end);
   assert.ok(
-    handler.includes(`window.open("${FOUNDER_URL}","_blank","noopener")`),
-    "sfCheckoutBtn handler does not window.open the founder URL with _blank + noopener"
+    handler.includes(`window.open("https://immigration.niptei.com/app/buy?"+sfParts.join("&"),"_blank","noopener")`),
+    "sfCheckoutBtn handler does not window.open the portal /buy URL with _blank + noopener"
+  );
+  assert.ok(
+    handler.includes("item=") && handler.includes("plan="),
+    "sfCheckoutBtn handler does not carry the storefront selection (item / plan) to /buy"
+  );
+  assert.ok(
+    handler.includes("bundle:BUNDLE:") && handler.includes("form:"),
+    "sfCheckoutBtn handler does not pass the bundle or single forms as buy items"
+  );
+  assert.ok(
+    !handler.includes(FOUNDER_URL),
+    "sfCheckoutBtn handler still opens the founder storefront instead of the portal buy page"
   );
   assert.ok(!handler.includes('go("orderconfirm")'), "sfCheckoutBtn handler still navigates to orderconfirm");
 });
@@ -170,7 +211,7 @@ check("no checkout handler anywhere still renders the in-page order confirmation
   assert.equal(html.split('go("orderconfirm")').length - 1, 0, 'go("orderconfirm") still present');
   assert.equal(html.split("go('orderconfirm')").length - 1, 0, "go('orderconfirm') still present");
   const opens = html.split(`window.open("${FOUNDER_URL}","_blank","noopener")`).length - 1;
-  assert.equal(opens, 1, `expected 1 founder window.open call (storefront checkout only — the cart checkout now opens /buy), found ${opens}`);
+  assert.equal(opens, 0, `expected 0 founder window.open calls (both checkouts now open /app/buy), found ${opens}`);
 });
 
 check("no [data-add] / DIY / Review handler renders the order confirmation", () => {
@@ -263,4 +304,5 @@ check("Step 8 pack: locked add-on prices (Consultation $99, Packet Rescue $199)"
 });
 
 console.log(`\nAll ${passed} founder-routing static checks passed.`);
-console.log(`Founder storefront: ${FOUNDER_URL} (slug ${FOUNDER_SLUG_URL}).`);
+console.log(`Founder storefront (listing only, not the sales funnel): ${FOUNDER_URL} (slug ${FOUNDER_SLUG_URL}).`);
+console.log("Service CTAs order in-page (#forms / #pathfinder); cart + storefront checkout go to /app/buy (founder default).");
