@@ -37,6 +37,7 @@ import { myCasesScope } from "@/lib/caseReadiness";
 import { canNotifyForCase } from "@/lib/caseAuth";
 import { checkCronAuth } from "@/lib/cronAuth";
 import { sendEmail } from "@/lib/email";
+import { sendPayIn3AdvanceReminders } from "@/lib/payIn3Reminders";
 import {
   buildOverdueReminder,
   isInvoiceOverdue,
@@ -338,11 +339,33 @@ export async function GET(req: Request) {
       errors.push(`${invoiceReference(row)}: ${result.reason}`);
     }
   }
+  // Pay in 3 — 3-day advance reminder (Dec 4, 2026): rides this
+  // same daily sweep. It does NOT depend on migration 0055 (its
+  // dedup is notification_logs, live since 0010), so it runs even
+  // when the overdue part above had nothing to send — but if the
+  // overdue list query above failed with the 0055 501, this
+  // section is never reached; the dedicated
+  // /api/cron/pay-in-3-reminders route covers that state.
+  let payIn3Advance = {
+    checked: 0,
+    sent: 0,
+    skipped: 0,
+    errors: [] as string[],
+  };
+  try {
+    payIn3Advance = await sendPayIn3AdvanceReminders(admin);
+  } catch (err) {
+    payIn3Advance.errors.push(
+      `Pay-in-3 advance reminders could not run: ${err instanceof Error ? err.message : "unknown error"}`
+    );
+  }
+  errors.push(...payIn3Advance.errors);
   return NextResponse.json({
     ok: true,
     checked: (rows ?? []).length,
     sent,
     skipped,
     errors,
+    payIn3Advance,
   });
 }

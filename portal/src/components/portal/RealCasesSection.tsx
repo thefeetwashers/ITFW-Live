@@ -13,6 +13,7 @@ import { formatCents } from "@/lib/order";
 import BundleCompletionCheck from "@/components/portal/BundleCompletionCheck";
 import CaseStatusInlineChecker from "@/components/case-status/CaseStatusInlineChecker";
 import WhatsAppUpdatesOptIn from "@/components/client/WhatsAppUpdatesOptIn";
+import PayRemainingEarlyButton from "@/components/portal/PayRemainingEarlyButton";
 
 export default function RealCasesSection({
   cases,
@@ -235,6 +236,25 @@ export default function RealCasesSection({
                 <p className="mt-1 text-xs text-slate-500">
                   Missed-payment rule: if you miss a payment, 50% is added to the total amount.
                 </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Drafting begins after Payment 1 clears. Your final
+                  packet is released for mailing once the balance is
+                  paid — pay the rest early below to unlock it sooner.
+                </p>
+                {/* Pay the rest early (Dec 4, 2026): the client
+                    only — professionals pay an invoice through the
+                    invoice checkout instead. The button lists only
+                    the instalments still to pay, from the same
+                    schedule above. */}
+                {!isProfessional && (
+                  <PayRemainingEarlyButton
+                    caseId={c.id}
+                    remaining={c.paymentSchedule.map((s) => ({
+                      installment: s.installment,
+                      amountCents: s.amountCents,
+                    }))}
+                  />
+                )}
               </div>
             ) : null}
             <p className="mt-3 text-sm">

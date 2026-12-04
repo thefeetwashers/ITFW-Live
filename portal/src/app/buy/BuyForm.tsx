@@ -624,6 +624,11 @@ export default function BuyForm({
                 card, on the days you pick — each must be a real date after today, the second
                 after the first, and both within a year (and before your case is filed).
               </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Drafting begins after Payment 1 clears. Your final packet is released for mailing
+                once the balance is paid — you can pay the rest early from your case page any
+                time, and we will remind you by email 3 days before each charge.
+              </p>
               <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="text-sm text-slate-800">
                   Payment 2 — date

@@ -43,6 +43,10 @@
 //         Listing never turns on from payment alone.
 //       - Pay in 3: marks Instalment 1 as paid on the payment_plans
 //         row the checkout route created.
+//       - Pay in 3 early payoff (Dec 4, 2026): a session with
+//         metadata early_payoff=true is handled before the generic
+//         record — it marks instalments 2/3 paid and cancels the
+//         Pay-in-3 schedule (see src/lib/payIn3EarlyPayoff.ts).
 //   * checkout.session.completed with metadata.translation_order_id —
 //     flips that translation_orders row (migration 0033)
 //     payment_status to 'paid'. Order status stays 'pending' until a
@@ -85,6 +89,7 @@ import {
   maybeSchedulePayIn3,
   recordPayIn3ScheduleInvoicePaid,
 } from "@/lib/payIn3Schedule";
+import { recordPayIn3EarlyPayoff } from "@/lib/payIn3EarlyPayoff";
 
 export const runtime = "nodejs";
 
@@ -144,6 +149,7 @@ export async function POST(req: Request) {
       subscription?: string | null;
       invoice?: string | null;
       customer?: string | null;
+      amount_total?: number | null;
       metadata?: Record<string, string> | null;
     };
     const meta = session.metadata ?? {};
@@ -233,6 +239,60 @@ export async function POST(req: Request) {
               `Pay in 3 scheduling could not be attempted for case ${c.caseId}: ${err instanceof Error ? err.message : "unknown error"}`
             );
           }
+        }
+      }
+      return NextResponse.json({ received: true, event: event.type, warnings });
+    }
+
+    // 1c) Pay in 3 — pay the remaining balance early (Dec 4,
+    // 2026): the session carries early_payoff=true. It is handled
+    // HERE, before the generic recordCheckoutCompleted below —
+    // otherwise the generic path would invent a SECOND invoice row
+    // for this payment. The helper marks the unpaid instalment
+    // invoices paid, marks their arrangements paid, adds the
+    // amount to payment_plans.paid_cents, and cancels the active
+    // Pay-in-3 schedule so Stripe never charges those instalments
+    // again. The bundle-selection email was already sent when
+    // Instalment 1 was paid, so it is not re-sent here.
+    if (
+      meta.early_payoff === "true" &&
+      session.payment_status === "paid" &&
+      meta.case_id
+    ) {
+      const early = await recordPayIn3EarlyPayoff(
+        admin,
+        getStripe(),
+        {
+          id: session.id,
+          customer:
+            typeof session.customer === "string" ? session.customer : null,
+          payment_status: session.payment_status,
+          invoice:
+            typeof session.invoice === "string" ? session.invoice : null,
+          metadata: meta,
+          amount_total:
+            typeof session.amount_total === "number"
+              ? session.amount_total
+              : null,
+        }
+      );
+      warnings.push(...early.warnings);
+      if (admin && early.caseId && early.amountCents > 0) {
+        try {
+          const wa = await dispatchWhatsAppCaseUpdate(admin, {
+            caseId: early.caseId,
+            event: "payment_received",
+            vars: {
+              amount: `$${(early.amountCents / 100).toFixed(2)}`,
+            },
+          });
+          warnings.push(
+            `WhatsApp payment update: ${wa.channel ?? "none"} — ${wa.reason}`
+          );
+        } catch (err) {
+          warnings.push(
+            `WhatsApp payment update could not be attempted: ${err instanceof Error ? err.message : "unknown error"}`
+          );
         }
       }
       return NextResponse.json({ received: true, event: event.type, warnings });
