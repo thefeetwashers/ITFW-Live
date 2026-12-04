@@ -237,6 +237,7 @@ export const PUBLIC_SITEMAP_PATHS: string[] = [
   "/free-tools/checklists/beneficiary-assets",
   "/free-tools/visa-bulletin",
   "/scanner",
+  "/case-status",
   "/professionals",
   "/for-professionals",
   "/glossary",
@@ -565,6 +566,11 @@ export const PUBLIC_PAGE_META: Record<string, PublicPageMeta> = {
     title: "Free USCIS Eligibility & Savings Scanner | Immigration with NIPTEI",
     description:
       "Six quick questions: estimate your N-400 USCIS fee ($0 waiver, $380 reduced, or $710 online / $760 paper), your earliest filing date, and the traps to check before you file. Free, no account — every result is an ESTIMATE, not legal advice.",
+  },
+  "/case-status": {
+    title: "Free case status checker — check your USCIS receipt number | Immigration with NIPTEI",
+    description:
+      "Check your USCIS case status free with your 13-character receipt number, in English, Español, Kreyòl, Français, Português, 中文 or العربية. No account, no sign-in, nothing stored. Sandbox — mock data from the USCIS test system. Not a live lookup.",
   },
   "/professionals": {
     title: "Find a verified immigration professional — Immigration with NIPTEI",
