@@ -34,6 +34,7 @@ import CaseTodoNotes from "@/components/preparer/CaseTodoNotes";
 import RfeTracker from "@/components/preparer/RfeTracker";
 import MissingItemsTracker from "@/components/preparer/MissingItemsTracker";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
+import MissingDocAutopilotPanel from "@/components/preparer/MissingDocAutopilotPanel";
 import InvoiceActions from "@/components/preparer/InvoiceActions";
 import BusinessToolsPanel from "@/components/preparer/BusinessToolsPanel";
 import AppointmentsRenewals from "@/components/preparer/AppointmentsRenewals";
@@ -460,6 +461,11 @@ export default function PreparerDashboard() {
               review_status. */}
           <DocumentReviewQueue />
           <MissingItemsTracker />
+          {/* Missing-Document Autopilot (Dec 10, 2026): per-document
+              state + escalation stage + human-call-task indicator.
+              Props-driven; renders labelled EXAMPLE rows until the
+              dashboard is wired to live missing-item records. */}
+          <MissingDocAutopilotPanel />
           <BillingPipeline />
           <InvoiceActions />
           {/* Business tools (Nov 28, 2026) — own-Stripe status, calendar,

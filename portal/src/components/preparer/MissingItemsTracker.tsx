@@ -3,7 +3,7 @@
 // Each missing item has an ASSIGNED PERSON: client, spouse /
 // beneficiary, or joint sponsor. Approve / reject with a reason and
 // re-upload requests work on local example state. Translation ordering
-// is $45/page LOCKED (lib/fees) with a visible status.
+// is $60/page LOCKED (lib/fees) with a visible status.
 "use client";
 
 import { useState } from "react";

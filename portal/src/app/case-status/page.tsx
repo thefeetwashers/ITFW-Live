@@ -9,6 +9,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PublicCaseStatusChecker from "@/components/case-status/PublicCaseStatusChecker";
+import HonestWaitingCard from "@/components/case-status/HonestWaitingCard";
+import CaseStatusCentreDemo from "@/components/case-status/CaseStatusCentreDemo";
 import {publicMetadata, PUBLIC_PAGE_META, SEO_DISCLAIMER } from "@/lib/seo";
 
 export const metadata: Metadata =
@@ -49,8 +51,38 @@ export default function CaseStatusPage() {
         </a>
         .
       </p>
+      {/* Honest waiting card FIRST (Task D, Dec 10, 2026): the plain
+          explanation — no live USCIS status here yet, sandbox-stage
+          access, production no earlier than May 2027, the official
+          USCIS route, and the never-ask-for-a-password rule — comes
+          before the sandbox demo checker below, whose own sandbox
+          labelling stays intact. */}
+      <div className="mt-6">
+        <HonestWaitingCard />
+      </div>
       <div className="mt-6">
         <PublicCaseStatusChecker />
+      </div>
+      {/* Client Case Status Centre in EXAMPLE demo mode (Task D):
+          no client-side persistence endpoint exists for a client
+          saving their own receipt / recording a status (POST
+          /api/case-status is preparer/admin-only), so the vault +
+          record form mount here as a clearly EXAMPLE-labelled demo
+          held in page state only — nothing is saved to an account.
+          The wired portal mount is a follow-up once that endpoint
+          exists. */}
+      <div className="mt-10">
+        <h2 className="text-2xl font-bold text-niptei-navy">
+          Your Case Status Centre — how it will work in your portal
+        </h2>
+        <p className="mt-2 text-sm text-slate-700">
+          Clients save receipt numbers inside their portal, record
+          what USCIS showed them, and see both on one timeline.
+          Below is that centre in example mode:
+        </p>
+        <div className="mt-4">
+          <CaseStatusCentreDemo />
+        </div>
       </div>
       <p className="mt-6 text-sm text-slate-700">
         Not a client yet?{" "}

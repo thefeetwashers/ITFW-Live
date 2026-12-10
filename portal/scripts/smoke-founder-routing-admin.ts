@@ -27,8 +27,13 @@
 //      scope — NOT a 403 — while client/law_student still scope to
 //      client_id and preparer/attorney/nonprofit still scope to
 //      assigned_provider_id, and an unknown role is still denied.
-//      canViewCase returns true for founder_admin and is unchanged
-//      for client / preparer / teacher.
+//      canViewCase (frame) returns true for founder_admin and is
+//      unchanged for client / preparer / teacher. NOTE Dec 10, 2026:
+//      the TWO-HOUSE LAW superseded §7a for case CONTENTS —
+//      canViewCaseContents now returns FALSE for founder_admin on a
+//      storefront case with no logged grant (asserted below; full
+//      matrix in scripts/smoke-tenant-isolation.ts). myCasesScope
+//      itself is server scope, not changed by this script's stream.
 //   3. Verification queue API gates non-admins with 403 (and no
 //      caller with 401) on list, decide, clients and payments;
 //      an admin list returns pending preparer/attorney/nonprofit
@@ -51,7 +56,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { myCasesScope } from "../src/lib/caseReadiness";
-import { canViewCase } from "../src/lib/isolation";
+import {
+  canViewCase,
+  canViewCaseContents,
+  canViewCaseFrame,
+} from "../src/lib/isolation";
 import { redirectAfterLogin } from "../src/lib/loginCodes";
 import { decidePaidAccess, type PaidAccessEvidence } from "../src/lib/paywall";
 import { LOCKED_STRIPE_PRICE_COUNT } from "../src/lib/stripePrices";
@@ -313,9 +322,19 @@ async function main() {
     !file("../src/app/api/my-cases/route.ts").includes("Admin case access is not enabled")
   );
   const fakeCase = { id: "case-1", clientId: CLIENT_ID, assignedProviderId: PREPARER_ID };
+  // UPDATED Dec 10, 2026 — TWO-HOUSE LAW supersedes §7a: founder_admin
+  // keeps FRAME visibility of all cases (canViewCase is the legacy
+  // frame alias), but CONTENTS of a storefront case now require a
+  // logged complaint/support grant. Full matrix:
+  // scripts/smoke-tenant-isolation.ts.
   check(
-    "canViewCase founder_admin -> true (all cases)",
-    canViewCase({ accountId: ADMIN_ID, role: "founder_admin" }, fakeCase) === true
+    "canViewCase founder_admin -> true FRAME (all cases; legacy alias = frame)",
+    canViewCase({ accountId: ADMIN_ID, role: "founder_admin" }, fakeCase) === true &&
+      canViewCaseFrame({ accountId: ADMIN_ID, role: "founder_admin" }, fakeCase) === true
+  );
+  check(
+    "canViewCaseContents founder_admin -> FALSE for a storefront case with no logged grant (Two-House Law)",
+    canViewCaseContents({ accountId: ADMIN_ID, role: "founder_admin" }, fakeCase) === false
   );
   check(
     "canViewCase client sees only own case",

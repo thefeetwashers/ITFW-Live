@@ -39,7 +39,8 @@
 import { useState } from "react";
 import type { LanguageCode } from "@/lib/i18n";
 import { LANGUAGES } from "@/lib/i18n";
-import { TRANSLATION_WARNING, TRANSLATION_NOT_CONFIGURED_NOTE, isRtl } from "@/lib/translate";
+import { TRANSLATION_WARNING, TRANSLATION_NOT_CONFIGURED_NOTE, isRtl, numbersPreserved, needsHumanConfirmation } from "@/lib/translate";
+import TranslationStatusNote from "./TranslationStatusNote";
 import { MESSAGE_TEMPLATES, fillTemplate, type TemplateId } from "@/lib/messageTemplates";
 import type { IsolationRole } from "@/lib/isolation";
 import { apiUrl } from "@/lib/apiPath";
@@ -351,6 +352,23 @@ export default function UnifiedThread(props: {
               </div>
             </div>
             <p className="mt-1 text-xs text-slate-500">{TRANSLATION_WARNING}</p>
+            {m.translatedText ? (
+              <TranslationStatusNote
+                result={{
+                  status:
+                    numbersPreserved(m.originalText, m.translatedText) === false
+                      ? "uncertain"
+                      : "translated",
+                  originalText: m.originalText,
+                  originalLanguage: m.originalLanguage,
+                  translatedText: m.translatedText,
+                  targetLanguage: "en",
+                  needsHumanConfirmation: needsHumanConfirmation(m.originalText),
+                  numbersPreserved: numbersPreserved(m.originalText, m.translatedText),
+                  note: "",
+                }}
+              />
+            ) : null}
               </>
             )}
           </div>

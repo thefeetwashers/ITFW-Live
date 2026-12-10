@@ -34,6 +34,11 @@ import NvcDualTrackChecklist from "@/components/portal/NvcDualTrackChecklist";
 import InterviewReadinessTracker from "@/components/portal/InterviewReadinessTracker";
 import PostArrivalTracker from "@/components/portal/PostArrivalTracker";
 import DeadlineRadar from "@/components/portal/DeadlineRadar";
+import DarkPeriodCard from "@/components/portal/DarkPeriodCard";
+import DecodersCard from "@/components/portal/DecodersCard";
+import MembershipCreditCard from "@/components/portal/MembershipCreditCard";
+import ClientProfileTab from "@/components/client/ClientProfileTab";
+import FreeToTalkCard from "@/components/portal/FreeToTalkCard";
 import TranslationPhotoTracker from "@/components/portal/TranslationPhotoTracker";
 import FamilyTreeRoster from "@/components/portal/FamilyTreeRoster";
 import CaseCommandPanel from "@/components/nextstep/CaseCommandPanel";
@@ -522,6 +527,13 @@ export default function PortalPage() {
             <p className="mt-2 text-xs text-slate-500">{EXAMPLE_USCIS.note}</p>
           </section>
 
+          {/* Dec 10 journey addition — the dark period: the stage
+              right after "USCIS Filed" in the tracker above (mailed →
+              delivered → payment cashed → receipt issued). No real
+              sub-step states are loaded in this example view, so the
+              card shows its honest not-filed-yet state. */}
+          <DarkPeriodCard />
+
           {/* NVC & Consular Processing — CEAC 6-step tracker (Part 2) */}
           <CeacTracker />
 
@@ -568,6 +580,28 @@ export default function PortalPage() {
             referralCode={null}
             storefrontSlug={null}
           />
+
+          {/* Dec 10 journey additions — membership state + $10/mo
+              service-credit rule (live-checked via /api/access; the
+              credit balance itself has no API yet, so the card shows
+              the honest not-connected state), and the "free to talk"
+              human options card (free 15-min choosing call, $99
+              30-min consult, member quarterly call, Review / We File
+              It doors). */}
+          <MembershipCreditCard />
+          <FreeToTalkCard />
+
+          {/* Dec 10 Addendum 2 (item B) — the complete client
+              profile record: contact details, alternative email
+              (spouse / sponsor / family), preferred contact method,
+              preferred language (the language-follows-them switch),
+              timezone, address, case links and per-note private
+              preparer-only markers. Mounted without props: /api/me
+              returns role only, so the tab runs its honest
+              sign-in / not-connected self-check and never prefills
+              invented values; saving stays unconnected until a
+              profile save endpoint exists. */}
+          <ClientProfileTab />
 
           {/* 2. PRIORITY ACTION ITEMS */}
           <section
@@ -752,6 +786,12 @@ export default function PortalPage() {
 
           {/* Layer 3 — Mail & USCIS Receipt Proof Vault */}
           <MailVault />
+
+          {/* Dec 10 journey addition — Decoders: Notice Explainer
+              (/letter-reader) + RFE Decoder (/rfe), $39 each,
+              included for members. Sits right under the mail vault
+              because a confusing letter is usually what prompts it. */}
+          <DecodersCard />
 
           {/* Layer 4 — Compliance, Security & Audit Trail */}
           <ComplianceTrail />

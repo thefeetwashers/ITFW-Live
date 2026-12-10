@@ -39,6 +39,10 @@ import {
   rateLimitKey,
   rateLimitResponse,
 } from "@/lib/rateLimit";
+import {
+  autopilotLanguage,
+  onReviewDecision,
+} from "@/lib/missingDocAutopilot";
 
 function serviceClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -276,7 +280,7 @@ export async function POST(req: Request) {
   }
   const { data: docRow, error: docError } = await admin
     .from("documents")
-    .select("id, case_id, review_status")
+    .select("id, case_id, review_status, file_name")
     .eq("id", documentId)
     .maybeSingle();
   if (docError || !docRow) {
@@ -334,6 +338,24 @@ export async function POST(req: Request) {
       { status: 500 }
     );
   }
+  // Missing-Document Autopilot (Dec 10, 2026): build the client's
+  // follow-up payload for this decision (approved -> "Received —
+  // this one is good"; retake -> "We need this one again" + the
+  // reviewer's note, verbatim). The note was written in the
+  // client's language (noteLanguage), so the follow-up uses it
+  // too. This route does NOT send it — delivery goes through the
+  // autopilot decision path (decideAutopilotSend / the assigned
+  // preparer's own BYO sender); the payload rides the response so
+  // the caller can hand it to that path. Null for under_review.
+  const clientFollowUp = onReviewDecision(
+    {
+      plainName:
+        str((docRow as { file_name: unknown }).file_name) || "document",
+    },
+    decision,
+    decision === "retake_requested" ? note.note : null,
+    autopilotLanguage(noteLanguage)
+  );
   return NextResponse.json({
     ok: true,
     document: {
@@ -345,5 +367,6 @@ export async function POST(req: Request) {
       noteLanguage,
       reviewedAt: str((updated as { reviewed_at: unknown }).reviewed_at) || null,
     },
+    clientFollowUp,
   });
 }

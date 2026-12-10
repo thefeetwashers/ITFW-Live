@@ -64,7 +64,7 @@ export default function TranslationPhotoTracker() {
         {stillNeeded} foreign document
         {stillNeeded === 1 ? "" : "s"} still need
         {stillNeeded === 1 ? "s" : ""} a Certificate of Translation Accuracy
-        before USCIS / NVC (EXAMPLE data). Certified translation is $45/page
+        before USCIS / NVC (EXAMPLE data). Certified translation is $60/page
         (locked price). Orders below reuse the existing translation
         component — no duplicate ordering flow.
       </p>

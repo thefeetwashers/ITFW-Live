@@ -51,7 +51,7 @@
 // accounts.alien_registration_number, 0009). No SSN column exists
 // anywhere and none is added.
 import {
-  canViewCase,
+  canViewCaseFrame,
   familyCanViewInvoices,
   familyCanViewMessages,
   type CaseRef,
@@ -156,12 +156,17 @@ export function viewerForFamilyMember(member: FamilyMember): Viewer {
 }
 
 /** May this member see this case at all? (Delegates to isolation.ts —
- *  family members see ONLY their invited case.) */
+ *  family members see ONLY their invited case. This is the FRAME
+ *  question — existence/status; the shared checklist/timeline view is
+ *  then scoped per-section by scopeFamilyCaseView(), and invoices /
+ *  messages stay behind familyCanViewInvoices / familyCanViewMessages.
+ *  For the family role frame and participation are the same rule, so
+ *  the Dec 10, 2026 Two-House Law changes nothing here.) */
 export function familyMemberCanViewCase(
   member: FamilyMember,
   c: CaseRef
 ): boolean {
-  return canViewCase(viewerForFamilyMember(member), c);
+  return canViewCaseFrame(viewerForFamilyMember(member), c);
 }
 
 // ---------------------------------------------------------------------------

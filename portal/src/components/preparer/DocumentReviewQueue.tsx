@@ -29,6 +29,7 @@ import {
   type ReviewDecision,
   type RetakeNoteLanguage,
 } from "@/lib/documentReview";
+import { humanDocumentTitle } from "@/lib/documentTitles";
 
 type QueueDocument = {
   id: string;
@@ -145,12 +146,17 @@ export default function DocumentReviewQueue({ caseId }: { caseId?: string | null
       if (!res.ok) {
         setError(String(out?.error ?? "The review could not be saved."));
       } else {
+        const title = humanDocumentTitle({
+          fileName: doc.fileName,
+          clientName: doc.clientName,
+          date: doc.uploadedAt,
+        });
         setNotice(
           decision === "accepted"
-            ? `Accepted — ${doc.fileName} is now marked accepted for ${doc.clientName}.`
+            ? `Accepted — ${title} is now marked accepted.`
             : decision === "retake_requested"
-              ? `Retake requested — ${doc.clientName} will be asked to upload ${doc.fileName} again.`
-              : `${doc.fileName} is now marked under review.`
+              ? `Retake requested — ${doc.clientName} will be asked to upload it again: ${title}.`
+              : `${title} is now marked under review.`
         );
         setActiveId(null);
         setRetakeNote("");
@@ -214,11 +220,18 @@ export default function DocumentReviewQueue({ caseId }: { caseId?: string | null
           return (
             <li key={doc.id} className="rounded border p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-medium">{doc.fileName}</span>
+                <span className="font-medium">
+                  {humanDocumentTitle({
+                    fileName: doc.fileName,
+                    clientName: doc.clientName,
+                    date: doc.uploadedAt,
+                  })}
+                </span>
                 <span className="text-sm text-gray-600">
                   {reviewStatusLabel(doc.reviewStatus)}
                 </span>
               </div>
+              <p className="text-xs text-gray-500">File: {doc.fileName}</p>
               <p className="text-sm text-gray-600">
                 {doc.clientName} · {doc.vaultCategory || "Document"} ·{" "}
                 {doc.caseForms.length > 0

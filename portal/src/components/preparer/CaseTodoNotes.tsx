@@ -17,7 +17,7 @@ export default function CaseTodoNotes() {
   const [todos, setTodos] = useState<Todo[]>([
     { id: "t1", label: "Review Example Client A bank statement retake", due: "2026-11-19", done: false },
     { id: "t2", label: "Request I-864 joint-sponsor tax transcript", due: "2026-11-20", done: false },
-    { id: "t3", label: "Order certified translation — birth certificate ($45/page, locked)", due: "2026-11-21", done: false },
+    { id: "t3", label: "Order certified translation — birth certificate ($60/page, locked)", due: "2026-11-21", done: false },
   ]);
   const [newTodo, setNewTodo] = useState("");
   const [newDue, setNewDue] = useState("");
