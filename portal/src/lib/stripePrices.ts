@@ -141,7 +141,7 @@ export const LOCKED_STRIPE_PRICES: LockedStripePrice[] = [
   { key: "addon_consultation", priceId: "price_1UfS95Pfd9SRUcvhDN18s6S4", label: "Consultation — 30 min", amountCents: 9900, kind: "one_time" },
   { key: "addon_fbi_prep", priceId: "price_1UfSBNPfd9SRUcvhVIm1woPd", label: "FBI Rap Sheet Preparation", amountCents: 14900, kind: "one_time" },
   { key: "addon_foia_prep", priceId: "price_1UfSBvPfd9SRUcvhVUgJesrz", label: "FOIA Request Preparation", amountCents: 14900, kind: "one_time" },
-  { key: "addon_disposition_basic", priceId: "price_1UfSCRPfd9SRUcvhcbEwU041", label: "Disposition Retrieval — Basic", amountCents: 19900, kind: "one_time" },
+  { key: "addon_disposition_basic", priceId: "price_1UlC68Pfd9SRUcvhuVYg6Q8z", label: "Disposition Retrieval — Basic", amountCents: 19900, kind: "one_time" },
   { key: "addon_disposition_complex", priceId: "price_1UfSD2Pfd9SRUcvhklP6GAvD", label: "Disposition Retrieval — Complex", amountCents: 59900, kind: "one_time" },
   { key: "addon_disposition_deep", priceId: "price_1UfSDfPfd9SRUcvhNQSMLDXV", label: "Disposition Retrieval — Deep Search and Archival", amountCents: 105000, kind: "one_time" },
   { key: "addon_police_clearance", priceId: "price_1UfSEHPfd9SRUcvhSOyyTb8Q", label: "Foreign Police Clearance", amountCents: 17900, kind: "one_time" },
