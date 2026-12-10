@@ -699,7 +699,7 @@ var lm=document.getElementById("langMenu");if(lm){lm.addEventListener("click",fu
 <p>One bundle is one case: the forms that file together, the order they file in, and one price for the whole bundle. Only the Family Adjustment Bundle has one combined price — every other bundle is priced form by form at the locked single-form price. Our fee and the USCIS government fee are always separate — confirm the current government fee at uscis.gov/fees before you pay.</p>
 <table>
 <tr><th>Bundle</th><th>Forms</th><th>Stages</th><th>Our price</th><th>Order</th></tr>
-<tr><td><b>1 · Family Adjustment</b> — green card inside the U.S.</td><td>I-130 · I-130A · I-485 · I-864 · I-765 · I-131 · I-693</td><td>1 stage — file together</td><td><b>$999 / $1,799 / $2,799</b> — you save $528 / $649 / $451</td><td><label class="small" style="display:block">Tier — pick one<select class="mh-tier" data-bundle="1" aria-label="Tier for bundle 1"><option value="">Pick a tier</option><option value="0">Basic — $999</option><option value="1">Standard — $1,799</option><option value="2">Premium — $2,799</option></select></label><button type="button" class="btn btn-gold mh-add" data-bundle="1" style="margin-top:6px;white-space:nowrap">Add bundle</button></td></tr>
+<tr><td><b>1 · Family Adjustment</b> — green card inside the U.S.</td><td>I-130 · I-130A · I-485 · I-864 · I-765 · I-131 · I-693</td><td>1 stage — file together</td><td><b>$999 / $1,799 / $2,799</b> — you save $528 / $649 / $451</td><td><label class="small" style="display:block">Tier — pick one<select class="mh-tier" data-bundle="1" aria-label="Tier for bundle 1"><option value="">Pick a tier</option><option value="0">Basic — $999</option><option value="1">Standard — $1,799</option><option value="2">Premium — $2,799</option></select></label><button type="button" class="btn btn-gold mh-add" data-bundle="1" style="margin-top:6px;white-space:nowrap">Add bundle</button><div id="mhPayChoice" style="display:none;margin-top:8px"><p class="small" style="margin:2px 0"><b>Payment Choice — how do you want to pay?</b> Nothing is pre-selected.</p><label class="lockrow"><input type="radio" name="mhPayChoice" value="full"><span><b>Pay in Full</b> — one payment of <b><span id="mhFullAmt">pick a tier first</span></b>, no extra fee.</span></label><label class="lockrow"><input type="radio" name="mhPayChoice" value="pay3"><span><b>Pay in 3</b> — no extra fee: <b><span id="mhP3Amt">pick a tier first</span></b>. Your total stays the same.</span></label></div></td></tr>
 <tr><td><b>2 · Consular Family</b> — relative abroad</td><td>Stage 1: I-130 · I-130A — Stage 2: DS-260 · I-864 + civil &amp; police records</td><td>Stage 1 → Stage 2</td><td>Per form — locked prices</td><td><label class="small" style="display:block">Tier — pick one<select class="mh-tier" data-bundle="2" aria-label="Tier for bundle 2"><option value="">Pick a tier</option><option value="0">Basic</option><option value="1">Standard</option><option value="2">Premium</option></select></label><button type="button" class="btn btn-gold mh-add" data-bundle="2" style="margin-top:6px;white-space:nowrap">Add bundle forms</button></td></tr>
 <tr><td><b>3 · K-1 Fiancé(e) &amp; Marriage</b></td><td>Stage 1: I-129F — Stage 2: DS-160 · I-134 — Stage 3: I-485 · I-864 · I-693 · I-765 · I-131</td><td>Stage 1 → 2 → 3</td><td>Per form — locked prices</td><td><label class="small" style="display:block">Tier — pick one<select class="mh-tier" data-bundle="3" aria-label="Tier for bundle 3"><option value="">Pick a tier</option><option value="0">Basic</option><option value="1">Standard</option><option value="2">Premium</option></select></label><button type="button" class="btn btn-gold mh-add" data-bundle="3" style="margin-top:6px;white-space:nowrap">Add bundle forms</button></td></tr>
 <tr><td><b>4 · Remove Conditions</b></td><td>I-751 — 90-day window, joint or waiver</td><td>1 stage</td><td>Per form — locked prices</td><td><label class="small" style="display:block">Tier — pick one<select class="mh-tier" data-bundle="4" aria-label="Tier for bundle 4"><option value="">Pick a tier</option><option value="0">Basic</option><option value="1">Standard</option><option value="2">Premium</option></select></label><button type="button" class="btn btn-gold mh-add" data-bundle="4" style="margin-top:6px;white-space:nowrap">Add bundle forms</button></td></tr>
@@ -5280,6 +5280,7 @@ ceacLoad();
 <div class="card" style="background:var(--bg);margin-top:12px"><h3 style="font-size:1.02rem;margin-top:0">✉️ Send me an invoice</h3><p class="small" style="margin:4px 0">Enter your email and we send a Stripe invoice for your order and the payment plan you chose above (Pay in Full = one invoice for the full amount; Pay in 3 = an invoice schedule).</p><label for="ctInvEmail">Email for the invoice</label><input type="email" id="ctInvEmail" placeholder="you@example.com" autocomplete="email"><p><button type="button" class="btn btn-navy" id="ctInvBtn">Send Me an Invoice</button></p><div class="result" id="ctInvResult" aria-live="polite"></div><p class="small" style="margin-bottom:0">On this static page this is a working in-page demo — the invoice request is saved with your order in this tab; real Stripe invoices are sent from production.</p></div>
 </div>
 <p><button type="button" class="btn btn-gold" id="ctCheckoutBtn" style="width:100%">Buy now — secure checkout →</button></p>
+<p class="small" id="ctCheckoutHint" style="display:none">Your cart is empty — add a form or the Green Card Bundle first, then this button opens secure checkout.</p>
 <div class="result" id="ctCheckoutResult" aria-live="polite"></div>
 <p><a class="btn btn-gold" href="sms:+17729716129" style="width:100%">Text (772) 971-6129 to start your case</a></p>
 </div></div>
@@ -5504,7 +5505,7 @@ document.querySelectorAll("[data-compare]").forEach(function(b){b.onclick=functi
 function toast(msg){var t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");setTimeout(function(){t.classList.remove("show");},3400);}
 function addToCart(code){
 if(code==="BUNDLE"){if(selTier["BUNDLE"]==null){toast("Please tap Basic, Standard, or Premium on the bundle first — nothing is pre-selected.");return;}var prices=[999,1799,2799],one=[1527,2448,2799+451];var i=selTier["BUNDLE"];
-if(typeof pcPlan==="function"&&!pcPlan("bd")){toast("Please choose how you want to pay");var be=document.getElementById("bdPayErr");if(be){be.className="result show stop";be.innerHTML="<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b> or <b>Pay in 3</b> in the Payment Choice section on this bundle card — nothing is pre-selected.</p>";}var bp=document.getElementById("bdPayChoice");if(bp)bp.scrollIntoView({behavior:"smooth",block:"center"});return;}
+if(typeof pcPlan==="function"&&!pcPlan("bd")){toast("Please choose how you want to pay");var be=document.getElementById("bdPayErr");if(be){be.className="result show stop";be.innerHTML="<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b> or <b>Pay in 3</b> in the Payment Choice section on this bundle card — nothing is pre-selected.</p>";}var bp=document.getElementById("bdPayChoice");if(bp)bp.scrollIntoView({behavior:"smooth",block:"center"});var mp=document.getElementById("mhPayChoice");if(mp&&mp.style.display!=="none")mp.scrollIntoView({behavior:"smooth",block:"center"});return;}
 var be3=document.getElementById("bdPayErr");if(be3){be3.className="result";be3.innerHTML="";}
 var payLbl=(typeof payLabelFor==="function")?payLabelFor("bd",prices[i]):"";
 cart.push({name:"Green Card Bundle — "+TIER_NAMES[i],price:prices[i],save:one[i]-prices[i],kind:"bundle",form:"BUNDLE",tier:i,payPlan:(typeof pcPlan==="function"?pcPlan("bd"):""),payLabel:payLbl});renderCart();toast("Bundle added — "+TIER_NAMES[i]+" "+money(prices[i])+", you save "+money(one[i]-prices[i])+(payLbl?". Payment choice: "+payLbl:"")+".");return;}
@@ -8044,6 +8045,78 @@ document.addEventListener("change",function(ev){
   if(typeof toast==="function")toast("Opening secure checkout on the portal — your cart selection goes with you. Sign in there and your case will be added to your account.");
  });
 })();
+</script>
+<script>
+/* ===== FIX BATCH 2 (Dec 10, 2026): ONE payment choice for the bundle,
+   wherever the visitor is. The homepage bundle row (Fee Calculator
+   table) had NO payment choice of its own, while addToCart("BUNDLE")
+   reads the bundle card's bdPayChoice radios over in the forms view —
+   so a visitor who picked a tier on the row, and even checked
+   "Pay in Full" inside the cart drawer, still got "Please choose how
+   you want to pay" and the cart stayed 0. Now the bundle row carries
+   its own mhPayChoice radios (shown when a tier is picked, amounts
+   for that tier), and mh / bd / ct are ONE selection state: checking
+   a plan in any one of them checks it in all three, so pcPlan()
+   reads the same answer everywhere. Nothing is pre-selected. */
+var PAY_CHOICE="";
+var PAY_GROUPS=["mhPayChoice","bdPayChoice","ctPayChoice"];
+var paySyncing=false;
+function payApply(name,value){
+ document.querySelectorAll("input[name='"+name+"']").forEach(function(r){
+  var want=r.value===value;
+  if(r.checked!==want){r.checked=want;if(want)r.dispatchEvent(new Event("change",{bubbles:true}));}
+ });
+}
+function paySync(fromName,value){
+ if(paySyncing)return;paySyncing=true;PAY_CHOICE=value||"";
+ PAY_GROUPS.forEach(function(n){if(n!==fromName)payApply(n,PAY_CHOICE);});
+ paySyncing=false;
+}
+document.addEventListener("change",function(ev){
+ var n=ev.target&&ev.target.name?ev.target.name:"";
+ if(PAY_GROUPS.indexOf(n)>=0)paySync(n,ev.target.value);
+});
+/* The bundle card re-renders on every tier tap — re-apply the shared
+   choice to the fresh bd radios so the card never loses it. */
+var bundleCardEl=document.getElementById("bundleCard");
+if(bundleCardEl&&typeof MutationObserver!=="undefined"){
+ new MutationObserver(function(){if(PAY_CHOICE)payApply("bdPayChoice",PAY_CHOICE);}).observe(bundleCardEl,{childList:true});
+}
+/* Bundle row: show the payment choice when a tier is picked, with
+   the amounts for that tier. */
+function mhPayRefresh(){
+ var box=document.getElementById("mhPayChoice");if(!box)return;
+ var sel=document.querySelector('select.mh-tier[data-bundle="1"]');
+ var v=sel?sel.value:"";
+ if(v===""){box.style.display="none";return;}
+ box.style.display="block";
+ var price=[999,1799,2799][parseInt(v,10)];
+ var fa=document.getElementById("mhFullAmt"),pa=document.getElementById("mhP3Amt");
+ if(fa)fa.textContent=(typeof pcMoney==="function")?pcMoney(price):("$"+price);
+ if(pa)pa.textContent=(typeof pcSplitText==="function")?pcSplitText(price):"";
+}
+document.addEventListener("change",function(ev){
+ var t=ev.target;
+ if(t&&t.matches&&t.matches('select.mh-tier[data-bundle="1"]'))mhPayRefresh();
+});
+mhPayRefresh();
+/* Cart drawer Buy now: visibly disabled while the cart is empty —
+   before, an empty-cart tap looked dead (it only wrote a message in
+   the drawer). renderCart is wrapped the same way the cart payment
+   wiring wraps it, so the button state always follows the cart. */
+function buyBtnState(){
+ var btn=document.getElementById("ctCheckoutBtn");if(!btn)return;
+ var empty=(typeof cart==="undefined"||!cart.length);
+ btn.disabled=empty;
+ btn.style.opacity=empty?".55":"";
+ var hint=document.getElementById("ctCheckoutHint");
+ if(hint)hint.style.display=empty?"block":"none";
+}
+if(typeof renderCart==="function"){
+ var _fb2RenderCart=renderCart;
+ renderCart=function(){_fb2RenderCart();try{buyBtnState();}catch(e){}};
+}
+buyBtnState();
 </script>
 <script>
 /* ===== Chinese + Arabic: storefront dictionary merge ===== */
