@@ -163,7 +163,7 @@ export default function Changes2026Check() {
             <Link href="/professionals" className="font-semibold underline">
               Find Attorney / DOJ
             </Link>{" "}
-            · Review $99 / Human Review $199
+            · Review $75 / Human Review $199
           </p>
           <p className="mt-2 text-xs">{CHANGES_2026_NOT_LEGAL_ADVICE}</p>
         </section>

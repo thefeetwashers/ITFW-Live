@@ -25,7 +25,7 @@
 //   I-730 — flat $299, no intake goal. Arranged with the office.
 //   Quoted forms, DIY, Review, RFE responses — not intake
 //   orders either. The buy page lists them with an honest note
-//   (DIY $25 / Review $99 are paid from the case page after the
+//   (DIY $25 / Review $75 are paid from the case page after the
 //   case is created; RFE responses are priced after the
 //   preparer reads the notice).
 //

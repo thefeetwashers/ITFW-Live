@@ -54,7 +54,7 @@
 //        "NIPTEI" brand in the new components.
 //     o. no Monthly 6 / Monthly 12 in the new pricing files —
 //        Pay in Full or Pay in 3 only.
-//     p. DIY $25 / Review $99 / Human Review $199 stay locked —
+//     p. DIY $25 / Review $75 / Human Review $199 stay locked —
 //        the own-price map never overrides them (source check:
 //        professionalPricing.ts names them as locked).
 //
@@ -280,7 +280,7 @@ check("no NCOGDINC, no hard-coded NIPTEI brand, no Monthly plans in the new pric
     assert.ok(!text.includes("Monthly — 6") && !text.includes("Monthly — 12"), `${f} must not offer Monthly 6/12`);
   }
   const lib = src("src/lib/professionalPricing.ts");
-  assert.ok(lib.includes("DIY ($25), Review ($99), Human Review ($199)"), "DIY ladder stays locked");
+  assert.ok(lib.includes("DIY ($25), Review ($75), Human Review ($199)"), "DIY ladder stays locked");
   assert.ok(lib.includes("Rush +$199, Express +$399"), "speed fees stay locked");
 });
 

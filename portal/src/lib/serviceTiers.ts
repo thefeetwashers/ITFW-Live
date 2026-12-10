@@ -16,7 +16,7 @@
 //    example tiers are NOT used). All twelve are also in bundles.ts
 //    now (Dec 3, 2026) — the old "bundles.ts marks I-765 / I-90 /
 //    I-864 TO BE CONFIRMED" flag is resolved.
-//  * DIY $25 / Review $99 / Human Review $199 / Member $9.80/mo: locked
+//  * DIY $25 / Review $75 / Human Review $199 / Member $9.80/mo: locked
 //    Stripe prices (src/lib/stripePrices.ts — diy_form, review_form,
 //    review_human, member_monthly).
 //  * NOTE (Dec 3, 2026): bundles.ts now carries locked service fees for
@@ -127,7 +127,7 @@ export const SERVICE_TIERS: ServiceTierDef[] = [
     professionalTypeNote: "DIY is self-serve. No preparer, attorney, or nonprofit is assigned.",
   },
   {
-    id: "review", label: "Review — $99", priceUsd: 99,
+    id: "review", label: "Review — $75", priceUsd: 75,
     priceNote: "Locked Stripe price (stripePrices.ts — review_form).",
     kind: "self_serve",
     features: ["self_serve_forms", "document_checklist", "packet_audit", "provider_document_review"],

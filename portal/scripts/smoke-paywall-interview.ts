@@ -18,7 +18,7 @@
 //      (label + uscis.gov URL + based-on text), and every practice
 //      question is labelled NOT official.
 //   4. Locked prices are unchanged (bundles, member, role subs,
-//      DIY $25 / Review $99).
+//      DIY $25 / Review $75).
 //   5. The Dynamic Intake Engine registry still has 15 schemas and
 //      the draft notice on every schema.
 import assert from "node:assert/strict";

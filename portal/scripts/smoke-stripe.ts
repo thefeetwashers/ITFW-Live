@@ -29,10 +29,17 @@ function ok(name: string, cond: boolean) {
 }
 
 // 1) Locked price map: 132 Prices, all real-looking, no duplicates.
+//    132 = the number of sale-price ENTRIES in stripePrices.ts. The
+//    original Nov 24 batch IDs start with price_1Uf; the three Prices
+//    created Dec 10, 2026 for the founder price changes (review_form
+//    $75, review_bundle $398.90, ar-11_basic $20) start with price_1Ul.
+//    Both batches live on the same account, so every ID must carry the
+//    account fragment Pfd9SRUcvh — that, not the batch prefix, is the
+//    invariant.
 console.log("price map");
 ok("LOCKED_STRIPE_PRICE_COUNT is 132", LOCKED_STRIPE_PRICE_COUNT === 132);
 const ids = Object.values(LOCKED_PRICE_BY_KEY).map((p) => p.priceId);
-ok("every Price ID starts with price_1Uf", ids.every((id) => id.startsWith("price_1Uf")));
+ok("every Price ID is on the immigration account (Pfd9SRUcvh)", ids.every((id) => id.startsWith("price_1U") && id.includes("Pfd9SRUcvh")));
 ok("no duplicate Price IDs", new Set(ids).size === ids.length);
 ok(
   "bundle monthly prices carry cycles 6/12",

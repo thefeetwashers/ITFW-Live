@@ -19,7 +19,7 @@
 //     (subscription_doj_standard), DOJ Full $49.50/mo
 //     (subscription_doj_full), Law Student $35/mo
 //     (subscription_law_student); single-form tiers via
-//     formTierPriceKey(); DIY $25 (diy_form), Review $99 (review_form).
+//     formTierPriceKey(); DIY $25 (diy_form), Review $75 (review_form).
 //   * /p/[slug] storefront pages (already built).
 //
 // RULES (locked — do not weaken):
@@ -196,7 +196,7 @@ export function flatPriceForForm(
   return getLockedPriceByKey(formTierPriceKey(formCode, tier));
 }
 
-/** DIY $25 / Review $99 flat prices (locked). */
+/** DIY $25 / Review $75 flat prices (locked). */
 export function diyPrice(): LockedStripePrice | undefined {
   return getLockedPriceByKey("diy_form");
 }

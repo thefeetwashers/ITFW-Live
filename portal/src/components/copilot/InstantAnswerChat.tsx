@@ -16,7 +16,7 @@
 //    professional in the same thread ("Ask a human").
 //  * Legal-decision question (relief / eligibility / evidence /
 //    safe-to-travel / legal advice) → NO legal answer. Escalation
-//    text (Find Attorney / Find DOJ + Review $99 / Human Review
+//    text (Find Attorney / Find DOJ + Review $75 / Human Review
 //    $199, locked prices), logged, flagged to the professional.
 //  * The BYO AI copilot stays optional and NOT configured —
 //    AskNipteiByoSettings is where a professional connects their

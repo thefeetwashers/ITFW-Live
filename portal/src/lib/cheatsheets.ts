@@ -192,7 +192,7 @@ export const CHEATSHEETS: Record<CheatsheetRole, Cheatsheet> = {
       {
         title: "Set up billing & retainers — Billing & Retainers",
         detail:
-          "Retainer / trust billing is a draft here, not a ledger. Review the Review $99 per form / Human Review $199 locked offers the system points escalated clients to — those prices are locked, you do not change them.",
+          "Retainer / trust billing is a draft here, not a ledger. Review the Review $75 per form / Human Review $199 locked offers the system points escalated clients to — those prices are locked, you do not change them.",
         href: "/legal-back-office",
         linkLabel: "Open Billing & Retainers",
       },

@@ -52,7 +52,11 @@ check("hero language switcher offers exactly the 7 languages", () => {
 
 check("bundles section has all 16 bundles, 1-16, with the locked family price", () => {
   const rows = [...bundles.matchAll(/<tr><td><b>(\d+) ·/g)].map((m) => m[1]);
-  assert.deepEqual(rows, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"]);
+  // Founder-approved grouping (Dec 10, 2026): the 16 rows are ordered by
+  // group — Family (1,2,3,12), Citizenship & Renewals (5,6,4,9),
+  // Protection (8,7,13,14,15), Work & Status (16,11,10) — every bundle
+  // exactly once.
+  assert.deepEqual(rows, ["1", "2", "3", "12", "5", "6", "4", "9", "8", "7", "13", "14", "15", "16", "11", "10"]);
   assert.ok(bundles.includes("$999 / $1,799 / $2,799"), "locked family bundle price missing");
   assert.ok(bundles.includes("$528 / $649 / $451"), "bundle savings missing");
 });
@@ -137,7 +141,7 @@ check("3-path choice present with G-28 attorney/DOJ only", () => {
   assert.ok(bundles.includes("Preparer clerical help"), "preparer door missing");
   assert.ok(bundles.includes("Licensed attorney or DOJ-accredited nonprofit"), "attorney/DOJ door missing");
   assert.ok(bundles.includes("Form G-28 is for a licensed attorney or DOJ-accredited representative only."), "G-28 line missing");
-  assert.ok(bundles.includes("Review is $99 per form; Human Review is $199."), "review ladder missing");
+  assert.ok(bundles.includes("Review is $75 per form; Human Review is $199."), "review ladder missing");
 });
 
 check("4-Gate Check + PA-2026-05 banner present", () => {

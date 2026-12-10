@@ -24,7 +24,7 @@
 //      /professionals, /p/[slug]).
 //   5. Every scenario example has 3–5 short sentences, shows all
 //      four choices (DIY $25 / preparer clerical help / attorney /
-//      DOJ nonprofit) + Review $99 / Human Review $199, carries no
+//      DOJ nonprofit) + Review $75 / Human Review $199, carries no
 //      receipt number, and the VAWA safety line + the asylum
 //      1-year warning appear verbatim.
 //   6. The I-864P figures the page renders are the locked 2026
@@ -187,8 +187,8 @@ for (const sc of CHANGES_2026_SCENARIOS) {
       text.includes("DOJ-accredited nonprofit")
   );
   ok(
-    `scenario ${sc.id} shows Review $99 / Human Review $199`,
-    text.includes("Review $99") && text.includes("Human Review $199")
+    `scenario ${sc.id} shows Review $75 / Human Review $199`,
+    text.includes("Review $75") && text.includes("Human Review $199")
   );
   ok(
     `scenario ${sc.id} carries no receipt number`,

@@ -237,6 +237,23 @@ export const FAMILY_BUNDLE_PRIMARY_FORMS: string[] = FAMILY_BUNDLE_PICKER_FORMS.
   (f) => f.code !== "I-131" && f.code !== "I-765"
 ).map((f) => f.code);
 
+/** ALL 7 forms of the Family Adjustment Bundle, in filing order
+ *  (Dec 10, 2026 — buy-total fix). A bundle item on the buy page
+ *  IS the complete bundle: the client picked "the Family Bundle"
+ *  on the homepage / Fee Calculator, where the cart shows the
+ *  locked bundle price. The buy page therefore starts from the
+ *  COMPLETE selection (all 7), so the button total is the locked
+ *  bundle price. The client can still take a form out — untick a
+ *  checkbox form, or answer No to the work-permit / travel
+ *  question — and only then is the selection a true subset,
+ *  priced form-by-form. (Before this fix the buy page defaulted
+ *  to FAMILY_BUNDLE_PRIMARY_FORMS — 5 of 7 — so a complete-bundle
+ *  buyer was shown the $1,874 Standard form-by-form sum instead
+ *  of the $1,799 bundle price the cart had promised.) */
+export const FAMILY_BUNDLE_ALL_FORMS: string[] = FAMILY_BUNDLE_PICKER_FORMS.map(
+  (f) => f.code
+);
+
 /** Criminal Disposition (Dec 4, 2026 — founder): the additional
  *  fees that apply when the client says they have a criminal
  *  record. The three levels are the LOCKED Stripe add-on Prices

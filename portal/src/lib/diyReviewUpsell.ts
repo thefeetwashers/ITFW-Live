@@ -9,9 +9,9 @@
 //
 // PRICES (locked Stripe Prices in src/lib/stripePrices.ts — never
 // changed here):
-//   * Review $99/form (review_form, price_1UfS6TPfd9SRUcvhBTRVKrvQ)
+//   * Review $75/form (review_form, price_1Ul52VPfd9SRUcvh73csgBKR)
 //   * Review + Human Review $199 (review_human, price_1UfS7bPfd9SRUcvhY0CRdMUf)
-//   * Review Bundle $399 (review_bundle, price_1UfS71Pfd9SRUcvhCNJTdWVJ)
+//   * Review Bundle $398.90 (review_bundle, price_1Ul531Pfd9SRUcvhJjVgDpeb)
 // A review purchase NEVER unlocks printing — printing is unlocked by
 // the DIY payment only (src/lib/diy.ts decideDiyUnlock). Buying a review and
 // then not paying DIY still leaves print locked, and paying DIY
@@ -92,7 +92,7 @@ export function reviewAddOnTotalCents(selectedKeys: DiyReviewOptionKey[]): numbe
 
 export const DIY_REVIEW_UPSELL_NOTE =
   "Optional add-on — you do not need a review to print. " +
-  "Review $99/form · Review + Human Review $199 · Review Bundle $399 (locked prices). " +
+  "Review $75/form · Review + Human Review $199 · Review Bundle $398.90 (locked prices). " +
   "A review does not unlock printing, and printing does not require a review.";
 
 /** Who does a DIY review when the buyer picks one. Founder default
@@ -101,7 +101,7 @@ export const DIY_REVIEW_UPSELL_NOTE =
  *  pick a different professional from the directory. This changes
  *  nothing about pricing or unlocks: the review options above are
  *  untouched, and the attorney option stays available on every
- *  form/package (Find Attorney / DOJ + Review $99 / Human Review
+ *  form/package (Find Attorney / DOJ + Review $75 / Human Review
  *  $199) — nothing here removes it. */
 export interface DiyReviewPreparer {
   name: string;

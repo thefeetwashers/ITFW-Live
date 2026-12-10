@@ -116,7 +116,7 @@ function itemTitle(item: BuyItem): string {
 
 function itemNote(item: BuyItem): string | null {
   if (item.kind === "diy" || item.kind === "review" || item.kind === "human-review") {
-    return "Paid from your case page after your case is created — it is not part of this checkout. DIY ($25) unlocks the form's checklists; Review ($99) and Review + Human Review ($199) are the pre-mailing checks.";
+    return "Paid from your case page after your case is created — it is not part of this checkout. DIY ($25) unlocks the form's checklists; Review ($75) and Review + Human Review ($199) are the pre-mailing checks.";
   }
   if (item.kind === "rfe") {
     return "An RFE response is priced after your preparer reads the notice — text or call the office and we will price it for you.";

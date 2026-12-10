@@ -14,7 +14,7 @@
 //   3. Risk flags fire correctly (181+ trip, credit freeze, N-648,
 //      90-day entry) and red flags route to an attorney.
 //   4. Every result is labelled ESTIMATE, carries the not-legal-advice
-//      line, the next step, and the attorney option (Review $99 /
+//      line, the next step, and the attorney option (Review $75 /
 //      Human Review $199, locked prices only).
 //   5. N-648 clock: ok ≤150 days, warning 151–165, red >165, expired
 //      >180; the packet-audit item maps warning → non-blocking,
@@ -149,7 +149,7 @@ const full = runScanner(baseAnswers({}), "2026-12-03");
 check("result carries ESTIMATE label", full.estimateLabel.includes("ESTIMATE") && full.estimateLabel.includes("only USCIS decides"));
 check("result carries not-legal-advice line", full.notLegalAdvice.includes("not legal advice"));
 check("result ends with the preparer next step", full.nextStep === SCANNER_NEXT_STEP);
-check("attorney option present with locked Review $99 / Human Review $199", full.attorneyOption.reviewPrice === "Review $99" && full.attorneyOption.humanReviewPrice === "Human Review $199");
+check("attorney option present with locked Review $75 / Human Review $199", full.attorneyOption.reviewPrice === "Review $75" && full.attorneyOption.humanReviewPrice === "Human Review $199");
 check("fee headline is an ESTIMATE", full.fee.headline.startsWith("ESTIMATE:"));
 check("proposed-fee-rule note says proposal only, not final", full.proposedFeeRuleNote.includes("proposal only"));
 

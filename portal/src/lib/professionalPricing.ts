@@ -20,7 +20,7 @@
 //     price ($999 / $1,799 / $2,799) — an own price never replaces
 //     it. Bundle SUBSETS price form-by-form at the resolved price
 //     (own when set, locked otherwise).
-//   * DIY ($25), Review ($99), Human Review ($199) and the speed
+//   * DIY ($25), Review ($75), Human Review ($199) and the speed
 //     fees (Rush +$199, Express +$399) stay locked — never
 //     overridden by an own price.
 //

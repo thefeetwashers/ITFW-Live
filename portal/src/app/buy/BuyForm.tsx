@@ -46,8 +46,8 @@ import BuyQuoteRequestForm from "./QuoteRequestForm";
 import type { PaymentPlanType, SpeedId, TierId } from "@/lib/intakeCalculator";
 import {
   CRIMINAL_DISPOSITION_PRICES,
+  FAMILY_BUNDLE_ALL_FORMS,
   FAMILY_BUNDLE_PICKER_FORMS,
-  FAMILY_BUNDLE_PRIMARY_FORMS,
   priceBundleSelection,
   speedOption,
   validateInstallmentDates,
@@ -117,17 +117,24 @@ export default function BuyForm({
   // recommended one ("Best — we handle everything").
   const [bundleTier, setBundleTier] = useState<Record<string, TierId>>({});
   // Fix 3: the family-bundle forms the client checked off (per
-  // bundle item key). Absent = the primary forms (Dec 4, 2026 —
-  // founder): the required/primary services pre-selected; I-131
-  // (travel) and I-765 (work permit) are NOT pre-selected — each
-  // is added only by its question below.
+  // bundle item key). Absent = the COMPLETE bundle — all 7 forms
+  // (Dec 10, 2026 buy-total fix): a bundle item arrives as the
+  // whole bundle the client picked on the homepage / Fee
+  // Calculator, so the starting selection is all 7 and the button
+  // total is the locked bundle price. (Dec 4, 2026 had defaulted
+  // to the 5 primary forms, which silently priced a complete
+  // bundle as a 5-of-7 subset — $1,874 Standard instead of the
+  // $1,799 the cart showed.) The client takes a form OUT by
+  // unticking it or answering No to its question below; only
+  // then is the selection a true subset, priced form-by-form.
   const [bundleForms, setBundleForms] = useState<Record<string, string[]>>({});
   // Fix 3 refinement (Dec 4, 2026 ~6:20 AM — founder, refined
-  // ~7:00 AM): optional services appear ONLY through questions.
-  // Travel: "Do you want a travel document (I-131)?" — Yes adds
-  // I-131, No leaves it unselected. Work permit: "Do you want a
-  // work permit (I-765)?" — Yes adds I-765, No leaves it
-  // unselected. Criminal record: "Do you have a criminal record
+  // ~7:00 AM): optional services are decided ONLY through
+  // questions. Travel: "Do you want a travel document (I-131)?"
+  // Work permit: "Do you want a work permit (I-765)?" Dec 10,
+  // 2026 buy-total fix: the forms start IN the bundle (it is the
+  // complete bundle), so Yes keeps/returns the form and No takes
+  // it out; unanswered keeps it in. Criminal record: "Do you have a criminal record
   // or criminal history?" — Yes shows the additional Criminal
   // Disposition fees plainly. All start unanswered (nothing is
   // pre-selected). I-693 needs no question — it is already
@@ -213,30 +220,33 @@ export default function BuyForm({
 
   const selectedFormsFor = (item: BuyPageItem): string[] => {
     if (item.kind !== "bundle") return [];
-    // Primary forms pre-selected; I-765 only when the client
-    // answered Yes to the work-permit question and I-131 only
-    // when they answered Yes to the travel question (Dec 4,
-    // 2026).
-    const base =
-      bundleForms[item.key] ?? FAMILY_BUNDLE_PRIMARY_FORMS;
-    const withWorkPermit =
-      workPermitAnswer[item.key] === "yes" && !base.includes("I-765")
-        ? [...base, "I-765"]
-        : base;
-    const withTravel =
-      travelAnswer[item.key] === "yes" && !withWorkPermit.includes("I-131")
-        ? [...withWorkPermit, "I-131"]
-        : withWorkPermit;
+    // The starting selection is the COMPLETE bundle — all 7
+    // forms (Dec 10, 2026 buy-total fix; see the bundleForms
+    // state note). The work-permit / travel questions now work
+    // in both directions: Yes keeps (or puts back) I-765 /
+    // I-131; No takes the form OUT, which makes the selection a
+    // true subset priced form-by-form. Unanswered = the form
+    // stays in, because the bundle the client bought includes it.
+    const base = bundleForms[item.key] ?? FAMILY_BUNDLE_ALL_FORMS;
+    let selected = [...base];
+    if (workPermitAnswer[item.key] === "yes" && !selected.includes("I-765"))
+      selected = [...selected, "I-765"];
+    if (workPermitAnswer[item.key] === "no")
+      selected = selected.filter((c) => c !== "I-765");
+    if (travelAnswer[item.key] === "yes" && !selected.includes("I-131"))
+      selected = [...selected, "I-131"];
+    if (travelAnswer[item.key] === "no")
+      selected = selected.filter((c) => c !== "I-131");
     // Keep the bundle's own order (I-130 … I-693) so the case
     // forms and the completion check read in filing order.
     return FAMILY_BUNDLE_PICKER_FORMS.map((f) => f.code).filter((code) =>
-      withTravel.includes(code)
+      selected.includes(code)
     );
   };
 
   const toggleBundleForm = (key: string, code: string) => {
     setBundleForms((prev) => {
-      const current = prev[key] ?? FAMILY_BUNDLE_PRIMARY_FORMS;
+      const current = prev[key] ?? FAMILY_BUNDLE_ALL_FORMS;
       const next = current.includes(code)
         ? current.filter((c) => c !== code)
         : [...current, code];
@@ -969,25 +979,28 @@ export default function BuyForm({
                   </p>
                 </fieldset>
               )}
-              {/* Fix 3 — the bundle picker, from the cheatsheet:
-                  required forms pre-ticked, optional forms the
-                  client ticks. Unchecking a required form does NOT
-                  drop it silently: the warning shows, the bundle is
-                  marked incomplete, and the price switches to the
-                  single-form prices. */}
+              {/* Fix 3 — the bundle picker, from the cheatsheet.
+                  Dec 10, 2026 buy-total fix: the picker starts
+                  from the COMPLETE bundle (all 7 ticked/included)
+                  because the item is the bundle itself; the client
+                  takes forms out to build a subset. Unchecking a
+                  required form does NOT drop it silently: the
+                  warning shows, the bundle is marked incomplete,
+                  and the price switches to the single-form prices. */}
               {item.kind === "bundle" && (
                 <fieldset className="mt-3">
                   <legend className="text-sm font-semibold text-slate-900">
                     Choose the forms — everything for your case, one price, one case
                   </legend>
                   <p className="mt-1 text-xs text-slate-500">
-                    Required forms are ticked — the bundle cannot be filed without them. The work
-                    permit (I-765) is NOT ticked: it appears only through the question below —
-                    some people do not need a work permit. The travel document (I-131) is NOT
-                    ticked: it appears only through the question below — some people do not want
-                    to travel. The medical exam (I-693) is already included in the bundle, no
-                    extra question, no extra fee. The price stays the bundle price while all 7
-                    are selected; untick a form and the price switches to the single-form prices.
+                    All 7 forms start selected — that is the bundle you picked, and the price
+                    stays the bundle price while all 7 are selected. Required forms are ticked —
+                    the bundle cannot be filed without them. The work permit (I-765) and the
+                    travel document (I-131) are included too; if you do not need one of them,
+                    answer No to its question below and it comes out — some people do not need a
+                    work permit, and some people do not want to travel. The medical exam (I-693)
+                    is already included in the bundle, no extra question, no extra fee. Untick a
+                    form or answer No, and the price switches to the single-form prices.
                   </p>
                   <div className="mt-2 space-y-2">
                     {/* I-765 and I-131 are NOT checkboxes (Dec 4,
@@ -1034,18 +1047,22 @@ export default function BuyForm({
                     </p>
                   )}
                   {/* Work-permit + travel + criminal questions
-                      (Dec 4, 2026 — founder): optional services
-                      appear ONLY through these questions — never
-                      as a pre-ticked box. All start unanswered. */}
+                      (Dec 4, 2026 — founder; Dec 10, 2026
+                      buy-total fix): I-765 / I-131 are decided
+                      ONLY through these questions — never as a
+                      pre-ticked box. All start unanswered, which
+                      keeps the form IN the bundle (the bundle
+                      includes it); No takes it out, Yes keeps it
+                      or puts it back. */}
                   <div className="mt-3 rounded border border-slate-200 bg-slate-50 p-3">
                     <p className="text-sm font-semibold text-slate-900">
                       Do you want a work permit (I-765)?
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
                       Some people do not need a work permit while their green card is pending.
-                      If you do not need one, say No — I-765 is not selected and you do not pay
-                      for it. If you say Yes, I-765 is added, and the bundle price applies when
-                      all 7 forms are selected.
+                      I-765 is part of your bundle — say Yes to keep it. If you do not need one,
+                      say No — I-765 comes out, you do not pay for it on its own, and your price
+                      switches to the single-form prices.
                     </p>
                     <div className="mt-2 flex flex-wrap gap-4">
                       <label className="flex cursor-pointer items-center gap-1 text-sm font-semibold text-slate-800">
@@ -1058,7 +1075,7 @@ export default function BuyForm({
                             setWorkPermitAnswer((prev) => ({ ...prev, [item.key]: "yes" }))
                           }
                         />
-                        Yes — add I-765
+                        Yes — keep I-765
                       </label>
                       <label className="flex cursor-pointer items-center gap-1 text-sm font-semibold text-slate-800">
                         <input
@@ -1075,7 +1092,7 @@ export default function BuyForm({
                     </div>
                     {workPermitAnswer[item.key] === "yes" && (
                       <p className="mt-2 text-sm font-semibold text-emerald-900">
-                        I-765 — Work permit, category (c)(9) — added. All 7 forms selected
+                        I-765 — Work permit, category (c)(9) — included. All 7 forms selected
                         means the bundle price.
                       </p>
                     )}
@@ -1090,9 +1107,10 @@ export default function BuyForm({
                       Do you want a travel document (I-131)?
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
-                      Some people do not want to travel. If you do not need a travel document,
-                      say No — I-131 is not selected and you do not pay for it. If you say Yes,
-                      I-131 is added, and the bundle price applies when all 7 forms are selected.
+                      Some people do not want to travel. I-131 is part of your bundle — say Yes
+                      to keep it. If you do not need a travel document, say No — I-131 comes
+                      out, you do not pay for it on its own, and your price switches to the
+                      single-form prices.
                     </p>
                     <div className="mt-2 flex flex-wrap gap-4">
                       <label className="flex cursor-pointer items-center gap-1 text-sm font-semibold text-slate-800">
@@ -1105,7 +1123,7 @@ export default function BuyForm({
                             setTravelAnswer((prev) => ({ ...prev, [item.key]: "yes" }))
                           }
                         />
-                        Yes — add I-131
+                        Yes — keep I-131
                       </label>
                       <label className="flex cursor-pointer items-center gap-1 text-sm font-semibold text-slate-800">
                         <input
@@ -1122,7 +1140,7 @@ export default function BuyForm({
                     </div>
                     {travelAnswer[item.key] === "yes" && (
                       <p className="mt-2 text-sm font-semibold text-emerald-900">
-                        I-131 — Travel document / Advance Parole — added. All 7 forms selected
+                        I-131 — Travel document / Advance Parole — included. All 7 forms selected
                         means the bundle price.
                       </p>
                     )}
@@ -1335,12 +1353,15 @@ export default function BuyForm({
           >
             EOIR roster of DOJ-recognized organizations
           </a>
-          . Review ($99 per form) and Review + Human Review ($199) are available on every form —
+          . Review ($75 per form) and Review + Human Review ($199) are available on every form —
           add them from your case page after your case is created.
         </p>
         <p className="mt-2">
-          You can always file your own forms — DIY is $25 per form. A preparer gives clerical help
-          only and never chooses your form or writes the legal argument. Form G-28 is for an
+          You can always file your own forms — you can file it yourself: DIY is $25 per form
+          ($99 for a DIY bundle), and we give you the checklist and the filing guide. One honest
+          limit: if USCIS sends you an RFE, answering it is NOT included in self-service — RFE
+          help is a separate service. A preparer gives clerical help only and never chooses your
+          form or writes the legal argument. Form G-28 is for an
           attorney or DOJ-accredited representative only.
         </p>
         {hasAsylum && (

@@ -296,7 +296,7 @@ function isQuotedForm(formCode: string): boolean {
 
 const LEVEL_LABEL: Record<ServiceLevel, string> = {
   diy: "DIY — $25 per form",
-  review: "Review — $99 per form",
+  review: "Review — $75 per form",
   human_review: "Human Review — $199",
   // Bare tier names on purpose: this checkout prices PER FORM (the
   // form's own locked tier price, shown next to the label). The bundle
@@ -1527,7 +1527,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             </p>
             <p className="mt-2 text-sm">Languages: English, Se habla español (example).</p>
             <p className="mt-1 text-sm">Services / forms: I-130, I-485 (example).</p>
-            <p className="mt-1 text-sm">Prep fees: DIY $25/form · Review $99/form · Human Review $199 · Basic $999 · Standard $1,799 · Premium $2,799 (locked).</p>
+            <p className="mt-1 text-sm">Prep fees: DIY $25/form · Review $75/form · Human Review $199 · Basic $999 · Standard $1,799 · Premium $2,799 (locked).</p>
             <p className="mt-2 text-sm text-slate-600">
               USCIS / NVC government fees are always on a SEPARATE line, never combined with the
               prep fee (I-485 $1,440 locked; I-130 $675 TO BE CONFIRMED; $120 AOS + $325 IV; $235
@@ -2104,6 +2104,41 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             <>
               <SmartIntakeCalculator providerSlug={slug} providerName={displayName} />
 
+          {/* Shared service-options explanation (Dec 10, 2026 redesign):
+              the same simple options language as the main site, shown on
+              every professional storefront. Presentation only — checkout
+              behaviour and this professional's own service prices are
+              unchanged. Platform add-on prices are the locked ones. */}
+          <div className="rounded border border-slate-300 bg-white p-5">
+            <h2 className="text-lg font-bold text-niptei-navy">Your options on every service</h2>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
+              <li>
+                <strong>Do it yourself (DIY) — $25 per form ($99 for a DIY bundle).</strong> We
+                give you the checklist and the filing guide. If USCIS sends you an RFE, answering
+                it is NOT included in self-service.
+              </li>
+              <li>
+                <strong>Basic</strong> — we give you the document list; you gather and mail it.{" "}
+                <strong>Standard</strong> — we complete the form for you. <strong>Premium</strong>{" "}
+                — we handle everything, including an RFE.
+              </li>
+              <li>
+                <strong>Review — $75 per form · Review Bundle $398.90 · Human Review — $199</strong>{" "}
+                — a check of your finished packet before you mail it.
+              </li>
+              <li>
+                <strong>Attorney / DOJ</strong> — a licensed attorney or DOJ-accredited
+                representative can take your case instead; only they give legal advice or sign a
+                Form G-28.
+              </li>
+              <li>
+                <strong>Pay in Full or Pay in 3</strong> — Pay in 3: first payment now, the other
+                two on days you choose, charged automatically. Government fees are always
+                separate.
+              </li>
+            </ul>
+          </div>
+
           {/* Services + ordering */}
           <div className="rounded border border-slate-300 bg-white p-5">
             <h2 className="text-lg font-bold text-niptei-navy">{t("services", lang)}</h2>
@@ -2398,7 +2433,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     );
                   })}
                   <p className="text-xs text-slate-500">
-                    DIY $25/form, Review $99/form, and Human Review $199 are paid from your case
+                    DIY $25/form, Review $75/form, and Human Review $199 are paid from your case
                     page after a case exists — they are recorded here as a request, never charged
                     at checkout. Basic / Standard / Premium use{" "}
                     {cartHasOwnPrice
@@ -2765,7 +2800,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   )}
                   <p className="text-slate-700">
                     Prefer a lawyer — or want a second check? A licensed attorney or
-                    DOJ-accredited nonprofit can take your case instead. Review ($99 per form) and
+                    DOJ-accredited nonprofit can take your case instead. Review ($75 per form) and
                     Review + Human Review ($199) are available on every form — add them from your
                     case page after your case is created. You can always file your own forms — DIY
                     is $25 per form. A preparer gives clerical help only and never chooses your

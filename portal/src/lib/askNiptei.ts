@@ -5,7 +5,7 @@
 // languages: EN ES HT FR PT ZH AR — src/lib/i18n.ts LANGUAGES). The
 // copilot answers from the platform's LOCKED data only — form
 // checklists (src/lib/formChecklists.ts), locked prep fees, locked
-// government fees, and the locked Review $99 / Human Review $199
+// government fees, and the locked Review $75 / Human Review $199
 // offers (src/lib/storefront.ts) — with a SOURCE cited for every
 // factual answer (uscis.gov, travel.state.gov, justice.gov/eoir, or
 // the platform's own locked prices/fees).
@@ -17,7 +17,7 @@
 //    anything. Any question needing a legal decision escalates:
 //    "This needs a licensed attorney or DOJ-accredited
 //    representative — here is Find Attorney / Find DOJ" + the
-//    Review $99 / Human Review $199 offers, and the escalation is
+//    Review $75 / Human Review $199 offers, and the escalation is
 //    logged (buildCopilotEscalationLogEntry).
 //  * NEVER invents a fee, a processing time, a cutoff date, a case
 //    status, or a legal outcome. Unknown = "I do not know — check

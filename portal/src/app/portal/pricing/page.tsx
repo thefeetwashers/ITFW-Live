@@ -14,7 +14,7 @@
 //   * The whole Family Adjustment Bundle always uses the locked
 //     bundle price ($999 / $1,799 / $2,799) — an own price never
 //     replaces it. Bundle subsets price form-by-form.
-//   * DIY ($25), Review ($99), Human Review ($199) and the speed
+//   * DIY ($25), Review ($75), Human Review ($199) and the speed
 //     fees stay locked.
 //   * The founder's storefront always uses locked prices — her
 //     price inputs are disabled here.
@@ -263,7 +263,7 @@ export default function ProfessionalPricingPage() {
         <p className="mt-1 text-sm text-gray-600">
           One price per form — it applies at Basic, Standard, or Premium (the tier chooses the
           service level, not the price). The whole Family Adjustment Bundle always uses the locked
-          bundle price ($999 / $1,799 / $2,799). DIY ($25), Review ($99), Human Review ($199) and
+          bundle price ($999 / $1,799 / $2,799). DIY ($25), Review ($75), Human Review ($199) and
           the speed fees stay locked.
         </p>
         {data && data.formFees.length === 0 ? (

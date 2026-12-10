@@ -250,7 +250,7 @@ export default function BundlesCheatsheet(props: {
                             <span className="ml-1 font-medium text-amber-800">
                               Clerical help only — typing from your own
                               information, translating, assembling. DIY $25
-                              always available. Review $99 / Human Review
+                              always available. Review $75 / Human Review
                               $199. {ATTORNEY_RECOMMENDED_LABEL} —{" "}
                               <Link
                                 href="/professionals"

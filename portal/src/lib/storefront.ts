@@ -7,8 +7,8 @@ import type { LanguageCode } from "./i18n";
 
 // ---------------------------------------------------------------------------
 // Locked service levels (live site v33, price updated Nov 14, 2026).
-// DIY $25/form, DIY Bundle $99 (all 6), Review $99/form,
-// Review Bundle $399 (all 6), Human Review $199.
+// DIY $25/form, DIY Bundle $99 (all 6), Review $75/form,
+// Review Bundle $398.90 (all 6), Human Review $199.
 // Bundles Basic $999 / Standard $1,799 / Premium $2,799 (locked).
 // ---------------------------------------------------------------------------
 export const BUNDLE_TIER_CENTS = { basic: 99900, standard: 179900, premium: 279900 } as const;
@@ -30,7 +30,7 @@ export type ServiceLevel =
 
 export const SERVICE_LEVEL_LABEL: Record<ServiceLevel, string> = {
   diy: "DIY — $25 per form",
-  review: "Review — $99 per form",
+  review: "Review — $75 per form",
   human_review: "Human Review — $199",
   basic: "Basic — $999",
   standard: "Standard — $1,799",

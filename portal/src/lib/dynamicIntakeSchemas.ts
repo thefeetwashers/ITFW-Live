@@ -44,7 +44,7 @@
 //   from that table.
 // - Service options are DIY / Preparer / Attorney / DOJ-Accredited
 //   Representative on every page of the intake engine. DIY $25,
-//   Review $99 and Human Review $199 are brief-given prices recorded
+//   Review $75 and Human Review $199 are brief-given prices recorded
 //   in src/lib/serviceTiers.ts, not repo-locked — they are labelled
 //   as such wherever shown.
 // - Nothing here runs live: no Supabase, no Stripe, no sending, no
@@ -153,14 +153,14 @@ export interface IntakeServiceOptionDef {
  * All four help options, visible on EVERY page of the Dynamic Intake
  * Engine. "DOJ" = DOJ-accredited representative (the "nonprofit"
  * service option in src/lib/serviceTiers.ts). Only an attorney gives
- * legal advice. Review $99 / Human Review $199 are brief-given prices
+ * legal advice. Review $75 / Human Review $199 are brief-given prices
  * (serviceTiers.ts), not repo-locked.
  */
 export const INTAKE_SERVICE_OPTIONS: IntakeServiceOptionDef[] = [
   {
     id: "diy",
     label: "DIY — $25",
-    note: "Self-serve. No assigned professional. Review $99 / Human Review $199 are available add-ons (brief-given prices).",
+    note: "Self-serve. No assigned professional. Review $75 / Human Review $199 are available add-ons (brief-given prices).",
   },
   {
     id: "preparer",

@@ -241,7 +241,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error:
-          "That cart item is not a service order — DIY ($25) and Review ($99) are paid from your case page after your case is created, and quoted items are priced by your preparer. Buy a form or the bundle here. Nothing was created and nothing was charged.",
+          "That cart item is not a service order — DIY ($25) and Review ($75) are paid from your case page after your case is created, and quoted items are priced by your preparer. Buy a form or the bundle here. Nothing was created and nothing was charged.",
       },
       { status: 400 }
     );

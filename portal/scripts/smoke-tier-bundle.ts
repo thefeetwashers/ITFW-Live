@@ -9,7 +9,7 @@
 //       the bundle table ($999/$1,799/$2,799, savings $528/$649/$451),
 //       both badges (Standard "Most Popular", Premium "Best option"),
 //       the 7-form bundle with I-130A free + I-693 free booking, the
-//       completeness promise, Review $99 / Human Review $199, Pay in 3,
+//       completeness promise, Review $75 / Human Review $199, Pay in 3,
 //       the free 15-minute call, nothing pre-selected — and no leftover
 //       "Premium has no defined extras" wording.
 //   §2  The portal tier definitions (serviceTiers.ts) now differentiate
@@ -109,8 +109,8 @@ check("static premium box: online submit + mailed package", () => {
   assert.ok(html.includes("We submit your application online on your behalf"));
   assert.ok(html.includes("gather the whole package and send it to immigration"));
 });
-check("static extras: Review $99 / Human Review $199, Pay in 3, 15-min call", () => {
-  assert.ok(html.includes("Review $99") || html.includes("Review <b>$99"));
+check("static extras: Review $75 / Human Review $199, Pay in 3, 15-min call", () => {
+  assert.ok(html.includes("Review $75") || html.includes("Review <b>$75"));
   assert.ok(html.includes("Human Review") && html.includes("$199"));
   assert.ok(html.includes("Pay in 3"));
   assert.ok(html.includes("free 15-minute call"));
@@ -202,8 +202,8 @@ check("case plan plain-English leads with the tier meaning", () => {
 check("DIY / Review ladder prices are the locked ones", () => {
   assert.equal(LOCKED_PRICE_BY_KEY.diy_form.amountCents, 2500);
   assert.equal(LOCKED_PRICE_BY_KEY.diy_bundle.amountCents, 9900);
-  assert.equal(LOCKED_PRICE_BY_KEY.review_form.amountCents, 9900);
-  assert.equal(LOCKED_PRICE_BY_KEY.review_bundle.amountCents, 39900);
+  assert.equal(LOCKED_PRICE_BY_KEY.review_form.amountCents, 7500);
+  assert.equal(LOCKED_PRICE_BY_KEY.review_bundle.amountCents, 39890);
   assert.equal(LOCKED_PRICE_BY_KEY.review_human.amountCents, 19900);
 });
 
@@ -619,7 +619,7 @@ check("cheatsheet component is role-aware (unlock rule: G-28 only is locked)", (
   assert.ok(comp.includes("DIY $25"));
   assert.ok(comp.includes("Clerical help only"));
   assert.ok(comp.includes("Attorney / DOJ recommended"));
-  assert.ok(comp.includes("Review $99"));
+  assert.ok(comp.includes("Review $75"));
   assert.ok(comp.includes("Human Review"));
   assert.ok(comp.includes("$199"));
   assert.ok(comp.includes("ASYLUM_ONE_YEAR_WARNING"));
@@ -1016,7 +1016,7 @@ check("bundle selection email: paid-only, non-refundable, scanner standard", () 
   assert.ok(text.includes("Next step:"), "Next step line");
   assert.ok(text.includes("Case reference: case-123"), "case reference");
   assert.ok(text.includes(NON_REFUNDABLE_NOTICE), "non-refundable restated in the email");
-  assert.ok(text.includes("Review $99"), "attorney/DOJ option with Review $99");
+  assert.ok(text.includes("Review $75"), "attorney/DOJ option with Review $75");
   assert.ok(text.includes("(772) 971-6129"), "footer with phone");
   // ES + HT versions carry the same structure.
   for (const lang of ["es", "ht"] as const) {

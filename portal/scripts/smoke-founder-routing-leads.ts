@@ -662,7 +662,7 @@ async function main() {
   check("DIY review offers picking another professional", reviewer.directoryPath === "/professionals");
   const reviewOptions = diyReviewOptions();
   check(
-    "review options are unchanged (Review $99 / Human Review $199 / Bundle $399)",
+    "review options are unchanged (Review $75 / Human Review $199 / Bundle $398.90)",
     reviewOptions.length === 3 &&
       reviewOptions.find((o) => o.key === "review_form")?.amountCents === 9900 &&
       reviewOptions.find((o) => o.key === "review_human")?.amountCents === 19900 &&

@@ -108,7 +108,7 @@ const OFFICE_PHONE = "(772) 971-6129";
 /** Tiers the storefront cart carries. basic/standard/premium are
  *  payable (intake orders); diy/review/human_review are lead-only —
  *  they are never charged here and never create a case (DIY $25 /
- *  Review $99 / Human Review $199 are paid from the case page after
+ *  Review $75 / Human Review $199 are paid from the case page after
  *  a case exists, per the fee-calculator contract). */
 export type StorefrontTier =
   | "basic"
@@ -358,7 +358,7 @@ export function validateStorefrontCart(args: {
         item.tier === "diy"
           ? "DIY $25"
           : item.tier === "review"
-            ? "Review $99"
+            ? "Review $75"
             : "Human Review $199";
       leadOnly.push({
         index: i,

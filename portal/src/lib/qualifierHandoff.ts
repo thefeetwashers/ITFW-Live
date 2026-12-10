@@ -36,7 +36,7 @@
 //     A-Number, SSN or passport number.
 //
 // PRICES (locked Stripe Prices, src/lib/stripePrices.ts — never
-// changed here): Review $99 (review_form), Human Review $199
+// changed here): Review $75 (review_form), Human Review $199
 // (review_human). Both are one-time, per-form reviews bought through
 // the existing /api/checkout via CheckoutButton.
 
@@ -159,7 +159,7 @@ export function handoffReviewOptions(): Array<{
     if (!price) continue;
     out.push({
       key,
-      label: key === "review_form" ? "Review — $99" : "Human Review — $199",
+      label: key === "review_form" ? "Review — $75" : "Human Review — $199",
       amountCents: price.amountCents,
       priceId: price.priceId,
     });

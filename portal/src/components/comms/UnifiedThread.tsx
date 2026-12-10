@@ -29,7 +29,7 @@
 // questions get exactly "I do not know — check uscis.gov / ask your
 // preparer / ask an attorney" and are flagged to the professional in
 // this thread; legal-decision questions get NO legal answer, escalate
-// to Find Attorney / Find DOJ + Review $99 / Human Review $199, and
+// to Find Attorney / Find DOJ + Review $75 / Human Review $199, and
 // are flagged too. The BYO AI copilot stays optional and 501 until a
 // key is set — never a fake AI answer. Greetings ("hello", "thanks")
 // are normal chat messages and do NOT trigger an instant answer

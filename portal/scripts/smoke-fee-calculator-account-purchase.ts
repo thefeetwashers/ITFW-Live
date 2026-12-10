@@ -41,7 +41,7 @@
 //   6. Buy page guards (source checks on src/app/buy/*): provider
 //      brand comes from the professional's profile (company_name),
 //      fallback "Your practice", never hard-coded; attorney/DOJ
-//      option + Review $99 / Human Review $199 always shown;
+//      option + Review $75 / Human Review $199 always shown;
 //      non-refundable notice shown before payment; unlock-rule copy
 //      (DIY always, G-28 attorney/DOJ only); I-589 1-year deadline
 //      warning; sign-in first for signed-out visitors
@@ -533,10 +533,10 @@ check("buy page: provider brand from the profile, fallback 'Your practice'", () 
   assert.ok(buyPageSrc.includes('brand = "Your practice"'), "buy page has no 'Your practice' fallback");
   assert.ok(!buyPageSrc.includes("FOUNDER_SLUG") || buyPageSrc.includes("asString(searchParams.provider) || FOUNDER_SLUG"), "buy page provider default is not the founder slug");
 });
-check("buy form: attorney/DOJ option + Review $99 / Human Review $199 always shown", () => {
+check("buy form: attorney/DOJ option + Review $75 / Human Review $199 always shown", () => {
   assert.ok(buyFormSrc.includes("/professionals"), "buy form has no attorney directory link");
   assert.ok(buyFormSrc.includes("EOIR roster"), "buy form has no DOJ roster link");
-  assert.ok(buyFormSrc.includes("Review ($99 per form)"), "buy form does not show Review $99");
+  assert.ok(buyFormSrc.includes("Review ($75 per form)"), "buy form does not show Review $75");
   assert.ok(buyFormSrc.includes("Review + Human Review ($199)"), "buy form does not show Human Review $199");
 });
 check("buy form: non-refundable notice + unlock rule + G-28 + asylum warning", () => {
@@ -885,7 +885,7 @@ check("Fix 3 example: Premium family bundle, Rush, 4 of 7 forms (I-130, I-485, I
   assert.deepEqual(splits.map((s) => s.amountCents), [101634, 101633, 101633]);
   assert.equal(splits.reduce((s, x) => s + x.amountCents, 0), 304900);
 });
-check("Fix 3 refinement: the default selection is the primary forms — I-131 AND I-765 are NOT pre-selected", () => {
+check("Fix 3 refinement: the primary-forms subset is the 5 required forms — I-131 AND I-765 are the question forms (Dec 10, 2026: no longer the buy-page default — a bundle item now starts from the complete bundle; this check pins the SUBSET baseline and its form-by-form math)", () => {
   assert.deepEqual(FAMILY_BUNDLE_PRIMARY_FORMS, ["I-130", "I-485", "I-130A", "I-864", "I-693"]);
   assert.equal(FAMILY_BUNDLE_PRIMARY_FORMS.includes("I-131"), false);
   assert.equal(FAMILY_BUNDLE_PRIMARY_FORMS.includes("I-765"), false);
@@ -904,11 +904,14 @@ check("Fix 3 refinement: the default selection is the primary forms — I-131 AN
   assert.equal(priceBundleSelection([...FAMILY_BUNDLE_PRIMARY_FORMS, "I-131"], "premium").tierTotalCents, 290000);
   assert.equal(priceBundleSelection(ALL_SEVEN, "premium").tierTotalCents, 279900);
 });
-check("Fix 3 refinement: I-765 is a question — Yes adds it, No leaves it out, pricing follows the locked rules", () => {
-  // Yes to the work-permit question adds I-765 (locked single
-  // price $350 at Premium); No leaves the default 5 at $2,500.
-  // Either way the subset is form-by-form — the locked bundle
-  // price ($2,799) applies only when all 7 are selected.
+check("Fix 3 refinement: I-765 is a question — it moves the selection in/out of the subset, pricing follows the locked rules", () => {
+  // A selection carrying I-765 but not I-131 is a 6-form subset
+  // (locked single price $350 at Premium); the primary 5 alone
+  // are $2,500. Either way the subset is form-by-form — the
+  // locked bundle price ($2,799) applies only when all 7 are
+  // selected. (Dec 10, 2026: on the buy page the question now
+  // keeps I-765 in on Yes and takes it out on No — the complete
+  // bundle is the starting selection.)
   const withWorkPermit = [...FAMILY_BUNDLE_PRIMARY_FORMS, "I-765"];
   const pricing = priceBundleSelection(withWorkPermit, "premium");
   assert.equal(pricing.isFullBundle, false);
@@ -921,7 +924,7 @@ check("Fix 3 refinement: I-765 is a question — Yes adds it, No leaves it out, 
   // I-765 has no checkbox — it appears only through the answer.
   assert.ok(buyFormSrc.includes("Do you want a work permit (I-765)?"), "buy form has no work-permit question");
   assert.ok(buyFormSrc.includes("workPermitAnswer"), "buy form has no work-permit answer state");
-  assert.ok(buyFormSrc.includes("Yes — add I-765"), "buy form has no Yes — add I-765 option");
+  assert.ok(buyFormSrc.includes("Yes — keep I-765"), "buy form has no Yes — keep I-765 option");
   assert.ok(buyFormSrc.includes("No — I do not need a work permit"), "buy form has no No work-permit option");
   assert.ok(!buyFormSrc.includes("The work permit (I-765) is ticked too"), "buy form still says I-765 is pre-ticked");
 });

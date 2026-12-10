@@ -174,7 +174,7 @@ export default function HomePage() {
           </li>
           <li>
             <Link href="/buy" className={cardClass}>
-              <span className="text-base font-semibold">Review $99 / Human Review $199 →</span>
+              <span className="text-base font-semibold">Review $75 / Human Review $199 →</span>
               <span className="mt-1 block text-sm text-slate-700">
                 Already prepared your packet? Get it checked before you file.
               </span>

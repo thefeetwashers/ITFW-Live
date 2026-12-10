@@ -112,7 +112,7 @@ export default function PreparerProfileCard() {
             public email / phone / WhatsApp, languages, office hours,
             service area, amenities, sections and additional services.
             Prices stay locked — the founder&apos;s prices ($999 / $1,799 /
-            $2,799 family bundle, $25 DIY, $99 Review, $199 Human Review)
+            $2,799 family bundle, $25 DIY, $75 Review, $199 Human Review)
             cannot be changed from the editor.
           </p>
         </>

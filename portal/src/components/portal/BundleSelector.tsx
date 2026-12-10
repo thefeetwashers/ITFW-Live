@@ -22,7 +22,7 @@
 //     an option at all.
 //   * Unlock rule: DIY is always open (incl. waivers + asylum);
 //     preparer help is clerical-only with "Attorney / DOJ
-//     recommended" + Review $99 / Human Review $199.
+//     recommended" + Review $75 / Human Review $199.
 //   * No hard-coded brand anywhere — the header is neutral; the
 //     case line names the case's client or provider from the real
 //     /api/my-cases response.
@@ -428,7 +428,7 @@ export default function BundleSelector() {
         <p className="mt-1 text-sm text-gray-600">
           DIY is always available at $25 per form (including waivers and
           asylum). Preparer help is clerical only — Attorney / DOJ
-          recommended. Review $99 per form · Human Review $199.
+          recommended. Review $75 per form · Human Review $199.
         </p>
         {g28ServerAdded ? (
           <p className="mt-1 text-sm text-gray-600">

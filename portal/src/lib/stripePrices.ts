@@ -120,7 +120,13 @@ export const LOCKED_STRIPE_PRICES: LockedStripePrice[] = [
   { key: "i-589_basic", priceId: "price_1UfRjrPfd9SRUcvhqMK1IEFw", label: "I-589 — Basic", amountCents: 90000, kind: "one_time", formCode: "I-589", tier: "basic" },
   { key: "i-589_standard", priceId: "price_1UfRk5Pfd9SRUcvhclMCdGUd", label: "I-589 — Standard", amountCents: 105000, kind: "one_time", formCode: "I-589", tier: "standard" },
   { key: "i-589_premium", priceId: "price_1UfRkLPfd9SRUcvhkIn5IagD", label: "I-589 — Premium", amountCents: 120000, kind: "one_time", formCode: "I-589", tier: "premium" },
-  { key: "ar-11_basic", priceId: "price_1UfRlJPfd9SRUcvhjluEjR4o", label: "AR-11 — Basic", amountCents: 2500, kind: "one_time", formCode: "AR-11", tier: "basic" },
+  // FOUNDER PRICE NOTE (Dec 10, 2026): AR-11 Basic is $20 (was $25).
+  // ID SWAP DONE (Dec 10, 2026): the priceId below is the NEW $20 Price
+  // (price_1Ul53cPfd9SRUcvhrST6Cddg) created on the live immigration
+  // Stripe account acct_1UVh7DPfd9SRUcvh. The retired $25 Price
+  // (price_1UfRlJPfd9SRUcvhjluEjR4o) is RETIRED FROM SALE — it is kept in
+  // Stripe untouched, NOT deleted or archived (standing rule).
+  { key: "ar-11_basic", priceId: "price_1Ul53cPfd9SRUcvhrST6Cddg", label: "AR-11 — Basic", amountCents: 2000, kind: "one_time", formCode: "AR-11", tier: "basic" },
   { key: "ar-11_standard", priceId: "price_1UfRknPfd9SRUcvhmZRGwNzA", label: "AR-11 — Standard", amountCents: 4000, kind: "one_time", formCode: "AR-11", tier: "standard" },
   { key: "ar-11_premium", priceId: "price_1UfRl4Pfd9SRUcvhZrepsbtk", label: "AR-11 — Premium", amountCents: 6000, kind: "one_time", formCode: "AR-11", tier: "premium" },
   { key: "g-639_basic", priceId: "price_1UfRmFPfd9SRUcvhxzW5AGeS", label: "G-639 — Basic", amountCents: 9900, kind: "one_time", formCode: "G-639", tier: "basic" },
@@ -180,8 +186,18 @@ export const LOCKED_STRIPE_PRICES: LockedStripePrice[] = [
   // --- DIY + Review ladder, one-time ----------------------------------------
   { key: "diy_form", priceId: "price_1UfS5APfd9SRUcvh47Ks9Lw0", label: "DIY — per form", amountCents: 2500, kind: "one_time" },
   { key: "diy_bundle", priceId: "price_1UfS5iPfd9SRUcvhKEQxf0pj", label: "DIY Bundle", amountCents: 9900, kind: "one_time" },
-  { key: "review_form", priceId: "price_1UfS6TPfd9SRUcvhBTRVKrvQ", label: "Review — per form", amountCents: 9900, kind: "one_time" },
-  { key: "review_bundle", priceId: "price_1UfS71Pfd9SRUcvhCNJTdWVJ", label: "Review Bundle", amountCents: 39900, kind: "one_time" },
+  // FOUNDER PRICE CHANGE (Dec 10, 2026): Review is now $75 per form and
+  // the Review Bundle is $398.90 (was $99 / $399). amountCents below carry
+  // the NEW sale prices. ID SWAP DONE (Dec 10, 2026): the priceIds below
+  // are the NEW Prices created on the live immigration Stripe account
+  // acct_1UVh7DPfd9SRUcvh — review_form $75.00 =
+  // price_1Ul52VPfd9SRUcvh73csgBKR, review_bundle $398.90 =
+  // price_1Ul531Pfd9SRUcvhJjVgDpeb. The retired Prices (review_form $99 =
+  // price_1UfS6TPfd9SRUcvhBTRVKrvQ, review_bundle $399 =
+  // price_1UfS71Pfd9SRUcvhCNJTdWVJ) are RETIRED FROM SALE — kept in Stripe
+  // untouched, NOT deleted or archived (standing rule).
+  { key: "review_form", priceId: "price_1Ul52VPfd9SRUcvh73csgBKR", label: "Review — per form", amountCents: 7500, kind: "one_time" },
+  { key: "review_bundle", priceId: "price_1Ul531Pfd9SRUcvhJjVgDpeb", label: "Review Bundle", amountCents: 39890, kind: "one_time" },
   { key: "review_human", priceId: "price_1UfS7bPfd9SRUcvhY0CRdMUf", label: "Review + Human Review", amountCents: 19900, kind: "one_time" },
 
   // --- Add-ons, one-time ------------------------------------------------------

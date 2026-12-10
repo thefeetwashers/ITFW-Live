@@ -23,7 +23,7 @@
 //   TO BE CONFIRMED labels, never combined with the prep fee, and
 //   every total carries: "Government fees change. Confirm the current
 //   fee at uscis.gov/fees before you pay."
-// - Review $99 / Human Review $199 are brief-given prices
+// - Review $75 / Human Review $199 are brief-given prices
 //   (src/lib/serviceTiers.ts), not repo-locked — labelled as such.
 "use client";
 
@@ -172,7 +172,7 @@ export default function SmartIntakeCalculator() {
             ))}
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Review $99 / Human Review $199 are available add-ons
+            Review $75 / Human Review $199 are available add-ons
             (brief-given prices, not repo-locked). Only an attorney gives
             legal advice.
           </p>

@@ -169,7 +169,7 @@ export const DEADLINES_STRIP: readonly string[] = [
  *  client qualifies, and does NOT write the legal argument (for
  *  waivers, the hardship statement; for asylum, the legal claim).
  *  Always shown with "Attorney / DOJ recommended — Find Attorney /
- *  DOJ" and Review $99 / Human Review $199 beside the preparer path.
+ *  DOJ" and Review $75 / Human Review $199 beside the preparer path.
  *  Asylum gets the 1-year filing deadline warning.
  *  (3) G-28 — STAYS ATTORNEY / DOJ ONLY, no exception (see
  *  G28_EXPLAINER). */
