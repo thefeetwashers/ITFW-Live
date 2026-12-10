@@ -210,6 +210,7 @@ export default function HomePage() {
           <li><Link href="/journey" className="text-blue-700 underline">Your Journey — first question to green card in hand →</Link></li>
           <li><Link href="/pricing" className="text-blue-700 underline">Pricing — every price, on one page →</Link></li>
           <li><Link href="/admin/verifications" className="text-blue-700 underline">Admin — Verification queue (Founder / Admin only) →</Link></li>
+          <li><Link href="/admin/cheatsheet" className="text-blue-700 underline">Filing Bundles Cheatsheet — Owner (Founder / Admin only) →</Link></li>
         </ul>
       </nav>
 
