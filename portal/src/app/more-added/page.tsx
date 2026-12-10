@@ -104,7 +104,7 @@ export default function MoreAddedPage() {
   }, [pages]);
 
   // --- Payment plan dashboard: honest empty state + a worked example
-  // labelled as an example (locked $1,799 Standard bundle, Pay in 3).
+  // labelled as an example (locked $250 We File It form, Pay in 3).
   // The live dashboard reads a real payment_plans row; this page shows
   // the math on the example so the rule is visible before any plan exists.
   const examplePlan = useMemo(
@@ -113,10 +113,10 @@ export default function MoreAddedPage() {
         {
           id: "example-only",
           caseId: "example-only",
-          totalServiceFeeCents: 179900,
+          totalServiceFeeCents: 25000,
           payChoice: "installments_3",
-          installmentAmountsCents: [59967, 59967, 59966],
-          paidCents: 59967,
+          installmentAmountsCents: [8334, 8333, 8333],
+          paidCents: 8334,
           missedPaymentPenaltyPercent: 50,
           status: "active",
         },
@@ -236,8 +236,7 @@ export default function MoreAddedPage() {
         {scenario === "denied" && (
           <p className="text-xs text-slate-600">
             Locked I-290B document-preparation prices (preparation only, never the legal decision to
-            file): Basic {dollars(i290b.basic)}, Standard {dollars(i290b.standard)}, Premium{" "}
-            {dollars(i290b.premium)}.
+            file): We File It {dollars(i290b.weFileIt)} flat.
           </p>
         )}
       </Section>
@@ -339,12 +338,12 @@ export default function MoreAddedPage() {
 
       <Section title="6. Payment plan dashboard">
         <p>
-          Pay in 3, from the real payment_plans record: installments, next
+          Pay in Full / Pay in 3, from the real payment_plans record: installments, next
           payment, and the exact missed-payment math.
         </p>
         <EmptyState text="No payment plan stored for this case yet. When a plan exists, its installments, next payment date, and missed-payment math appear here from the stored record — never from a front-end flag." />
         <p className="text-xs text-slate-500">
-          Worked example (Standard bundle $1,799, Pay in 3, first due Nov 1, 2026, $599.67 paid —
+          Worked example (We File It form $250, Pay in 3, first due Nov 1, 2026, $83.34 paid —
           not a real plan): {examplePlan.installments.map((i) => `${i.label} ${dollars(i.amountCents)} — ${i.state}`).join("; ")}.{" "}
           {examplePlan.missedPenaltyCents > 0
             ? `Missed penalty: ${dollars(examplePlan.missedPenaltyCents)}.`

@@ -6,16 +6,21 @@
 // (or sends them to /login?returnTo=...), then POSTs here with
 // the session Bearer token. This route is the thin wrapper that
 // feeds the selection into the ONE intake-order code path — the
-// same validateIntakeOrder + resolvePopupPrices +
-// createIntakeOrder + createCheckoutSession the popup onboarding
-// and the guided intake use. No second checkout exists.
+// same validateIntakeOrder + createIntakeOrder +
+// createCheckoutSession the popup onboarding and the guided
+// intake use. No second checkout exists. Stripe Prices are
+// resolved here from the FLAT locked map (lib/stripePrices.ts):
+// we_file_it_form per billable prep item, bundle_family for the
+// full Family Bundle, speed_rush / speed_express for the speed fee.
 //
 // Contract (JSON):
 //   POST /api/fee-calculator-purchase
 //   Authorization: Bearer <Supabase access token> (required)
 //   {
-//     "items": [{ "kind": "form"|"bundle", "form": "I-485"|"BUNDLE", "tier": "basic"|"standard"|"premium" }],
-//     "companionTier": "basic"|"standard"|"premium" | null,   // TPS only (I-765 tier)
+//     "items": [{ "kind": "form"|"bundle", "form": "I-485"|"BUNDLE" }],
+//       // FLAT MODEL (Dec 10, 2026): no tiers. A legacy "tier" /
+//       // "companionTier" field is accepted and IGNORED — pricing
+//       // is the one flat price per form, derived server-side.
 //     "speed": "standard"|"rush"|"express",
 //     "paymentPlan": "full_upfront"|"installments_3",  // Monthly is NOT offered
 //       (founder Dec 4, 2026 ~4:55 AM) — a monthly value is rejected
@@ -54,7 +59,7 @@
 //       alone, I-730) → 400 with the honest next step.
 //   (f) Validates with the shared validateIntakeOrder
 //       (providerSlug defaults to the founder). Nothing is
-//       pre-selected: a missing tier / speed / plan / method is
+//       pre-selected: a missing speed / plan / method is
 //       rejected, never defaulted.
 //   (g) Resolves the selection to locked Stripe Price(s) BEFORE
 //       creating anything — a selection that cannot be charged
@@ -100,14 +105,14 @@ import {
   type FilingMethod,
   type PaymentPlanType,
   type SpeedId,
-  type TierId,
 } from "@/lib/intakeCalculator";
 import { createIntakeOrder } from "@/lib/intakeOrder";
-import { createCheckoutSession } from "@/lib/checkoutSession";
+import { createCheckoutSession, type CheckoutPlan } from "@/lib/checkoutSession";
 import {
-  PopupPriceError,
-  resolvePopupPrices,
-} from "@/lib/popupOnboarding";
+  getLockedPriceByKey,
+  type LockedStripePrice,
+} from "@/lib/stripePrices";
+import type { IntakeDetermination } from "@/lib/intakeCalculator";
 import { resolveBuyItemOrder, type BuyItemKind } from "@/lib/feeCalculatorPurchase";
 import { resolveDiyCaller } from "@/lib/diy";
 import { writeAuditLog } from "@/lib/auditLog";
@@ -123,8 +128,106 @@ function asString(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
 }
 
-function isTierId(v: unknown): v is TierId {
-  return v === "basic" || v === "standard" || v === "premium";
+/** Price-resolution failure with the HTTP status to return.
+ *  400 = the selection cannot be charged this way; 500 = a
+ *  locked price is missing server-side. */
+class FlatPriceError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function lockedPriceOrThrow(key: string): LockedStripePrice {
+  const price = getLockedPriceByKey(key);
+  if (!price) {
+    throw new FlatPriceError(
+      500,
+      `No locked Stripe Price exists for "${key}" — the price list is incomplete, so nothing was charged. Please call the office at (772) 971-6129.`
+    );
+  }
+  return price;
+}
+
+interface FlatPriceResolution {
+  prices: LockedStripePrice[];
+  plan: CheckoutPlan;
+  /** Pay-in-3 only: the prep total (forms + speed) instalment 1
+   *  is split from. */
+  installmentBaseCents?: number;
+}
+
+/**
+ * Resolve a validated flat-model order to locked Stripe Prices.
+ * The charged total always equals prepTotalCents: for Pay in Full
+ * the item amounts sum to it (checked here); for Pay in 3 the
+ * base is it. Pay in 3 is one service at a time (TPS, with two
+ * prep items, is Pay in Full only here); a bundle SUBSET is one
+ * service (the family bundle bought in part) and may use Pay in
+ * 3 — the full bundle never reaches here on Pay in 3 because
+ * validateIntakeOrder refuses it (bundles are Pay in Full only).
+ */
+function resolveFlatPrices(args: {
+  determination: IntakeDetermination;
+  paymentPlan: PaymentPlanType;
+  speed: SpeedId;
+  prepTotalCents: number;
+}): FlatPriceResolution {
+  const { determination, paymentPlan, speed, prepTotalCents } = args;
+  const items = determination.prepItems;
+
+  if (paymentPlan === "installments_3") {
+    if (!determination.isBundleSubset && items.length !== 1) {
+      throw new FlatPriceError(
+        400,
+        "Pay in 3 applies to one service at a time — this selection has more than one service. Choose Pay in Full, or pay for one service at a time. Nothing was created and nothing was charged."
+      );
+    }
+    if (items.some((i) => i.key === "family-adjustment-bundle")) {
+      throw new FlatPriceError(
+        400,
+        "Bundles are Pay in Full only — no Pay in 3 on a bundle. Nothing was created and nothing was charged."
+      );
+    }
+    // One representative one-time Price; the AMOUNT charged is
+    // the order total via installmentBaseCents, never the
+    // representative price's own amount.
+    return {
+      prices: [lockedPriceOrThrow("we_file_it_form")],
+      plan: "installments_3",
+      installmentBaseCents: prepTotalCents,
+    };
+  }
+
+  // Pay in Full: one flat Price per billable prep item ($0 items
+  // — I-130A free with I-130, I-693 the doctor charges — add no
+  // line) + the speed Price when not Standard.
+  const prices: LockedStripePrice[] = [];
+  for (const item of items) {
+    if (item.key === "family-adjustment-bundle") {
+      prices.push(lockedPriceOrThrow("bundle_family"));
+    } else if (item.flatPriceUsd === 0) {
+      continue;
+    } else if (item.flatPriceUsd !== null) {
+      prices.push(lockedPriceOrThrow("we_file_it_form"));
+    } else {
+      throw new FlatPriceError(
+        500,
+        `No locked Stripe Price exists for "${item.key}" — the price list is incomplete, so nothing was charged. Please call the office at (772) 971-6129.`
+      );
+    }
+  }
+  if (speed === "rush") prices.push(lockedPriceOrThrow("speed_rush"));
+  if (speed === "express") prices.push(lockedPriceOrThrow("speed_express"));
+  const sumCents = prices.reduce((sum, p) => sum + p.amountCents, 0);
+  if (sumCents !== prepTotalCents) {
+    throw new FlatPriceError(
+      500,
+      `The locked prices for this selection add up to ${sumCents} cents but the order total is ${prepTotalCents} cents — the amounts do not match, so nothing was charged. Please call the office at (772) 971-6129.`
+    );
+  }
+  return { prices, plan: "full" };
 }
 
 export async function POST(req: Request) {
@@ -241,28 +344,19 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error:
-          "That cart item is not a service order — DIY ($25) and Review ($75) are paid from your case page after your case is created, and quoted items are priced by your preparer. Buy a form or the bundle here. Nothing was created and nothing was charged.",
+          "That cart item is not a service order — DIY ($25) and Review ($150) are paid from your case page after your case is created, and quoted items are priced by your preparer. Buy a form or the bundle here. Nothing was created and nothing was charged.",
       },
       { status: 400 }
     );
   }
   const form = asString(item.form).toUpperCase();
-  const tier = asString(item.tier).toLowerCase();
-  if (!form || !isTierId(tier)) {
+  // Flat model: a legacy `tier` on the item (or `companionTier`
+  // on the body) from an old cart link is accepted and IGNORED —
+  // never priced from. TPS needs no companion pick: both of its
+  // forms are priced flat by the intake engine.
+  if (!form) {
     return NextResponse.json(
-      { error: "Pick a form and a tier first — nothing is pre-selected. Nothing was created and nothing was charged." },
-      { status: 400 }
-    );
-  }
-  const companionTierRaw = asString(body.companionTier).toLowerCase();
-  const companionTier: TierId | null = companionTierRaw
-    ? isTierId(companionTierRaw)
-      ? companionTierRaw
-      : null
-    : null;
-  if (companionTierRaw && !companionTier) {
-    return NextResponse.json(
-      { error: "The companion tier must be Basic, Standard or Premium. Nothing was created and nothing was charged." },
+      { error: "Pick a form first — nothing is pre-selected. Nothing was created and nothing was charged." },
       { status: 400 }
     );
   }
@@ -293,7 +387,7 @@ export async function POST(req: Request) {
   // (e) Form → goal. A form with no goal fails here, plainly.
   let mapping;
   try {
-    mapping = resolveBuyItemOrder({ form, tier, companionTier, bundleSelectedForms });
+    mapping = resolveBuyItemOrder({ form, bundleSelectedForms });
   } catch (e) {
     return NextResponse.json(
       { error: `${e instanceof Error ? e.message : "That form cannot be bought online yet."} Nothing was created and nothing was charged.` },
@@ -327,7 +421,6 @@ export async function POST(req: Request) {
       beneficiaryLocation: mapping.beneficiaryLocation,
       filingMethod,
       speed,
-      tierSelections: mapping.tierSelections,
       paymentPlan,
       premiumProcessing: false,
       clientName,
@@ -349,7 +442,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error:
-          "The order cannot be priced yet — a required tier is unpicked or has no locked price. Nothing was created and nothing was charged.",
+          "The order cannot be priced yet — a prep item has no locked flat price yet. Nothing was created and nothing was charged.",
       },
       { status: 400 }
     );
@@ -359,15 +452,14 @@ export async function POST(req: Request) {
   // (g) Resolve to locked Stripe Price(s) BEFORE creating anything.
   let resolution;
   try {
-    resolution = resolvePopupPrices({
+    resolution = resolveFlatPrices({
       determination: validated.determination,
-      tierSelections: mapping.tierSelections,
       paymentPlan,
       speed,
       prepTotalCents,
     });
   } catch (e) {
-    if (e instanceof PopupPriceError) {
+    if (e instanceof FlatPriceError) {
       return NextResponse.json({ error: e.message }, { status: e.status });
     }
     return NextResponse.json(
@@ -385,7 +477,6 @@ export async function POST(req: Request) {
     beneficiaryLocation: mapping.beneficiaryLocation,
     filingMethod,
     speed,
-    tierSelections: mapping.tierSelections,
     paymentPlan,
     premiumProcessing: false,
     clientName,

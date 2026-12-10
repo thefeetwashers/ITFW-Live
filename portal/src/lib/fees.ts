@@ -5,7 +5,7 @@
 //   (3) USCIS Government Filing Fee — "Paid directly to U.S. Department
 //       of Homeland Security — Not included in prep fee"
 //       + link https://www.uscis.gov/fees
-// LOCKED: translation $45/page (Additional Services list).
+// LOCKED: translation $60/page (Dec 10, 2026 — supersedes $45).
 // NOT locked: Express Review $50 in the brief is an EXAMPLE / to-be-
 // confirmed add-on — never present it as a locked price.
 // Refund percentages are a PROPOSAL, configurable per order, labelled
@@ -21,12 +21,12 @@ export interface FeeLine {
   locked: boolean;
 }
 
-export const TRANSLATION_PRICE_PER_PAGE_CENTS = 4500; // $45/page, locked
+export const TRANSLATION_PRICE_PER_PAGE_CENTS = 6000; // $60/page, locked (Dec 10, 2026)
 
 export function exampleInvoiceLines(): FeeLine[] {
   return [
     { kind: "preparation", label: "Platform / Provider Preparation Fee", amountCents: 60000, note: "EXAMPLE $600.00 — not a locked price; use the order's actual service fee.", locked: false },
-    { kind: "addon", label: "Certified Translation", amountCents: 4500, note: "$45/page — locked price, per page.", locked: true },
+    { kind: "addon", label: "Certified Translation", amountCents: 6000, note: "$60/page — locked price, per page.", locked: true },
     { kind: "addon", label: "Express Review", amountCents: 5000, note: "EXAMPLE $50.00 — NOT a locked price; to-be-confirmed add-on.", locked: false },
     { kind: "uscis_government", label: "USCIS Government Filing Fee", amountCents: 144000, note: "Paid directly to U.S. Department of Homeland Security — Not included in prep fee. I-485 Paper $1,440 (locked).", locked: true },
   ];

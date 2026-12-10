@@ -318,7 +318,7 @@ async function main() {
 
   // 10) Locked prices untouched.
   console.log("locked prices");
-  check("LOCKED_STRIPE_PRICE_COUNT is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
+  check("LOCKED_STRIPE_PRICE_COUNT is 58 (flat model)", LOCKED_STRIPE_PRICE_COUNT === 58);
 
   console.log(`\nAll ${passed} checks passed.`);
 }

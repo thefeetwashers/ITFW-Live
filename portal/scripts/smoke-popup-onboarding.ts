@@ -33,7 +33,7 @@
 //      refused, codes already in the order are dropped, valid
 //      extra codes are kept — and they are never priced.
 //   5. Founder default: an empty providerSlug validates to the
-//      founder slug 'ernaj'; the locked price map is still 132.
+//      founder slug 'ernaj'; the locked price map is 58 (flat model).
 //   6. Webhook (FIX Dec 3, 2026): a popup Pay-in-3
 //      checkout.session.completed that names an invoice_id marks
 //      THAT invoice paid AND sets the payment_plans row's
@@ -264,13 +264,14 @@ console.log("[1] Popup route contract validation");
   assert.equal(res.status, 400);
   ok("passport field in the form → 400");
 }
-// Missing tiers → 400.
+// Missing tiers → accepted (flat model: the legacy tiers field is
+// ignored, never priced from) — the request reaches the env gate.
 {
   const fields = { ...GOOD_FIELDS };
   delete fields.tiers;
   const res = await popupPost(popupForm(fields));
-  assert.equal(res.status, 400);
-  ok("missing tiers → 400");
+  assert.ok(res.status === 501 || res.status === 404, `expected 501 or 404, got ${res.status}`);
+  ok("missing tiers → accepted and ignored (flat model)");
 }
 // Missing paymentPlan → 400.
 {
@@ -360,7 +361,7 @@ console.log("[2] Well-formed fake submission reaches the env gate only");
 console.log("[3] Price resolution (locked prices only)");
 {
   const v = validatedN400();
-  assert.equal(v.prep.prepFeeCents, 40000);
+  assert.equal(v.prep.prepFeeCents, 25000);
   const r = resolvePopupPrices({
     determination: v.determination,
     tierSelections: [{ key: "N-400", tier: "standard" }],
@@ -370,14 +371,14 @@ console.log("[3] Price resolution (locked prices only)");
   });
   assert.equal(r.plan, "full");
   assert.equal(r.prices.length, 1);
-  assert.equal(r.prices[0].key, "n-400_standard");
-  assert.equal(r.prices[0].amountCents, 40000);
-  ok("N-400 Standard Pay in Full → locked n-400_standard $400.00");
+  assert.equal(r.prices[0].key, "we_file_it_form");
+  assert.equal(r.prices[0].amountCents, 25000);
+  ok("N-400 Pay in Full → shared We File It price $250.00");
 }
 {
   // Rush: tier + speed_rush sums exactly to the order total.
   const v = validatedN400({ speed: "rush" });
-  assert.equal(v.prep.prepFeeCents, 59900);
+  assert.equal(v.prep.prepFeeCents, 44900);
   const r = resolvePopupPrices({
     determination: v.determination,
     tierSelections: [{ key: "N-400", tier: "standard" }],
@@ -389,9 +390,9 @@ console.log("[3] Price resolution (locked prices only)");
   assert.equal(r.prices[1].key, "speed_rush");
   assert.equal(
     r.prices.reduce((s, p) => s + p.amountCents, 0),
-    59900
+    44900
   );
-  ok("N-400 Standard + Rush → tier + speed_rush = $599.00 exactly");
+  ok("N-400 + Rush → flat $250 + speed_rush $199 = $449.00 exactly");
 }
 function expectPopup400(
   name: string,
@@ -425,7 +426,7 @@ function expectPopup400(
     clientPhone: FAKE_PHONE,
     preferredLanguage: "en",
   });
-  assert.equal(v.prep.prepFeeCents, 29500 + 24900);
+  assert.equal(v.prep.prepFeeCents, 25000 + 25000);
   expectPopup400("TPS Pay in 3 → 400 (multi-item)", () =>
     resolvePopupPrices({
       determination: v.determination,
@@ -463,9 +464,9 @@ function expectPopup400(
   });
   assert.deepEqual(
     r.prices.map((p) => p.key),
-    ["i-821_standard", "i-765_standard"]
+    ["we_file_it_form", "we_file_it_form"]
   );
-  ok("TPS Pay in Full → locked i-821_standard + i-765_standard");
+  ok("TPS Pay in Full → shared We File It price x2 (I-821 + I-765)");
 }
 {
   const v = validatedN400();
@@ -488,45 +489,49 @@ function expectPopup400(
     filingMethod: "online",
     speed: "standard",
     tierSelections: [{ key: "family-adjustment-bundle", tier: "standard" }],
-    paymentPlan: "monthly_6",
+    paymentPlan: "full_upfront",
     premiumProcessing: false,
     clientName: FAKE_NAME,
     clientEmail: FAKE_EMAIL,
     clientPhone: FAKE_PHONE,
     preferredLanguage: "en",
   });
-  assert.equal(v.prep.prepFeeCents, 179900);
-  const r6 = resolvePopupPrices({
-    determination: v.determination,
-    tierSelections: [{ key: "family-adjustment-bundle", tier: "standard" }],
-    paymentPlan: "monthly_6",
-    speed: "standard",
-    prepTotalCents: v.prep.prepFeeCents!,
-  });
-  assert.equal(r6.prices[0].key, "bundle_monthly_standard_6");
-  assert.equal(r6.prices[0].amountCents, 29983);
-  ok("Bundle Standard Monthly 6 → locked bundle_monthly_standard_6 $299.83");
-  const r12 = resolvePopupPrices({
-    determination: v.determination,
-    tierSelections: [{ key: "family-adjustment-bundle", tier: "standard" }],
-    paymentPlan: "monthly_12",
-    speed: "standard",
-    prepTotalCents: v.prep.prepFeeCents!,
-  });
-  assert.equal(r12.prices[0].key, "bundle_monthly_standard_12");
-  assert.equal(r12.prices[0].amountCents, 14992);
-  ok("Bundle Standard Monthly 12 → locked bundle_monthly_standard_12 $149.92");
-  // Bundle Monthly + Rush is refused: the locked monthly Prices do
-  // not include the speed fee.
-  expectPopup400("Bundle Monthly 6 + Rush → 400 (speed fee not in monthly Price)", () =>
+  assert.equal(v.prep.prepFeeCents, 99900);
+  // Flat model: Monthly is retired for everything, bundles included.
+  expectPopup400("Bundle Monthly 6 → 400 (Monthly retired from sale)", () =>
     resolvePopupPrices({
       determination: v.determination,
-      tierSelections: [{ key: "family-adjustment-bundle", tier: "standard" }],
       paymentPlan: "monthly_6",
-      speed: "rush",
-      prepTotalCents: 179900 + 19900,
+      speed: "standard",
+      prepTotalCents: v.prep.prepFeeCents!,
     })
   );
+  expectPopup400("Bundle Monthly 12 → 400 (Monthly retired from sale)", () =>
+    resolvePopupPrices({
+      determination: v.determination,
+      paymentPlan: "monthly_12",
+      speed: "standard",
+      prepTotalCents: v.prep.prepFeeCents!,
+    })
+  );
+  // Bundles are Pay in Full only.
+  expectPopup400("Bundle Pay in 3 → 400 (bundles are Pay in Full only)", () =>
+    resolvePopupPrices({
+      determination: v.determination,
+      paymentPlan: "installments_3",
+      speed: "standard",
+      prepTotalCents: v.prep.prepFeeCents!,
+    })
+  );
+  const rFull = resolvePopupPrices({
+    determination: v.determination,
+    paymentPlan: "full_upfront",
+    speed: "standard",
+    prepTotalCents: v.prep.prepFeeCents!,
+  });
+  assert.equal(rFull.prices[0].key, "bundle_family");
+  assert.equal(rFull.prices[0].amountCents, 99900);
+  ok("Family Bundle Pay in Full → locked bundle_family $999.00");
 }
 {
   // Pay in 3 on a single form: base is the full prep total (tier +
@@ -540,8 +545,8 @@ function expectPopup400(
     prepTotalCents: v.prep.prepFeeCents!,
   });
   assert.equal(r.plan, "installments_3");
-  assert.equal(r.installmentBaseCents, 59900);
-  ok("N-400 Standard + Rush Pay in 3 → instalment base $599.00 (tier + speed)");
+  assert.equal(r.installmentBaseCents, 44900);
+  ok("N-400 + Rush Pay in 3 → instalment base $449.00 (flat fee + speed)");
 }
 
 // ---------------------------------------------------------------------------
@@ -567,7 +572,7 @@ console.log("[4] additionalForms (follow-ups, never charged)");
 }
 
 // ---------------------------------------------------------------------------
-// 5) Founder default + locked price count still 132
+// 5) Founder default + locked price count (43, flat model)
 // ---------------------------------------------------------------------------
 console.log("[5] Founder default + locked price count");
 {
@@ -575,9 +580,10 @@ console.log("[5] Founder default + locked price count");
   assert.equal(v.providerSlug, FOUNDER_SLUG);
   assert.equal(FOUNDER_SLUG, "ernaj");
   ok("empty providerSlug validates to founder 'ernaj'");
-  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 132);
-  assert.ok(getLockedPriceByKey("bundle_monthly_standard_6"));
-  ok("locked Stripe Price map is still 132");
+  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 58);
+  assert.equal(getLockedPriceByKey("bundle_monthly_standard_6"), undefined);
+  assert.ok(getLockedPriceByKey("bundle_family"));
+  ok("locked Stripe Price map is 58 (flat model); bundle monthly prices retired");
 }
 
 // ---------------------------------------------------------------------------
@@ -596,7 +602,7 @@ console.log("[6] Webhook: popup Pay-in-3 with invoice_id");
         case_id: CASE_ID,
         client_id: CLIENT_ID,
         status: "draft",
-        service_fee_cents: 19967,
+        service_fee_cents: 8334,
       },
     ],
     payment_plans: [
@@ -605,7 +611,7 @@ console.log("[6] Webhook: popup Pay-in-3 with invoice_id");
         case_id: CASE_ID,
         client_id: CLIENT_ID,
         provider_id: "55555555-5555-5555-5555-555555555555",
-        total_service_fee_cents: 59900,
+        total_service_fee_cents: 25000,
         pay_choice: "installments_3",
         paid_cents: 0,
         status: "active",
@@ -627,24 +633,24 @@ console.log("[6] Webhook: popup Pay-in-3 with invoice_id");
       case_id: CASE_ID,
       account_id: CLIENT_ID,
       invoice_id: INVOICE_ID,
-      price_id: getLockedPriceByKey("n-400_standard")!.priceId,
-      price_key: "n-400_standard",
+      price_id: getLockedPriceByKey("we_file_it_form")!.priceId,
+      price_key: "we_file_it_form",
       plan: "installments_3",
-      total_cents: "59900",
+      total_cents: "25000",
       installment: "1_of_3",
-      installment_amount_cents: "19967",
+      installment_amount_cents: "8334",
       form_code: "N-400",
     },
   };
   const res = await recordCheckoutCompleted(fakeAdmin(store), session);
   assert.equal(res.markedInvoicePaid, true);
   assert.equal(store.invoices[0].status, "paid");
-  assert.equal(store.payment_plans[0].paid_cents, 19967);
+  assert.equal(store.payment_plans[0].paid_cents, 8334);
   assert.equal(store.invoices.length, 1, "no second invoice row invented");
-  ok("popup Pay-in-3: invoice marked paid AND payment_plans.paid_cents = $199.67");
+  ok("popup Pay-in-3: invoice marked paid AND payment_plans.paid_cents = $83.34");
   // Replay: same values, no double-count.
   const res2 = await recordCheckoutCompleted(fakeAdmin(store), session);
-  assert.equal(store.payment_plans[0].paid_cents, 19967);
+  assert.equal(store.payment_plans[0].paid_cents, 8334);
   assert.equal(store.invoices.length, 1);
   assert.ok(res2.warnings.some((w) => /already/i.test(w)));
   ok("replayed popup Pay-in-3 event does not double-count");

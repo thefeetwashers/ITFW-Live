@@ -111,7 +111,7 @@ export function scoreLead(input: LeadScoreInput, todayIso?: string): LeadScore {
   }
 
   // A locked price means the professional can quote immediately.
-  const quote = resolveQuotedFee(input.serviceRequested, "standard");
+  const quote = resolveQuotedFee(input.serviceRequested, "we_file_it");
   if (quote.amountCents !== null) {
     score += 15;
     reasons.push(
@@ -287,8 +287,18 @@ export function validateLeadCapture(body: unknown): LeadCaptureInput {
   if (!SERVICE_CODES.includes(serviceRaw)) {
     throw new Error(`Service "${serviceRaw}" is not recognised.`);
   }
-  const tierRaw = asString(row.serviceTier) || "standard";
-  if (!["basic", "standard", "premium"].includes(tierRaw)) {
+  // Legacy tier names (basic / standard / premium, retired
+  // Dec 10, 2026) on stored or imported leads map to their flat
+  // successor — all three were preparer full-service tiers, whose
+  // flat-model successor is We File It. Anything else unrecognised
+  // still throws.
+  const LEGACY_TIER_MAP: Record<string, string> = {
+    basic: "we_file_it",
+    standard: "we_file_it",
+    premium: "we_file_it",
+  };
+  const tierRaw = LEGACY_TIER_MAP[asString(row.serviceTier)] ?? (asString(row.serviceTier) || "we_file_it");
+  if (!["diy", "review", "we_file_it"].includes(tierRaw)) {
     throw new Error(`Service tier "${tierRaw}" is not recognised.`);
   }
   const locationRaw = asString(row.beneficiaryLocation);

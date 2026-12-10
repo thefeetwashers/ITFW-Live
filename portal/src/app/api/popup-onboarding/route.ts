@@ -12,17 +12,19 @@
 //   beneficiaryLocation (required iff goal=family: inside_us|outside_us),
 //   filingMethod (required: online|paper),
 //   speed (required: standard|rush|express),
-//   tiers (required, JSON string:
-//     [{"key":"<prep item key>","tier":"basic|standard|premium"}]),
-//   paymentPlan (required: full_upfront|installments_3 —
-//     monthly_6 / monthly_12 are rejected with 400, see (b2)),
+//   tiers / tierSelections (LEGACY, optional: older popups send
+//     tier picks — accepted and IGNORED in the flat model; there
+//     are no tiers and nothing is ever priced from them),
+//   paymentPlan (required: full_upfront|installments_3 — Monthly
+//     6 / 12 are retired and are refused),
 //   userDirection (required, must be "yes"),
 //   additionalForms (optional, JSON string of form codes),
 //   providerSlug (optional; empty = founder default),
 //   qualifierResultId (optional UUID)
 //
 // What it does, in order:
-//   (a) Parses the form (JSON-decodes `tiers` and `additionalForms`).
+//   (a) Parses the form (JSON-decodes `additionalForms`; the
+//       legacy `tiers` field is ignored, never parsed).
 //       Any SSN / A-Number / passport field that ever arrives is
 //       REJECTED with 400 — the popup collects none of those, and
 //       this route never stores them.
@@ -30,17 +32,18 @@
 //       → 400, plain message, NOTHING created).
 //   (c) Validates with the shared validateIntakeOrder (providerSlug
 //       defaults to the founder). Nothing is pre-selected: a missing
-//       tier / plan / speed is rejected, never defaulted.
+//       plan / speed is rejected, never defaulted.
 //   (d) Validates additionalForms against known form codes
-//       (SINGLE_FORM_TIER_PRICES keys + bundle forms) — unknown
+//       (the known single forms + bundle forms) — unknown
 //       codes → 400. They are stored as codes only in the lead
 //       notes and cases.pathfinder_route.additional_forms, so the
 //       founder sees them as follow-ups. They are NEVER charged.
 //   (e) Resolves the selection to locked Stripe Price(s) BEFORE
 //       creating anything — a selection that cannot be charged
-//       this way (e.g. Pay in 3 on TPS) fails here with 400 and
-//       creates nothing. (Monthly never reaches here: it is
-//       rejected fail-closed in (b2) below.)
+//       this way (e.g. a Monthly plan, Pay in 3 on TPS or on a
+//       bundle) fails here with 400 and creates nothing. (Monthly
+//       never reaches here: it is rejected fail-closed in (b2)
+//       below.)
 //   (f) Creates the order via the shared lib (real client via
 //       Auth invite + accounts row, real case, service order,
 //       draft invoices, payment plan, lead, lifecycle, checklist).
@@ -84,7 +87,6 @@ import {
   type BeneficiaryLocation,
   type FilingMethod,
   type SpeedId,
-  type TierSelection,
   type PaymentPlanType,
 } from "@/lib/intakeCalculator";
 import { createIntakeOrder } from "@/lib/intakeOrder";
@@ -239,26 +241,21 @@ export async function POST(req: Request) {
     ? (preferredLanguageRaw as LanguageCode)
     : "en";
 
-  let tiersRaw: unknown[];
+  // Legacy tier fields (`tiers` / `tierSelections`): older popups
+  // still send tier picks. They are accepted and IGNORED — the
+  // flat model has no tiers and nothing is priced from them, so
+  // they are not even parsed.
   let additionalFormsRaw: unknown[] | null = null;
   try {
-    tiersRaw = parseJsonList(asString(form.get("tiers")), "tiers");
     const additionalRaw = asString(form.get("additionalForms"));
     if (additionalRaw) additionalFormsRaw = parseJsonList(additionalRaw, "additionalForms");
   } catch (e) {
     if (e instanceof PopupPriceError) return errorResponse(req, e.message, e.status);
     return errorResponse(req, "The form selections could not be read. Nothing was created and nothing was charged.", 400);
   }
-  const tierSelections: TierSelection[] = tiersRaw.map((s) => {
-    const row = (s ?? {}) as Record<string, unknown>;
-    return {
-      key: typeof row.key === "string" ? row.key.trim() : "",
-      tier: (typeof row.tier === "string" ? row.tier.trim() : "") as TierSelection["tier"],
-    };
-  });
 
   // (c) Shared validation (providerSlug defaults to the founder).
-  // Nothing is pre-selected: a missing tier / plan / speed is
+  // Nothing is pre-selected: a missing plan / speed is
   // rejected here, never defaulted.
   let validated;
   try {
@@ -268,7 +265,6 @@ export async function POST(req: Request) {
       beneficiaryLocation: (asString(form.get("beneficiaryLocation")) || null) as BeneficiaryLocation | null,
       filingMethod: asString(form.get("filingMethod")) as FilingMethod,
       speed: asString(form.get("speed")) as SpeedId,
-      tierSelections,
       paymentPlan: asString(form.get("paymentPlan")) as PaymentPlanType,
       premiumProcessing: false,
       clientName: fullName,
@@ -286,7 +282,7 @@ export async function POST(req: Request) {
   if (validated.prep.prepFeeCents === null) {
     return errorResponse(
       req,
-      "The order cannot be priced yet — a required tier is unpicked or has no locked price. Nothing was created and nothing was charged.",
+      "The order cannot be priced yet — a prep item has no locked flat price. Nothing was created and nothing was charged.",
       400
     );
   }
@@ -313,7 +309,6 @@ export async function POST(req: Request) {
   try {
     resolution = resolvePopupPrices({
       determination: validated.determination,
-      tierSelections,
       paymentPlan,
       speed,
       prepTotalCents,
@@ -355,7 +350,6 @@ export async function POST(req: Request) {
     beneficiaryLocation: (asString(form.get("beneficiaryLocation")) || null) as BeneficiaryLocation | null,
     filingMethod: asString(form.get("filingMethod")) as FilingMethod,
     speed,
-    tierSelections,
     paymentPlan,
     premiumProcessing: false,
     clientName: fullName,
@@ -397,16 +391,21 @@ export async function POST(req: Request) {
   // NOT recorded twice: the order step already inserted the
   // payment_plans row, so skipPaymentPlanInsert is set.
   const origin = new URL(req.url).origin;
+  // Aggregate repeated Price IDs into quantities (a multi-form
+  // order charges the ONE shared We File It Price once per form).
+  const aggregatedItems = Array.from(
+    resolution.prices
+      .reduce((m, pr) => m.set(pr.priceId, (m.get(pr.priceId) ?? 0) + 1), new Map<string, number>())
+      .entries()
+  ).map(([priceId, quantity]) => ({ priceId, quantity }));
   const checkout = await createCheckoutSession({
     email,
     accountId: order.clientAccountId,
     caseId: order.caseId,
-    items:
-      resolution.prices.length > 1
-        ? resolution.prices.map((p) => ({ priceId: p.priceId }))
-        : undefined,
-    priceKey: resolution.prices.length === 1 ? resolution.prices[0].key : undefined,
+    items: aggregatedItems.length > 1 || (aggregatedItems[0]?.quantity ?? 1) > 1 ? aggregatedItems : undefined,
+    priceKey: aggregatedItems.length === 1 && (aggregatedItems[0]?.quantity ?? 1) === 1 ? resolution.prices[0].key : undefined,
     plan: resolution.plan,
+    formCode: validated.determination.forms[0],
     metadataExtra: {
       source: "popup_onboarding",
       ...(order.firstInvoiceId ? { invoice_id: order.firstInvoiceId } : {}),

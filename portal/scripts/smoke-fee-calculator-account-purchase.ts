@@ -17,7 +17,7 @@
 //   3. Locked prices only: the buy page's prep price comes from the
 //      locked tables (I-485 Standard $1,200; bundle Premium $2,799);
 //      DIY / Review / RFE have no prep price here. The locked
-//      Stripe price map is still 132.
+//      Stripe price map is 58 (flat model).
 //   4. Price resolution through the ONE code path
 //      (validateIntakeOrder + resolvePopupPrices, shared with the
 //      popup onboarding and the guided intake): Pay in Full charges
@@ -41,7 +41,7 @@
 //   6. Buy page guards (source checks on src/app/buy/*): provider
 //      brand comes from the professional's profile (company_name),
 //      fallback "Your practice", never hard-coded; attorney/DOJ
-//      option + Review $75 / Human Review $199 always shown;
+//      option + Review $150 (human check included) always shown;
 //      non-refundable notice shown before payment; unlock-rule copy
 //      (DIY always, G-28 attorney/DOJ only); I-589 1-year deadline
 //      warning; sign-in first for signed-out visitors
@@ -107,10 +107,10 @@
 //      permit); I-693 is $0, included, no extra question or fee;
 //      Criminal Disposition fees are the locked add-on Prices
 //      ($199 / $599 / $1,050); the bundle-selection email lists
-//      only the forms actually bought; the paper tier meanings are
-//      the founder's exact words (Standard paper = client mails it
-//      with the preparer's instructions; Premium paper = preparer
-//      mails it) and the online Standard line is unchanged.
+//      only the forms actually bought; the paper-filing promise
+//      is the founder's: on paper the preparer gathers the whole
+//      package and mails it (now the We File It level meaning,
+//      shared with the storefront).
 //  15. Buy page fixes, Fix 2 — Pay in 3 dates (Dec 4, 2026): the
 //      client picks the days for instalments 2 and 3 (defaults
 //      +30 / +60 days); the validator refuses a past date, a
@@ -147,9 +147,8 @@ import {
 } from "../src/lib/intakeCalculator";
 import { splitInvoices } from "../src/lib/stripe";
 import {
-  PAPER_TIER_MEANING,
-  TIER_PICKER_HERO_LABEL,
-  TIER_PICKER_LINE,
+  LEVEL_MEANING,
+  LEVEL_SHORT,
 } from "../src/lib/tierDescriptions";
 import { buildBundleSelectionEmail } from "../src/lib/bundleSelectionEmail";
 import { BUNDLES_CHEATSHEET } from "../src/lib/bundleCheatsheet";
@@ -234,63 +233,47 @@ const FAKE_NAME = "Testy McTestface";
 const FAKE_EMAIL = "test.feecalc@example.com";
 
 // --- 0. Locked price map still 132 --------------------------------------
-check("locked Stripe price map is still 132", () => {
-  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 132);
+check("locked Stripe price map is 58 (flat model)", () => {
+  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 58);
 });
 
 // --- 1. Form → goal map --------------------------------------------------
 const BUYABLE: Array<{
   form: string;
-  tier: TierId;
   goal: string;
   priceKey: string;
-  priceCents: number;
-  companionTier?: TierId;
-  companionKey?: string;
-  companionCents?: number;
+  keyAmountCents: number;
+  totalCents: number;
+  buyDollars: number;
 }> = [
-  { form: "N-400", tier: "standard", goal: "citizenship", priceKey: "n-400_standard", priceCents: 40000 },
-  { form: "I-90", tier: "basic", goal: "renewal", priceKey: "i-90_basic", priceCents: 12900 },
-  { form: "I-765", tier: "premium", goal: "work_permit", priceKey: "i-765_premium", priceCents: 35000 },
-  { form: "I-589", tier: "standard", goal: "asylum", priceKey: "i-589_standard", priceCents: 105000 },
-  { form: "I-131", tier: "basic", goal: "travel_document", priceKey: "i-131_basic", priceCents: 25000 },
-  { form: "I-751", tier: "premium", goal: "remove_conditions", priceKey: "i-751_premium", priceCents: 44900 },
-  { form: "I-539", tier: "standard", goal: "extend_change_status", priceKey: "i-539_standard", priceCents: 37500 },
-  { form: "I-129F", tier: "basic", goal: "fiance_visa", priceKey: "i-129f_basic", priceCents: 75000 },
-  {
-    form: "I-821", tier: "standard", goal: "tps", priceKey: "i-821_standard", priceCents: 29500,
-    companionTier: "standard", companionKey: "i-765_standard", companionCents: 24900,
-  },
-  { form: "BUNDLE", tier: "premium", goal: "family", priceKey: "bundle_premium", priceCents: 279900 },
+  { form: "N-400", goal: "citizenship", priceKey: "we_file_it_form", keyAmountCents: 25000, totalCents: 25000, buyDollars: 250 },
+  { form: "I-90", goal: "renewal", priceKey: "we_file_it_form", keyAmountCents: 25000, totalCents: 25000, buyDollars: 250 },
+  { form: "I-765", goal: "work_permit", priceKey: "we_file_it_form", keyAmountCents: 25000, totalCents: 25000, buyDollars: 250 },
+  { form: "I-589", goal: "asylum", priceKey: "we_file_it_form", keyAmountCents: 25000, totalCents: 25000, buyDollars: 250 },
+  { form: "I-131", goal: "travel_document", priceKey: "we_file_it_form", keyAmountCents: 25000, totalCents: 25000, buyDollars: 250 },
+  { form: "I-751", goal: "remove_conditions", priceKey: "we_file_it_form", keyAmountCents: 25000, totalCents: 25000, buyDollars: 250 },
+  { form: "I-539", goal: "extend_change_status", priceKey: "we_file_it_form", keyAmountCents: 25000, totalCents: 25000, buyDollars: 250 },
+  { form: "I-129F", goal: "fiance_visa", priceKey: "we_file_it_form", keyAmountCents: 25000, totalCents: 25000, buyDollars: 250 },
+  { form: "I-821", goal: "tps", priceKey: "we_file_it_form", keyAmountCents: 25000, totalCents: 50000, buyDollars: 500 },
+  { form: "BUNDLE", goal: "family", priceKey: "bundle_family", keyAmountCents: 99900, totalCents: 99900, buyDollars: 999 },
 ];
 
 for (const row of BUYABLE) {
-  check(`form ${row.form} (${row.tier}) maps to goal ${row.goal}`, () => {
-    const mapping = resolveBuyItemOrder({
-      form: row.form,
-      tier: row.tier,
-      companionTier: row.companionTier ?? null,
-    });
+  check(`form ${row.form} maps to goal ${row.goal} at the flat price`, () => {
+    const mapping = resolveBuyItemOrder({ form: row.form });
     assert.equal(mapping.goal, row.goal);
     const price = getLockedPriceByKey(row.priceKey);
     assert.ok(price, `locked price ${row.priceKey} missing`);
-    assert.equal(price!.amountCents, row.priceCents);
-    if (row.companionKey) {
-      const companion = getLockedPriceByKey(row.companionKey);
-      assert.ok(companion, `locked price ${row.companionKey} missing`);
-      assert.equal(companion!.amountCents, row.companionCents);
-      assert.equal(mapping.tierSelections.length, 2);
-    } else {
-      assert.equal(mapping.tierSelections.length, 1);
-    }
+    assert.equal(price!.amountCents, row.keyAmountCents);
+    assert.equal(
+      buyItemPrepPriceDollars({ kind: row.form === "BUNDLE" ? "bundle" : "form", form: row.form }),
+      row.buyDollars
+    );
   });
 }
 
-check("I-821 without a companion I-765 tier throws", () => {
-  assert.throws(
-    () => resolveBuyItemOrder({ form: "I-821", tier: "standard", companionTier: null }),
-    /choose its tier too/i
-  );
+check("TPS (I-821) always carries its companion I-765 — one $500 order", () => {
+  assert.equal(buyItemPrepPriceDollars({ kind: "form", form: "I-821" }), 500);
 });
 
 for (const form of ["I-130", "I-485", "I-864", "I-730"]) {
@@ -300,30 +283,34 @@ for (const form of ["I-130", "I-485", "I-864", "I-730"]) {
       `no honest next-step message for ${form}`
     );
     assert.throws(
-      () => resolveBuyItemOrder({ form, tier: "standard", companionTier: null }),
+      () => resolveBuyItemOrder({ form }),
       /Bundle|arrange it/i
     );
   });
 }
 
 // --- 2. Buy-item parse / encode round-trip -------------------------------
-const PARSE_CASES: Array<[string, BuyItem]> = [
-  ["form:I-485:standard", { kind: "form", form: "I-485", tier: "standard" }],
-  ["bundle:BUNDLE:premium", { kind: "bundle", form: "BUNDLE", tier: "premium" }],
-  ["diy:I-765:", { kind: "diy", form: "I-765", tier: null }],
-  ["review:BUNDLE:", { kind: "review", form: "BUNDLE", tier: null }],
-  ["rfe::", { kind: "rfe", form: null, tier: null }],
-  ["human-review::", { kind: "human-review", form: null, tier: null }],
-  ["quoted:I-601:", { kind: "quoted", form: "I-601", tier: null }],
+const PARSE_CASES: Array<[string, BuyItem, string]> = [
+  ["form:I-485:standard", { kind: "form", form: "I-485" }, "form:I-485:"],
+  ["bundle:BUNDLE:premium", { kind: "bundle", form: "BUNDLE" }, "bundle:BUNDLE:"],
+  ["diy:I-765:", { kind: "diy", form: "I-765" }, "diy:I-765:"],
+  ["review:BUNDLE:", { kind: "review", form: "BUNDLE" }, "review:BUNDLE:"],
+  ["rfe::", { kind: "rfe", form: null }, "rfe::"],
+  ["human-review::", { kind: "human-review", form: null }, "human-review::"],
+  ["quoted:I-601:", { kind: "quoted", form: "I-601" }, "quoted:I-601:"],
 ];
-for (const [raw, expected] of PARSE_CASES) {
+for (const [raw, expected, encoded] of PARSE_CASES) {
   check(`parse + encode round-trip: ${raw}`, () => {
     const parsed = parseBuyItem(raw);
     assert.deepEqual(parsed, expected);
-    assert.equal(encodeBuyItem(parsed!), raw);
+    assert.equal(encodeBuyItem(parsed!), encoded);
   });
 }
-for (const bad of ["", "form:I-485", "form:I-485:gold", "bogus:I-485:standard", "form::standard", 42, null]) {
+check("a legacy tier segment in a buy link is ignored, never priced", () => {
+  assert.deepEqual(parseBuyItem("form:I-485:gold"), { kind: "form", form: "I-485" });
+  assert.deepEqual(parseBuyItem("form:I-485"), { kind: "form", form: "I-485" });
+});
+for (const bad of ["", "bogus:I-485:standard", "form::standard", 42, null]) {
   check(`malformed buy item parses to null: ${JSON.stringify(bad)}`, () => {
     assert.equal(parseBuyItem(bad), null);
   });
@@ -332,50 +319,47 @@ for (const bad of ["", "form:I-485", "form:I-485:gold", "bogus:I-485:standard", 
 // --- 3. Locked prep prices -----------------------------------------------
 check("buy-page prep prices come from the locked tables", () => {
   assert.equal(
-    buyItemPrepPriceDollars({ kind: "form", form: "I-485", tier: "standard" }),
-    1200
+    buyItemPrepPriceDollars({ kind: "form", form: "N-400" }),
+    250
   );
   assert.equal(
-    buyItemPrepPriceDollars({ kind: "bundle", form: "BUNDLE", tier: "premium" }),
-    2799
+    buyItemPrepPriceDollars({ kind: "bundle", form: "BUNDLE" }),
+    999
   );
   assert.equal(
-    buyItemPrepPriceDollars({ kind: "diy", form: "I-765", tier: null }),
+    buyItemPrepPriceDollars({ kind: "diy", form: "I-765" }),
     null
   );
   assert.equal(
-    buyItemPrepPriceDollars({ kind: "review", form: "I-485", tier: null }),
+    buyItemPrepPriceDollars({ kind: "review", form: "N-400" }),
     null
   );
   assert.equal(
-    buyItemPrepPriceDollars({ kind: "rfe", form: null, tier: null }),
+    buyItemPrepPriceDollars({ kind: "rfe", form: null }),
     null
   );
 });
 check("buyable flags: goal-mapped forms + bundle buyable, the rest not", () => {
-  assert.equal(isBuyableServiceItem({ kind: "form", form: "N-400", tier: "basic" }), true);
-  assert.equal(isBuyableServiceItem({ kind: "bundle", form: "BUNDLE", tier: "premium" }), true);
-  assert.equal(isBuyableServiceItem({ kind: "form", form: "I-130", tier: "standard" }), false);
-  assert.equal(isBuyableServiceItem({ kind: "form", form: "I-730", tier: null }), false);
-  assert.equal(isBuyableServiceItem({ kind: "diy", form: "I-765", tier: null }), false);
+  assert.equal(isBuyableServiceItem({ kind: "form", form: "N-400" }), true);
+  assert.equal(isBuyableServiceItem({ kind: "bundle", form: "BUNDLE" }), true);
+  assert.equal(isBuyableServiceItem({ kind: "form", form: "I-130" }), false);
+  assert.equal(isBuyableServiceItem({ kind: "form", form: "I-730" }), false);
+  assert.equal(isBuyableServiceItem({ kind: "diy", form: "I-765" }), false);
 });
 
 // --- 4. Price resolution through the ONE code path ------------------------
 function validatedOrder(
   form: string,
-  tier: TierId,
-  companionTier: TierId | null,
   paymentPlan: PaymentPlanType,
   speed: SpeedId
 ) {
-  const mapping = resolveBuyItemOrder({ form, tier, companionTier });
+  const mapping = resolveBuyItemOrder({ form });
   const validated = validateIntakeOrder({
     providerSlug: "",
     goal: mapping.goal,
     beneficiaryLocation: mapping.beneficiaryLocation,
     filingMethod: "paper",
     speed,
-    tierSelections: mapping.tierSelections,
     paymentPlan,
     premiumProcessing: false,
     clientName: FAKE_NAME,
@@ -387,13 +371,13 @@ function validatedOrder(
 }
 
 for (const row of BUYABLE) {
-  check(`Pay in Full: ${row.form} ${row.tier} charges exactly the order total`, () => {
-    const { mapping, validated, prepTotalCents } = validatedOrder(
-      row.form, row.tier, row.companionTier ?? null, "full_upfront", "standard"
+  check(`Pay in Full: ${row.form} charges exactly the order total`, () => {
+    const { validated, prepTotalCents } = validatedOrder(
+      row.form, "full_upfront", "standard"
     );
+    assert.equal(prepTotalCents, row.totalCents);
     const resolution = resolvePopupPrices({
       determination: validated.determination,
-      tierSelections: mapping.tierSelections,
       paymentPlan: "full_upfront",
       speed: "standard",
       prepTotalCents,
@@ -405,14 +389,13 @@ for (const row of BUYABLE) {
   });
 }
 
-check("Pay in 3: N-400 Standard splits from the prep total (tier + speed)", () => {
-  const { mapping, validated, prepTotalCents } = validatedOrder(
-    "N-400", "standard", null, "installments_3", "rush"
+check("Pay in 3: N-400 splits from the prep total (flat fee + speed)", () => {
+  const { validated, prepTotalCents } = validatedOrder(
+    "N-400", "installments_3", "rush"
   );
-  assert.equal(prepTotalCents, 40000 + 19900);
+  assert.equal(prepTotalCents, 25000 + 19900);
   const resolution = resolvePopupPrices({
     determination: validated.determination,
-    tierSelections: mapping.tierSelections,
     paymentPlan: "installments_3",
     speed: "rush",
     prepTotalCents,
@@ -422,14 +405,13 @@ check("Pay in 3: N-400 Standard splits from the prep total (tier + speed)", () =
 });
 
 check("Monthly on a single form is refused with 400", () => {
-  const { mapping, validated, prepTotalCents } = validatedOrder(
-    "N-400", "standard", null, "monthly_6", "standard"
+  const { validated, prepTotalCents } = validatedOrder(
+    "N-400", "full_upfront", "standard"
   );
   assert.throws(
     () =>
       resolvePopupPrices({
         determination: validated.determination,
-        tierSelections: mapping.tierSelections,
         paymentPlan: "monthly_6",
         speed: "standard",
         prepTotalCents,
@@ -438,31 +420,36 @@ check("Monthly on a single form is refused with 400", () => {
   );
 });
 
-check("Monthly on the bundle resolves to the locked monthly Price", () => {
-  const { mapping, validated, prepTotalCents } = validatedOrder(
-    "BUNDLE", "standard", null, "monthly_6", "standard"
-  );
-  const resolution = resolvePopupPrices({
-    determination: validated.determination,
-    tierSelections: mapping.tierSelections,
-    paymentPlan: "monthly_6",
-    speed: "standard",
-    prepTotalCents,
-  });
-  assert.equal(resolution.plan, "monthly_6");
-  assert.equal(resolution.prices.length, 1);
-  assert.equal(resolution.prices[0].key, "bundle_monthly_standard_6");
-});
-
-check("TPS on Pay in 3 is refused with 400 (two services)", () => {
-  const { mapping, validated, prepTotalCents } = validatedOrder(
-    "I-821", "standard", "standard", "installments_3", "standard"
+check("Monthly on the bundle is refused with 400 (Monthly retired from sale)", () => {
+  const { validated, prepTotalCents } = validatedOrder(
+    "BUNDLE", "full_upfront", "standard"
   );
   assert.throws(
     () =>
       resolvePopupPrices({
         determination: validated.determination,
-        tierSelections: mapping.tierSelections,
+        paymentPlan: "monthly_6",
+        speed: "standard",
+        prepTotalCents,
+      }),
+    (e: unknown) => e instanceof PopupPriceError && e.status === 400
+  );
+});
+check("Pay in 3 on the bundle is refused at validation (bundles are Pay in Full only)", () => {
+  assert.throws(
+    () => validatedOrder("BUNDLE", "installments_3", "standard"),
+    /Pay in Full only/i
+  );
+});
+
+check("TPS on Pay in 3 is refused with 400 (two services)", () => {
+  const { validated, prepTotalCents } = validatedOrder(
+    "I-821", "full_upfront", "standard"
+  );
+  assert.throws(
+    () =>
+      resolvePopupPrices({
+        determination: validated.determination,
         paymentPlan: "installments_3",
         speed: "standard",
         prepTotalCents,
@@ -471,13 +458,12 @@ check("TPS on Pay in 3 is refused with 400 (two services)", () => {
   );
 });
 
-check("Rush: N-400 Standard + speed_rush still sums to the order total", () => {
-  const { mapping, validated, prepTotalCents } = validatedOrder(
-    "N-400", "standard", null, "full_upfront", "rush"
+check("Rush: N-400 + speed_rush still sums to the order total", () => {
+  const { validated, prepTotalCents } = validatedOrder(
+    "N-400", "full_upfront", "rush"
   );
   const resolution = resolvePopupPrices({
     determination: validated.determination,
-    tierSelections: mapping.tierSelections,
     paymentPlan: "full_upfront",
     speed: "rush",
     prepTotalCents,
@@ -488,7 +474,7 @@ check("Rush: N-400 Standard + speed_rush still sums to the order total", () => {
 });
 
 check("founder default: empty providerSlug validates to the founder slug", () => {
-  const { validated } = validatedOrder("N-400", "standard", null, "full_upfront", "standard");
+  const { validated } = validatedOrder("N-400", "full_upfront", "standard");
   assert.equal(validated.providerSlug, "ernaj");
 });
 
@@ -533,11 +519,11 @@ check("buy page: provider brand from the profile, fallback 'Your practice'", () 
   assert.ok(buyPageSrc.includes('brand = "Your practice"'), "buy page has no 'Your practice' fallback");
   assert.ok(!buyPageSrc.includes("FOUNDER_SLUG") || buyPageSrc.includes("asString(searchParams.provider) || FOUNDER_SLUG"), "buy page provider default is not the founder slug");
 });
-check("buy form: attorney/DOJ option + Review $75 / Human Review $199 always shown", () => {
+check("buy form: attorney/DOJ option + Review $150 (human check included) always shown", () => {
   assert.ok(buyFormSrc.includes("/professionals"), "buy form has no attorney directory link");
   assert.ok(buyFormSrc.includes("EOIR roster"), "buy form has no DOJ roster link");
-  assert.ok(buyFormSrc.includes("Review ($75 per form)"), "buy form does not show Review $75");
-  assert.ok(buyFormSrc.includes("Review + Human Review ($199)"), "buy form does not show Human Review $199");
+  assert.ok(buyFormSrc.includes("Review ($150 per form"), "buy form does not show Review $150");
+  assert.ok(!buyFormSrc.includes("Review + Human Review"), "buy form still sells a separate Human Review");
 });
 check("buy form: non-refundable notice + unlock rule + G-28 + asylum warning", () => {
   assert.ok(buyFormSrc.includes("Our service fee is non-refundable"), "buy form has no non-refundable notice");
@@ -575,11 +561,11 @@ check("Fee Calculator has a real 'Buy this service' button that hands the pick t
 });
 check("cart items carry structured kind / form / tier fields", () => {
   assert.ok(html.includes('kind:"bundle",form:"BUNDLE",tier:i'), "bundle cart push has no structured fields");
-  assert.ok(html.includes('kind:"form",form:code,tier:selTier[code]'), "form cart push has no structured fields");
+  assert.ok(html.includes('kind:"form",form:code,tier:null'), "form cart push has no structured fields");
   assert.ok(html.includes('kind:"diy",form:code,tier:null'), "DIY cart push has no structured fields");
   assert.ok(html.includes('kind:"review",form:code,tier:null'), "Review cart push has no structured fields");
   assert.ok(html.includes('kind:"rfe",form:null,tier:null'), "RFE cart push has no structured fields");
-  assert.ok(html.includes('kind:"human-review",form:null,tier:null'), "Human Review cart push has no structured fields");
+  assert.ok(!html.includes('kind:"human-review"'), "Human Review cart push still exists (retired — the human check is inside Review)");
 });
 check("cart checkout opens the portal /buy URL with the cart selection", () => {
   const start = html.indexOf('getElementById("ctCheckoutBtn")');
@@ -628,14 +614,15 @@ check("edited inline script blocks still parse", () => {
 check('"Add bundle to cart" button exists on the bundle card', () => {
   assert.ok(html.includes('data-add="BUNDLE">Add bundle to cart'), "bundle card has no Add bundle to cart button");
 });
-check('bundle add requires a tier tap first ("nothing is pre-selected")', () => {
+check('bundle add requires tapping the one bundle price first ("nothing is pre-selected")', () => {
   const start = html.indexOf('if(code==="BUNDLE")');
   assert.ok(start >= 0, "bundle addToCart branch not found");
   const branch = html.slice(start, start + 2000);
   assert.ok(
-    branch.includes("Please tap Basic, Standard, or Premium on the bundle first"),
-    "bundle add does not block until a tier is tapped"
+    branch.includes("Please tap the bundle price above first — nothing is pre-selected."),
+    "bundle add does not block until the bundle price is tapped"
   );
+  assert.ok(!branch.includes("Basic, Standard, or Premium"), "bundle add still names the retired tiers");
 });
 check("bundle add requires a payment choice first (Pay in Full or Pay in 3 — no monthly term)", () => {
   // Founder decision Dec 4, 2026: clients get ONLY Pay in Full or Pay in 3.
@@ -648,10 +635,14 @@ check("bundle add requires a payment choice first (Pay in Full or Pay in 3 — n
   assert.ok(!branch.includes('pcTerm("bd")'), "bundle add still checks a monthly term");
   assert.ok(!branch.toLowerCase().includes("monthly"), "bundle add still mentions a monthly plan");
 });
-check('per-form "Add to cart" requires a tier tap first', () => {
+check('per-form "Add to cart" needs no tier tap — one flat We File It price', () => {
   assert.ok(
-    html.includes('Please tap Basic, Standard, or Premium on the "+code+" card first'),
-    "form add does not block until a tier is tapped"
+    !html.includes("Please tap Basic, Standard, or Premium"),
+    "form add still blocks on a tier tap"
+  );
+  assert.ok(
+    html.includes('cart.push({name:code+" — We File It",price:250,kind:"form",form:code,tier:null})'),
+    "form add does not push the flat $250 We File It item"
   );
 });
 check("cart checkout requires a payment choice (payGuard)", () => {
@@ -659,12 +650,12 @@ check("cart checkout requires a payment choice (payGuard)", () => {
   const handler = html.slice(start, start + 1500);
   assert.ok(handler.includes('payGuard("ct","ctPayErr")'), "cart checkout does not require a payment choice");
 });
-check("a tier-less form/bundle item never survives parsing", () => {
-  assert.equal(parseBuyItem("form:N-400:"), null);
-  assert.equal(parseBuyItem("bundle:BUNDLE:"), null);
+check("buy items are tier-less in the flat model (a legacy tier segment is ignored)", () => {
+  assert.deepEqual(parseBuyItem("form:N-400:"), { kind: "form", form: "N-400" });
+  assert.deepEqual(parseBuyItem("bundle:BUNDLE:"), { kind: "bundle", form: "BUNDLE" });
   assert.equal(
-    encodeBuyItem({ kind: "bundle", form: "BUNDLE", tier: "standard" }),
-    "bundle:BUNDLE:standard"
+    encodeBuyItem({ kind: "bundle", form: "BUNDLE" }),
+    "bundle:BUNDLE:"
   );
 });
 
@@ -716,7 +707,6 @@ check("shared validator refuses a bogus payment plan", () => {
       beneficiaryLocation: null,
       filingMethod: "paper",
       speed: "standard",
-      tierSelections: [{ key: "N-400", tier: "standard" }],
       paymentPlan: "bogus" as PaymentPlanType,
       premiumProcessing: false,
       clientName: FAKE_NAME,
@@ -806,35 +796,34 @@ check("every priced form without an online goal gets a real next step (never bla
 
 // --- 13. Buy page fixes: Fix 1 (button total) + Fix 4 (sign-in UX) + tier presentation ---
 const ALL_SEVEN = FAMILY_BUNDLE_PICKER_FORMS.map((f) => f.code);
-check("Fix 1: Premium bundle + Rush — display total $2,998.00 equals the charged total exactly", () => {
+check("Fix 1: Family Bundle + Rush — display total $1,198.00 equals the charged total exactly", () => {
   const displayCents =
-    priceBundleSelection(ALL_SEVEN, "premium").tierTotalCents + speedOption("rush").feeCents;
-  assert.equal(displayCents, 299800);
-  const { mapping, validated, prepTotalCents } = validatedOrder(
-    "BUNDLE", "premium", null, "full_upfront", "rush"
+    priceBundleSelection(ALL_SEVEN).totalCents + speedOption("rush").feeCents;
+  assert.equal(displayCents, 119800);
+  const { validated, prepTotalCents } = validatedOrder(
+    "BUNDLE", "full_upfront", "rush"
   );
-  assert.equal(prepTotalCents, 299800);
+  assert.equal(prepTotalCents, 119800);
   const resolution = resolvePopupPrices({
     determination: validated.determination,
-    tierSelections: mapping.tierSelections,
     paymentPlan: "full_upfront",
     speed: "rush",
     prepTotalCents,
   });
   const charged = resolution.prices.reduce((s, p) => s + p.amountCents, 0);
-  assert.equal(charged, 299800);
-  assert.ok(resolution.prices.some((p) => p.key === "bundle_premium"));
+  assert.equal(charged, 119800);
+  assert.ok(resolution.prices.some((p) => p.key === "bundle_family"));
   assert.ok(resolution.prices.some((p) => p.key === "speed_rush"));
 });
 check("Fix 1: Standard speed adds $0 — the total is the prep price alone", () => {
   assert.equal(speedOption("standard").feeCents, 0);
-  const { prepTotalCents } = validatedOrder("BUNDLE", "premium", null, "full_upfront", "standard");
-  assert.equal(prepTotalCents, 279900);
+  const { prepTotalCents } = validatedOrder("BUNDLE", "full_upfront", "standard");
+  assert.equal(prepTotalCents, 99900);
 });
-check("Fix 1: Pay in 3 splits the speed-inclusive total ($2,998.00 = $999.34 + $999.33 + $999.33)", () => {
-  const splits = splitInvoices(299800, "installments_3");
-  assert.deepEqual(splits.map((s) => s.amountCents), [99934, 99933, 99933]);
-  assert.equal(splits.reduce((s, x) => s + x.amountCents, 0), 299800);
+check("Fix 1: Pay in 3 splits the speed-inclusive total ($449.00 = $149.67 + $149.67 + $149.66)", () => {
+  const splits = splitInvoices(44900, "installments_3");
+  assert.deepEqual(splits.map((s) => s.amountCents), [14967, 14967, 14966]);
+  assert.equal(splits.reduce((s, x) => s + x.amountCents, 0), 44900);
 });
 check("Fix 1: the buy button + cart button show the computed total, with the breakdown beside it", () => {
   assert.ok(buyFormSrc.includes("itemTotalCents"), "buy form does not compute the display total");
@@ -857,33 +846,27 @@ check("Fix 4: a professional sees the honest note before the tap — never a 403
   assert.ok(buyFormSrc.includes("Professionals buy nothing here"), "buy form has no professional note");
   assert.ok(buyFormSrc.includes("disabled={busyKey !== null || isProfessional}"), "buy button is not disabled for professionals");
 });
-check("Tier presentation: Premium is the hero 'Best — we handle everything', Standard keeps Most Popular + the plain RFE line", () => {
-  assert.equal(TIER_PICKER_HERO_LABEL, "Best — we handle everything");
-  assert.ok(TIER_PICKER_LINE.premium.includes("even a missing document"), "Premium line does not promise RFE + missing document");
-  assert.ok(TIER_PICKER_LINE.standard.includes("we do NOT handle it"), "Standard line does not say plainly that RFE is not handled");
-  assert.ok(TIER_PICKER_LINE.standard.includes("That is what Premium is for"), "Standard line does not point at Premium");
-  assert.ok(buyFormSrc.includes("Most Popular"), "tier picker has no Most Popular badge");
-  assert.ok(buyFormSrc.includes("already picked"), "tier picker does not say the shown tier is the client's own earlier choice");
+check("Level presentation: one We File It level — 'we handle everything', paper mailed at no extra cost", () => {
+  assert.ok(LEVEL_MEANING.we_file_it.includes("handles everything"), "We File It meaning does not say the preparer handles everything");
+  assert.ok(LEVEL_MEANING.we_file_it.includes("at no extra cost"), "We File It meaning does not promise the paper package is mailed at no extra cost");
+  assert.equal(LEVEL_SHORT.we_file_it, "We file it for you — your preparer handles everything.");
 });
 
 // --- 14. Buy page fixes: Fix 3 — bundle picker + subset pricing (refined Dec 4 ~6:20 AM) ---
-check("Fix 3: all 7 forms selected = the locked bundle price at every tier (never the form-by-form sum)", () => {
-  assert.equal(priceBundleSelection(ALL_SEVEN, "basic").tierTotalCents, 99900);
-  assert.equal(priceBundleSelection(ALL_SEVEN, "standard").tierTotalCents, 179900);
-  assert.equal(priceBundleSelection(ALL_SEVEN, "premium").tierTotalCents, 279900);
-  assert.equal(priceBundleSelection(ALL_SEVEN, "basic").formByFormCents, 152700);
-  assert.equal(priceBundleSelection(ALL_SEVEN, "standard").formByFormCents, 244800);
-  assert.equal(priceBundleSelection(ALL_SEVEN, "premium").formByFormCents, 325000);
+check("Fix 3: all 7 forms selected = the one locked bundle price $999 (never the form-by-form sum)", () => {
+  assert.equal(priceBundleSelection(ALL_SEVEN).totalCents, 99900);
+  assert.equal(priceBundleSelection(ALL_SEVEN).formByFormCents, 125000);
+  assert.equal(priceBundleSelection(ALL_SEVEN).isFullBundle, true);
 });
-check("Fix 3 example: Premium family bundle, Rush, 4 of 7 forms (I-130, I-485, I-864, I-765) = $3,049.00", () => {
+check("Fix 3 example: family subset, Rush, 4 of 7 forms (I-130, I-485, I-864, I-765) = $1,199.00", () => {
   const four = ["I-130", "I-485", "I-864", "I-765"];
-  const pricing = priceBundleSelection(four, "premium");
+  const pricing = priceBundleSelection(four);
   assert.equal(pricing.isFullBundle, false);
-  assert.equal(pricing.tierTotalCents, 75000 + 150000 + 25000 + 35000);
-  assert.equal(pricing.tierTotalCents + speedOption("rush").feeCents, 304900);
-  const splits = splitInvoices(304900, "installments_3");
-  assert.deepEqual(splits.map((s) => s.amountCents), [101634, 101633, 101633]);
-  assert.equal(splits.reduce((s, x) => s + x.amountCents, 0), 304900);
+  assert.equal(pricing.totalCents, 4 * 25000);
+  assert.equal(pricing.totalCents + speedOption("rush").feeCents, 119900);
+  const splits = splitInvoices(119900, "installments_3");
+  assert.deepEqual(splits.map((s) => s.amountCents), [39967, 39967, 39966]);
+  assert.equal(splits.reduce((s, x) => s + x.amountCents, 0), 119900);
 });
 check("Fix 3 refinement: the primary-forms subset is the 5 required forms — I-131 AND I-765 are the question forms (Dec 10, 2026: no longer the buy-page default — a bundle item now starts from the complete bundle; this check pins the SUBSET baseline and its form-by-form math)", () => {
   assert.deepEqual(FAMILY_BUNDLE_PRIMARY_FORMS, ["I-130", "I-485", "I-130A", "I-864", "I-693"]);
@@ -891,35 +874,34 @@ check("Fix 3 refinement: the primary-forms subset is the 5 required forms — I-
   assert.equal(FAMILY_BUNDLE_PRIMARY_FORMS.includes("I-765"), false);
   assert.equal(FAMILY_BUNDLE_PICKER_FORMS.some((f) => f.code === "I-131"), true);
   assert.equal(FAMILY_BUNDLE_PICKER_FORMS.some((f) => f.code === "I-765"), true);
-  // The default 5 cost $2,500 at Premium. Say Yes to the
-  // work-permit question alone and it is $2,850 — $51 MORE than
-  // the full bundle ($2,799); say Yes to the travel question
-  // alone and it is $2,900 — $101 more; say Yes to both and the
-  // price drops to the bundle price. That is the moment the
-  // bundle sells itself.
-  assert.equal(priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS, "premium").tierTotalCents, 250000);
-  assert.equal(priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS, "basic").tierTotalCents, 114800);
-  assert.equal(priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS, "standard").tierTotalCents, 187400);
-  assert.equal(priceBundleSelection([...FAMILY_BUNDLE_PRIMARY_FORMS, "I-765"], "premium").tierTotalCents, 285000);
-  assert.equal(priceBundleSelection([...FAMILY_BUNDLE_PRIMARY_FORMS, "I-131"], "premium").tierTotalCents, 290000);
-  assert.equal(priceBundleSelection(ALL_SEVEN, "premium").tierTotalCents, 279900);
+  // Flat model + the Dec 10 primary-forms baseline (5 required forms:
+  // I-130, I-485, I-864 billable at $250; I-130A and I-693 are $0):
+  // the primary 5 cost $750 form-by-form. Say Yes to the work-permit
+  // question alone and it is $1,000 — $1 MORE than the full bundle
+  // ($999); say Yes to the travel question alone and it is likewise
+  // $1,000; say Yes to both and the price drops to the bundle price.
+  // That is the moment the bundle sells itself.
+  assert.equal(priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS).totalCents, 75000);
+  assert.equal(priceBundleSelection([...FAMILY_BUNDLE_PRIMARY_FORMS, "I-765"]).totalCents, 100000);
+  assert.equal(priceBundleSelection([...FAMILY_BUNDLE_PRIMARY_FORMS, "I-131"]).totalCents, 100000);
+  assert.equal(priceBundleSelection(ALL_SEVEN).totalCents, 99900);
 });
 check("Fix 3 refinement: I-765 is a question — it moves the selection in/out of the subset, pricing follows the locked rules", () => {
   // A selection carrying I-765 but not I-131 is a 6-form subset
-  // (locked single price $350 at Premium); the primary 5 alone
-  // are $2,500. Either way the subset is form-by-form — the
-  // locked bundle price ($2,799) applies only when all 7 are
-  // selected. (Dec 10, 2026: on the buy page the question now
-  // keeps I-765 in on Yes and takes it out on No — the complete
+  // (flat $250 for the I-765, a billable form); the primary 5 alone
+  // are $750 (3 billable forms). Either way the subset is
+  // form-by-form — the locked bundle price ($999) applies only when
+  // all 7 are selected. (Dec 10, 2026: on the buy page the question
+  // now keeps I-765 in on Yes and takes it out on No — the complete
   // bundle is the starting selection.)
   const withWorkPermit = [...FAMILY_BUNDLE_PRIMARY_FORMS, "I-765"];
-  const pricing = priceBundleSelection(withWorkPermit, "premium");
+  const pricing = priceBundleSelection(withWorkPermit);
   assert.equal(pricing.isFullBundle, false);
-  assert.equal(pricing.perForm.find((f) => f.code === "I-765")!.cents, 35000);
-  assert.equal(pricing.tierTotalCents, 285000);
-  assert.equal(pricing.tierTotalCents > 279900, true);
-  assert.equal(priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS, "premium").tierTotalCents, 250000);
-  assert.equal(priceBundleSelection(ALL_SEVEN, "premium").tierTotalCents, 279900);
+  assert.equal(pricing.perForm.find((f) => f.code === "I-765")!.cents, 25000);
+  assert.equal(pricing.totalCents, 100000);
+  assert.equal(pricing.totalCents > 99900, true);
+  assert.equal(priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS).totalCents, 75000);
+  assert.equal(priceBundleSelection(ALL_SEVEN).totalCents, 99900);
   // The buy form asks the question (same pattern as travel) and
   // I-765 has no checkbox — it appears only through the answer.
   assert.ok(buyFormSrc.includes("Do you want a work permit (I-765)?"), "buy form has no work-permit question");
@@ -929,26 +911,24 @@ check("Fix 3 refinement: I-765 is a question — it moves the selection in/out o
   assert.ok(!buyFormSrc.includes("The work permit (I-765) is ticked too"), "buy form still says I-765 is pre-ticked");
 });
 check("Fix 3 refinement: I-693 and I-130A are $0 — the medical exam is included, no extra fee, no extra question", () => {
-  const full = priceBundleSelection(ALL_SEVEN, "premium");
+  const full = priceBundleSelection(ALL_SEVEN);
   assert.equal(full.perForm.find((f) => f.code === "I-693")!.cents, 0);
   assert.equal(full.perForm.find((f) => f.code === "I-130A")!.cents, 0);
   const i693 = FAMILY_BUNDLE_PICKER_FORMS.find((f) => f.code === "I-693")!;
   assert.ok(i693.note.includes("no extra question"), "I-693 picker note does not say no extra question");
   assert.ok(i693.note.includes("no extra fee"), "I-693 picker note does not say no extra fee");
 });
-check("Fix 3: a subset resolves to one tier selection per form, and the order carries the subset", () => {
+check("Fix 3: a subset is carried on the order and priced form-by-form at $250", () => {
   const four = ["I-130", "I-485", "I-864", "I-765"];
-  const mapping = resolveBuyItemOrder({ form: "BUNDLE", tier: "premium", companionTier: null, bundleSelectedForms: four });
+  const mapping = resolveBuyItemOrder({ form: "BUNDLE", bundleSelectedForms: four });
   assert.equal(mapping.goal, "family");
-  assert.deepEqual(mapping.tierSelections.map((s) => s.key), ["I-130", "I-485", "I-864", "I-765"]);
-  assert.ok(mapping.tierSelections.every((s) => s.tier === "premium"));
+  assert.deepEqual(mapping.bundleSelectedForms, four);
   const validated = validateIntakeOrder({
     providerSlug: "",
     goal: mapping.goal,
     beneficiaryLocation: mapping.beneficiaryLocation,
     filingMethod: "paper",
     speed: "rush",
-    tierSelections: mapping.tierSelections,
     paymentPlan: "full_upfront",
     premiumProcessing: false,
     clientName: FAKE_NAME,
@@ -958,7 +938,7 @@ check("Fix 3: a subset resolves to one tier selection per form, and the order ca
   });
   assert.deepEqual(validated.determination.forms, ["I-130", "I-485", "I-864", "I-765"]);
   assert.ok(validated.determination.packageTitle.includes("4 of 7 forms"), `package title does not say 4 of 7: ${validated.determination.packageTitle}`);
-  assert.equal(validated.prep.prepFeeCents, 304900);
+  assert.equal(validated.prep.prepFeeCents, 119900);
 });
 check("Fix 3 refinement: Criminal Disposition fees are the locked add-on Prices — $199 / $599 / $1,050, nothing invented", () => {
   assert.deepEqual(CRIMINAL_DISPOSITION_PRICES.map((p) => p.cents), [19900, 59900, 105000]);
@@ -978,17 +958,18 @@ check("Fix 3: the buy form asks the work-permit + travel + criminal questions, a
   assert.ok(buyFormSrc.includes("CRIMINAL_DISPOSITION_PRICES"), "buy form does not show the locked disposition fees");
   assert.ok(buyFormSrc.includes("it is NOT included in the total above"), "buy form does not say the disposition fee is additional");
 });
-check("Paper tier meanings are the founder's exact words; the online Standard line is unchanged", () => {
-  assert.equal(PAPER_TIER_MEANING.basic, "Basic: You mail it yourself.");
-  assert.equal(PAPER_TIER_MEANING.standard, "Standard: We complete the form — you mail it with our instructions.");
-  assert.equal(PAPER_TIER_MEANING.premium, "Premium: We complete it and mail it for you.");
-  assert.equal(
-    TIER_PICKER_LINE.standard,
-    "We file the form for you online — but if USCIS sends an RFE or anything else after filing, we do NOT handle it. That is what Premium is for."
-  );
-  // The Buy flow shows the paper meanings when paper filing is
-  // picked (same shared words as the storefront paper box).
-  assert.ok(buyFormSrc.includes("PAPER_TIER_MEANING"), "buy form does not show the paper tier meanings");
+check("We File It meaning carries the founder's paper promise (flat model: the tiers are gone, the promise is not)", () => {
+  // The Dec 4 paper-tier meanings (Basic = client mails it, Standard =
+  // client mails with instructions, Premium = preparer mails it) were
+  // tier copy. In the flat model the top promise applies to EVERY
+  // We File It client: for a paper form the preparer gathers the
+  // whole package and mails it — asserted on the shared constant.
+  assert.ok(LEVEL_MEANING.we_file_it.includes("handles everything"), "We File It meaning lost the handles-everything promise");
+  assert.ok(LEVEL_MEANING.we_file_it.includes("we gather the whole package and send it to immigration for you at no extra cost"), "We File It meaning lost the paper-package promise");
+  assert.ok(LEVEL_SHORT.we_file_it.includes("We file it for you"), "We File It short line changed");
+  // The Buy flow shows the level meaning (same shared words as the
+  // storefront), and still branches on paper filing.
+  assert.ok(buyFormSrc.includes("LEVEL_MEANING"), "buy form does not show the service-level meanings");
   assert.ok(buyFormSrc.includes('filingMethod === "paper"'), "buy form has no paper-filing display");
 });
 check("Fix 3: the fee-calculator route accepts the subset + the chosen days and passes them into the order", () => {
@@ -1002,8 +983,8 @@ check("Fix 3: the bundle-selection email lists ONLY the forms actually bought", 
   const { text } = buildBundleSelectionEmail({
     clientFirstName: "Testy",
     bundle,
-    tierLabel: "Premium",
-    paidServiceFeeCents: 285000,
+    tierLabel: "We File It",
+    paidServiceFeeCents: 100000,
     paidUscisFeeCents: 0,
     caseId: "case-fake",
     language: "en",
@@ -1022,19 +1003,19 @@ check("Fix 3: the bundle-selection email lists ONLY the forms actually bought", 
   const scheduled = buildBundleSelectionEmail({
     clientFirstName: "Testy",
     bundle,
-    tierLabel: "Premium",
-    paidServiceFeeCents: 99934,
+    tierLabel: "We File It",
+    paidServiceFeeCents: 33334,
     paidUscisFeeCents: 0,
     caseId: "case-fake",
     language: "en",
     selectedForms: ALL_SEVEN,
     paymentSchedule: [
-      { installment: 2, amountCents: 99933, dueDate: "2027-01-15", collection: "auto" },
-      { installment: 3, amountCents: 99933, dueDate: "2027-02-14", collection: "link" },
+      { installment: 2, amountCents: 33333, dueDate: "2027-01-15", collection: "auto" },
+      { installment: 3, amountCents: 33333, dueDate: "2027-02-14", collection: "link" },
     ],
   });
   assert.ok(scheduled.text.includes("Your remaining payments"), "email has no payment schedule section");
-  assert.ok(scheduled.text.includes("Payment 2: $999.33 on 2027-01-15"), "email does not show instalment 2 with its day");
+  assert.ok(scheduled.text.includes("Payment 2: $333.33 on 2027-01-15"), "email does not show instalment 2 with its day");
   assert.ok(scheduled.text.includes("charged automatically"), "email does not say instalment 2 is charged automatically");
   assert.ok(scheduled.text.includes("pay with the link"), "email does not say instalment 3 is pay-by-link");
 });
@@ -1059,14 +1040,13 @@ check("Fix 2: a past date, a second date before the first, a date over a year ou
 check("Fix 2: the validated order carries the chosen days on instalments 2 and 3 (amounts unchanged)", () => {
   const d2 = isoPlus(30);
   const d3 = isoPlus(60);
-  const mapping = resolveBuyItemOrder({ form: "BUNDLE", tier: "premium", companionTier: null });
+  const mapping = resolveBuyItemOrder({ form: "N-400" });
   const validated = validateIntakeOrder({
     providerSlug: "",
     goal: mapping.goal,
     beneficiaryLocation: mapping.beneficiaryLocation,
     filingMethod: "paper",
     speed: "standard",
-    tierSelections: mapping.tierSelections,
     paymentPlan: "installments_3",
     premiumProcessing: false,
     clientName: FAKE_NAME,
@@ -1074,13 +1054,13 @@ check("Fix 2: the validated order carries the chosen days on instalments 2 and 3
     preferredLanguage: "en",
     installmentDueDates: [d2, d3],
   });
-  assert.equal(validated.prep.prepFeeCents, 279900);
-  assert.deepEqual(validated.installments.map((i) => i.amountCents), [93300, 93300, 93300]);
+  assert.equal(validated.prep.prepFeeCents, 25000);
+  assert.deepEqual(validated.installments.map((i) => i.amountCents), [8334, 8333, 8333]);
   assert.equal(validated.installments[1].dueDate, d2);
   assert.equal(validated.installments[2].dueDate, d3);
 });
 check("Fix 2: the validated order refuses bad chosen days before anything is created", () => {
-  const mapping = resolveBuyItemOrder({ form: "BUNDLE", tier: "premium", companionTier: null });
+  const mapping = resolveBuyItemOrder({ form: "N-400" });
   assert.throws(
     () =>
       validateIntakeOrder({
@@ -1089,7 +1069,6 @@ check("Fix 2: the validated order refuses bad chosen days before anything is cre
         beneficiaryLocation: mapping.beneficiaryLocation,
         filingMethod: "paper",
         speed: "standard",
-        tierSelections: mapping.tierSelections,
         paymentPlan: "installments_3",
         premiumProcessing: false,
         clientName: FAKE_NAME,

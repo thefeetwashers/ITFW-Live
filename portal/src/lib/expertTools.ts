@@ -13,7 +13,7 @@
 //    legal advice (8 CFR 292.1). No AI decides relief / eligibility /
 //    evidence strength / safe-to-leave. Never promise or imply approval.
 //  * Locked prices in src/lib/stripePrices.ts are never changed here.
-//    Translation is $45/page (addon_translation_page, 4500 cents).
+//    Translation is $60/page (addon_translation_page, 6000 cents).
 //  * DOB, A-Number, SSN, passport numbers: masked in UI, never logged,
 //    never in email subjects — and never in any export built here.
 //  * Email is AWS SES via src/lib/email.ts; unconfigured => 501, never
@@ -359,7 +359,7 @@ export function ocrStatusForDocument(doc: OcrDocumentInput): {
 
 // ===========================================================================
 // 4. TRANSLATION ORDERING — certified translation at the LOCKED $45/page.
-//    Price: addon_translation_page, 4500 cents, from stripePrices.ts —
+//    Price: addon_translation_page, 6000 cents, from stripePrices.ts —
 //    never re-typed here (TRANSLATION_PRICE_PER_PAGE_CENTS is read from
 //    the locked map and throws if the key is missing). Page counts come
 //    ONLY from document_translations rows (migration 0030) via

@@ -1,7 +1,7 @@
 // Professional pricing editor API (Dec 4, 2026).
 //
 // GET — the caller's own storefront pricing: their profile, every
-// form-fee row (own price + offered flag + the locked tier prices
+// form-fee row (own price + offered flag + the locked flat price
 // for comparison), and every add-on (locked + own). Professional
 // roles only (preparer / attorney / nonprofit); a client, a law
 // student, or an admin has no storefront of their own and gets an
@@ -40,10 +40,9 @@
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { resolveDiyCaller } from "@/lib/diy";
-import {
-  formTierPriceKey,
-  getLockedPriceByKey,
-} from "@/lib/stripePrices";
+import { flatPriceCentsForForm } from "@/lib/bundleSelector";
+import { CATALOG_FORM_CODES } from "@/lib/catalogAudit";
+import { WE_FILE_IT_FEE_CENTS } from "@/lib/stripePrices";
 import { LOCKED_ADDONS } from "@/lib/storefront";
 import {
   OWN_PRICE_MAX_CENTS,
@@ -92,28 +91,53 @@ function str(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
-/** True when the form has a locked prep price (any tier or flat). */
-function hasLockedPrice(formCode: string): boolean {
-  if (getLockedPriceByKey(formTierPriceKey(formCode, "basic"))) return true;
-  if (getLockedPriceByKey(formTierPriceKey(formCode, "standard"))) return true;
-  if (getLockedPriceByKey(formTierPriceKey(formCode, "premium"))) return true;
-  if (getLockedPriceByKey(`${formCode.toLowerCase()}_flat`)) return true;
-  return false;
+/** The locked flat prep price (cents) for a form, or null when
+ *  the form carries no locked price in the FLAT MODEL (Dec 10,
+ *  2026). The priced universe is the platform's own form catalogue
+ *  (lib/catalogAudit CATALOG_FORM_CODES) minus the forms that are
+ *  never sold at a set price: the quoted forms below, the unpriced
+ *  forms (lib/quotedForms — I-526 / I-526E / I-829 / I-693 /
+ *  I-907), payment forms (G-1450 / G-1650), and representation
+ *  forms (G-28 / G-28I — attorney / DOJ only). The price itself is
+ *  the standalone catalogue price where one exists (AR-11 $19.70,
+ *  I-140G $1,499, every standalone form $250); a catalogue form
+ *  that only rides inside a bundle files at the same shared
+ *  We File It $250 — one price per form, no exceptions invented. */
+function lockedFlatCents(formCode: string): number | null {
+  if (!CATALOG_FORM_CODES.includes(formCode)) return null;
+  if (QUOTED_FORM_CODES.includes(formCode)) return null;
+  if (
+    formCode === "G-1450" ||
+    formCode === "G-1650" ||
+    formCode === "G-28" ||
+    formCode === "G-28I"
+  ) {
+    return null;
+  }
+  return flatPriceCentsForForm(formCode) ?? WE_FILE_IT_FEE_CENTS;
 }
 
+/** True when the form has a locked prep price in the flat model. */
+function hasLockedPrice(formCode: string): boolean {
+  return lockedFlatCents(formCode) !== null;
+}
+
+/** The form's locked prices for the editor. Flat model: there are
+ *  no tiers, so basic / standard / premium are always null and
+ *  `flat` carries the one locked price (or null for a quoted
+ *  form). The response shape is unchanged — the pricing page
+ *  renders `flat` first when it is present. */
 function lockedTierCents(formCode: string): {
   basic: number | null;
   standard: number | null;
   premium: number | null;
   flat: number | null;
 } {
-  const at = (tier: "basic" | "standard" | "premium") =>
-    getLockedPriceByKey(formTierPriceKey(formCode, tier))?.amountCents ?? null;
   return {
-    basic: at("basic"),
-    standard: at("standard"),
-    premium: at("premium"),
-    flat: getLockedPriceByKey(`${formCode.toLowerCase()}_flat`)?.amountCents ?? null,
+    basic: null,
+    standard: null,
+    premium: null,
+    flat: lockedFlatCents(formCode),
   };
 }
 

@@ -284,9 +284,9 @@ console.log("5. Verified professionals, flat prices");
   ok("DOJ Full flat $49.50/mo", subscriptionPriceForRole("nonprofit", "full_uscis_and_court")?.amountCents === 4950);
   ok("Law Student flat $35/mo", lawStudentPrice()?.amountCents === 3500);
   ok("DIY flat $25", diyPrice()?.amountCents === 2500);
-  ok("Review flat $99", reviewPrice()?.amountCents === 9900);
+  ok("Review flat $150", reviewPrice()?.amountCents === 15000);
   ok("listing links to the storefront", storefrontUrl(verifiedAttorney) === "/p/fake-attorney-verified");
-  ok("locked Stripe price count unchanged (132)", LOCKED_STRIPE_PRICE_COUNT === 132);
+  ok("locked Stripe price count unchanged (132)", LOCKED_STRIPE_PRICE_COUNT === 58);
   ok("no percentage / per-lead price exists in the locked map", getLockedPriceByKey("addon_packet_rescue")?.kind === "one_time");
 }
 

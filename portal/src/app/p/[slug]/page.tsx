@@ -8,27 +8,23 @@ import EoirRosterLinks from "@/components/EoirRosterLinks";
 import { NO_REVIEWS_YET, visibleReviews, type ReviewRow } from "@/lib/reviews";
 import AskNipteiChat from "@/components/copilot/AskNipteiChat";
 import { LANGUAGES, type LanguageCode } from "@/lib/i18n";
-import { BUNDLE_TEMPLATES } from "@/lib/bundles";
+import { BUNDLE_TEMPLATES, FAMILY_ADJUSTMENT_BUNDLE } from "@/lib/bundles";
 import {
-  TIER_MEANING,
-  TIER_SHORT,
-  TIER_BADGE,
-  PAPER_TIER_MEANING,
+  LEVEL_MEANING,
+  LEVEL_SHORT,
   COMPLETENESS_PROMISE,
-  type TierKey,
 } from "@/lib/tierDescriptions";
 import { splitInvoices } from "@/lib/stripe";
-import { formTierPriceKey, getLockedPriceByKey, LOCKED_STRIPE_PRICES } from "@/lib/stripePrices";
+import { getLockedPriceByKey, weFileItPriceKey } from "@/lib/stripePrices";
+import { isUnpricedForm } from "@/lib/quotedForms";
 import { isFounderAccountId } from "@/lib/founder";
 import { FREE_LISTING_NOTICE } from "@/lib/trial";
 import type { PaymentPlanType } from "@/lib/order";
 import type { SpeedId } from "@/lib/intakeCalculator";
 import { apiUrl, appPath } from "@/lib/apiPath";
 import {
-  BUNDLE_TIER_CENTS,
   DIY_PER_FORM_CENTS,
   REVIEW_PER_FORM_CENTS,
-  HUMAN_REVIEW_CENTS,
   CONSULTATION_30MIN_CENTS,
   LOCKED_ADDONS,
   SECTION_TYPE_LABEL,
@@ -39,7 +35,6 @@ import {
   govFeeNoteFor,
   t,
   type SectionType,
-  type ServiceLevel,
 } from "@/lib/storefront";
 
 // ---------------------------------------------------------------------------
@@ -203,16 +198,21 @@ const PLAN_LABEL: Record<"full_upfront" | "installments_3", string> = {
   installments_3: "Pay in 3",
 };
 
+/** Service levels in the FLAT MODEL (Dec 10, 2026): DIY and
+ *  Review are lead-only here; "we_file_it" is the one payable
+ *  level ($250 flat per form). "human_review" is retired (folded
+ *  into Review) and stays only so a saved cart naming it renders. */
+type CartLevel = "diy" | "review" | "we_file_it" | "human_review";
+
 /** One entry in the storefront cart (checkout v2). A bundle entry
  *  is kind "bundle" with form "BUNDLE"; a single service is kind
- *  "form". Each entry carries its own tier — nothing is ever
- *  pre-selected. companionTier is the TPS (I-821) companion I-765
- *  tier, required when a payable I-821 is in the cart. */
+ *  "form". Each entry carries its own level — nothing is ever
+ *  pre-selected. The TPS (I-821) companion I-765 is priced at the
+ *  same flat $250 automatically — no companion pick exists. */
 interface CartItem {
   kind: "form" | "bundle";
   form: string;
-  tier: ServiceLevel | null;
-  companionTier: "basic" | "standard" | "premium" | null;
+  tier: CartLevel | null;
 }
 
 function languageLabel(code: string): string {
@@ -264,54 +264,49 @@ const AMENITY_OPTIONS = [
 ] as const;
 
 /** Price (cents) of a service level for a form, or null when not offered. */
-function levelPriceCents(formCode: string, level: ServiceLevel): number | null {
+function levelPriceCents(formCode: string, level: CartLevel): number | null {
   if (level === "diy") return DIY_PER_FORM_CENTS;
   if (level === "review") return REVIEW_PER_FORM_CENTS;
-  if (level === "human_review") return HUMAN_REVIEW_CENTS;
-  // Locked per-form price from Stripe — the same source the checkout
-  // charges from. Flat forms (I-140G, I-730) have one flat price for
-  // every tier. A form with no locked price returns null: never show
-  // a tier price for it, and never fall back to the family bundle
-  // prices ($999 / $1,799 / $2,799).
-  const tierPrice = getLockedPriceByKey(formTierPriceKey(formCode, level));
-  if (tierPrice) return tierPrice.amountCents;
+  if (level === "human_review") return null;
+  // We File It — FLAT MODEL: the ONE shared $250 Price for every
+  // form (weFileItPriceKey). AR-11 ($19.70) and the locked flat
+  // forms (I-140G, I-730) keep their own locked Prices. A form
+  // with no locked price returns null — never fall back to a
+  // bundle price.
+  if (formCode.toUpperCase() === "AR-11") {
+    return getLockedPriceByKey("ar11")?.amountCents ?? null;
+  }
   const flatPrice = getLockedPriceByKey(`${formCode.toLowerCase()}_flat`);
   if (flatPrice) return flatPrice.amountCents;
-  return null;
+  return getLockedPriceByKey(weFileItPriceKey(formCode))?.amountCents ?? null;
 }
 
-/** True when a form has NO locked prep price: no Basic/Standard/Premium
- *  Stripe price and no flat price. Such a form is sold as "Request a
- *  quote" — never with a zero fee and never through Stripe checkout.
- *  Quotability derives from the locked price table, NOT from the fee
- *  value (a quoted formFee row carries custom_fee_cents = 0 as a
- *  placeholder that must never be displayed). */
+/** True when a form has NO locked prep price — the quoted forms
+ *  (lib/quotedForms: I-526E / I-526 / I-829 / I-693 / I-907). Such
+ *  a form is sold as "Request a quote" — never with a zero fee
+ *  and never through Stripe checkout. Quotability derives from
+ *  the quoted-form list, NOT from the fee value (a quoted formFee
+ *  row carries custom_fee_cents = 0 as a placeholder that must
+ *  never be displayed). */
 function isQuotedForm(formCode: string): boolean {
-  if (getLockedPriceByKey(formTierPriceKey(formCode, "basic"))) return false;
-  if (getLockedPriceByKey(formTierPriceKey(formCode, "standard"))) return false;
-  if (getLockedPriceByKey(formTierPriceKey(formCode, "premium"))) return false;
-  if (getLockedPriceByKey(`${formCode.toLowerCase()}_flat`)) return false;
-  return true;
+  return isUnpricedForm(formCode.toUpperCase());
 }
 
-const LEVEL_LABEL: Record<ServiceLevel, string> = {
+const LEVEL_LABEL: Record<CartLevel, string> = {
   diy: "DIY — $25 per form",
   review: "Review — $150 per form",
   human_review: "Human Review — retired Dec 10, 2026 (included in Review)",
-  // Bare tier names on purpose: this checkout prices PER FORM (the
-  // form's own locked tier price, shown next to the label). The bundle
-  // prices ($999 / $1,799 / $2,799) do NOT apply here — printing them
-  // next to a $299 form price was wrong. Tier meanings come from
-  // tierDescriptions.ts and are shown under each option in Step 2.
-  basic: "Basic",
-  standard: "Standard",
-  premium: "Premium",
+  // This checkout prices PER FORM at the one flat We File It price
+  // (shown next to the label). The bundle price ($999) does NOT
+  // apply to a single form. Level meanings come from
+  // tierDescriptions.ts and are shown under the option in Step 1.
+  we_file_it: "We File It — $250 per form",
 };
 
 // Human Review was retired Dec 10, 2026 (folded into Review $150) —
 // it is NOT offered as a level here anymore. The "human_review"
 // branches below stay only so a saved cart naming it still renders.
-const LEVELS: ServiceLevel[] = ["diy", "review", "basic", "standard", "premium"];
+const LEVELS: CartLevel[] = ["diy", "review", "we_file_it"];
 
 const inputCls = "mt-1 w-full rounded border border-slate-300 px-2 py-1 text-sm";
 
@@ -440,7 +435,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   }, [referralCode]);
 
   // --- 6-step cart checkout (v2) ----------------------------------------
-  // Step 1 service (+ tier per cart item) · Step 2 plan (Pay in Full
+  // Step 1 service (+ level per cart item) · Step 2 plan (Pay in Full
   // or Pay in 3 only) + speed · Step 3 filing method (online/paper) ·
   // Step 4 details + mailing address + add-ons + User Direction ·
   // Step 5 account (create or sign in — BEFORE payment) · Step 6
@@ -717,8 +712,9 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             // Form-fee editor init: ALL of this profile's rows
             // (the public load above only fetched offered ones;
             // the owner's RLS policy lets them read every row),
-            // merged over the priced-form list from the locked
-            // Stripe price map, plus any existing row whose form
+            // merged over the priced-form list (the bundle
+            // templates — every form prices at the flat $250 in
+            // the flat model), plus any existing row whose form
             // is no longer in that list.
             try {
               const { data: allFees } = await supabase
@@ -729,9 +725,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
               const byCode = new Map(feeRows.map((f) => [f.form_code, f]));
               const codes = Array.from(
                 new Set([
-                  ...LOCKED_STRIPE_PRICES.map((p) => p.formCode).filter(
-                    (c): c is string => typeof c === "string" && c !== ""
-                  ),
+                  ...BUNDLE_TEMPLATES.map((b) => b.formCode),
                   ...feeRows.map((f) => f.form_code),
                 ])
               ).sort();
@@ -805,18 +799,16 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   const otherSections = visibleSections.filter((s) => s.section_type !== "reviews");
   const selectedAddons = addons.filter((a) => coAddonIds.includes(a.id));
   const coAddonsTotal = selectedAddons.reduce((s, a) => s + a.price_cents, 0);
-  // Price of one cart item's tier (locked). The bundle uses the
-  // locked bundle prices; a single form uses its locked tier price
-  // (flat forms one flat price). A quoted form has no price and
-  // never enters the cart.
+  // Price of one cart item's level (locked). The bundle uses the
+  // one locked bundle price ($999); a single form uses the flat
+  // $250 (or its own locked flat price). A quoted form has no
+  // price and never enters the cart.
   // Professional pricing (Dec 4, 2026): this professional's OWN
   // price for a form, in cents — their custom_fee_cents when it
-  // is set (> 0) on an offered, priced form. The founder's rows
-  // carry the locked Basic price and are NEVER read as an own
-  // price (her storefront always uses locked prices); a quoted
-  // form's 0 placeholder is never a price either. The tier still
-  // picks the SERVICE LEVEL; the own price is the AMOUNT charged
-  // at any tier.
+  // is set (> 0) on an offered, priced form. The founder NEVER has
+  // an own price (ownPriceCents returns null for her — her
+  // storefront always uses the locked prices); a quoted form's 0
+  // placeholder is never a price either.
   const ownPriceCents = (formCode: string): number | null => {
     if (!profile || isFounderAccountId(profile.account_id)) return null;
     if (isQuotedForm(formCode)) return null;
@@ -828,44 +820,35 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     if (!item.tier) return null;
     if (item.tier === "diy") return DIY_PER_FORM_CENTS;
     if (item.tier === "review") return REVIEW_PER_FORM_CENTS;
-    if (item.tier === "human_review") return HUMAN_REVIEW_CENTS;
-    if (item.kind === "bundle")
-      return BUNDLE_TIER_CENTS[item.tier as "basic" | "standard" | "premium"];
+    if (item.tier === "human_review") return null;
+    if (item.kind === "bundle") return FAMILY_ADJUSTMENT_BUNDLE.priceCents;
     const own = ownPriceCents(item.form);
     if (own !== null) return own;
     return levelPriceCents(item.form, item.tier);
   };
   // One speed for the whole cart (chosen in step 2); the speed fee
   // is charged once per case (each cart item is its own case).
-  const coSpeedFeeCents = coSpeed === "rush" ? 19900 : coSpeed === "express" ? 39900 : 0;
-  // Payable cart items (basic/standard/premium with a locked price);
+  const coSpeedFeeCents = coSpeed === "rush" ? 19900 : coSpeed === "express" ? 49900 : 0;
+  // Payable cart items (We File It with a locked price);
   // DIY / Review / Human Review are lead-only — never charged here,
   // never a case (they are paid from the case page after a case
   // exists).
   const cartPayable = cart.filter(
-    (it) =>
-      it.tier &&
-      (it.tier === "basic" || it.tier === "standard" || it.tier === "premium") &&
-      cartItemTierCents(it) != null
+    (it) => it.tier && it.tier === "we_file_it" && cartItemTierCents(it) != null
   );
   const cartLeadOnly = cart.filter(
     (it) => it.tier === "diy" || it.tier === "review" || it.tier === "human_review"
   );
-  // Full prep total for one cart item (tier + speed, once per case).
-  // TPS (I-821) carries a companion I-765 whose tier price joins
-  // the same case; its speed fee is charged once for the case.
+  // Full prep total for one cart item (level + speed, once per
+  // case). TPS (I-821) carries a companion I-765 at the same flat
+  // $250, joining the same case automatically; its speed fee is
+  // charged once for the case.
   const cartItemPrepCents = (item: CartItem): number | null => {
     const tier = cartItemTierCents(item);
     if (tier == null) return null;
     let total = tier + coSpeedFeeCents;
-    if (
-      item.form === "I-821" &&
-      item.tier !== "diy" &&
-      item.tier !== "review" &&
-      item.tier !== "human_review"
-    ) {
-      if (!item.companionTier) return null;
-      const comp = ownPriceCents("I-765") ?? levelPriceCents("I-765", item.companionTier);
+    if (item.form === "I-821" && item.tier === "we_file_it") {
+      const comp = ownPriceCents("I-765") ?? levelPriceCents("I-765", "we_file_it");
       if (comp == null) return null;
       total += comp;
     }
@@ -889,7 +872,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   const cartHasOwnPrice = cart.some(
     (it) => it.kind === "form" && ownPriceCents(it.form) !== null
   );
-  const cartNeedsCompanion = cartPayable.some((it) => it.form === "I-821" && !it.companionTier);
+  const cartHasBundle = cartPayable.some((it) => it.kind === "bundle");
   const cartAllTiersPicked = cart.length > 0 && cart.every((it) => it.tier !== null);
 
   /** Insert one row into this professional's Lead Sheet (preparer_leads).
@@ -1065,19 +1048,15 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
       requestQuoteFor(formCode);
       return;
     }
-    addToCart({ kind: "form", form: formCode, tier: null, companionTier: null });
+    addToCart({ kind: "form", form: formCode, tier: null });
   };
 
-  const addBundleToCart = (tier: "basic" | "standard" | "premium") => {
-    addToCart({ kind: "bundle", form: "BUNDLE", tier, companionTier: null });
+  const addBundleToCart = () => {
+    addToCart({ kind: "bundle", form: "BUNDLE", tier: "we_file_it" });
   };
 
-  const setCartItemTier = (index: number, tier: ServiceLevel | null) => {
+  const setCartItemTier = (index: number, tier: CartLevel | null) => {
     setCart((prev) => prev.map((it, i) => (i === index ? { ...it, tier } : it)));
-  };
-
-  const setCartItemCompanion = (index: number, tier: "basic" | "standard" | "premium" | null) => {
-    setCart((prev) => prev.map((it, i) => (i === index ? { ...it, companionTier: tier } : it)));
   };
 
   const removeCartItem = (index: number) => {
@@ -1098,8 +1077,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     cart
       .map((it) => {
         const name = it.kind === "bundle" ? "Family Adjustment Bundle" : it.form;
-        const tier = it.tier ? LEVEL_LABEL[it.tier] : "tier not picked";
-        const comp = it.form === "I-821" && it.companionTier ? ` + I-765 (${it.companionTier})` : "";
+        const tier = it.tier ? LEVEL_LABEL[it.tier] : "level not picked";
+        const comp = it.form === "I-821" && it.tier === "we_file_it" ? " + I-765 (included, flat $250)" : "";
         return `${name} — ${tier}${comp}`;
       })
       .join("; ");
@@ -1227,7 +1206,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   const submitBuyNow = async () => {
     setCoPayError(null);
     if (cart.length === 0 || !coPlan || !coSpeed || !coMethod || !coName.trim() || !coEmail.trim() || !profile) return;
-    if (!cartAllTiersPicked || cartNeedsCompanion) return;
+    if (!cartAllTiersPicked) return;
     if (!coAccountEmail && !coAccountUserId) {
       setCoPayError("Create an account or sign in first (step 5) — the account must exist before payment so the payment is tied to it.");
       return;
@@ -1254,7 +1233,6 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             kind: it.kind,
             form: it.form,
             tier: it.tier,
-            companionTier: it.companionTier,
           })),
           addons: selectedAddons.map((a) => ({ id: a.id, name: a.name, priceCents: a.price_cents })),
           speed: coSpeed,
@@ -1622,7 +1600,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             </p>
             <p className="mt-2 text-sm">Languages: English, Se habla español (example).</p>
             <p className="mt-1 text-sm">Services / forms: I-130, I-485 (example).</p>
-            <p className="mt-1 text-sm">Prep fees: DIY $25/form · Review $150/form · Basic $999 · Standard $1,799 · Premium $2,799 (locked).</p>
+            <p className="mt-1 text-sm">Prep fees: DIY $25/form · Review $150/form · We File It $250/form · Family Adjustment Bundle $999 (locked).</p>
             <p className="mt-2 text-sm text-slate-600">
               USCIS / NVC government fees are always on a SEPARATE line, never combined with the
               prep fee (I-485 $1,440 locked; I-130 $675 TO BE CONFIRMED; $120 AOS + $325 IV; $235
@@ -2283,9 +2261,9 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                 it is NOT included in self-service.
               </li>
               <li>
-                <strong>Basic</strong> — we give you the document list; you gather and mail it.{" "}
-                <strong>Standard</strong> — we complete the form for you. <strong>Premium</strong>{" "}
-                — we handle everything, including an RFE.
+                <strong>We File It — $250 per form.</strong> Your preparer handles everything:
+                we give you the complete document list, complete the forms from your answers,
+                and file for you — online, or gathered and mailed for a paper form.
               </li>
               <li>
                 <strong>Review — $150 per form · Review Bundle $499</strong>{" "}
@@ -2319,54 +2297,43 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
               Know the service you want? Order below — no call needed. Not sure yet?{" "}
               <a href="#free-call" className="underline">Book a free 15-minute call</a> below.
             </p>
-            {/* Family bundle offer — the ONLY bundle with a locked
-                combined price (Basic $999 / Standard $1,799 /
-                Premium $2,799). Other bundles have no locked combined
-                price — they are ordered form by form below, and the
-                combined bundle price is not set (needs founder
-                decision). */}
+            {/* Family bundle offer — the ONLY bundle with a live
+                combined Stripe Price ($999, Pay in Full only).
+                Other bundles have no live combined Price yet —
+                they are ordered form by form below at the flat
+                $250 per form. */}
             <div className="mt-3 rounded border border-niptei-blue bg-blue-50 p-3">
               <p className="font-bold text-niptei-navy">
                 Family Adjustment Bundle — I-130, I-130A, I-485, I-864, I-765, I-131, I-693
               </p>
               <p className="mt-1 text-sm text-slate-700">
-                One bundle, one price, one case. Basic $999 (you save $528) · Standard $1,799
-                (you save $649) · Premium $2,799 (you save $451) — versus $1,527 / $2,448 /
-                $3,250 form by form.
+                One bundle, one price, one case: $999 — you save $251 versus $1,250 form by
+                form (5 billable forms x $250). Pay in Full only — bundles never take Pay in 3.
               </p>
               <p className="mt-1 text-sm text-slate-700">
-                {TIER_SHORT.basic} — {TIER_MEANING.basic}{" "}
-                {TIER_SHORT.standard} — {TIER_MEANING.standard}{" "}
-                {TIER_SHORT.premium} — {TIER_MEANING.premium}
+                {LEVEL_SHORT.we_file_it} — {LEVEL_MEANING.we_file_it}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {(["basic", "standard", "premium"] as const).map((tier) => (
-                  <button
-                    key={tier}
-                    type="button"
-                    onClick={() => addBundleToCart(tier)}
-                    className="rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white"
-                  >
-                    Add {tier === "basic" ? "Basic" : tier === "standard" ? "Standard" : "Premium"} — {formatCents(BUNDLE_TIER_CENTS[tier])} to cart
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => addBundleToCart()}
+                  className="rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white"
+                >
+                  Add the Family Adjustment Bundle — {formatCents(FAMILY_ADJUSTMENT_BUNDLE.priceCents)} to cart
+                </button>
               </div>
               <p className="mt-2 text-xs text-slate-500">
-                Other bundles (consular, K-1, TPS, humanitarian, and the rest) have no locked
-                combined price yet — order their forms one by one below. Combined bundle price
-                not set — needs founder decision.
+                Other bundles (consular, K-1, TPS, humanitarian, and the rest) have no live
+                combined Stripe Price yet — order their forms one by one below at the flat
+                $250 per form.
               </p>
             </div>
             <div className="mt-3 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
               <p className="font-semibold">
-                If your form must be mailed (paper filing), here&apos;s what each tier means:
+                If your form must be mailed (paper filing), here&apos;s what We File It means:
               </p>
               <p className="mt-1">You sign the form online once your preparer completes it.</p>
-              <ul className="mt-1 list-disc space-y-1 pl-5">
-                <li>{PAPER_TIER_MEANING.basic}</li>
-                <li>{PAPER_TIER_MEANING.standard}</li>
-                <li>{PAPER_TIER_MEANING.premium}</li>
-              </ul>
+              <p className="mt-1">{LEVEL_MEANING.we_file_it}</p>
             </div>
             {formFees.length === 0 && (
               <p className="mt-2 text-sm text-slate-500">
@@ -2399,38 +2366,27 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     {quoted ? null : (() => {
                       // Professional pricing (Dec 4, 2026): when
                       // this professional set their own price for
-                      // the form, the card shows THEIR price as
-                      // the charge — the same amount at every tier
-                      // (the tier chooses the service level, not
-                      // the price) — and never the locked tier
-                      // prices as the charge. Otherwise the locked
-                      // tier prices stand, as before.
+                      // the form, the card shows THEIR price as the
+                      // charge for We File It. Otherwise the locked
+                      // flat price stands: $250 per form (AR-11 and
+                      // the locked flat forms keep their own locked
+                      // prices). The founder never has an own price
+                      // (ownPriceCents returns null for her), so her
+                      // storefront always shows the locked prices.
                       const own = ownPriceCents(f.form_code);
                       const diyLine = `DIY ${formatCents(DIY_PER_FORM_CENTS)}/form · Review ${formatCents(REVIEW_PER_FORM_CENTS)}/form`;
                       if (own !== null) {
                         return (
                           <p className="mt-1 text-sm">
-                            Tiers: {diyLine} · This professional&apos;s price {formatCents(own)} at any tier — the tier chooses the service level, not the price.
+                            Levels: {diyLine} · We File It — this professional&apos;s price {formatCents(own)}.
                           </p>
                         );
                       }
-                      const basic = levelPriceCents(f.form_code, "basic");
-                      const standard = levelPriceCents(f.form_code, "standard");
-                      const premium = levelPriceCents(f.form_code, "premium");
-                      if (basic == null && standard == null && premium == null) return null;
-                      if (basic != null && basic === standard && basic === premium) {
-                        return (
-                          <p className="mt-1 text-sm">
-                            Tiers (locked): {diyLine} · Flat {formatCents(basic)}.
-                          </p>
-                        );
-                      }
+                      const flat = levelPriceCents(f.form_code, "we_file_it");
+                      if (flat == null) return null;
                       return (
                         <p className="mt-1 text-sm">
-                          Tiers (locked): {diyLine}
-                          {basic != null ? ` · Basic ${formatCents(basic)}` : ""}
-                          {standard != null ? ` · Standard ${formatCents(standard)}` : ""}
-                          {premium != null ? ` · Premium ${formatCents(premium)}` : ""}.
+                          Levels (locked): {diyLine} · We File It {formatCents(flat)} flat.
                         </p>
                       );
                     })()}
@@ -2470,7 +2426,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                 {t("checkout", lang)} — Step {coStep} of 6
               </h2>
               <p className="mt-1 text-sm text-slate-600">
-                {coStep === 1 && "Choose the services — add as many as you need, then pick a tier for each. Nothing is pre-selected."}
+                {coStep === 1 && "Choose the services — add as many as you need, then pick a level for each. Nothing is pre-selected."}
                 {coStep === 2 && "Choose how to pay — Pay in Full or Pay in 3 — and how fast you need the packet prepared. Nothing is pre-selected."}
                 {coStep === 3 && "Choose how you want to file — online or on paper."}
                 {coStep === 4 && "Your details, mailing address, and any add-ons — plus your direction to prepare the forms."}
@@ -2491,7 +2447,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                         const v = e.target.value;
                         if (!v) return;
                         if (v === "BUNDLE") {
-                          addToCart({ kind: "bundle", form: "BUNDLE", tier: null, companionTier: null });
+                          addToCart({ kind: "bundle", form: "BUNDLE", tier: null });
                         } else {
                           startOrder(v);
                         }
@@ -2499,7 +2455,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                       className={inputCls}
                     >
                       <option value="">Choose a service…</option>
-                      <option value="BUNDLE">Family Adjustment Bundle — Basic $999 / Standard $1,799 / Premium $2,799</option>
+                      <option value="BUNDLE">Family Adjustment Bundle — $999 (Pay in Full only)</option>
                       {formFees
                         .filter((f) => !isQuotedForm(f.form_code))
                         .map((f) => (
@@ -2541,7 +2497,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                             const price = cartItemTierCents({ ...it, tier: lv });
                             const isOwn =
                               it.kind === "form" &&
-                              (lv === "basic" || lv === "standard" || lv === "premium") &&
+                              lv === "we_file_it" &&
                               ownPriceCents(it.form) !== null;
                             return (
                               <label key={lv} className="block rounded border border-slate-200 px-2 py-1 text-sm">
@@ -2559,40 +2515,21 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                                     {isOwn ? " (this professional's price)" : ""}
                                   </span>
                                 )}
-                                {(lv === "basic" || lv === "standard" || lv === "premium") && (
+                                {lv === "we_file_it" && (
                                   <span className="mt-0.5 block text-xs text-slate-600">
-                                    {TIER_SHORT[lv as TierKey]} — {TIER_MEANING[lv as TierKey]}
+                                    {LEVEL_SHORT.we_file_it} — {LEVEL_MEANING.we_file_it}
                                   </span>
                                 )}
                               </label>
                             );
                           })}
                         </div>
-                        {it.form === "I-821" && it.tier && it.tier !== "diy" && it.tier !== "review" && it.tier !== "human_review" && (
-                          <div className="mt-2">
-                            <p className="text-sm font-medium">
-                              TPS also includes a work permit (Form I-765) — choose its tier too:
-                            </p>
-                            <div className="mt-1 flex flex-wrap gap-2">
-                              {(["basic", "standard", "premium"] as const).map((ct) => (
-                                <button
-                                  key={ct}
-                                  type="button"
-                                  onClick={() => setCartItemCompanion(index, ct)}
-                                  className={`rounded border px-3 py-1 text-sm font-semibold ${
-                                    it.companionTier === ct
-                                      ? "border-slate-900 bg-slate-900 text-white"
-                                      : "border-slate-300 bg-white text-slate-800"
-                                  }`}
-                                >
-                                  {ct === "basic" ? "Basic" : ct === "standard" ? "Standard" : "Premium"}
-                                  {" — "}
-                                  {formatCents(ownPriceCents("I-765") ?? levelPriceCents("I-765", ct) ?? 0)}
-                                  {ownPriceCents("I-765") !== null ? " (this professional's price)" : ""}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
+                        {it.form === "I-821" && it.tier === "we_file_it" && (
+                          <p className="mt-2 text-sm text-slate-600">
+                            TPS also includes a work permit (Form I-765) at the same flat
+                            $250 — already counted in this case&apos;s total. No separate
+                            pick is needed.
+                          </p>
                         )}
                       </div>
                     );
@@ -2600,11 +2537,11 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   <p className="text-xs text-slate-500">
                     DIY $25/form and Review $150/form are paid from your case
                     page after a case exists — they are recorded here as a request, never charged
-                    at checkout. Basic / Standard / Premium use{" "}
+                    at checkout. We File It uses{" "}
                     {cartHasOwnPrice
-                      ? "this professional's price where they set one, otherwise the locked tier price."
-                      : "the locked tier price."}{" "}
-                    Premium is our best option — your preparer handles everything, including submitting the
+                      ? "this professional's price where they set one, otherwise the locked flat $250 per form."
+                      : "the locked flat $250 per form."}{" "}
+                    Your preparer handles everything, including submitting the
                     application for you.
                   </p>
                   <p className="text-xs text-slate-500">{COMPLETENESS_PROMISE}</p>
@@ -2625,7 +2562,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   ]).map((o) => {
                     const pay3BlockedByCount = o.id === "installments_3" && cartPayable.length > 1;
                     const pay3BlockedByTps = o.id === "installments_3" && cartHasTps;
-                    const disabled = pay3BlockedByCount || pay3BlockedByTps;
+                    const pay3BlockedByBundle = o.id === "installments_3" && cartHasBundle;
+                    const disabled = pay3BlockedByCount || pay3BlockedByTps || pay3BlockedByBundle;
                     const split = coPayableTotal > 0 ? splitInvoices(coPayableTotal, o.id === "installments_3" ? "installments_3" : "full_upfront") : [];
                     return (
                       <label
@@ -2655,6 +2593,9 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                         {pay3BlockedByTps && (
                           <span className="block text-xs"> (Pay in 3 is not available when TPS (I-821) is in the cart — the work permit is a second service in the same case. Choose Pay in Full.)</span>
                         )}
+                        {pay3BlockedByBundle && (
+                          <span className="block text-xs"> (Bundles are Pay in Full only — no Pay in 3 on a bundle.)</span>
+                        )}
                       </label>
                     );
                   })}
@@ -2671,7 +2612,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   {([
                     { id: "standard" as SpeedId, label: "Standard — 15 to 30 days", note: "$0 extra, included." },
                     { id: "rush" as SpeedId, label: "Rush — 7 days", note: "+$199 per case." },
-                    { id: "express" as SpeedId, label: "24-Hour Express — 24 hours", note: "+$399 per case." },
+                    { id: "express" as SpeedId, label: "24-Hour Express — 24 hours", note: "+$499 per case." },
                   ]).map((o) => (
                     <label key={o.id} className="block rounded border border-slate-300 px-3 py-2 text-sm">
                       <input
@@ -2692,7 +2633,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   <p className="text-sm font-medium">How do you want to file?</p>
                   {([
                     { id: "online" as const, label: "Online", note: "Filed on USCIS online, where the form allows it." },
-                    { id: "paper" as const, label: "Paper", note: "Mailed to USCIS — the preparer handles the mailing as part of the service (see the tier meanings below)." },
+                    { id: "paper" as const, label: "Paper", note: "Mailed to USCIS — the preparer handles the mailing as part of the service (see what We File It means below)." },
                   ]).map((o) => (
                     <label key={o.id} className="block rounded border border-slate-300 px-3 py-2 text-sm">
                       <input
@@ -2708,16 +2649,12 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   {coMethod === "paper" && (
                     <div className="rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
                       <p className="font-semibold">
-                        If your form must be mailed (paper filing), here&apos;s what each tier means:
+                        If your form must be mailed (paper filing), here&apos;s what We File It means:
                       </p>
                       <p className="mt-1">
                         You sign the form online once your preparer completes it.
                       </p>
-                      <ul className="mt-1 list-disc space-y-1 pl-5">
-                        <li>{PAPER_TIER_MEANING.basic}</li>
-                        <li>{PAPER_TIER_MEANING.standard}</li>
-                        <li>{PAPER_TIER_MEANING.premium}</li>
-                      </ul>
+                      <p className="mt-1">{LEVEL_MEANING.we_file_it}</p>
                     </div>
                   )}
                 </div>
@@ -2911,11 +2848,11 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     {cart.map((it, index) => {
                       const name = it.kind === "bundle" ? "Family Adjustment Bundle" : it.form;
                       const prep = cartItemPrepCents(it);
-                      const tierLabel = it.tier ? LEVEL_LABEL[it.tier] : "tier not picked";
+                      const tierLabel = it.tier ? LEVEL_LABEL[it.tier] : "level not picked";
                       return (
                         <li key={index}>
                           {name} — {tierLabel}
-                          {it.form === "I-821" && it.companionTier ? ` + I-765 (${it.companionTier})` : ""}
+                          {it.form === "I-821" && it.tier === "we_file_it" ? " + I-765 (included, flat $250)" : ""}
                           {prep != null ? ` — ${formatCents(prep)}` : " — price to be confirmed"}
                           <span className="block text-xs text-slate-500">{govFeeNoteFor(it.form === "BUNDLE" ? "I-485" : it.form)}</span>
                         </li>
@@ -2930,7 +2867,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     </p>
                   )}
                   <p><strong>Payment plan:</strong> {coPlan ? PLAN_LABEL[coPlan] : "—"}</p>
-                  <p><strong>Speed:</strong> {coSpeed === "standard" ? "Standard — 15 to 30 days ($0)" : coSpeed === "rush" ? "Rush — 7 days (+$199 per case)" : coSpeed === "express" ? "24-Hour Express — 24 hours (+$399 per case)" : "—"}</p>
+                  <p><strong>Speed:</strong> {coSpeed === "standard" ? "Standard — 15 to 30 days ($0)" : coSpeed === "rush" ? "Rush — 7 days (+$199 per case)" : coSpeed === "express" ? "24-Hour Express — 24 hours (+$499 per case)" : "—"}</p>
                   <p><strong>Filing method:</strong> {coMethod === "online" ? "Online" : coMethod === "paper" ? "Paper" : "—"}</p>
                   <p><strong>Service fee total:</strong> {formatCents(coPayableTotal)}</p>
                   <p><strong>Add-ons (billed separately by the professional):</strong> {selectedAddons.length > 0 ? selectedAddons.map((a) => `${a.name} (${formatCents(a.price_cents)})`).join(", ") : "None"}</p>
@@ -2951,10 +2888,10 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   </p>
                   {coMethod === "paper" && coPlan && (
                     <p className="rounded border border-slate-300 bg-slate-50 px-3 py-2">
-                      <strong>Paper filing — what your tier means:</strong>{" "}
-                      {cartPayable.length > 0 && cartPayable[0].tier && (cartPayable[0].tier === "basic" || cartPayable[0].tier === "standard" || cartPayable[0].tier === "premium")
-                        ? PAPER_TIER_MEANING[cartPayable[0].tier as TierKey]
-                        : "Pick a tier in step 1 to see what it means for paper filing."}
+                      <strong>Paper filing — what We File It means:</strong>{" "}
+                      {cartPayable.length > 0 && cartPayable[0].tier === "we_file_it"
+                        ? LEVEL_MEANING.we_file_it
+                        : "Pick We File It in step 1 to see what it means for paper filing."}
                     </p>
                   )}
                   {cartHasAsylum && (
@@ -2999,8 +2936,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   <button
                     type="button"
                     disabled={
-                      (coStep === 1 && (!cartAllTiersPicked || cartNeedsCompanion)) ||
-                      (coStep === 2 && (!coPlan || !coSpeed || (coPlan === "installments_3" && (cartPayable.length > 1 || cartHasTps)))) ||
+                      (coStep === 1 && !cartAllTiersPicked) ||
+                      (coStep === 2 && (!coPlan || !coSpeed || (coPlan === "installments_3" && (cartPayable.length > 1 || cartHasTps || cartHasBundle)))) ||
                       (coStep === 3 && !coMethod) ||
                       (coStep === 4 && (!coName.trim() || !coEmail.trim() || !coUserDirection)) ||
                       (coStep === 5 && !coAccountEmail)
@@ -3070,10 +3007,10 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                       if (e.target.checked && !checkoutOpen && formFees.length > 0) {
                         // Open checkout with the first PRICED form — a
                         // quoted form must never enter checkout. The
-                        // tier is picked in checkout step 1.
+                        // level is picked in checkout step 1.
                         const firstPriced = formFees.find((f) => !isQuotedForm(f.form_code));
                         if (!firstPriced) return;
-                        addToCart({ kind: "form", form: firstPriced.form_code, tier: null, companionTier: null });
+                        addToCart({ kind: "form", form: firstPriced.form_code, tier: null });
                       }
                     }}
                   />
@@ -3088,8 +3025,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
               ))}
             </div>
             <p className="mt-2 text-sm text-slate-600">
-              Locked add-on prices: translation $45/page, Packet Rescue $199, consultation $99/30
-              min, RFE $399/$799/$1,499, FBI prep $149, FOIA prep $149, mock interview $199.
+              Locked add-on prices: translation $60/page, Packet Rescue $199, consultation $99/30
+              min, RFE $50/$150/$250, FBI prep $149, FOIA prep $149, mock interview $199.
             </p>
           </div>
 

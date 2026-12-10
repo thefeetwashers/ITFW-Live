@@ -45,7 +45,7 @@
 //
 // THE MONEY RULE (founder, locked): the platform NEVER holds client
 // money and NEVER takes a cut of professional fees. It earns only its
-// own service fees (bundles $999/$1,799/$2,799, single forms, DIY
+// own service fees (Family Bundle $999, single forms $250, DIY
 // $25, memberships) and flat professional subscriptions (Preparer
 // $49/mo, Attorney $99/mo, DOJ $24.50/$49.50/mo). A connected
 // professional's clients pay the professional directly, on the

@@ -1,96 +1,38 @@
-// Tier meanings — the founder's definitions (Dec 3, 2026).
+// Service-level meanings — FLAT MODEL (Dec 10, 2026).
 //
-// The SAME wording is used on the public site (static-site/index.html
-// TIER_DESC / PREMIUM_BOX / "Our Service Fee" card / storefront tier card)
-// and in the portal, so the two surfaces never disagree about what a tier
-// includes. Prices are NOT in this file — they live in stripePrices.ts
-// (locked Stripe prices) and bundles.ts (bundle prices). Do not invent
-// a tier promise here: a tier may only promise what the founder defined.
+// The Basic / Standard / Premium tiers are GONE. There is ONE
+// full-service level — We File It — and it carries what used to be
+// the top tier's promise, for every client, at one flat price:
+// the preparer handles everything (submits online on the client's
+// behalf; for a paper form, gathers and mails the whole package).
+// DIY and Review are the self-serve levels beside it. Guided DIY
+// ($75) is defined in lib/serviceTiers.ts but NOT offered at launch
+// (its teaching videos do not exist yet).
 //
-// Founder's definitions, in her words:
-//   Basic   = we provide the list of documents and the client gathers
-//             them themselves.
-//   Standard = we file the form and give the client verbal instructions.
-//   Premium = the preparer handles everything — we submit online on the
-//             client's behalf, and if the form is a paper/mailing
-//             application, we gather and send the entire package to
-//             immigration on the client's behalf.
-//
-// Badges (locked): Standard keeps the Gold "Most Popular" badge (most
-// chosen); Premium gets its own distinct "Best option" badge (full
-// service). The two badges mean different things and both stay visible.
+// The SAME wording is used on the public site and in the portal so
+// the two surfaces never disagree about what a level includes.
+// Prices are NOT in this file — they live in stripePrices.ts
+// (locked Stripe prices) and bundlePrices.ts (bundle prices).
 
-export type TierKey = "basic" | "standard" | "premium";
+export type ServiceLevelKey = "diy" | "review" | "we_file_it";
 
-export const TIER_MEANING: Record<TierKey, string> = {
-  basic:
-    "We give you the complete list of documents you need — you gather them yourself. We type the form from your exact answers, check the form edition and blank fields, and give you filing instructions.",
-  standard:
-    "Everything in Basic — plus we assemble the packet and file the form for you, and give you verbal instructions on what happens next.",
-  premium:
-    "Everything in Standard — plus Human Review and the Packet Health Check, priority handling, and follow-up help if USCIS sends an RFE or a notice about that form. Best of all, your document preparer handles everything: we submit your application online on your behalf — and if the form must be mailed, we gather the whole package and send it to immigration for you.",
+export const LEVEL_MEANING: Record<ServiceLevelKey, string> = {
+  diy:
+    "You do it yourself with our tools: the exact form, your personal checklist, and the filing instructions — you gather your documents, complete the form from your own answers, and file it yourself.",
+  review:
+    "You prepare your packet, and a human checks it before the government sees it: every document checked against your checklist, the form edition and blank fields verified, and plain-language findings in your portal. One review pass per form.",
+  we_file_it:
+    "Your document preparer handles everything: we give you the complete list of documents and check each one with you, complete the forms from your exact answers, run the 4-Gate pre-filing check, and file for you — submitted online on your behalf, and if the form must be mailed, we gather the whole package and send it to immigration for you at no extra cost.",
 };
 
-export const TIER_BADGE: Record<TierKey, string | null> = {
-  basic: null,
-  standard: "Most Popular",
-  premium: "Best option",
+export const LEVEL_SHORT: Record<ServiceLevelKey, string> = {
+  diy: "You file it yourself — we give you the tools.",
+  review: "You prepare it — a human checks it before you file.",
+  we_file_it: "We file it for you — your preparer handles everything.",
 };
 
-export const TIER_SHORT: Record<TierKey, string> = {
-  basic: "We list the documents — you gather them.",
-  standard: "We file the form and tell you what happens next.",
-  premium: "Your preparer handles everything, including sending the application for you.",
-};
-
-export const TIER_ORDER: TierKey[] = ["basic", "standard", "premium"];
-
-/** One-line "who does what" for the bundle tier picker on the buy
- *  page — the founder's own words (Dec 4, 2026 ~6:00 AM + ~6:05 AM).
- *  Presentation only: the locked TIER_MEANING above is unchanged.
- *  The Standard line states the RFE exclusion plainly — that is
- *  what sells Premium — and the contrast is shown side by side.
- *  This wording is the ONLINE path only ("we file" = we file
- *  online). The paper question (who mails the paper package) was
- *  settled Dec 4, 2026 ~7:00 AM — Standard on paper = the client
- *  mails it with the preparer's instructions, Premium on paper =
- *  the preparer mails it — and the paper display uses
- *  PAPER_TIER_MEANING below. */
-export const TIER_PICKER_LINE: Record<TierKey, string> = {
-  basic: "You gather, we guide.",
-  standard:
-    "We file the form for you online — but if USCIS sends an RFE or anything else after filing, we do NOT handle it. That is what Premium is for.",
-  premium: "We handle everything — filing, RFE, even a missing document.",
-};
-
-/** Hero label for the tier picker (founder Dec 4, 2026 ~6:00 AM):
- *  Premium is the recommended choice — visually the hero, with this
- *  label. Standard keeps its "Most Popular" badge (TIER_BADGE above);
- *  the two badges mean different things and both stay visible. */
-export const TIER_PICKER_HERO_LABEL = "Best — we handle everything";
+export const LEVEL_ORDER: ServiceLevelKey[] = ["diy", "review", "we_file_it"];
 
 /** The completeness promise — the same wording as the public site. */
 export const COMPLETENESS_PROMISE =
   "Our completeness promise: if USCIS rejects your packet because we used the wrong form edition or the wrong fee, we fix it free. This is a promise about a complete, correct packet — it is not a guarantee of approval.";
-
-/** Paper-filing tier meanings — the founder's own words (Dec 4,
- *  2026 ~4:48 AM, settled Dec 4 ~7:00 AM — founder delegated to
- *  the expert), for forms that must be mailed. Shown ONLY when
- *  the client picks paper filing (step 3) and in the step-6 review
- *  for paper orders, and in the Buy flow when paper filing is
- *  picked. The client signs the form ONLINE once the preparer
- *  has completed it.
- *
- *  The locked meaning ("we file") is the ONLINE path — we file
- *  online. On paper, who puts the package in the mailbox is the
- *  question the founder settled: Standard = the preparer
- *  completes the form and the CLIENT mails it, following the
- *  preparer's instructions; Premium = the preparer completes it
- *  AND mails it; Basic = the client mails it themselves. The
- *  locked TIER_MEANING above is unchanged. Do NOT silently
- *  rewrite the locked meaning. */
-export const PAPER_TIER_MEANING: Record<TierKey, string> = {
-  basic: "Basic: You mail it yourself.",
-  standard: "Standard: We complete the form — you mail it with our instructions.",
-  premium: "Premium: We complete it and mail it for you.",
-};

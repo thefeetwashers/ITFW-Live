@@ -5,10 +5,12 @@
 // the choice of how to file, Pay in Full or Pay in 3, and the free
 // 15-minute call as an offer (never a gate).
 //
-// Locked facts only: family bundle forms + prices come from
-// src/lib/bundles.ts FAMILY_ADJUSTMENT_BUNDLE; tier lines from
-// src/lib/tierDescriptions.ts TIER_PICKER_LINE (Standard / Premium
-// verbatim); free-check cards from src/lib/freeTools.ts FREE_TOOLS.
+// Locked facts only: family bundle forms + the flat bundle price
+// come from src/lib/bundles.ts FAMILY_ADJUSTMENT_BUNDLE
+// (priceCents — ONE flat price, tiers abolished Dec 10, 2026);
+// free-check cards from src/lib/freeTools.ts FREE_TOOLS. The hero
+// ladder line and the Fla. Stat. § 501.1391 notice (FloridaNotice)
+// come from the Dec 10, 2026 pricing restructure.
 // The non-attorney disclosure below is the page's existing wording,
 // kept verbatim. Signed-in access is preserved: My Portal (/portal),
 // onboarding and login links all stay on this page.
@@ -22,7 +24,7 @@ import {
   buildOrganizationJsonLd,
   SEO_NO_RANKING_NOTE,
 } from "@/lib/seo";
-import { TIER_PICKER_LINE } from "@/lib/tierDescriptions";
+import FloridaNotice from "@/components/FloridaNotice";
 
 const FREE_CHECK_IDS = ["changes_2026_check", "sponsor_income", "packet_health_check"] as const;
 
@@ -37,7 +39,7 @@ export default function HomePage() {
   const freeChecks = FREE_CHECK_IDS.map((id) => freeToolById(id)).filter(
     (t): t is NonNullable<typeof t> => t !== null
   );
-  const price = FAMILY_ADJUSTMENT_BUNDLE.price;
+  const bundlePriceDollars = FAMILY_ADJUSTMENT_BUNDLE.priceCents / 100;
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 sm:py-10">
       <script
@@ -62,6 +64,12 @@ export default function HomePage() {
         firm, and is not affiliated with USCIS or the Department of State. We
         do not guarantee approval. Only a licensed attorney or a
         DOJ-Accredited Representative can give legal advice or represent you.
+      </p>
+      <p className="mt-3 text-slate-700">
+        <strong>
+          DIY $25 · Review $150 a form ($499 bundle) · We File It $250 a form
+        </strong>{" "}
+        — USCIS government fees are always separate.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <LanguagePicker />
@@ -124,25 +132,21 @@ export default function HomePage() {
           {FAMILY_ADJUSTMENT_BUNDLE.forms.map((f) => `Form ${f}`).join(", ")}.
         </p>
         <div className="mt-4 space-y-3">
-          <div className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
-            <p className="text-lg font-bold">Basic — ${price.basic.toLocaleString()}</p>
-            <p className="mt-1 text-sm text-slate-700">
-              We give you the document list — you gather and mail everything yourself, and if USCIS sends an RFE, handling it is on you.
-            </p>
-          </div>
-          <div className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
-            <p className="text-lg font-bold">Standard — ${price.standard.toLocaleString()}</p>
-            <p className="mt-1 text-sm text-slate-700">{TIER_PICKER_LINE.standard}</p>
-          </div>
           <div className="rounded-lg border-2 border-niptei-blue bg-blue-50 p-4 shadow-sm">
-            <p className="text-lg font-bold">Premium — ${price.premium.toLocaleString()}</p>
-            <p className="mt-1 text-sm text-slate-700">{TIER_PICKER_LINE.premium}</p>
+            <p className="text-lg font-bold">
+              We File It — ${bundlePriceDollars.toLocaleString()} for the whole bundle
+            </p>
+            <p className="mt-1 text-sm text-slate-700">
+              One flat price — there are no Basic / Standard / Premium tiers. Your document
+              preparer handles everything: the complete document list, the forms completed
+              from your exact answers, the 4-Gate pre-filing check, and filing for you.
+            </p>
           </div>
         </div>
         <p className="mt-3 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700">
           These prices are OUR preparation fee only. Government (USCIS) filing fees are separate — they are paid to the U.S. government and are never added into our price.
         </p>
-        <p className="mt-3 text-base font-semibold">Pay in Full or Pay in 3.</p>
+        <p className="mt-3 text-base font-semibold">The bundle is Pay in Full only.</p>
         <p className="mt-3">
           <Link href="/buy" className={ctaClass}>
             Pick your bundle, see your price, start today. →
@@ -174,7 +178,7 @@ export default function HomePage() {
           </li>
           <li>
             <Link href="/buy" className={cardClass}>
-              <span className="text-base font-semibold">Review $75 / Human Review $199 →</span>
+              <span className="text-base font-semibold">Review $150 a form ($499 bundle) →</span>
               <span className="mt-1 block text-sm text-slate-700">
                 Already prepared your packet? Get it checked before you file.
               </span>
@@ -219,6 +223,7 @@ export default function HomePage() {
       <p className="mt-4 text-sm text-slate-600">
         Contact: nipteiapp@gmail.com · (772) 971-6129
       </p>
+      <FloridaNotice />
     </main>
   );
 }

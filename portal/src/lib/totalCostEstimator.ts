@@ -14,8 +14,9 @@
 // never a guessed fee.
 //
 // Sources (locked, reused — nothing invented here):
-//   * Per-form prep tiers + USCIS lines: BUNDLE_TEMPLATES.
-//   * Family Adjustment Bundle: $999 / $1,799 / $2,799 (locked).
+//   * Per-form prep fee: BUNDLE_TEMPLATES — FLAT MODEL (Dec 10,
+//     2026): We File It is $250 flat per form (AR-11 $19.70).
+//   * Family Adjustment Bundle: $999 flat (one price, no tiers).
 //   * DIY: $25/form or $99 bundle (diyFees.ts).
 //   * I-912 pointer: if the USCIS fee is unaffordable, Form I-912
 //     exists — this platform does not decide who qualifies.
@@ -35,12 +36,12 @@ import {
 
 export { GOV_FEE_DISCLAIMER, DIY_FEE_WAIVER_NOTE };
 
-export type CostTier = "basic" | "standard" | "premium";
+/** Service level an estimate is priced at — flat model only. */
+export type CostLevel = "diy" | "we_file_it";
 
-export const COST_TIER_LABEL: Record<CostTier, string> = {
-  basic: "Basic",
-  standard: "Standard",
-  premium: "Premium",
+export const COST_LEVEL_LABEL: Record<CostLevel, string> = {
+  diy: "DIY",
+  we_file_it: "We File It",
 };
 
 export interface CostFeeLine {
@@ -55,7 +56,7 @@ export interface TotalCostEstimate {
   kind: "form" | "bundle" | "diy";
   formCode: string;
   name: string;
-  tier: CostTier;
+  level: CostLevel;
   /** Our preparation fee only — one line. */
   ourFee: CostFeeLine;
   /** Government fees — USCIS (and DOS, where listed) — each its own
@@ -74,13 +75,9 @@ function dollars(amount: number): string {
   return `$${amount.toLocaleString("en-US")}`;
 }
 
-function tierAmount(
-  fee: BundleTemplate["serviceFee"],
-  tier: CostTier
-): number | null {
+function flatAmount(fee: BundleTemplate["serviceFee"]): number | null {
   if (!fee) return null;
-  if ("flat" in fee) return fee.flat;
-  return fee[tier];
+  return fee.flat;
 }
 
 function bundleFeeLines(template: BundleTemplate): CostFeeLine[] {
@@ -92,17 +89,14 @@ function bundleFeeLines(template: BundleTemplate): CostFeeLine[] {
   }));
 }
 
-/** Estimate for one form at a tier, from the locked bundle template. */
-export function estimateForForm(
-  formCode: string,
-  tier: CostTier = "basic"
-): TotalCostEstimate | null {
+/** Estimate for one form at the flat We File It fee, from the locked bundle template. */
+export function estimateForForm(formCode: string): TotalCostEstimate | null {
   const template = BUNDLE_TEMPLATES.find((t) => t.formCode === formCode);
   if (!template) return null;
-  const prep = tierAmount(template.serviceFee, tier);
+  const prep = flatAmount(template.serviceFee);
   const lines = bundleFeeLines(template);
   const ourFee: CostFeeLine = {
-    label: `Our fee — ${template.name} (${COST_TIER_LABEL[tier]} preparation only)`,
+    label: `Our fee — ${template.name} (We File It preparation only, flat)`,
     amount: prep !== null ? dollars(prep) : "TO BE CONFIRMED",
     locked: prep !== null,
     note:
@@ -117,7 +111,7 @@ export function estimateForForm(
     kind: "form",
     formCode: template.formCode,
     name: template.name,
-    tier,
+    level: "we_file_it",
     ourFee,
     governmentFees,
     hasUnconfirmedGovernmentFee: governmentFees.some((l) => !l.locked),
@@ -128,15 +122,13 @@ export function estimateForForm(
 
 /**
  * Estimate for the Family Adjustment Bundle (7 forms: I-130, I-485,
- * I-130A, I-864, I-765, I-131, I-693) at a tier. Our fee is the locked
- * bundle price; government fees are the locked per-form USCIS lines
- * from the bundle templates (I-485 $1,440 paper is locked; the rest
- * are TO BE CONFIRMED where the templates say so).
+ * I-130A, I-864, I-765, I-131, I-693). Our fee is the one locked
+ * bundle price, $999 flat; government fees are the locked per-form
+ * USCIS lines from the bundle templates (I-485 $1,440 paper is
+ * locked; the rest are TO BE CONFIRMED where the templates say so).
  */
-export function estimateForFamilyAdjustmentBundle(
-  tier: CostTier = "basic"
-): TotalCostEstimate {
-  const ourAmount = FAMILY_ADJUSTMENT_BUNDLE.price[tier];
+export function estimateForFamilyAdjustmentBundle(): TotalCostEstimate {
+  const ourAmount = FAMILY_ADJUSTMENT_BUNDLE.priceCents / 100;
   const governmentFees: CostFeeLine[] = FAMILY_ADJUSTMENT_BUNDLE.forms
     .map((code) => BUNDLE_TEMPLATES.find((t) => t.formCode === code))
     .filter((t): t is BundleTemplate => Boolean(t))
@@ -148,9 +140,9 @@ export function estimateForFamilyAdjustmentBundle(
     kind: "bundle",
     formCode: "FAMILY-ADJUSTMENT",
     name: `${FAMILY_ADJUSTMENT_BUNDLE.name} — ${FAMILY_ADJUSTMENT_BUNDLE.forms.join(", ")}`,
-    tier,
+    level: "we_file_it",
     ourFee: {
-      label: `Our fee — Family Adjustment Bundle (${COST_TIER_LABEL[tier]} preparation only)`,
+      label: `Our fee — Family Adjustment Bundle (We File It preparation only, flat)`,
       amount: dollars(ourAmount),
       locked: true,
       note: "Our preparation fee only, for all 7 forms in the bundle. USCIS government fees are separate and are NOT included.",
@@ -172,7 +164,7 @@ export function estimateForDiy(
     kind: "diy",
     formCode: breakdown.formCode,
     name: breakdown.templateName ?? `DIY — Form ${formCode}`,
-    tier: "basic",
+    level: "diy",
     ourFee: {
       label: breakdown.ourFee.label,
       amount:

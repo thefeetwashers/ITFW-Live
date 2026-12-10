@@ -28,7 +28,7 @@
 //   6. The lead page carries the honest boundary note (system does
 //      NOT track searchers); the lead loop reuses existing code and
 //      summarises real leads only (0 + empty state with no leads).
-//   7. Locked Stripe prices are unchanged (132) — this addition
+//   7. Locked Stripe prices are the flat-model 58 — this addition
 //      touches no price.
 import assert from "node:assert/strict";
 import {
@@ -236,7 +236,7 @@ ok(
   "I-130 landing comes from the locked catalog (name + locked fee)",
   i130 !== null &&
     i130.name === "Petition for Alien Relative" &&
-    i130.serviceFeeText.includes("$499") &&
+    i130.serviceFeeText.includes("$250") &&
     i130.checklistCount === 5
 );
 ok(
@@ -311,12 +311,12 @@ ok(
 
 // --- 7. Locked prices unchanged -------------------------------------------
 ok(
-  "locked Stripe price count is still 132",
-  LOCKED_STRIPE_PRICE_COUNT === 132
+  "locked Stripe price count is 58 (flat model)",
+  LOCKED_STRIPE_PRICE_COUNT === 58
 );
 ok(
   "a locked bundle price still resolves",
-  getLockedPriceByKey("bundle_standard") !== undefined
+  getLockedPriceByKey("bundle_family") !== undefined
 );
 
 console.log(`\nAll ${passed} checks passed.`);

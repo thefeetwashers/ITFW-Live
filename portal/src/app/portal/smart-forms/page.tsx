@@ -142,7 +142,7 @@ function SmartFormsInner() {
           <PaywallLocked
             surfaceLabel="Smart Forms — Dynamic Intake Engine"
             unlockPriceKey="member_monthly"
-            reason="Pay first to unlock Smart Forms — Member $9.80/mo, or any paid bundle. Nothing is shown until your payment is confirmed in our records."
+            reason="Pay first to unlock Smart Forms — Member $10/mo, or any paid order. Nothing is shown until your payment is confirmed in our records."
           />
         </div>
       )}

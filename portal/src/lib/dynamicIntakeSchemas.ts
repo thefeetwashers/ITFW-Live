@@ -6,18 +6,18 @@
 // (src/lib/uscisFieldMappings.ts) all read ONE source of truth for these
 // four forms. Nothing here is copied verbatim from any paste.
 //
-// CORRECTIONS APPLIED (the paste's prep tiers were EXAMPLE prices, NOT
-// locked — they are NOT used anywhere here):
-//   I-131  locked tiers $250 / $325 / $400   (paste said $250/$350/$475 — WRONG)
-//   I-751  locked tiers $139 / $295 / $449   (paste said $550/$725/$900 — WRONG)
-//   I-539  locked tiers $250 / $375 / $500   (paste said $350/$475/$625 — WRONG)
-//   I-129F locked tiers $750 / $925 / $1,095 (paste said $750/$975/$1,200 — WRONG)
+// FLAT MODEL (Dec 10, 2026): the paste's prep tiers were EXAMPLE
+// prices and the old locked tier triples are GONE. Every form is
+// ONE flat We File It price — $250 per form (the shared
+// we_file_it_form Stripe Price, src/lib/stripePrices.ts). AR-11
+// is the one per-form exception at $19.70. There is no tier to
+// tap: the client picks a form and a speed before any total is
+// shown.
 // Speed mapping (same for all four — LOCKED):
-//   Standard = tier + $0 · Rush = tier + $199 · Express = tier + $399.
+//   Standard = flat + $0 · Rush = flat + $199 · 24-Hour Express =
+//   flat + $499.
 // The speed fee buys PACKET PREPARATION TIME, NOT USCIS processing
-// time. No tier and no speed is ever pre-selected: the client must tap
-// a tier (and then a speed) before any total is shown.
-//
+// time. No speed is ever pre-selected.
 // GOV FEES — labelled LOCKED or TO BE CONFIRMED, never presented as
 // verified when they are not:
 //   I-131  $580 online / $630 paper (and $575 Refugee Travel Document):
@@ -31,22 +31,15 @@
 // Every total shown from these schemas carries GOV_FEE_DISCLAIMER.
 //
 // SCOPE NOTES:
-// - These four schemas do NOT replace src/lib/bundles.ts. bundles.ts
-//   still lists I-131 with NO locked service fee (TO BE CONFIRMED) —
-//   that entry is owned by another builder and is NOT edited here.
-//   The locked tiers above are the authority for these four forms.
-// - src/lib/serviceTiers.ts SINGLE_FORM_TIER_PRICES /
-//   TEMPLATE_ID_FOR_FORM now list these four forms (added 2026-11-19
-//   with the Smart Intake Calculator integration, locked tiers
-//   I-131 $250/$325/$400 · I-751 $139/$295/$449 · I-539 $250/$375/$500
-//   · I-129F $750/$925/$1,095), so createCaseFromOrder() no longer
-//   throws for these services and the calculator's prep items resolve
-//   from that table.
+// - These four schemas do NOT replace src/lib/bundles.ts.
+// - src/lib/serviceTiers.ts TEMPLATE_ID_FOR_FORM lists these four
+//   forms, so createCaseFromOrder() resolves their checklists and
+//   the calculator's prep items price at the one flat $250.
 // - Service options are DIY / Preparer / Attorney / DOJ-Accredited
-//   Representative on every page of the intake engine. DIY $25,
-//   Review $75 and Human Review $199 are brief-given prices recorded
-//   in src/lib/serviceTiers.ts, not repo-locked — they are labelled
-//   as such wherever shown.
+//   Representative on every page of the intake engine. DIY is
+//   $25/form and Review is $150/form (a human always checks —
+//   the old $199 Human Review is folded into Review), both locked
+//   in src/lib/stripePrices.ts.
 // - Nothing here runs live: no Supabase, no Stripe, no sending, no
 //   keys or secrets. Dates are stored as ISO calendar dates
 //   (YYYY-MM-DD); validators compare calendar dates only.
@@ -72,12 +65,12 @@ export const DYNAMIC_FORM_CODES: DynamicFormCode[] = [
   "I-129F",
 ];
 
-export type PrepTierId = "basic" | "standard" | "premium";
+/** @deprecated The flat model has no prep tiers — kept as a type
+ *  alias only so older imports compile. Never price from it. */
+export type PrepTierId = "we_file_it";
 
 export const PREP_TIER_LABEL: Record<PrepTierId, string> = {
-  basic: "Basic",
-  standard: "Standard",
-  premium: "Premium",
+  we_file_it: "We File It — $250 flat",
 };
 
 /** Speed = packet preparation time, NOT USCIS processing time. */
@@ -86,7 +79,7 @@ export type SpeedId = "standard" | "rush" | "express";
 export interface SpeedOption {
   id: SpeedId;
   label: string;
-  /** Added to the tapped prep tier, dollars. */
+  /** Added to the flat prep price, dollars. */
   addedFeeUsd: number;
   note: string;
 }
@@ -106,9 +99,9 @@ export const SPEED_OPTIONS: SpeedOption[] = [
   },
   {
     id: "express",
-    label: "Express",
-    addedFeeUsd: 399,
-    note: "Express packet preparation (+$399). Speed is preparation time, NOT USCIS processing time.",
+    label: "24-Hour Express",
+    addedFeeUsd: 499,
+    note: "24-Hour Express packet preparation (+$499). Speed is preparation time, NOT USCIS processing time.",
   },
 ];
 
@@ -116,22 +109,29 @@ export function speedFeeFor(speed: SpeedId): number {
   return SPEED_OPTIONS.find((s) => s.id === speed)?.addedFeeUsd ?? 0;
 }
 
-/** Locked prep tiers, dollars. These are the LOCKED tiers — the paste's
- *  example tiers are NOT used. */
-export const LOCKED_PREP_TIERS: Record<DynamicFormCode, Record<PrepTierId, number>> = {
-  "I-131": { basic: 250, standard: 325, premium: 400 },
-  "I-751": { basic: 139, standard: 295, premium: 449 },
-  "I-539": { basic: 250, standard: 375, premium: 500 },
-  "I-129F": { basic: 750, standard: 925, premium: 1095 },
+/** Locked prep prices, dollars — FLAT MODEL: one price per form.
+ *  Every form is $250 (We File It); AR-11 is the one exception at
+ *  $19.70. The name is kept from the tier era; the values are
+ *  flat prices, not tier triples. */
+export const LOCKED_PREP_TIERS: Record<DynamicFormCode | "AR-11", number> = {
+  "I-131": 250,
+  "I-751": 250,
+  "I-539": 250,
+  "I-129F": 250,
+  "AR-11": 19.7,
 };
 
-/** Locked tier price + tapped speed fee = prep total, dollars. */
+/** The flat We File It prep price for a form, dollars. */
+export function flatPrepPriceFor(formCode: DynamicFormCode | "AR-11"): number {
+  return LOCKED_PREP_TIERS[formCode];
+}
+
+/** Flat prep price + tapped speed fee = prep total, dollars. */
 export function prepTotalFor(
   formCode: DynamicFormCode,
-  tier: PrepTierId,
   speed: SpeedId
 ): number {
-  return LOCKED_PREP_TIERS[formCode][tier] + speedFeeFor(speed);
+  return LOCKED_PREP_TIERS[formCode] + speedFeeFor(speed);
 }
 
 export type IntakeMode = "client_diy" | "preparer_assisted";
@@ -153,14 +153,14 @@ export interface IntakeServiceOptionDef {
  * All four help options, visible on EVERY page of the Dynamic Intake
  * Engine. "DOJ" = DOJ-accredited representative (the "nonprofit"
  * service option in src/lib/serviceTiers.ts). Only an attorney gives
- * legal advice. Review $75 / Human Review $199 are brief-given prices
- * (serviceTiers.ts), not repo-locked.
+ * legal advice. Review is $150 per form (locked; a human always
+ * checks — the old Human Review is folded into Review).
  */
 export const INTAKE_SERVICE_OPTIONS: IntakeServiceOptionDef[] = [
   {
     id: "diy",
     label: "DIY — $25",
-    note: "Self-serve. No assigned professional. Review $75 / Human Review $199 are available add-ons (brief-given prices).",
+    note: "Self-serve. No assigned professional. Review $150 per form is available as an add-on (a human always checks).",
   },
   {
     id: "preparer",
@@ -437,7 +437,8 @@ export interface DynamicIntakeSchema {
   /** Question 1 goal label in the Smart Intake Calculator. */
   goalLabel: string;
   summary: string;
-  tierPrices: Record<PrepTierId, number>;
+  /** Flat We File It prep price, dollars ($250). */
+  flatPriceUsd: number;
   govFees: DynamicGovFee[];
   /** Why there is no single combined total (or the conditional total). */
   govTotalNote: string;
@@ -462,7 +463,7 @@ const I131_SCHEMA: DynamicIntakeSchema = {
   goalLabel: "Travel Document / Advance Parole (I-131)",
   summary:
     "Travel document for a person who needs to travel outside the United States and return — Advance Parole (pending I-485 / TPS), Reentry Permit, Refugee Travel Document, or Emergency Advance Parole.",
-  tierPrices: { ...LOCKED_PREP_TIERS["I-131"] },
+  flatPriceUsd: LOCKED_PREP_TIERS["I-131"],
   govFees: DYNAMIC_GOV_FEES["I-131"],
   govTotalNote:
     "No single verified gov total: $580 online / $630 paper (and $575 Refugee Travel Document) are all TO BE CONFIRMED. The total is TO BE CONFIRMED.",
@@ -596,7 +597,7 @@ const I751_SCHEMA: DynamicIntakeSchema = {
   goalLabel: "Remove Conditions on Residence (I-751)",
   summary:
     "Removes the conditions on a 2-year conditional green card. File within the 90-day window before the conditional card expires — jointly with the petitioning spouse, or alone on a waiver basis.",
-  tierPrices: { ...LOCKED_PREP_TIERS["I-751"] },
+  flatPriceUsd: LOCKED_PREP_TIERS["I-751"],
   govFees: DYNAMIC_GOV_FEES["I-751"],
   govTotalNote:
     "Locked gov fee: $750 (I-751 paper only). The prep fee is separate — never combine them into one total without showing both lines.",
@@ -717,7 +718,7 @@ const I539_SCHEMA: DynamicIntakeSchema = {
   goalLabel: "Extend / Change Nonimmigrant Status (I-539)",
   summary:
     "Extends a nonimmigrant stay, changes to another nonimmigrant status, or asks for reinstatement. Must be filed BEFORE the current I-94 expires.",
-  tierPrices: { ...LOCKED_PREP_TIERS["I-539"] },
+  flatPriceUsd: LOCKED_PREP_TIERS["I-539"],
   govFees: DYNAMIC_GOV_FEES["I-539"],
   govTotalNote:
     "No single verified gov total: $420 online / $470 paper are TO BE CONFIRMED, and the +$1,965 I-907 premium-processing fee applies to eligible F/J/M categories only (also TO BE CONFIRMED). The total is TO BE CONFIRMED.",
@@ -842,7 +843,7 @@ const I129F_SCHEMA: DynamicIntakeSchema = {
   goalLabel: "Fiancé(e) Visa — K-1 (I-129F)",
   summary:
     "Petition for a fiancé(e) outside the United States to come on a K-1 visa and marry within 90 days of entry. After USCIS approval the case transfers to NVC, then to the embassy for the interview.",
-  tierPrices: { ...LOCKED_PREP_TIERS["I-129F"] },
+  flatPriceUsd: LOCKED_PREP_TIERS["I-129F"],
   govFees: DYNAMIC_GOV_FEES["I-129F"],
   govTotalNote:
     "No single verified gov total: $675 USCIS + $265 K-1 visa fee at the embassy are both TO BE CONFIRMED. The $265 is paid at the embassy, not to USCIS. The total is TO BE CONFIRMED.",

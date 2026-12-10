@@ -1,30 +1,28 @@
-// Smart Intake Calculator — Question 1 goal picker + locked prep tiers
-// + speed fees + government fees.
+// Smart Intake Calculator — Question 1 goal picker + the one flat
+// prep price + speed fees + government fees.
 // ---------------------------------------------------------------------------
-// NEW FILE (2026-11-19). Client component, pure — no Supabase, no
-// Stripe, no sending, no live lookups.
+// Client component, pure — no Supabase, no Stripe, no sending, no
+// live lookups.
 //
 // Question 1 ("What immigration goal are you applying for?") lists
 // every goal in src/lib/formChecklists.ts, including the four expanded
-// forms (I-131, I-751, I-539, I-129F) added 2026-11-19.
+// forms (I-131, I-751, I-539, I-129F).
 //
-// PRICE RULES (do not weaken these):
-// - The prep TIER is never pre-selected: the client must tap a tier
-//   before any total is shown. The speed is never pre-selected either.
-// - Speed fees apply to the four expanded forms only (LOCKED mapping
-//   in src/lib/dynamicIntakeSchemas.ts): Standard tier + $0, Rush
-//   tier + $199, Express tier + $399. Speed is PACKET PREPARATION
-//   TIME, NOT USCIS processing time.
-// - Locked prep tiers for the four expanded forms:
-//     I-131 $250/$325/$400 · I-751 $139/$295/$449 ·
-//     I-539 $250/$375/$500 · I-129F $750/$925/$1,095.
-//   The paste's example tiers are NOT used.
+// PRICE RULES (FLAT MODEL, Dec 10, 2026 — do not weaken these):
+// - There are NO preparation tiers to pick. Every goal carries ONE
+//   flat We File It price from its checklist template
+//   (prepFeeUsd: $250 per form; the Family Adjustment Bundle is
+//   $999). The speed is never pre-selected: the client must tap a
+//   speed before any total is shown.
+// - Speed fees (src/lib/intakeCalculator.ts SPEED_OPTIONS):
+//   Standard + $0, Rush + $199, Express + $499. Speed is PACKET
+//   PREPARATION TIME, NOT USCIS processing time.
 // - Government fees are shown on their own lines with LOCKED or
 //   TO BE CONFIRMED labels, never combined with the prep fee, and
-//   every total carries: "Government fees change. Confirm the current
-//   fee at uscis.gov/fees before you pay."
-// - Review $75 / Human Review $199 are brief-given prices
-//   (src/lib/serviceTiers.ts), not repo-locked — labelled as such.
+//   every total carries: "Government fees change. Confirm the
+//   current fee at uscis.gov/fees before you pay."
+// - Review is $150/form (a human always checks) — see
+//   src/lib/serviceTiers.ts.
 "use client";
 
 import { useMemo, useState } from "react";
@@ -34,24 +32,14 @@ import {
 } from "@/lib/formChecklists";
 import {
   GOV_FEE_DISCLAIMER,
-  INTAKE_SERVICE_OPTIONS,
   SPEED_OPTIONS,
-  getDynamicSchema,
-  isDynamicFormCode,
-  prepTotalFor,
-  type DynamicFormCode,
-  type IntakeServiceOption,
-  type PrepTierId,
+  formatDollars,
   type SpeedId,
+} from "@/lib/intakeCalculator";
+import {
+  INTAKE_SERVICE_OPTIONS,
+  type IntakeServiceOption,
 } from "@/lib/dynamicIntakeSchemas";
-
-const TIER_ORDER: PrepTierId[] = ["basic", "standard", "premium"];
-
-const TIER_LABEL: Record<PrepTierId, string> = {
-  basic: "Basic",
-  standard: "Standard",
-  premium: "Premium",
-};
 
 function dollars(amount: number): string {
   return `$${amount.toLocaleString("en-US")}`;
@@ -59,7 +47,6 @@ function dollars(amount: number): string {
 
 export default function SmartIntakeCalculator() {
   const [goalId, setGoalId] = useState<string | null>(null);
-  const [tier, setTier] = useState<PrepTierId | null>(null);
   const [speed, setSpeed] = useState<SpeedId | null>(null);
   const [serviceOption, setServiceOption] =
     useState<IntakeServiceOption>("preparer");
@@ -69,33 +56,18 @@ export default function SmartIntakeCalculator() {
     [goalId]
   );
 
-  // The four expanded forms are the only goals with a speed fee. The
-  // goal's first form code identifies them (e.g. "I-131").
-  const dynamicCode: DynamicFormCode | null = useMemo(() => {
-    if (!goal) return null;
-    const code = goal.formsIncluded[0];
-    return code && isDynamicFormCode(code) ? code : null;
-  }, [goal]);
-
-  const dynamicSchema = dynamicCode ? getDynamicSchema(dynamicCode) : null;
-
   const pickGoal = (id: string) => {
     setGoalId(id);
-    // Nothing carries over between goals: tier and speed start untapped.
-    setTier(null);
+    // Nothing carries over between goals: speed starts untapped.
     setSpeed(null);
   };
 
-  const prepTotal =
-    goal && goal.tierPrices && tier
-      ? dynamicCode && speed
-        ? prepTotalFor(dynamicCode, tier, speed)
-        : goal.tierPrices[tier]
-      : null;
+  const speedOption = speed ? SPEED_OPTIONS.find((s) => s.id === speed) ?? null : null;
+  const speedFeeUsd = speedOption ? speedOption.feeCents / 100 : null;
 
-  const speedFee =
-    dynamicCode && speed
-      ? SPEED_OPTIONS.find((s) => s.id === speed)?.addedFeeUsd ?? 0
+  const prepTotal =
+    goal && goal.prepFeeUsd !== null && speedFeeUsd !== null
+      ? goal.prepFeeUsd + speedFeeUsd
       : null;
 
   return (
@@ -107,7 +79,7 @@ export default function SmartIntakeCalculator() {
         Smart Intake Calculator
       </h2>
       <p className="mt-1 text-sm text-slate-600">
-        Compare the locked preparation tiers and the government fees before
+        Compare the flat preparation price and the government fees before
         you choose. The preparation fee and the government fee are always
         separate — never combined into one price.
       </p>
@@ -134,10 +106,8 @@ export default function SmartIntakeCalculator() {
               <span className="font-medium">{template.name}</span>
               <span className="block text-xs text-slate-600">
                 {template.formsIncluded.join(", ")}
-                {template.tierPrices
-                  ? ` · Prep ${dollars(template.tierPrices.basic)} / ${dollars(
-                      template.tierPrices.standard
-                    )} / ${dollars(template.tierPrices.premium)}`
+                {template.prepFeeUsd !== null
+                  ? ` · Prep ${dollars(template.prepFeeUsd)} flat`
                   : " · Prep fee TO BE CONFIRMED"}
               </span>
             </button>
@@ -172,50 +142,28 @@ export default function SmartIntakeCalculator() {
             ))}
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Review $75 / Human Review $199 are available add-ons
-            (brief-given prices, not repo-locked). Only an attorney gives
-            legal advice.
+            Review is $150 per form and a human always checks it. Only an
+            attorney gives legal advice.
           </p>
 
-          {/* Tier — nothing pre-selected */}
+          {/* Flat prep price — one price, nothing to pick */}
           <h3 className="mt-4 text-sm font-semibold">
-            Tap a preparation tier (nothing is pre-selected)
+            Preparation price — one flat price (We File It)
           </h3>
-          {goal.tierPrices ? (
-            <div className="mt-2 flex flex-wrap gap-2">
-              {TIER_ORDER.map((tierId) => (
-                <button
-                  key={tierId}
-                  type="button"
-                  onClick={() => {
-                    setTier(tierId);
-                    setSpeed(null);
-                  }}
-                  aria-pressed={tier === tierId}
-                  className={`rounded border px-3 py-2 text-sm font-semibold ${
-                    tier === tierId
-                      ? "border-blue-600 bg-blue-50"
-                      : "border-slate-200 bg-slate-50"
-                  }`}
-                >
-                  {TIER_LABEL[tierId]} — {dollars(goal.tierPrices![tierId])}
-                </button>
-              ))}
-            </div>
+          {goal.prepFeeUsd !== null ? (
+            <p className="mt-2 text-sm">
+              <span className="font-semibold">{dollars(goal.prepFeeUsd)}</span>{" "}
+              flat for this goal. {goal.prepFeeNote}
+            </p>
           ) : (
             <p className="mt-2 text-sm text-amber-700">
               No locked prep fee for this goal — TO BE CONFIRMED. Do not
               quote a price until it is confirmed.
             </p>
           )}
-          {!tier && goal.tierPrices && (
-            <p className="mt-1 text-xs text-slate-500">
-              Tap a tier above — no total is shown until you do.
-            </p>
-          )}
 
-          {/* Speed — expanded forms only, never pre-selected */}
-          {tier && dynamicSchema && (
+          {/* Speed — never pre-selected */}
+          {goal.prepFeeUsd !== null && (
             <>
               <h3 className="mt-4 text-sm font-semibold">
                 Tap a preparation speed (packet preparation time — NOT USCIS
@@ -235,23 +183,23 @@ export default function SmartIntakeCalculator() {
                         : "border-slate-200 bg-slate-50"
                     }`}
                   >
-                    {option.label}
-                    {option.addedFeeUsd > 0
-                      ? ` +${dollars(option.addedFeeUsd)}`
+                    {option.label} — {option.dayRange}
+                    {option.feeCents > 0
+                      ? ` +${formatDollars(option.feeCents)}`
                       : " +$0"}
                   </button>
                 ))}
               </div>
               {!speed && (
                 <p className="mt-1 text-xs text-slate-500">
-                  Tap a speed above — the prep total needs a tier and a speed.
+                  Tap a speed above — the prep total needs a speed.
                 </p>
               )}
             </>
           )}
 
           {/* Totals */}
-          {prepTotal !== null && tier && (!dynamicSchema || speed) && (
+          {prepTotal !== null && speedOption && (
             <div className="mt-4 rounded border border-slate-200 p-3">
               <h3 className="text-sm font-semibold">
                 Your estimate — {goal.name}
@@ -259,22 +207,18 @@ export default function SmartIntakeCalculator() {
               <dl className="mt-2 space-y-1 text-sm">
                 <div className="flex justify-between gap-2">
                   <dt>
-                    Preparation fee ({TIER_LABEL[tier]}
-                    {dynamicSchema && speed
-                      ? ` + ${SPEED_OPTIONS.find((s) => s.id === speed)?.label} preparation`
-                      : ""}
-                    )
+                    Preparation fee (We File It — flat
+                    {` + ${speedOption.label} preparation`})
                   </dt>
                   <dd className="font-semibold">{dollars(prepTotal)}</dd>
                 </div>
-                {dynamicSchema && speedFee !== null && speedFee > 0 && (
+                {speedFeeUsd !== null && speedFeeUsd > 0 && (
                   <div className="flex justify-between gap-2 text-xs text-slate-600">
                     <dt>
-                      of which: speed fee (
-                      {SPEED_OPTIONS.find((s) => s.id === speed)?.label} —
-                      packet preparation time, NOT USCIS processing)
+                      of which: speed fee ({speedOption.label} — packet
+                      preparation time, NOT USCIS processing)
                     </dt>
-                    <dd>{dollars(speedFee)}</dd>
+                    <dd>{dollars(speedFeeUsd)}</dd>
                   </div>
                 )}
               </dl>
@@ -283,15 +227,8 @@ export default function SmartIntakeCalculator() {
               </h4>
               <ul className="mt-1 space-y-1 text-sm">
                 {goal.govFees.map((fee) => {
-                  // The four expanded forms carry a display amount in
-                  // the dynamic schema (e.g. "$580 online"); other
-                  // goals use the locked cents value or TO BE CONFIRMED.
-                  const dynamicFee = dynamicSchema?.govFees.find(
-                    (g) => g.label === fee.label
-                  );
-                  const amount = dynamicFee?.displayAmount
-                    ? dynamicFee.displayAmount
-                    : fee.amountCents !== null
+                  const amount =
+                    fee.amountCents !== null
                       ? dollars(fee.amountCents / 100)
                       : "TO BE CONFIRMED";
                   return (
@@ -314,10 +251,8 @@ export default function SmartIntakeCalculator() {
               <p className="mt-1 text-xs text-slate-500">
                 Help:{" "}
                 {INTAKE_SERVICE_OPTIONS.find((o) => o.id === serviceOption)?.label}
-                . Preparation fee shown is the {TIER_LABEL[tier]} tier
-                {dynamicSchema && speed
-                  ? ` with ${SPEED_OPTIONS.find((s) => s.id === speed)?.label} preparation`
-                  : ""}
+                . Preparation fee shown is the flat We File It price
+                {` with ${speedOption.label} preparation`}
                 . Government fees are paid to the government, not to us.
               </p>
             </div>

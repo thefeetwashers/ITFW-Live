@@ -199,7 +199,7 @@ const MONEY_LADDER_EXAMPLE: MoneyLadderExample = {
     { step: "30 of them buy a Review", math: "30 × $99 per form", total: "+$2,970" },
     {
       step: "20 of them join as members for a year",
-      math: "20 × $9.80/month × 12 months",
+      math: "20 × $10/month × 12 months",
       total: "+$2,352",
     },
     {

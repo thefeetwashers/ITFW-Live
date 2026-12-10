@@ -1,71 +1,45 @@
-// Service → tier → features → permissions mapping (service-linked sync).
-// Source of truth for what a client gets when they order a service at a
-// tier. Wired into the case creator (createCaseFromOrder), the client
-// portal (TierSummary), and the permissions matrix.
+// Service levels -> features -> permissions mapping (service-linked
+// sync). Source of truth for what a client gets when they order a
+// service at a level. Wired into the case creator
+// (createCaseFromOrder), the client portal (TierSummary), and the
+// permissions matrix.
 //
-// LOCKED PRICES (do not invent others):
-//  * Family Adjustment Bundle: Basic $999 / Standard $1,799 / Premium
-//    $2,799 (src/lib/order.ts, src/lib/bundles.ts — locked).
-//  * Single-form tiers, from the locked price list in
-//    src/lib/formChecklists.ts: I-130 $299/$499/$750 · I-485
-//    $750/$1,200/$1,500 · I-821 $189/$295/$400 · I-765 $129/$249/$350 ·
-//    N-400 $199/$400/$600 · I-589 $900/$1,050/$1,200 · I-90 $129/$240/$350
-//    · I-864 $99/$175/$250 · I-131 $250/$325/$400 · I-751 $139/$295/$449
-//    · I-539 $250/$375/$500 · I-129F $750/$925/$1,095 (expanded forms,
-//    locked tiers per src/lib/dynamicIntakeSchemas.ts — the paste's
-//    example tiers are NOT used). All twelve are also in bundles.ts
-//    now (Dec 3, 2026) — the old "bundles.ts marks I-765 / I-90 /
-//    I-864 TO BE CONFIRMED" flag is resolved.
-//  * DIY $25 / Review $75 / Human Review $199 / Member $9.80/mo: locked
-//    Stripe prices (src/lib/stripePrices.ts — diy_form, review_form,
-//    review_human, member_monthly).
-//  * NOTE (Dec 3, 2026): bundles.ts now carries locked service fees for
-//    I-765 ($129/$249/$350), I-90 and I-864, and formChecklists.ts has a
-//    standalone I-765 template — the old "bundles.ts marks them TO BE
-//    CONFIRMED" flag is resolved; this file uses the formChecklists
-//    locked list and says so.
-//  * Payment plans (locked, order.ts): Pay in Full / Pay in 3 /
-//    No 50/50 split for immigration.
-//  * USCIS government fees are ALWAYS separate, never added to the
-//    service total. Locked gov fees only: I-485 paper $1,440 · I-821
-//    TPS $520 · I-589 $100 + $105/year · NVC AOS $120 + IV $325 (CEAC)
-//    · I-751 paper $750. Everything else is TO BE CONFIRMED.
+// FLAT MODEL (Dec 10, 2026) — the Basic / Standard / Premium tiers
+// are GONE. The levels are:
+//   DIY $25/form · Guided DIY $75/form (wired, NOT offered at
+//   launch — its teaching videos do not exist yet) · Review
+//   $150/form (Review Bundle $499; the old $199 Human Review is
+//   folded into Review — a human always checks) · We File It $250
+//   FLAT per form (online filing, or paper gathered + mailed at no
+//   extra cost) · Member $10/mo or $100/yr.
+//   AR-11 is the one per-form exception: $19.70.
+//   Bundles: ONE price = billable forms x $250 minus an approved
+//   saving (only the Family Bundle has one: $1,250 -> $999) — see
+//   src/lib/bundlePrices.ts. Bundles are PAY IN FULL ONLY.
+//   Payment plans for single forms: Pay in Full / Pay in 3.
+//   Monthly 6 / 12 are retired from sale.
+//   USCIS government fees are ALWAYS separate, never added to the
+//   service total.
 //
-// FOUNDER'S TIER DEFINITIONS (Dec 3, 2026 — these supersede the old
-// "Premium honesty rule" that said the three bundle tiers differed only
-// by price). The tiers differ by SERVICE — what the document preparer
-// DOES for the client:
-//   Basic   = we provide the list of documents and the client gathers
-//             them themselves. We type the form from their exact answers.
-//   Standard = we file the form and give the client verbal instructions.
-//   Premium = the preparer handles everything — we submit online on the
-//             client's behalf, and if the form is a paper/mailing
-//             application, we gather and send the entire package to
-//             immigration on the client's behalf.
-// The exact wording lives in ONE place — src/lib/tierDescriptions.ts
-// (TIER_MEANING / TIER_BADGE / TIER_SHORT) — and the public site uses
-// the same strings, so the two surfaces never disagree. This file wires
-// those meanings into the tier definitions and the case plan; it does
-// NOT invent any other tier promise.
-// Badges (locked): Standard keeps the Gold "Most Popular" badge (most
-// chosen); Premium gets its own distinct "Best option" badge (full
-// service). The two badges mean different things and both stay visible.
+// Level meanings live in ONE place — src/lib/tierDescriptions.ts
+// (LEVEL_MEANING / LEVEL_SHORT) — and the public site uses the same
+// strings, so the two surfaces never disagree.
 import { FORM_CHECKLIST_TEMPLATES, type FormChecklistTemplate } from "./formChecklists";
 import { FAMILY_ADJUSTMENT_BUNDLE } from "./bundles";
-import { TIER_MEANING, TIER_BADGE } from "./tierDescriptions";
+import { getBundlePrice } from "./bundlePrices";
+import { LEVEL_MEANING } from "./tierDescriptions";
 import type { PaymentPlanType } from "./order";
 import type { LanguageCode } from "./i18n";
 
-export type ServiceTierId =
+export type ServiceLevelId =
   | "diy"
+  | "guided_diy"
   | "review"
-  | "human_review"
-  | "basic"
-  | "standard"
-  | "premium"
+  | "we_file_it"
   | "member";
 
-export type BundleTierId = "basic" | "standard" | "premium";
+/** Back-compat alias — new code should say ServiceLevelId. */
+export type ServiceTierId = ServiceLevelId;
 
 export interface TierFeature {
   id: string;
@@ -82,36 +56,39 @@ export const ALL_FEATURES: TierFeature[] = [
   { id: "assigned_professional", label: "Assigned professional for your case" },
   { id: "interview_prep", label: "Interview preparation checklist" },
   { id: "esign", label: "E-Sign your packet (after the balance is paid in full)" },
-  { id: "payment_plan", label: "Payment plan (Pay in Full / Pay in 3)" },
+  { id: "payment_plan", label: "Payment plan (Pay in Full / Pay in 3 — bundles are Pay in Full only)" },
   { id: "family_invites", label: "Family member / co-sponsor invites (scoped slots only)" },
   { id: "renewal_reminders", label: "Renewal reminders (EAD / Green Card / N-400 eligibility date)" },
 ];
 
-export interface ServiceTierDef {
-  id: ServiceTierId;
+export interface ServiceLevelDef {
+  id: ServiceLevelId;
   label: string;
   /** Dollars, or null when the price is not a locked service price. */
   priceUsd: number | null;
   priceNote: string;
-  /** "bundle" = Family Adjustment Bundle tiers; "self_serve" = DIY/Review/
-   *  Human Review; "single_form" = priced per form in formChecklists;
-   *  "subscription" = Member $9.80/mo. */
+  /** "self_serve" = DIY / Guided DIY / Review; "single_form" = priced
+   *  per form; "bundle" = a bundle composition; "subscription" =
+   *  Member. */
   kind: "bundle" | "self_serve" | "single_form" | "subscription";
   features: string[];
-  /** What the client does NOT get at this tier — shown in plain English. */
+  /** What the client does NOT get at this level — plain English. */
   notIncluded: string[];
-  /** Founder's plain-English meaning of this tier (tierDescriptions.ts).
-   *  Set for the three bundle tiers; the DIY / Review / Member tiers
-   *  describe themselves in their own notIncluded text. */
+  /** Plain-English meaning of this level (tierDescriptions.ts). */
   meaning?: string;
-  /** Badge shown with the tier, if any ("Most Popular" / "Best option"). */
+  /** Badge shown with the level, if any. */
   badge?: string | null;
-  /** Which professional type is assigned for this service/tier. */
+  /** False = defined and priced but NOT offered for sale yet. */
+  offered: boolean;
+  /** Which professional type is assigned for this service/level. */
   professionalType: "none" | "preparer" | "attorney" | "nonprofit";
   professionalTypeNote: string;
 }
 
-export const SERVICE_TIERS: ServiceTierDef[] = [
+/** Back-compat alias — new code should say ServiceLevelDef. */
+export type ServiceTierDef = ServiceLevelDef;
+
+export const SERVICE_LEVELS: ServiceLevelDef[] = [
   {
     id: "diy", label: "DIY — $25", priceUsd: 25,
     priceNote: "Locked Stripe price (stripePrices.ts — diy_form).",
@@ -123,111 +100,82 @@ export const SERVICE_TIERS: ServiceTierDef[] = [
       "No provider document review and no human review.",
       "No provider E-Sign packet — you sign your own forms yourself.",
     ],
+    meaning: LEVEL_MEANING.diy,
+    offered: true,
     professionalType: "none",
     professionalTypeNote: "DIY is self-serve. No preparer, attorney, or nonprofit is assigned.",
   },
   {
-    id: "review", label: "Review — $75", priceUsd: 75,
-    priceNote: "Locked Stripe price (stripePrices.ts — review_form).",
+    id: "guided_diy", label: "Guided DIY — $75", priceUsd: 75,
+    priceNote: "Locked Stripe price (stripePrices.ts — guided_diy_form) — wired but NOT OFFERED at launch: the section-by-section teaching videos do not exist yet. Nothing may sell this level until the videos are real.",
     kind: "self_serve",
-    features: ["self_serve_forms", "document_checklist", "packet_audit", "provider_document_review"],
+    features: ["self_serve_forms", "document_checklist", "packet_audit"],
     notIncluded: [
-      "One provider document-review pass only — the review findings are shown in your portal.",
-      "No live messaging with a professional.",
-      "No human drafting and no assigned professional for ongoing help.",
+      "Not offered yet — the teaching videos are not ready. DIY, Review and We File It are the launch ladder.",
+    ],
+    offered: false,
+    professionalType: "none",
+    professionalTypeNote: "Guided DIY is self-serve with teaching videos. Not offered at launch.",
+  },
+  {
+    id: "review", label: "Review — $150", priceUsd: 150,
+    priceNote: "Locked Stripe price (stripePrices.ts — review_form; the whole-case Review Bundle is $499, review_bundle). The old $199 Human Review is folded into Review — a human always checks.",
+    kind: "self_serve",
+    features: ["self_serve_forms", "document_checklist", "packet_audit", "provider_document_review", "human_review"],
+    notIncluded: [
+      "One human document-review pass only — the review findings are shown in your portal.",
+      "We do not complete or file the form for you — that is We File It.",
+      "No assigned professional for ongoing case work.",
       "No E-Sign packet from a provider.",
     ],
+    meaning: LEVEL_MEANING.review,
+    offered: true,
     professionalType: "preparer",
     professionalTypeNote: "A preparer reviews your documents once. No legal advice, no G-28.",
   },
   {
-    id: "human_review", label: "Human Review — $199", priceUsd: 199,
-    priceNote: "Locked Stripe price (stripePrices.ts — review_human).",
-    kind: "self_serve",
-    features: ["self_serve_forms", "document_checklist", "packet_audit", "provider_document_review", "human_review", "provider_messaging"],
-    notIncluded: [
-      "Human review of your documents and forms — not full preparation or filing.",
-      "No assigned professional for ongoing case work.",
-      "No E-Sign packet from a provider.",
-    ],
-    professionalType: "preparer",
-    professionalTypeNote: "A preparer reviews your work and messages you in the thread. No legal advice, no G-28.",
-  },
-  {
-    id: "basic", label: "Basic — $999", priceUsd: 999,
-    priceNote: "Locked Family Adjustment Bundle price (order.ts / bundles.ts).",
-    kind: "bundle",
-    features: ["self_serve_forms", "document_checklist", "packet_audit", "assigned_professional", "esign", "payment_plan"],
-    notIncluded: [
-      "We do not file or submit the application for you — you file it yourself with the filing instructions we give you.",
-      "No Human Review and no Packet Health Check.",
-      "No priority handling and no RFE follow-up.",
-      "USCIS government fees are separate — never included in the $999.",
-    ],
-    meaning: TIER_MEANING.basic,
-    badge: TIER_BADGE.basic,
-    professionalType: "preparer",
-    professionalTypeNote: "A preparer is assigned by default (clerical help only). Attorney / nonprofit only if the client chooses that service option.",
-  },
-  {
-    id: "standard", label: "Standard — $1,799", priceUsd: 1799,
-    priceNote: "Locked Family Adjustment Bundle price (order.ts / bundles.ts).",
-    kind: "bundle",
-    features: ["self_serve_forms", "document_checklist", "packet_audit", "provider_document_review", "provider_messaging", "assigned_professional", "interview_prep", "esign", "payment_plan", "family_invites", "renewal_reminders"],
-    notIncluded: [
-      "No Human Review and no Packet Health Check.",
-      "No priority handling and no RFE follow-up.",
-      "We file the form for you — but submitting the application online on your behalf, and gathering and mailing the whole package to immigration, is Premium.",
-      "USCIS government fees are separate — never included in the $1,799.",
-    ],
-    meaning: TIER_MEANING.standard,
-    badge: TIER_BADGE.standard,
-    professionalType: "preparer",
-    professionalTypeNote: "A preparer is assigned by default (clerical help only). Attorney / nonprofit only if the client chooses that service option.",
-  },
-  {
-    id: "premium", label: "Premium — $2,799", priceUsd: 2799,
-    priceNote: "Locked Family Adjustment Bundle price (order.ts / bundles.ts).",
-    kind: "bundle",
+    id: "we_file_it", label: "We File It — $250", priceUsd: 250,
+    priceNote: "Locked Stripe price (stripePrices.ts — we_file_it_form, one shared Price for every form; AR-11 is the exception at $19.70).",
+    kind: "single_form",
     features: ["self_serve_forms", "document_checklist", "packet_audit", "provider_document_review", "human_review", "provider_messaging", "assigned_professional", "interview_prep", "esign", "payment_plan", "family_invites", "renewal_reminders"],
     notIncluded: [
-      "USCIS government fees are separate — never included in the $2,799.",
+      "USCIS government fees are separate — never included in the $250.",
     ],
-    meaning: TIER_MEANING.premium,
-    badge: TIER_BADGE.premium,
+    meaning: LEVEL_MEANING.we_file_it,
+    offered: true,
     professionalType: "preparer",
     professionalTypeNote: "A preparer is assigned by default (clerical help only). Attorney / nonprofit only if the client chooses that service option.",
   },
   {
-    id: "member", label: "Member — $9.80/mo or $98/yr", priceUsd: 9.8,
-    priceNote: "Per task brief 2026-11-19; $9.80/mo or $98/yr (locked). What membership includes is TO BE CONFIRMED by the founder.",
+    id: "member", label: "Member — $10/mo or $100/yr", priceUsd: 10,
+    priceNote: "Locked Stripe prices (stripePrices.ts — member_monthly / member_yearly).",
     kind: "subscription",
     features: ["self_serve_forms", "document_checklist"],
     notIncluded: [
-      "Membership features beyond self-serve forms and checklists are TO BE CONFIRMED — nothing else is promised at $9.80/mo.",
-      "No assigned professional, no messaging, no review, no E-Sign packet unless the founder confirms it.",
+      "Membership never includes USCIS fees, preparation, or legal advice.",
+      "No assigned professional, no review, no E-Sign packet from membership alone — a service level (DIY / Review / We File It) is what assigns one.",
     ],
+    offered: true,
     professionalType: "none",
-    professionalTypeNote: "Membership alone assigns no professional. A service tier (DIY / Review / Human Review / Basic / Standard / Premium) is what assigns one.",
+    professionalTypeNote: "Membership alone assigns no professional.",
   },
 ];
 
-/** Single-form tier prices, from the locked list in formChecklists.ts
- *  (see the header flag about bundles.ts marking three of them TBC). */
-export const SINGLE_FORM_TIER_PRICES: Record<string, { basic: number; standard: number; premium: number }> = {
-  "I-130": { basic: 299, standard: 499, premium: 750 },
-  "I-485": { basic: 750, standard: 1200, premium: 1500 },
-  "I-821": { basic: 189, standard: 295, premium: 400 },
-  "I-765": { basic: 129, standard: 249, premium: 350 },
-  "N-400": { basic: 199, standard: 400, premium: 600 },
-  "I-589": { basic: 900, standard: 1050, premium: 1200 },
-  "I-90": { basic: 129, standard: 240, premium: 350 },
-  "I-864": { basic: 99, standard: 175, premium: 250 },
-  "I-131": { basic: 250, standard: 325, premium: 400 },
-  "I-751": { basic: 139, standard: 295, premium: 449 },
-  "I-539": { basic: 250, standard: 375, premium: 500 },
-  "I-129F": { basic: 750, standard: 925, premium: 1095 },
-};
+/** Back-compat alias — new code should say SERVICE_LEVELS. */
+export const SERVICE_TIERS = SERVICE_LEVELS;
+
+export function levelDef(id: ServiceLevelId): ServiceLevelDef {
+  const found = SERVICE_LEVELS.find((t) => t.id === id);
+  if (!found) throw new Error(`Unknown service level: ${id}`);
+  return found;
+}
+
+/** Back-compat alias — new code should say levelDef. */
+export const tierDef = levelDef;
+
+export function featureLabels(ids: string[]): string[] {
+  return ids.map((id) => ALL_FEATURES.find((f) => f.id === id)?.label ?? id);
+}
 
 /** Form code -> checklist template id (lib/formChecklists). This mapping
  *  is local to this file because templateIdForService() in
@@ -249,16 +197,6 @@ export const TEMPLATE_ID_FOR_FORM: Record<string, string> = {
   "family-adjustment-bundle": "family-adjustment",
 };
 
-export function tierDef(id: ServiceTierId): ServiceTierDef {
-  const found = SERVICE_TIERS.find((t) => t.id === id);
-  if (!found) throw new Error(`Unknown service tier: ${id}`);
-  return found;
-}
-
-export function featureLabels(ids: string[]): string[] {
-  return ids.map((id) => ALL_FEATURES.find((f) => f.id === id)?.label ?? id);
-}
-
 /** Locked gov-fee estimate (cents) for a checklist template: locked,
  *  one-off, always-applicable gov fees only. TBC lines are excluded. */
 export function lockedGovFeeCentsForTemplate(template: FormChecklistTemplate): number {
@@ -272,10 +210,10 @@ export function lockedGovFeeCentsForTemplate(template: FormChecklistTemplate): n
 }
 
 export interface CaseSyncPlan {
-  /** (a) Case created with these ordered forms + tier. */
+  /** (a) Case created with these ordered forms + level. */
   orderedForms: string[];
-  tier: ServiceTierId;
-  tierLabel: string;
+  level: ServiceLevelId;
+  levelLabel: string;
   /** (b) Checklist template loaded from lib/formChecklists. */
   checklistTemplateId: string;
   checklistItemCount: number;
@@ -284,12 +222,12 @@ export interface CaseSyncPlan {
   totalServiceFeeCents: number;
   estimatedUscisGovFeeCents: number;
   govFeeNote: string;
-  /** (d) Dashboard features for this tier. */
+  /** (d) Dashboard features for this level. */
   features: string[];
   featureLabels: string[];
   notIncluded: string[];
   /** (e) Professional type assigned for this service. */
-  professionalType: ServiceTierDef["professionalType"];
+  professionalType: ServiceLevelDef["professionalType"];
   professionalTypeNote: string;
   /** (f) Plain-English summary for the client, in their language code
    *  (English text here; translated through the translate route when
@@ -298,54 +236,97 @@ export interface CaseSyncPlan {
   clientLanguage: LanguageCode;
 }
 
+const FAMILY_SERVICE = "family-adjustment-bundle";
+
+/** Bundle service ids accepted by createCaseFromOrder: the family
+ *  service key, or any bundle id from lib/bundlePrices.ts. */
+function bundleDefFor(service: string) {
+  if (service === FAMILY_SERVICE) return getBundlePrice("family-adjustment");
+  return getBundlePrice(service);
+}
+
 /**
  * Service-linked sync: given what the client ordered, build the whole
  * case plan in one place. Pure function — no Supabase, no Stripe, no
  * sending. The caller that writes the real case / service_orders rows
  * (once Supabase is live) must use exactly this plan.
  *
- * service: a form code ("I-130", "I-485", …) or
- * "family-adjustment-bundle". tier: the tier ordered. plan: the locked
- * payment plan. serviceOption: the help the client asked for
- * ("diy" | "preparer" | "attorney" | "nonprofit") — attorney/nonprofit
- * override the default preparer assignment for bundle tiers.
+ * service: a form code ("I-130", "I-485", …), "family-adjustment-bundle",
+ * or a bundle id from lib/bundlePrices.ts. level: the service level
+ * ordered (diy / review / we_file_it). plan: the payment plan —
+ * bundles are PAY IN FULL ONLY (installments_3 on a bundle throws).
+ * serviceOption: the help the client asked for ("diy" | "preparer" |
+ * "attorney" | "nonprofit") — attorney/nonprofit override the default
+ * preparer assignment for We File It.
  */
 export function createCaseFromOrder(args: {
   service: string;
-  tier: ServiceTierId;
+  level: ServiceLevelId;
   paymentPlanType: PaymentPlanType;
   serviceOption?: "diy" | "preparer" | "attorney" | "nonprofit";
   clientLanguage?: LanguageCode;
 }): CaseSyncPlan {
-  const { service, tier, paymentPlanType } = args;
+  const { service, level, paymentPlanType } = args;
   const serviceOption = args.serviceOption ?? "preparer";
   const clientLanguage = args.clientLanguage ?? "en";
-  const def = tierDef(tier);
-  const isBundle = service === "family-adjustment-bundle";
-  const templateId = TEMPLATE_ID_FOR_FORM[service];
+  const def = levelDef(level);
+  if (!def.offered) {
+    throw new Error(`${def.label} is not offered yet — nothing was created.`);
+  }
+  const bundle = bundleDefFor(service);
+  const isBundle = bundle !== undefined;
+  const templateId = isBundle
+    ? TEMPLATE_ID_FOR_FORM[FAMILY_SERVICE] && service === FAMILY_SERVICE
+      ? TEMPLATE_ID_FOR_FORM[FAMILY_SERVICE]
+      : TEMPLATE_ID_FOR_FORM[service]
+    : TEMPLATE_ID_FOR_FORM[service];
   if (!templateId) throw new Error(`No form checklist template for service: ${service} — TO BE CONFIRMED, never invented.`);
   const template = FORM_CHECKLIST_TEMPLATES.find((t) => t.id === templateId);
   if (!template) throw new Error(`No form checklist template for service: ${service}`);
 
-  const orderedForms = isBundle ? [...FAMILY_ADJUSTMENT_BUNDLE.forms] : [...template.formsIncluded];
+  if (isBundle && paymentPlanType !== "full_upfront") {
+    throw new Error("Bundles are Pay in Full only — no Pay in 3 and no Monthly plan on a bundle. Nothing was created.");
+  }
+
+  const orderedForms = isBundle
+    ? service === FAMILY_SERVICE
+      ? [...FAMILY_ADJUSTMENT_BUNDLE.forms]
+      : [...(bundle?.forms ?? [])]
+    : [...template.formsIncluded];
+
   let totalServiceFeeCents: number;
   if (isBundle) {
-    if (tier !== "basic" && tier !== "standard" && tier !== "premium") {
-      throw new Error(`Family Adjustment Bundle needs a Basic / Standard / Premium tier, not ${tier}.`);
+    if (level === "we_file_it") {
+      totalServiceFeeCents = bundle!.priceCents;
+    } else if (level === "diy") {
+      // DIY Bundle $99 (stripePrices diy_bundle) — the family bundle
+      // is the only bundle with a DIY price today.
+      if (service !== FAMILY_SERVICE) throw new Error(`No DIY bundle price for ${service} — TO BE CONFIRMED, never invented.`);
+      totalServiceFeeCents = 9900;
+    } else if (level === "review") {
+      // Review Bundle $499 (stripePrices review_bundle).
+      if (service !== FAMILY_SERVICE) throw new Error(`No Review bundle price for ${service} — TO BE CONFIRMED, never invented.`);
+      totalServiceFeeCents = 49900;
+    } else {
+      throw new Error(`Level ${level} does not apply to a bundle order.`);
     }
-    totalServiceFeeCents = FAMILY_ADJUSTMENT_BUNDLE.price[tier] * 100;
-  } else if (tier === "basic" || tier === "standard" || tier === "premium") {
-    const prices = SINGLE_FORM_TIER_PRICES[service];
-    if (!prices) throw new Error(`No locked single-form tier price for ${service} — TO BE CONFIRMED, never invented.`);
-    totalServiceFeeCents = prices[tier] * 100;
+  } else if (level === "we_file_it") {
+    // Flat $250 per form; a template with its own locked flat fee
+    // (prepFeeUsd) wins — that is how the AR-11 exception ($19.70)
+    // and other locked flats are honoured.
+    totalServiceFeeCents =
+      template.prepFeeUsd !== null ? Math.round(template.prepFeeUsd * 100) : 25000;
+  } else if (level === "diy") {
+    totalServiceFeeCents = 2500;
+  } else if (level === "review") {
+    totalServiceFeeCents = 15000;
   } else {
-    if (def.priceUsd === null) throw new Error(`No locked price for tier ${tier}.`);
-    totalServiceFeeCents = Math.round(def.priceUsd * 100);
+    throw new Error(`Level ${level} does not price a single-form order.`);
   }
 
   let professionalType = def.professionalType;
   let professionalTypeNote = def.professionalTypeNote;
-  if (tier === "basic" || tier === "standard" || tier === "premium") {
+  if (level === "we_file_it") {
     if (serviceOption === "attorney") {
       professionalType = "attorney";
       professionalTypeNote = "Client chose attorney help — a verified licensed attorney is assigned. Only an attorney gives legal advice.";
@@ -353,14 +334,14 @@ export function createCaseFromOrder(args: {
       professionalType = "nonprofit";
       professionalTypeNote = "Client chose nonprofit help — a DOJ-accredited representative is assigned, within the accreditation.";
     } else if (serviceOption === "diy") {
-      throw new Error("A Basic / Standard / Premium bundle cannot be DIY — DIY has no assigned professional. Use the DIY tier instead.");
+      throw new Error("A We File It order cannot be DIY — DIY has no assigned professional. Use the DIY level instead.");
     }
   }
 
   const govCents = lockedGovFeeCentsForTemplate(template);
   const meaningLine = def.meaning ? `${def.meaning} ` : "";
   const plainEnglish =
-    `Your ${isBundle ? "Family Adjustment Bundle" : template.name} at ${def.label}. ${meaningLine}It includes: ` +
+    `Your ${isBundle ? bundle!.title : template.name} at ${def.label}. ${meaningLine}It includes: ` +
     `${featureLabels(def.features).join("; ")}. ` +
     `It does not include: ${def.notIncluded.join(" ")} ` +
     `Your service fee is $${(totalServiceFeeCents / 100).toLocaleString("en-US")}. ` +
@@ -369,8 +350,8 @@ export function createCaseFromOrder(args: {
 
   return {
     orderedForms,
-    tier,
-    tierLabel: def.label,
+    level,
+    levelLabel: def.label,
     checklistTemplateId: template.id,
     checklistItemCount: template.checklist.length,
     paymentPlanType,

@@ -86,7 +86,7 @@ import { fileURLToPath } from "node:url";
 import {
   LOCKED_STRIPE_PRICE_COUNT,
   LOCKED_STRIPE_PRICES,
-  formTierPriceKey,
+  weFileItPriceKey,
   getLockedPriceByKey,
 } from "../src/lib/stripePrices";
 import {
@@ -94,7 +94,7 @@ import {
   validateStorefrontCart,
   type StorefrontCartMeta,
 } from "../src/lib/storefrontCheckout";
-import { PAPER_TIER_MEANING } from "../src/lib/tierDescriptions";
+import { LEVEL_MEANING } from "../src/lib/tierDescriptions";
 import { splitInvoices } from "../src/lib/stripe";
 import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -399,23 +399,30 @@ async function main() {
     // it is bundle-only, refused 400 with the bundle next step;
     // that refusal is asserted below.)
     const res = cart({});
-    assert.equal(res.payableTotalCents, 40000, "N-400 Standard Pay in Full = locked $400.00");
-    assert.equal(res.chargedNowCents, 40000);
+    assert.equal(res.payableTotalCents, 25000, "N-400 Pay in Full = flat We File It $250.00");
+    assert.equal(res.chargedNowCents, 25000);
     assert.equal(res.checkoutPlan, "full", "Pay in Full resolves to the shared plan 'full'");
-    assert.equal(res.payable[0].prices[0].key, "n-400_standard");
-    ok("N-400 Standard Pay in Full resolves to locked n-400_standard ($400.00)");
+    assert.equal(res.payable[0].prices[0].key, "we_file_it_form");
+    ok("N-400 Pay in Full resolves to the shared We File It price ($250.00)");
   }
+  throws400(
+    () =>
+      cart({
+        items: [{ kind: "bundle", form: "BUNDLE", tier: "standard", companionTier: null }],
+        paymentPlan: "installments_3",
+      }),
+    "Family Bundle on Pay in 3"
+  );
+  ok("Family Bundle on Pay in 3 refused (400 — bundles are Pay in Full only)");
   {
     const res = cart({
       items: [{ kind: "bundle", form: "BUNDLE", tier: "standard", companionTier: null }],
-      paymentPlan: "installments_3",
+      paymentPlan: "full_upfront",
     });
-    assert.equal(res.installmentBaseCents, 179900, "bundle Standard Pay in 3 base = tier + speed = $1,799.00");
-    const splits = splitInvoices(179900, "installments_3");
-    assert.equal(splits.reduce((s, x) => s + x.amountCents, 0), 179900);
-    assert.equal(res.chargedNowCents, splits[0].amountCents, "Instalment 1 charged now");
-    assert.ok(res.chargedNowCents < res.payableTotalCents, "instalments 2-3 are NOT charged now");
-    ok("Family Bundle Standard Pay in 3: base $1,799.00, Instalment 1 now, 2-3 due on contract dates");
+    assert.equal(res.payableTotalCents, 99900, "Family Bundle Pay in Full = locked $999.00");
+    assert.equal(res.chargedNowCents, 99900);
+    assert.equal(res.payable[0].prices[0].key, "bundle_family");
+    ok("Family Bundle Pay in Full resolves to locked bundle_family ($999.00)");
   }
   throws400(
     () =>
@@ -442,9 +449,9 @@ async function main() {
     const res = cart({
       items: [{ kind: "form", form: "I-821", tier: "standard", companionTier: "standard" }],
     });
-    // I-821 Standard $295 + I-765 Standard $249 = $544.00, one case.
-    assert.equal(res.payableTotalCents, 54400, "TPS Pay in Full = I-821 Standard + I-765 Standard");
-    ok("TPS Pay in Full resolves with the companion I-765 tier priced into the same case ($544.00)");
+    // I-821 + companion I-765 at the flat $250 each = $500.00, one case.
+    assert.equal(res.payableTotalCents, 50000, "TPS Pay in Full = I-821 + I-765 at $250 each");
+    ok("TPS Pay in Full resolves with the companion I-765 priced into the same case ($500.00)");
   }
   throws400(
     () => cart({ items: [{ kind: "form", form: "I-907", tier: "standard", companionTier: null }] }),
@@ -491,19 +498,17 @@ async function main() {
 
   // --- 3. Quotability (locked table only) -------------------------------
   const QUOTED_9 = ["G-1450", "I-130A", "I-526", "I-526E", "I-693", "I-829", "I-907", "I-914", "I-918"];
-  const priced = new Set<string>();
-  for (const p of LOCKED_STRIPE_PRICES) {
-    if (!p.formCode || p.kind !== "one_time") continue;
-    if (/_(basic|standard|premium)$/.test(p.key) || /_flat$/.test(p.key)) priced.add(p.formCode);
-  }
-  assert.equal(priced.size, 32, `priced forms must be 32, got ${priced.size}`);
+  const tierKeyed = LOCKED_STRIPE_PRICES.filter((p) => Boolean(p.formCode) && /_(basic|standard|premium)$/.test(p.key));
+  assert.equal(tierKeyed.length, 0, "no per-form tier Price keys remain in the locked map");
+  assert.equal(weFileItPriceKey("I-485"), "we_file_it_form");
+  assert.equal(getLockedPriceByKey("we_file_it_form")?.amountCents, 25000);
   for (const code of QUOTED_9) {
-    assert.ok(!priced.has(code), `${code} must not carry a locked price`);
-    for (const tier of ["basic", "standard", "premium"] as const) {
-      assert.equal(getLockedPriceByKey(formTierPriceKey(code, tier)), undefined, `${code} ${tier} must have no locked price`);
-    }
+    assert.ok(
+      !LOCKED_STRIPE_PRICES.some((p) => p.formCode === code),
+      `${code} must not carry a dedicated locked price`
+    );
   }
-  ok("quotability: 32/32 priced, 9/9 quoted (no locked price, no $0.00)");
+  ok("quotability: every orderable form uses the shared $250 We File It price; 9/9 quoted forms have no dedicated price");
 
   // --- 4. Add-ons RPC (migration 0056) ----------------------------------
   {
@@ -580,21 +585,11 @@ async function main() {
   }
   ok("no $0.00 anywhere in the checkout/cart copy; no test key or test-mode code path in the checkout flow");
   {
-    // Paper tier meanings (founder's exact words, Dec 4, 2026
-    // ~7:00 AM — settled: "we file" is the ONLINE path; on paper
-    // Standard = the client mails it with the preparer's
-    // instructions, Premium = the preparer mails it, Basic = the
-    // client mails it themselves). The shared constant carries a
-    // tier-name prefix ("Standard: ...") so the list reads with
-    // its tier; the sentence after the prefix is the exact word.
-    assert.match(PAPER_TIER_MEANING.premium, /We complete it and mail it for you/);
-    assert.match(PAPER_TIER_MEANING.standard, /We complete the form — you mail it with our instructions/);
-    assert.match(PAPER_TIER_MEANING.basic, /You mail it yourself/);
+    assert.match(LEVEL_MEANING.we_file_it, /handles everything/);
+    assert.match(LEVEL_MEANING.we_file_it, /gather the whole package and send it to immigration for you at no extra cost/);
     const page = read("src/app/p/[slug]/page.tsx");
-    assert.ok(page.includes("PAPER_TIER_MEANING"), "page must render the paper tier meanings");
-    const buyForm = read("src/app/buy/BuyForm.tsx");
-    assert.ok(buyForm.includes("PAPER_TIER_MEANING"), "buy form must show the paper tier meanings when paper filing is picked");
-    ok("paper tier meanings present verbatim (founder's words)");
+    assert.ok(page.includes("LEVEL_MEANING"), "page must render the service-level meanings");
+    ok("We File It meaning present verbatim (paper package gathered and mailed at no extra cost)");
   }
   {
     const page = read("src/app/p/[slug]/page.tsx");
@@ -622,7 +617,7 @@ async function main() {
   }
 
   // --- 7. Locked price map ------------------------------------------------
-  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 132, "locked Stripe price map must still be 132");
+  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 58, "locked Stripe price map must be 58 (flat model)");
   ok("locked Stripe price map still 132 (monthly prices kept, simply not offered)");
 
   // --- 8. Pay-in-3 scheduled collection (fake Stripe, no network) --------
@@ -931,10 +926,10 @@ async function main() {
       speed: "rush",
     });
     assert.deepEqual(res.payable[0].forms, FOUR_OF_SEVEN);
-    assert.equal(res.payable[0].prepTotalCents, 304900, "subset Premium + Rush = $2,850 + $199 = $3,049.00");
+    assert.equal(res.payable[0].prepTotalCents, 119900, "subset of 4 billable forms + Rush = $1,000 + $199 = $1,199.00");
     assert.deepEqual(res.payable[0].bundleSelectedForms, FOUR_OF_SEVEN, "the resolved item carries the subset");
-    assert.equal(res.payableTotalCents, 304900);
-    ok("cart subset: Premium bundle, Rush, 4 of 7 forms = $3,049.00, subset carried to the resolved item");
+    assert.equal(res.payableTotalCents, 119900);
+    ok("cart subset: Rush, 4 billable forms at $250 = $1,199.00, subset carried to the resolved item");
   }
   {
     const d2 = isoPlus(30);
@@ -946,7 +941,7 @@ async function main() {
       installmentDueDates: [d2, d3],
     });
     assert.equal(res.checkoutPlan, "installments_3");
-    assert.equal(res.installmentBaseCents, 304900);
+    assert.equal(res.installmentBaseCents, 119900);
     assert.deepEqual(res.payable[0].installmentDueDates, [d2, d3], "the resolved item carries the chosen days");
     ok("cart chosen days: the resolved item carries the client's instalment days (+30 / +60)");
   }

@@ -2,18 +2,19 @@
 // A real portal feature, not the pasted standalone HTML widget.
 //
 // The caller picks one of their cases, then one of the 16 bundles
-// or individual single forms, then a tier — and saves the selection
-// to the case (POST /api/cases/[id]/bundle-selection). No payment is
-// taken here; the response carries the locked price summary so the
-// page can show it, and payment happens through the existing invoice
-// + Stripe checkout flow.
+// or individual single forms — there is NO tier to pick (flat
+// model, Dec 10, 2026: We File It is $250 per form) — and saves
+// the selection to the case (POST /api/cases/[id]/bundle-selection).
+// No payment is taken here; the response carries the locked price
+// summary so the page can show it, and payment happens through the
+// existing invoice + Stripe checkout flow.
 //
 // Hard rules, enforced server-side and shown here:
-//   * Only the family bundle has a locked combined price
-//     ($999 / $1,799 / $2,799). Every other bundle shows per-form
-//     locked prices and the honest note "Combined bundle price not
-//     set — needs founder decision" — no bundle total is ever
-//     invented.
+//   * Only the family bundle has a live combined Stripe Price
+//     ($999, Pay in Full only). Every other bundle shows its
+//     computed flat total (billable forms x $250) as display-only
+//     or per-form flat prices — no bundle total is ever invented
+//     beyond that locked arithmetic.
 //   * I-942 is eliminated — never listed. G-1450 / G-1650 are
 //     PAYMENT forms (payment section only, never orderable).
 //   * G-28 is attorney / DOJ only. It is never a checkbox: when the
@@ -22,7 +23,7 @@
 //     an option at all.
 //   * Unlock rule: DIY is always open (incl. waivers + asylum);
 //     preparer help is clerical-only with "Attorney / DOJ
-//     recommended" + Review $75 / Human Review $199.
+//     recommended" + Review $150 (a human always checks).
 //   * No hard-coded brand anywhere — the header is neutral; the
 //     case line names the case's client or provider from the real
 //     /api/my-cases response.
@@ -38,9 +39,8 @@ import {
   singleFormOptions,
   priceSummaryForSelection,
   editionAlertsForForms,
-  TIER_MEANINGS,
+  WE_FILE_IT_MEANING,
   FAMILY_BUNDLE_ID,
-  type SelectorTier,
 } from "@/lib/bundleSelector";
 import { MISSED_PAYMENT_RULE } from "@/lib/overdueReminders";
 
@@ -51,8 +51,6 @@ type MyCase = {
   client: { fullName: string } | null;
   provider: { fullName: string; role: string } | null;
 };
-
-const TIERS: SelectorTier[] = ["basic", "standard", "premium"];
 
 function money(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US")}`;
@@ -65,7 +63,6 @@ export default function BundleSelector() {
   const [mode, setMode] = useState<"bundle" | "single">("bundle");
   const [bundleId, setBundleId] = useState<string>(FAMILY_BUNDLE_ID);
   const [codes, setCodes] = useState<string[]>([]);
-  const [tier, setTier] = useState<SelectorTier>("standard");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -139,12 +136,11 @@ export default function BundleSelector() {
         mode,
         bundleId: mode === "bundle" ? bundleId : undefined,
         formCodes: codes,
-        tier,
       });
     } catch {
       return null;
     }
-  }, [mode, bundleId, codes, tier]);
+  }, [mode, bundleId, codes]);
 
   const alerts = useMemo(
     () => (codes.length > 0 ? editionAlertsForForms(codes) : []),
@@ -184,7 +180,6 @@ export default function BundleSelector() {
           mode,
           bundleId: mode === "bundle" ? bundleId : undefined,
           formCodes: codes,
-          tier,
         }),
       });
       const out = await res.json().catch(() => ({}));
@@ -198,7 +193,7 @@ export default function BundleSelector() {
         };
         setSavedSummary(
           [
-            `Saved to your case — ${codes.join(", ")} (${tier}).`,
+            `Saved to your case — ${codes.join(", ")} (We File It, flat $250 per form).`,
             ...(s?.lines ?? []).map(
               (l) =>
                 `${l.label}: ${l.amountCents === null ? "no separate fee" : money(l.amountCents)}${l.note ? ` (${l.note})` : ""}`
@@ -390,22 +385,8 @@ export default function BundleSelector() {
               {f.code} — {f.name}{" "}
               <span className="text-gray-600">
                 {f.flatCents !== null
-                  ? `${money(f.flatCents)} flat`
-                  : f.tiers[tier] !== undefined
-                    ? `${money(f.tiers[tier] as number)} (${tier})`
-                    : [
-                        f.tiers.basic !== undefined
-                          ? `Basic ${money(f.tiers.basic)}`
-                          : null,
-                        f.tiers.standard !== undefined
-                          ? `Standard ${money(f.tiers.standard)}`
-                          : null,
-                        f.tiers.premium !== undefined
-                          ? `Premium ${money(f.tiers.premium)}`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" / ")}
+                  ? `${money(f.flatCents)} flat (We File It)`
+                  : "price not set — quoted"}
               </span>
             </label>
           ))}
@@ -413,22 +394,12 @@ export default function BundleSelector() {
       )}
 
       <fieldset className="mt-3 rounded border p-3">
-        <legend className="text-sm font-medium">Service tier</legend>
-        {TIERS.map((t) => (
-          <label key={t} className="block text-sm">
-            <input
-              type="radio"
-              name="tier"
-              checked={tier === t}
-              onChange={() => setTier(t)}
-            />{" "}
-            {TIER_MEANINGS[t]}
-          </label>
-        ))}
+        <legend className="text-sm font-medium">Service level — one flat price</legend>
+        <p className="text-sm">{WE_FILE_IT_MEANING}</p>
         <p className="mt-1 text-sm text-gray-600">
           DIY is always available at $25 per form (including waivers and
           asylum). Preparer help is clerical only — Attorney / DOJ
-          recommended. Review $75 per form · Human Review $199.
+          recommended. Review $150 per form (a human always checks).
         </p>
         {g28ServerAdded ? (
           <p className="mt-1 text-sm text-gray-600">
@@ -476,7 +447,7 @@ export default function BundleSelector() {
             USCIS government fees are separate and never combined with our
             fee. Pay them by Form G-1450 (card) or Form G-1650 (ACH) —
             one payment per form, no paper checks. Payment plans: Pay in
-            Full or Pay in 3. {MISSED_PAYMENT_RULE}
+            Full or Pay in 3 (bundles are Pay in Full only). {MISSED_PAYMENT_RULE}
           </p>
         </div>
       ) : null}

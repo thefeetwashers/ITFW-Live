@@ -9,7 +9,7 @@
 // What this file REUSES (never duplicates):
 //   - Payment plans + missed-payment rule: lib/order.ts (MISSED_PAYMENT_RULE,
 //     missedPaymentTotal, EXAMPLE_ORDER, formatCents) and lib/stripe.ts
-//     (splitInvoices — Pay in Full / Pay in 3 ONLY.
+//     (splitInvoices — Pay in Full / Pay in 3 ONLY for new sales.
 //     There is NO 50/50 plan for immigration bundles.)
 //   - NVC / CEAC steps + DOS fees ($120 AOS + $325 IV): lib/nvc.ts
 //     (CEAC_STEPS, CEAC_FEE_AMOUNTS, parseUscisReceipt, parseNvcCaseNumber).
@@ -747,8 +747,9 @@ export function deriveNextStep(input: NextStepInput): NextStep {
 
 // ---------------------------------------------------------------------------
 // Payment centre helpers — reuse the locked plans + split logic.
-// Payment arrangement editor offers ONLY: Pay in Full / Pay in 3 /
-// No 50/50.
+// Payment arrangement editor offers ONLY: Pay in Full / Pay in 3.
+// No 50/50. (Monthly 6/12 retired from sale Dec 10, 2026 — the
+// legacy plan ids remain valid on historical orders only.)
 // ---------------------------------------------------------------------------
 export const PAYMENT_PLANS: { id: PaymentPlanType; label: string }[] = [
   { id: "full_upfront", label: "Pay in Full" },

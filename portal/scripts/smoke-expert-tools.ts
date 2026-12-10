@@ -17,7 +17,7 @@
 //   3. OCR is honestly labelled unavailable, with the exact blocker
 //      (no library installed; npm pin alone would not pin the runtime
 //      worker + language data), and no OCR library is a dependency.
-//   4. Translation order shows $45/page (locked Price
+//   4. Translation order shows $60/page (locked Price
 //      addon_translation_page), stays status "pending" with
 //      provider_connected false, and refuses a 0-page order (page
 //      counts are never guessed). Checkout payload uses the locked
@@ -174,7 +174,7 @@ async function main() {
 
   // 4) Translation ordering ------------------------------------------------
   console.log("4) translation ordering");
-  ok("translation price is the locked $45/page", TRANSLATION_PRICE_PER_PAGE_CENTS === 4500);
+  ok("translation price is the locked $60/page", TRANSLATION_PRICE_PER_PAGE_CENTS === 6000);
   const order = buildTranslationOrder({
     caseId: "case-fake-1",
     clientId: "client-fake-1",
@@ -186,7 +186,7 @@ async function main() {
   });
   ok("3 billable pages -> order builds", order.ok);
   if (order.ok) {
-    ok("total is pages x $45 (3 x 4500 = 13500)", order.row.total_cents === 13500 && order.row.total_pages === 3);
+    ok("total is pages x $60 (3 x 6000 = 18000)", order.row.total_cents === 18000 && order.row.total_pages === 3);
     ok("order stays pending", order.row.status === "pending");
     ok("provider not connected", order.row.provider_connected === false);
     ok("payment unpaid until the webhook confirms it", order.row.payment_status === "unpaid");
@@ -248,7 +248,7 @@ async function main() {
     inboxItems: [],
     translationOrders: [
       { id: "t1", status: "pending", payment_status: "unpaid", total_cents: 13500 },
-      { id: "t2", status: "delivered", payment_status: "paid", total_cents: 4500 },
+      { id: "t2", status: "delivered", payment_status: "paid", total_cents: 6000 },
     ],
     signatureRows: [
       { id: "s1", signed_at: null },
@@ -331,7 +331,7 @@ async function main() {
   ok("migration 0033 creates translation_orders", migration.includes("create table if not exists public.translation_orders"));
   ok("migration 0033 adds packet_ref + intent to signatures", migration.includes("packet_ref") && migration.includes("intent_confirmed"));
   ok("migration 0033 adds video link columns", migration.includes("video_link_source") && migration.includes("meeting_link_source"));
-  ok("migration 0033 locks translation at 4500 cents", migration.includes("price_per_page_cents = 4500"));
+  ok("migration 0033 historically locked translation at 4500 cents (superseded by migration 0060 at 6000)", migration.includes("price_per_page_cents = 4500"));
   const webhookSrc = read("src/app/api/stripe/webhook/route.ts");
   ok("webhook confirms translation payment (metadata.translation_order_id)", webhookSrc.includes("translation_order_id"));
   const bookingsSrc = read("src/app/api/bookings/route.ts");

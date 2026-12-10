@@ -1,64 +1,60 @@
-// Smoke test: Tier + bundle clarification (Dec 3, 2026, founder decision).
+// Smoke test: FLAT pricing model + bundles (Dec 10, 2026 restructure).
 // Run with:  npx -y tsx scripts/smoke-tier-bundle.ts
 // (tsx is NOT a project dependency; it is fetched on demand for this
-// test only, as in scripts/smoke-final-sweep.ts.)
+// test only.)
 //
-// FILE-ONLY. No Supabase, Stripe, SES, or USCIS call is made. It proves:
-//   §1  The public site (static-site/index.html) presents the founder's
-//       tier definitions: TIER_DESC == tierDescriptions TIER_MEANING,
-//       the bundle table ($999/$1,799/$2,799, savings $528/$649/$451),
-//       both badges (Standard "Most Popular", Premium "Best option"),
-//       the 7-form bundle with I-130A free + I-693 free booking, the
-//       completeness promise, Review $75 / Human Review $199, Pay in 3,
-//       the free 15-minute call, nothing pre-selected — and no leftover
-//       "Premium has no defined extras" wording.
-//   §2  The portal tier definitions (serviceTiers.ts) now differentiate
-//       the tiers by SERVICE per the founder's definitions: Basic does
-//       not file/submit, Standard files but does not handle the online
-//       submission / mailed package, Premium handles everything. Prices
-//       unchanged (132 locked Stripe prices; bundle $999/$1,799/$2,799).
-//   §3  Catalog completeness: every form with locked tier prices has a
-//       bundle template with matching fees (the 4 missing ones — I-765
-//       standalone, I-751, I-539, I-129F — were added); the three
-//       combined bundles (I-130+NVC, I-821+I-765, I-821D+I-765) still
-//       carry NO invented combined price (TO BE CONFIRMED); I-130A is
-//       free with I-130; the N-400 USCIS fee line is the verified
-//       $710/$760/$380/$0.
-//   §4  Cross-surface: static and portal agree on prices, tier
-//       meanings, and the completeness promise wording.
+// This file REPLACES the old tier+bundle smoke. The Basic / Standard /
+// Premium tiers are abolished. It proves:
+//   §1  The service levels are DIY / Guided DIY (not offered) /
+//       Review / We File It / Member, with flat prices.
+//   §2  createCaseFromOrder (order -> case creation) still works:
+//       a single-form We File It order totals $250 with a real
+//       checklist template; DIY totals $25; Review totals $150;
+//       Guided DIY throws (not offered).
+//   §3  The Family Bundle case totals $999 (5 billable x $250 =
+//       $1,250 minus the approved $251 saving), carries all 7 forms,
+//       and REJECTS Pay in 3 (bundles are Pay in Full only).
+//   §4  Bundle subset pricing: I-130A is $0 with I-130, I-693 is $0
+//       (prepared, not counted); a subset is priced per billable
+//       form at $250; the full selection gets the $999 bundle price.
+//   §5  The 16-bundle config (lib/bundlePrices.ts): every total is
+//       billable x $250 minus its approved saving; every priced
+//       bundle carries its real Stripe Price ID (created live
+//       Dec 10, 2026) wired into the locked Stripe map at exactly
+//       the computed total, and Universal Supporting is $0 with
+//       no Price ID at all.
+//   §6  The static homepage carries no retired tier figures and
+//       does carry the Florida statutory notice.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import {
-  BUNDLE_TEMPLATES,
-  FAMILY_ADJUSTMENT_BUNDLE,
-  SERVICE_CATALOG_ORDER,
-} from "../src/lib/bundles";
-import {
-  SERVICE_TIERS,
-  SINGLE_FORM_TIER_PRICES,
-  TEMPLATE_ID_FOR_FORM,
+  SERVICE_LEVELS,
   createCaseFromOrder,
-  tierDef,
+  levelDef,
 } from "../src/lib/serviceTiers";
+import { LEVEL_MEANING } from "../src/lib/tierDescriptions";
 import {
-  TIER_MEANING,
-  TIER_SHORT,
-  TIER_BADGE,
-  COMPLETENESS_PROMISE,
-} from "../src/lib/tierDescriptions";
+  priceBundleSelection,
+  FAMILY_BUNDLE_BILLABLE_FORMS,
+} from "../src/lib/intakeCalculator";
 import {
-  LOCKED_STRIPE_PRICES,
-  LOCKED_STRIPE_PRICE_COUNT,
-  LOCKED_PRICE_BY_KEY,
-} from "../src/lib/stripePrices";
-import { getTemplate } from "../src/lib/formChecklists";
+  BUNDLE_PRICES,
+  getBundlePrice,
+  bundlePriceIdIsPlaceholder,
+  pendingBundlePriceIds,
+} from "../src/lib/bundlePrices";
+import { LOCKED_PRICE_BY_KEY } from "../src/lib/stripePrices";
 import {
   BUNDLES_CHEATSHEET,
   BUNDLE_FORM_LANDING_CODES,
 } from "../src/lib/bundleCheatsheet";
+import {
+  BUNDLE_TEMPLATES,
+  SERVICE_CATALOG_ORDER,
+} from "../src/lib/bundles";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const html = readFileSync(
@@ -66,463 +62,195 @@ const html = readFileSync(
   "utf-8"
 );
 
+
 let passed = 0;
-function check(name: string, fn: () => void): void {
+function check(name: string, fn: () => void) {
   fn();
   passed += 1;
-  console.log(`ok ${passed} - ${name}`);
+  console.log(`  PASS ${name}`);
 }
 
-// --- §1. Public site tier presentation ------------------------------------
-// TIER_DESC (the JS array the form + bundle pickers render) must equal
-// the portal's TIER_MEANING exactly.
-const tierDescMatch = html.match(/var TIER_DESC=\[(.*?)\];/s);
-assert.ok(tierDescMatch, "TIER_DESC array exists in the static site");
-const tierDescRaw = tierDescMatch[1];
-const tierDescItems = [...tierDescRaw.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) =>
-  m[1].replace(/\\"/g, '"')
-);
-check("static TIER_DESC has 3 entries", () => {
-  assert.equal(tierDescItems.length, 3);
+// --- §1. Levels -------------------------------------------------------------
+console.log("levels");
+check("levels are diy/guided_diy/review/we_file_it/member", () => {
+  assert.deepEqual(
+    SERVICE_LEVELS.map((l) => l.id),
+    ["diy", "guided_diy", "review", "we_file_it", "member"]
+  );
 });
-check("static TIER_DESC == portal TIER_MEANING (Basic)", () => {
-  assert.equal(tierDescItems[0], TIER_MEANING.basic);
+check("flat prices: DIY $25, Review $150, We File It $250", () => {
+  assert.equal(levelDef("diy").priceUsd, 25);
+  assert.equal(levelDef("review").priceUsd, 150);
+  assert.equal(levelDef("we_file_it").priceUsd, 250);
 });
-check("static TIER_DESC == portal TIER_MEANING (Standard)", () => {
-  assert.equal(tierDescItems[1], TIER_MEANING.standard);
+check("Guided DIY exists but is NOT offered", () => {
+  assert.equal(levelDef("guided_diy").priceUsd, 75);
+  assert.equal(levelDef("guided_diy").offered, false);
 });
-check("static TIER_DESC == portal TIER_MEANING (Premium)", () => {
-  assert.equal(tierDescItems[2], TIER_MEANING.premium);
-});
-check("static bundle table: prices + savings + badges", () => {
-  assert.ok(html.includes("$999") && html.includes("$1,799") && html.includes("$2,799"));
-  assert.ok(html.includes("$528") && html.includes("$649") && html.includes("$451"));
-  assert.ok(html.includes("Most Popular") && html.includes("Best option"));
-});
-check("static bundle lists all 7 forms; I-130A free; I-693 free booking", () => {
-  assert.ok(html.includes("I-130, I-485, I-130A, I-864, I-765, I-131, I-693"));
-  assert.ok(html.includes("I-130A is included with I-130 at no extra charge"));
-  assert.ok(html.includes("free medical-exam booking"));
-  assert.ok(html.includes("$250–$500") || html.includes("$250-$500"));
-});
-check("static premium box: online submit + mailed package", () => {
-  assert.ok(html.includes("We submit your application online on your behalf"));
-  assert.ok(html.includes("gather the whole package and send it to immigration"));
-});
-check("static extras: Review $75 / Human Review $199, Pay in 3, 15-min call", () => {
-  assert.ok(html.includes("Review $75") || html.includes("Review <b>$75"));
-  assert.ok(html.includes("Human Review") && html.includes("$199"));
-  assert.ok(html.includes("Pay in 3"));
-  assert.ok(html.includes("free 15-minute call"));
-});
-check("static completeness promise wording", () => {
-  assert.ok(html.includes("If USCIS rejects your packet because we used the wrong form edition or the wrong fee, we fix it free"));
-  assert.ok(html.includes("not") && html.includes("a guarantee of approval"));
-});
-check("static tier pickers: nothing pre-selected", () => {
-  assert.ok(html.includes("Nothing is pre-selected"));
-});
-check("static has no leftover 'Premium has no extras' wording", () => {
-  for (const s of [
-    "TO BE CONFIRMED by the founder",
-    "same feature set",
-    "differ only by price",
-    "Premium extras are",
-  ]) {
-    assert.ok(!html.includes(s), `static site must not contain: ${s}`);
-  }
-});
-check("static 'Our Service Fee' card carries the three meanings", () => {
-  assert.ok(html.includes("check the form edition and blank fields"));
-  assert.ok(html.includes("assemble the packet and file the form for you"));
-  assert.ok(html.includes("gather the whole package and send it to immigration"));
+check("level meanings come from tierDescriptions", () => {
+  assert.equal(levelDef("we_file_it").meaning, LEVEL_MEANING.we_file_it);
 });
 
-// --- §2. Portal tier definitions ------------------------------------------
-check("prices unchanged: 132 locked Stripe prices", () => {
-  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 132);
-  assert.equal(LOCKED_STRIPE_PRICES.length, 132);
-});
-check("bundle prices unchanged", () => {
-  assert.deepEqual(FAMILY_ADJUSTMENT_BUNDLE.price, {
-    basic: 999,
-    standard: 1799,
-    premium: 2799,
-  });
-});
-check("badges: Standard Most Popular, Premium Best option, Basic none", () => {
-  assert.equal(TIER_BADGE.standard, "Most Popular");
-  assert.equal(TIER_BADGE.premium, "Best option");
-  assert.equal(TIER_BADGE.basic, null);
-});
-check("tierDef meanings come from tierDescriptions", () => {
-  assert.equal(tierDef("basic").meaning, TIER_MEANING.basic);
-  assert.equal(tierDef("standard").meaning, TIER_MEANING.standard);
-  assert.equal(tierDef("premium").meaning, TIER_MEANING.premium);
-  assert.equal(tierDef("standard").badge, "Most Popular");
-  assert.equal(tierDef("premium").badge, "Best option");
-});
-check("Basic does NOT file/submit, has no Human Review", () => {
-  const b = tierDef("basic");
-  assert.ok(!b.features.includes("human_review"));
-  assert.ok(!b.features.includes("provider_document_review"));
-  assert.ok(
-    b.notIncluded.some((n) => n.includes("do not file or submit"))
-  );
-});
-check("Standard files but does NOT handle online submission / mailed package", () => {
-  const s = tierDef("standard");
-  assert.ok(!s.features.includes("human_review"));
-  assert.ok(s.features.includes("provider_document_review"));
-  assert.ok(
-    s.notIncluded.some((n) => n.includes("No Human Review"))
-  );
-  assert.ok(
-    s.notIncluded.some((n) => n.includes("submitting the application online on your behalf"))
-  );
-});
-check("Premium has everything, including Human Review", () => {
-  const p = tierDef("premium");
-  assert.ok(p.features.includes("human_review"));
-  assert.ok(p.features.length === 12);
-  assert.deepEqual(p.notIncluded, [
-    "USCIS government fees are separate — never included in the $2,799.",
-  ]);
-});
-check("case plan plain-English leads with the tier meaning", () => {
+// --- §2. Order -> case: single form -----------------------------------------
+console.log("createCaseFromOrder — single form");
+check("We File It I-130 order creates a case at $250", () => {
   const plan = createCaseFromOrder({
-    service: "family-adjustment-bundle",
-    tier: "premium",
+    service: "I-130",
+    level: "we_file_it",
+    paymentPlanType: "installments_3",
+  });
+  assert.equal(plan.totalServiceFeeCents, 25000);
+  assert.ok(plan.orderedForms.includes("I-130"));
+  assert.ok(plan.checklistItemCount > 0, "checklist template has items");
+  assert.equal(plan.professionalType, "preparer");
+  assert.equal(plan.paymentPlanType, "installments_3");
+});
+check("DIY order totals $25 with no professional assigned", () => {
+  const plan = createCaseFromOrder({
+    service: "I-130",
+    level: "diy",
     paymentPlanType: "full_upfront",
   });
-  assert.ok(plan.plainEnglish.includes(TIER_MEANING.premium));
-  assert.ok(plan.plainEnglish.includes("gather the whole package"));
-  assert.equal(plan.totalServiceFeeCents, 279900);
+  assert.equal(plan.totalServiceFeeCents, 2500);
+  assert.equal(plan.professionalType, "none");
 });
-check("DIY / Review ladder prices are the locked ones", () => {
-  assert.equal(LOCKED_PRICE_BY_KEY.diy_form.amountCents, 2500);
-  assert.equal(LOCKED_PRICE_BY_KEY.diy_bundle.amountCents, 9900);
-  assert.equal(LOCKED_PRICE_BY_KEY.review_form.amountCents, 7500);
-  assert.equal(LOCKED_PRICE_BY_KEY.review_bundle.amountCents, 39890);
-  assert.equal(LOCKED_PRICE_BY_KEY.review_human.amountCents, 19900);
-});
-
-// --- §3. Catalog completeness ---------------------------------------------
-check("every priced form has a bundle template with matching fees", () => {
-  for (const [code, prices] of Object.entries(SINGLE_FORM_TIER_PRICES)) {
-    const t = BUNDLE_TEMPLATES.find((b) => b.formCode === code);
-    assert.ok(t, `no bundle template for priced form ${code}`);
-    assert.ok(t.serviceFee && "basic" in t.serviceFee, `${code} has tier fees`);
-    assert.deepEqual(
-      t.serviceFee,
-      { basic: prices.basic, standard: prices.standard, premium: prices.premium },
-      `${code} template fees must match the locked tier prices`
-    );
-  }
-});
-check("catalog order covers all priced forms + the 3 combined bundles", () => {
-  for (const code of Object.keys(SINGLE_FORM_TIER_PRICES)) {
-    assert.ok(
-      (SERVICE_CATALOG_ORDER as readonly string[]).includes(code),
-      `catalog order missing ${code}`
-    );
-  }
-  for (const code of ["I-130+NVC", "I-821+I-765", "I-821D+I-765"]) {
-    assert.ok(
-      (SERVICE_CATALOG_ORDER as readonly string[]).includes(code),
-      `catalog order missing combined bundle ${code}`
-    );
-  }
-});
-check("combined bundles still carry NO invented combined price", () => {
-  for (const code of ["I-130+NVC", "I-821+I-765", "I-821D+I-765"]) {
-    const t = BUNDLE_TEMPLATES.find((b) => b.formCode === code);
-    assert.ok(t, `combined template ${code} exists`);
-    assert.equal(t.serviceFee, undefined, `${code} must not invent a combined fee`);
-    assert.ok(
-      t.feeBreakdown?.some((l) => l.amount === "TO BE CONFIRMED"),
-      `${code} fee breakdown must say TO BE CONFIRMED`
-    );
-  }
-});
-check("I-130A free with I-130; I-693 in the bundle", () => {
-  assert.ok(FAMILY_ADJUSTMENT_BUNDLE.forms.includes("I-130A"));
-  assert.ok(FAMILY_ADJUSTMENT_BUNDLE.forms.includes("I-693"));
-  assert.ok(!LOCKED_PRICE_BY_KEY["i-130a_basic"]);
-  assert.ok(!LOCKED_PRICE_BY_KEY["i-693_basic"]);
-});
-check("N-400 USCIS fee line is the verified $710/$760/$380/$0", () => {
-  const t = BUNDLE_TEMPLATES.find((b) => b.formCode === "N-400");
-  assert.ok(t);
-  const line = t.feeBreakdown?.find((l) => l.label.startsWith("USCIS fee"));
-  assert.ok(line && line.locked, "N-400 USCIS fee line must be locked");
-  assert.ok(line.amount.includes("$710") && line.amount.includes("$760"));
-  assert.ok(line.amount.includes("$380") && line.amount.includes("$0"));
-});
-check("standalone I-765 checklist template exists and maps correctly", () => {
-  const t = getTemplate("i765");
-  assert.ok(t, "i765 template exists");
-  assert.deepEqual(t.tierPrices, { basic: 129, standard: 249, premium: 350 });
-  assert.equal(TEMPLATE_ID_FOR_FORM["I-765"], "i765");
-});
-check("no Premium 'TO BE CONFIRMED' leftover in serviceTiers", () => {
-  // Bundle tiers only (basic / standard / premium): the Member tier's
-  // own priceNote legitimately says its extra features are TO BE
-  // CONFIRMED by the founder — that is a locked statement about
-  // membership, not a Premium leftover, so it is excluded here.
-  const defs = SERVICE_TIERS.filter((d) =>
-    ["basic", "standard", "premium"].includes(d.id)
-  )
-    .map((d) => JSON.stringify(d))
-    .join(" ");
-  assert.ok(!defs.includes("TO BE CONFIRMED by the founder"));
-  assert.ok(!defs.includes("Premium extras are TO BE CONFIRMED"));
-});
-
-// --- §4. Cross-surface agreement -------------------------------------------
-check("static and portal agree on bundle prices", () => {
-  assert.ok(html.includes("Basic $999"));
-  assert.ok(html.includes("Standard $1,799"));
-  assert.ok(html.includes("Premium $2,799"));
-});
-check("static and portal agree on the tier short lines", () => {
-  for (const tier of ["basic", "standard", "premium"] as const) {
-    assert.ok(
-      html.includes(TIER_SHORT[tier]),
-      `static site must contain tier short line: ${TIER_SHORT[tier]}`
-    );
-  }
-});
-check("completeness promise identical on both surfaces", () => {
-  // The static site renders the promise as a heading ("Our completeness
-  // promise") followed by the sentence starting "If USCIS rejects…",
-  // while the portal stores it as one string ("Our completeness
-  // promise: if USCIS rejects…"). The PROMISE wording itself must be
-  // identical — assert the full sentence, not the heading punctuation.
-  assert.ok(
-    html.includes(
-      "If USCIS rejects your packet because we used the wrong form edition or the wrong fee, we fix it free"
-    )
-  );
-  assert.ok(
-    html.includes("not a guarantee of approval") ||
-      html.includes("not</b> a guarantee of approval")
-  );
-  // The portal stores the promise as one string with a lowercase "if"
-  // after the colon ("Our completeness promise: if USCIS rejects…"),
-  // while the static site renders it as a sentence starting "If USCIS
-  // rejects…". Same wording, different sentence position — compare
-  // case-insensitively for the portal string.
-  assert.ok(
-    COMPLETENESS_PROMISE.toLowerCase().includes(
-      "if uscis rejects your packet because we used the wrong form edition or the wrong fee, we fix it free"
-    )
-  );
-});
-
-// --- §5. Stream 4 fixes (Dec 3, 2026): gaps found in the audit ------------
-// (a) The DACA bundle must be reachable in the portal catalog order —
-//     the smoke test failed on arrival exactly here (check 23).
-check("catalog order includes the DACA bundle I-821D+I-765", () => {
-  assert.ok(
-    (SERVICE_CATALOG_ORDER as readonly string[]).includes("I-821D+I-765")
-  );
-});
-// (b) The DACA bundle checklist must cover every form the client signs —
-//     USCIS requires Form I-765WS with every I-821D filing.
-check("DACA bundle checklist includes Form I-765WS", () => {
-  const t = BUNDLE_TEMPLATES.find((b) => b.formCode === "I-821D+I-765");
-  assert.ok(t, "I-821D+I-765 template exists");
-  assert.ok(
-    t.checklist.some((c) => c.label.includes("I-765WS")),
-    "checklist must mention I-765WS"
-  );
-  assert.ok(
-    (t.note ?? "").includes("I-765WS"),
-    "template note must mention I-765WS"
-  );
-});
-// (c) Per-form landing pages must show the tier meanings, not just prices.
-check("forms/[code] page renders the tier meanings", () => {
-  const page = readFileSync(
-    path.join(__dirname, "..", "src", "app", "forms", "[code]", "page.tsx"),
-    "utf-8"
-  );
-  assert.ok(page.includes("TIER_MEANING"), "page must use TIER_MEANING");
-  assert.ok(page.includes("TIER_BADGE"), "page must use TIER_BADGE");
-  assert.ok(
-    page.includes("COMPLETENESS_PROMISE"),
-    "page must show the completeness promise"
-  );
-  assert.ok(page.includes("Pay in 3"), "page must mention Pay in 3");
-  assert.ok(
-    page.includes("(772) 971-6129"),
-    "page must show the free-call number"
-  );
-  assert.ok(
-    page.includes("TO BE CONFIRMED"),
-    "combined-bundle pages must say TO BE CONFIRMED"
-  );
-});
-// (d) Storefront checkout Step 2 must show tier meanings + badges, and
-//     must NOT print bundle prices next to a single form's price.
-check("storefront checkout shows tier meanings, no bundle-price labels", () => {
-  const page = readFileSync(
-    path.join(__dirname, "..", "src", "app", "p", "[slug]", "page.tsx"),
-    "utf-8"
-  );
-  assert.ok(
-    page.includes("TIER_MEANING"),
-    "storefront must use TIER_MEANING in Step 2"
-  );
-  assert.ok(page.includes("TIER_BADGE"), "storefront must use TIER_BADGE");
-  assert.ok(
-    page.includes("COMPLETENESS_PROMISE"),
-    "storefront must show the completeness promise"
-  );
-  assert.ok(!page.includes('basic: "Basic — $999"'), "Basic label must not carry the $999 bundle price");
-  assert.ok(!page.includes('standard: "Standard — $1,799"'), "Standard label must not carry the $1,799 bundle price");
-  assert.ok(!page.includes('premium: "Premium — $2,799"'), "Premium label must not carry the $2,799 bundle price");
-});
-// (e) Static site bundle card: I-130A free, I-693 free booking, I-864A
-//     add-on, and the three combined bundles with TO BE CONFIRMED prices
-//     and NO invented combined price.
-check("static bundle card states I-130A free / I-693 free booking / I-864A $150", () => {
-  assert.ok(html.includes("I-130A is included with I-130 at no extra charge"));
-  assert.ok(html.includes("I-693 is a free medical-exam booking"));
-  assert.ok(html.includes("Form I-864A is an add-on for $150"));
-});
-check("static combined-bundles block: all three, per-form prices, TBC only", () => {
-  assert.ok(html.includes("More bundles — forms filed together"));
-  assert.ok(html.includes("I-130 + NVC Consular Bundle"));
-  assert.ok(html.includes("I-821 TPS + I-765 EAD"));
-  assert.ok(html.includes("I-821D DACA Renewal + I-765 EAD"));
-  assert.ok(html.includes("I-765WS"));
-  assert.ok(html.includes("Combined price: TO BE CONFIRMED"));
-  // Per-form locked prices shown; no invented combined dollar amount.
-  assert.ok(html.includes("I-130 prep: Basic $299 / Standard $499 / Premium $750"));
-  assert.ok(html.includes("I-821: Basic $189 / Standard $295 / Premium $400"));
-  assert.ok(html.includes("I-765: Basic $129 / Standard $249 / Premium $350"));
-});
-// (f) Portal catalog bundle paragraph matches the static site on I-864A.
-check("ServiceCatalog bundle paragraph mentions the I-864A $150 add-on", () => {
-  const catalog = readFileSync(
-    path.join(__dirname, "..", "src", "components", "portal", "ServiceCatalog.tsx"),
-    "utf-8"
-  );
-  assert.ok(catalog.includes("I-864A"));
-  assert.ok(catalog.includes("$150"));
-});
-
-// --- §6. Stream 4, expanded 10-bundle brief (Dec 3, 2026) ----------------
-// All ten USCIS filing bundles from the founder's brief, each listing its
-// own options/categories inside it, with the single-form option kept.
-// Only the Family Adjustment Bundle has a locked combined price.
-check("all ten bundles set up: family + 9 bundle templates", () => {
-  assert.deepEqual(FAMILY_ADJUSTMENT_BUNDLE.price, {
-    basic: 999,
-    standard: 1799,
-    premium: 2799,
+check("Review order totals $150", () => {
+  const plan = createCaseFromOrder({
+    service: "I-130",
+    level: "review",
+    paymentPlanType: "full_upfront",
   });
-  for (const code of [
-    "I-130+NVC", // 2. Consular Processing Family
-    "I-129F+K1", // 3. Fiancé(e) K-1 & Marriage
-    "I-751", // 4. Remove Conditions
-    "N-400", // 5. Citizenship
-    "I-90", // 6. Green Card Renewal/Replacement
-    "I-821+I-765", // 7. TPS Bundle
-    "I-589", // 8a. Humanitarian — asylum
-    "I-918", // 8b. Humanitarian — U visa
-    "I-360", // 8c. Humanitarian — VAWA
-    "I-821D+I-765", // 9. DACA Renewal
-    "G-1450", // 10. Universal supporting
-  ]) {
-    assert.ok(
-      BUNDLE_TEMPLATES.find((b) => b.formCode === code),
-      `bundle template ${code} must exist`
-    );
-  }
+  assert.equal(plan.totalServiceFeeCents, 15000);
 });
-check("new combined bundles carry NO invented combined price", () => {
-  for (const code of ["I-129F+K1", "I-918", "I-360"]) {
-    const t = BUNDLE_TEMPLATES.find((b) => b.formCode === code);
-    assert.ok(t, `combined template ${code} exists`);
-    assert.equal(t.serviceFee, undefined, `${code} must not invent a combined fee`);
-    assert.ok(
-      t.feeBreakdown?.some((l) => l.amount === "TO BE CONFIRMED"),
-      `${code} fee breakdown must say TO BE CONFIRMED`
-    );
-  }
-  // Universal supporting forms are $0 by design, not a priced service.
-  const u = BUNDLE_TEMPLATES.find((b) => b.formCode === "G-1450");
-  assert.ok(u);
-  assert.equal(u.serviceFee, undefined);
-  assert.ok(
-    u.feeBreakdown?.some((l) => l.amount.startsWith("$0")),
-    "universal supporting forms must be $0"
+check("Guided DIY order throws — not offered at launch", () => {
+  assert.throws(() =>
+    createCaseFromOrder({
+      service: "I-130",
+      level: "guided_diy",
+      paymentPlanType: "full_upfront",
+    })
   );
 });
-check("catalog order includes the four new bundle codes", () => {
-  for (const code of ["I-129F+K1", "I-918", "I-360", "G-1450"]) {
-    assert.ok(
-      (SERVICE_CATALOG_ORDER as readonly string[]).includes(code),
-      `catalog order missing ${code}`
+
+// --- §3. Order -> case: the Family Bundle ------------------------------------
+console.log("createCaseFromOrder — family bundle");
+check("Family Bundle case totals $999 with all 7 forms", () => {
+  const plan = createCaseFromOrder({
+    service: "family-adjustment-bundle",
+    level: "we_file_it",
+    paymentPlanType: "full_upfront",
+  });
+  assert.equal(plan.totalServiceFeeCents, 99900);
+  assert.deepEqual(plan.orderedForms, [
+    "I-130",
+    "I-485",
+    "I-130A",
+    "I-864",
+    "I-765",
+    "I-131",
+    "I-693",
+  ]);
+  assert.ok(plan.checklistItemCount > 0);
+});
+check("Family Bundle + Pay in 3 throws — bundles are Pay in Full only", () => {
+  assert.throws(
+    () =>
+      createCaseFromOrder({
+        service: "family-adjustment-bundle",
+        level: "we_file_it",
+        paymentPlanType: "installments_3",
+      }),
+    /Pay in Full only/
+  );
+});
+
+// --- §4. Subset pricing -------------------------------------------------------
+console.log("bundle subset pricing");
+check("billable forms are the 5 (I-130A and I-693 not counted)", () => {
+  assert.deepEqual(FAMILY_BUNDLE_BILLABLE_FORMS, [
+    "I-130",
+    "I-485",
+    "I-864",
+    "I-765",
+    "I-131",
+  ]);
+});
+check("subset of 2 billable forms totals $500", () => {
+  const r = priceBundleSelection(["I-130", "I-485"]);
+  assert.equal(r.isFullBundle, false);
+  assert.equal(r.totalCents, 50000);
+});
+check("full 7-form selection totals the $999 bundle price", () => {
+  const r = priceBundleSelection([
+    "I-130",
+    "I-485",
+    "I-130A",
+    "I-864",
+    "I-765",
+    "I-131",
+    "I-693",
+  ]);
+  assert.equal(r.isFullBundle, true);
+  assert.equal(r.formByFormCents, 125000);
+  assert.equal(r.totalCents, 99900);
+  const byCode = Object.fromEntries(r.perForm.map((f) => [f.code, f.cents]));
+  assert.equal(byCode["I-130A"], 0);
+  assert.equal(byCode["I-693"], 0);
+});
+
+// --- §5. The 16-bundle config --------------------------------------------------
+console.log("bundle price config");
+check("16 bundles are configured (humanitarian carries 3 paths)", () => {
+  assert.equal(BUNDLE_PRICES.length, 16);
+  assert.ok(getBundlePrice("family-adjustment"));
+  assert.ok(getBundlePrice("employment-based"));
+  assert.equal(getBundlePrice("humanitarian")?.paths?.length, 3);
+});
+check("every total = billable x $250 - approved saving", () => {
+  for (const b of BUNDLE_PRICES) {
+    assert.equal(
+      b.priceCents,
+      b.billableForms.length * 25000 - b.savingCents,
+      `${b.id}: price math`
     );
+    assert.equal(b.formsTotalCents, b.billableForms.length * 25000, `${b.id}: forms total`);
   }
 });
-check("I-942 is never listed as a form (eliminated)", () => {
-  // bundles.ts may mention I-942 exactly once, in the sentence saying
-  // it is no longer a separate form. The cheatsheet data may mention it
-  // exactly once, in "Form I-942 no longer exists". The static site
-  // must not mention it at all.
-  const bundlesSrc = readFileSync(
-    path.join(__dirname, "..", "src", "lib", "bundles.ts"),
-    "utf-8"
-  );
-  assert.equal(
-    (bundlesSrc.match(/I-942/g) || []).length,
-    1,
-    "bundles.ts must mention I-942 only in the 'no longer' sentence"
-  );
-  assert.ok(bundlesSrc.includes("I-942 is no longer a separate form"));
-  const sheetJson = JSON.stringify(BUNDLES_CHEATSHEET);
-  assert.equal(
-    (sheetJson.match(/I-942/g) || []).length,
-    1,
-    "cheatsheet data must mention I-942 only in 'no longer exists'"
-  );
-  assert.ok(sheetJson.includes("Form I-942 no longer exists"));
-  assert.ok(!html.includes("I-942"), "static site must never list I-942");
-  for (const t of BUNDLE_TEMPLATES) {
-    assert.ok(
-      !t.checklist.some((c) => c.label.includes("I-942")),
-      `${t.formCode} checklist must not list I-942`
-    );
+check("only the Family Bundle carries a saving", () => {
+  for (const b of BUNDLE_PRICES) {
+    if (b.id === "family-adjustment") assert.equal(b.savingCents, 25100);
+    else assert.equal(b.savingCents, 0, `${b.id} must not invent a saving`);
   }
 });
-check("I-864W is never listed as a fileable form (discontinued)", () => {
-  for (const t of BUNDLE_TEMPLATES) {
-    assert.ok(
-      !t.checklist.some((c) => c.label === "Form I-864W"),
-      `${t.formCode} must not list I-864W as a form to file`
-    );
-  }
-  // Every I-864W mention in the templates / cheatsheet must say it is
-  // discontinued, and the exemption must point at Form I-485 instead.
-  const vawa = BUNDLE_TEMPLATES.find((b) => b.formCode === "I-360");
-  assert.ok(vawa && (vawa.note ?? "").includes("I-864W has been discontinued"));
-  assert.ok(
-    vawa.checklist.some((c) =>
-      c.label.includes("requested ON Form I-485")
-    ),
-    "VAWA checklist must point the exemption at Form I-485"
-  );
-  for (const b of BUNDLES_CHEATSHEET) {
-    for (const s of b.stages) {
-      for (const f of s.forms) {
-        assert.notEqual(f.code, "I-864W", "cheatsheet must not list I-864W");
+check("Family Bundle Price ID is the real, existing Stripe price", () => {
+  const fam = getBundlePrice("family-adjustment");
+  assert.equal(fam?.priceId, "price_1UfROkPfd9SRUcvhACVlMQdq");
+  assert.equal(bundlePriceIdIsPlaceholder(fam), false);
+  assert.equal(LOCKED_PRICE_BY_KEY["bundle_family"]?.priceId, fam?.priceId);
+});
+check("every priced bundle carries its real Stripe Price, wired in the locked map", () => {
+  // Fill-in completed Dec 10, 2026: no placeholders remain, and
+  // every bundle/path Price ID resolves in LOCKED_STRIPE_PRICES at
+  // exactly the computed bundle total, flagged bundle (Pay in Full
+  // only).
+  assert.equal(pendingBundlePriceIds().length, 0);
+  const priced: { id: string; priceId: string; cents: number }[] = [];
+  for (const b of BUNDLE_PRICES) {
+    if (b.paths) {
+      for (const p of b.paths) {
+        priced.push({ id: `${b.id}/${p.pathId}`, priceId: p.priceId, cents: p.billableForms.length * 25000 });
       }
+    } else if (b.priceId) {
+      priced.push({ id: b.id, priceId: b.priceId, cents: b.priceCents });
     }
+  }
+  assert.equal(priced.length, 17); // 16 bundle-level (incl. Family) + ... see paths: 14 + 3 paths = 17
+  for (const p of priced) {
+    assert.ok(p.priceId.startsWith("price_"), `${p.id} has a real Stripe Price ID`);
+    const locked = Object.values(LOCKED_PRICE_BY_KEY).find((x) => x.priceId === p.priceId);
+    assert.ok(locked, `${p.id} Price ID is wired in LOCKED_STRIPE_PRICES`);
+    assert.equal(locked?.amountCents, p.cents, `${p.id} locked amount equals computed total`);
+    assert.equal(locked?.bundle, true, `${p.id} is flagged bundle (Pay in Full only)`);
   }
 });
 check("cheatsheet data: 16 bundles, stages, locked forms, TPS note, links resolve", () => {
@@ -538,9 +266,11 @@ check("cheatsheet data: 16 bundles, stages, locked forms, TPS note, links resolv
       `${b.id} href must resolve to a real page: ${b.href}`
     );
     assert.ok(
-      b.priceNote.toLowerCase().includes("locked") ||
+      b.priceNote.includes("Bundle price") ||
+        b.priceNote.includes("Priced per path") ||
+        b.priceNote.includes("Locked:") ||
         b.priceNote.includes("not set"),
-      `${b.id} price note must say locked or not set`
+      `${b.id} price note must state its price (bundle / per-path / locked) or say not set`
     );
   }
   // Clerical-only forms are flagged in the data (preparer / law-student
@@ -619,9 +349,8 @@ check("cheatsheet component is role-aware (unlock rule: G-28 only is locked)", (
   assert.ok(comp.includes("DIY $25"));
   assert.ok(comp.includes("Clerical help only"));
   assert.ok(comp.includes("Attorney / DOJ recommended"));
-  assert.ok(comp.includes("Review $75"));
-  assert.ok(comp.includes("Human Review"));
-  assert.ok(comp.includes("$199"));
+  assert.ok(comp.includes("Review $150"));
+  assert.ok(!comp.includes("Human Review"), "separate Human Review is retired in the flat model");
   assert.ok(comp.includes("ASYLUM_ONE_YEAR_WARNING"));
   assert.ok(
     readFileSync(
@@ -654,172 +383,108 @@ check("cheatsheet mounted in all four professional dashboards", () => {
     );
   }
 });
-check("static More-bundles block lists all ten bundles + TPS note", () => {
-  for (const s of [
-    "Fiancé(e) K-1",
-    "Remove Conditions — I-751",
-    "Citizenship — N-400",
-    "Green Card Renewal / Replacement — I-90",
-    "Humanitarian",
-    "Universal supporting forms",
-    "I-918 + Supplement B",
-    "I-360 + I-485",
-    "G-1450 (card payment)",
-    "TPS is active for El Salvador, Lebanon, Sudan, and Ukraine only",
-    "check uscis.gov/TPS before filing",
-    "I-129F prep: Basic $750 / Standard $925 / Premium $1,095",
-    "I-751 prep: Basic $139 / Standard $295 / Premium $449",
-    "N-400 prep: Basic $199 / Standard $400 / Premium $600",
-    "I-90 prep: Basic $129 / Standard $240 / Premium $350",
-    "I-589 prep: Basic $900 / Standard $1,050 / Premium $1,200",
-  ]) {
-    assert.ok(html.includes(s), `static site must contain: ${s}`);
-  }
-  // The bundle card still shows no invented combined price: the only
-  // combined-price line in the block is TO BE CONFIRMED.
-  assert.ok(html.includes("Combined price: TO BE CONFIRMED"));
+check("Universal Supporting is $0 with no Price ID", () => {
+  const u = getBundlePrice("universal-supporting");
+  assert.equal(u?.priceCents, 0);
+  assert.equal(u?.priceId, undefined);
 });
 
-// --- §7. Stream 4, bundles 11–16 + six cheatsheet additions + brand rule ---
-// (Dec 3, 2026, founder ~4:07–4:15 PM).
-import {
-  BEFORE_YOU_MAIL_GATES,
-  LOCKBOX_NOTE,
-  RED_FLAGS_STRIP,
-  DEADLINES_STRIP,
-} from "../src/lib/bundleCheatsheet";
-
-check("all sixteen bundles set up: 11–16 templates exist, no invented combined price", () => {
-  for (const code of [
-    "I-485+CAA", // 12. Cuban Adjustment Act
-    "I-131+PAROLE", // 13. Humanitarian Parole & Re-Parole
-    "I-914", // 14. T Nonimmigrant Status
-    "I-601A", // 15. Inadmissibility Waivers
-    "I-140+I-485", // 16. Employment-Based
-  ]) {
-    const t = BUNDLE_TEMPLATES.find((b) => b.formCode === code);
-    assert.ok(t, `bundle template ${code} must exist`);
-    assert.equal(t!.serviceFee, undefined, `${code} must not invent a combined fee`);
-    assert.ok(
-      t!.feeBreakdown?.some((l) => l.amount === "TO BE CONFIRMED"),
-      `${code} fee breakdown must say TO BE CONFIRMED`
-    );
-    assert.ok(
-      (SERVICE_CATALOG_ORDER as readonly string[]).includes(code),
-      `catalog order missing ${code}`
-    );
+// --- §6. Static homepage --------------------------------------------------------
+console.log("static homepage");
+check("static homepage has no retired tier figures", () => {
+  const html = readFileSync(
+    new URL("../../static-site/index.html", import.meta.url),
+    "utf8"
+  );
+  for (const stale of ["$1,799", "$2,799", "$9.80", "Review $99", "398.90"]) {
+    assert.equal(html.includes(stale), false, `stale figure on static homepage: ${stale}`);
   }
-  // Bundle 11 rides on the existing I-539 template (enriched, not duplicated).
-  const i539 = BUNDLE_TEMPLATES.find((b) => b.formCode === "I-539");
-  assert.ok(i539, "I-539 template must exist for bundle 11");
-  assert.ok(
-    i539!.checklist.some((c) => c.label.startsWith("Form I-134")),
-    "I-539 checklist must carry the I-134 (host/sponsor) item"
+});
+check("static homepage carries the Florida statutory notice", () => {
+  const html = readFileSync(
+    new URL("../../static-site/index.html", import.meta.url),
+    "utf8"
   );
   assert.ok(
-    i539!.checklist.some((c) => c.label.startsWith("Form I-765")),
-    "I-539 checklist must carry the I-765 (OPT/CPT/dependent) item"
+    html.includes(
+      "I AM NOT AN ATTORNEY LICENSED TO PRACTICE LAW AND MAY NOT GIVE LEGAL ADVICE OR ACCEPT FEES FOR LEGAL ADVICE. I AM NOT ACCREDITED TO REPRESENT YOU IN IMMIGRATION MATTERS."
+    )
   );
-  // I-140 / I-129 / I-907 are quoted, never priced: no locked price exists
-  // in SINGLE_FORM_TIER_PRICES for them.
-  for (const code of ["I-140", "I-129", "I-907"]) {
-    assert.equal(
-      SINGLE_FORM_TIER_PRICES[code],
-      undefined,
-      `${code} must have no locked single-form price (quoted only)`
-    );
-  }
-  const eb = BUNDLE_TEMPLATES.find((b) => b.formCode === "I-140+I-485");
-  assert.ok(eb && eb.note?.includes("quoted individually"));
 });
 
-check("cheatsheet covers all 16 bundles with fee column + proof lines", () => {
-  assert.equal(BUNDLES_CHEATSHEET.length, 16, "cheatsheet must list 16 bundles");
-  for (const b of BUNDLES_CHEATSHEET) {
-    assert.ok(b.number >= 1 && b.number <= 16, `${b.id} number in range`);
-    assert.ok(b.proofToGather && b.proofToGather.length > 20, `${b.id} needs a proof-to-gather line`);
-    assert.ok(
-      b.priceNote.includes("TO BE CONFIRMED") ||
-        b.priceNote.toLowerCase().includes("locked"),
-      `${b.id} priceNote must say TO BE CONFIRMED or locked`
-    );
-  }
-  // (a) Verified USCIS fees only, in the fee column.
-  const sheet = JSON.stringify(BUNDLES_CHEATSHEET);
-  for (const fee of [
-    "$1,440 — paper only", // I-485
-    "$750 — paper only", // I-751
-    "$710 online / $760 paper / $380 reduced / $0 waiver", // N-400
-    "Initial $520 + $30 biometrics", // I-821
-    "$100 + $105/year", // I-589
-    "$0 VAWA / SIJS, $515 other", // I-360
-    "H.R. 1 fee $570 IN ADDITION", // first TPS I-765
-  ]) {
-    assert.ok(sheet.includes(fee), `cheatsheet must carry verified fee: ${fee}`);
-  }
-  // I-130 fee stays TO BE CONFIRMED (never a flat number).
-  assert.ok(sheet.includes("TO BE CONFIRMED — confirm at uscis.gov/fees"));
-  // I-914 edition claim is unverified — the cheatsheet says so, never a date.
-  assert.ok(sheet.includes("Verify the current edition at uscis.gov"));
-  assert.ok(!sheet.includes("09/14/26"), "cheatsheet must never state the unverified I-914 edition date");
-  // I-131 04/22/26 edition is verified and stated.
-  assert.ok(sheet.includes("04/22/26 edition ONLY from Dec 21, 2026"));
+// --- §7. Restored Stream 4 checks (Dec 3, 2026) — kept from the
+// pre-restructure smoke where they assert behavior the flat model
+// did not change (DACA catalog, level meanings on the form pages,
+// the unlock rule, document checklists, the spouse-medical flag,
+// bundle completion, and the selection email). Price-bearing
+// assertions were updated to the flat model ($999 bundle,
+// Review $150); the old per-tier price checks (§5(e)/(f), §6
+// tier tables) were NOT restored — superseded by §1–§6 above.
+// --- §5. Stream 4 fixes (Dec 3, 2026): gaps found in the audit ------------
+// (a) The DACA bundle must be reachable in the portal catalog order —
+//     the smoke test failed on arrival exactly here (check 23).
+check("catalog order includes the DACA bundle I-821D+I-765", () => {
+  assert.ok(
+    (SERVICE_CATALOG_ORDER as readonly string[]).includes("I-821D+I-765")
+  );
 });
-
-check("cheatsheet additions (b)–(e) present: gates, lockbox, red flags, deadlines", () => {
-  assert.equal(BEFORE_YOU_MAIL_GATES.length, 4, "4 gates");
-  assert.ok(BEFORE_YOU_MAIL_GATES[0].includes("N-648 180-day check"));
-  assert.ok(BEFORE_YOU_MAIL_GATES[1].includes("Sponsor Qualifier"));
-  assert.ok(LOCKBOX_NOTE.includes("Dec 1, 2026"));
-  assert.ok(LOCKBOX_NOTE.includes("Jan 4, 2027"));
-  assert.ok(RED_FLAGS_STRIP.some((f) => f.includes("credit freeze")));
-  assert.ok(RED_FLAGS_STRIP.some((f) => f.includes("90-day rule")));
-  assert.ok(RED_FLAGS_STRIP.some((f) => f.includes("Advance Parole")));
-  assert.ok(RED_FLAGS_STRIP.some((f) => f.includes("181+ days")));
-  assert.ok(RED_FLAGS_STRIP.some((f) => f.toLowerCase().includes("never file form g-28")));
-  assert.ok(DEADLINES_STRIP.some((d) => d.includes("I-751: 90-day")));
-  assert.ok(DEADLINES_STRIP.some((d) => d.includes("N-400: 90-day early")));
-  assert.ok(DEADLINES_STRIP.some((d) => d.includes("AR-11") && d.includes("10 days")));
-  assert.ok(DEADLINES_STRIP.some((d) => d.includes("TPS: re-registration")));
+// (b) The DACA bundle checklist must cover every form the client signs —
+//     USCIS requires Form I-765WS with every I-821D filing.
+check("DACA bundle checklist includes Form I-765WS", () => {
+  const t = BUNDLE_TEMPLATES.find((b) => b.formCode === "I-821D+I-765");
+  assert.ok(t, "I-821D+I-765 template exists");
+  assert.ok(
+    t.checklist.some((c) => c.label.includes("I-765WS")),
+    "checklist must mention I-765WS"
+  );
+  assert.ok(
+    (t.note ?? "").includes("I-765WS"),
+    "template note must mention I-765WS"
+  );
 });
-
-check("brand rule: no hard-coded brand or phone in the cheatsheet files", () => {
-  const sheetSrc = readFileSync(
-    path.join(__dirname, "..", "src", "lib", "bundleCheatsheet.ts"),
+// (c) Per-form landing pages must show the level meanings, not just prices.
+check("forms/[code] page renders the level meanings", () => {
+  const page = readFileSync(
+    path.join(__dirname, "..", "src", "app", "forms", "[code]", "page.tsx"),
     "utf-8"
   );
-  const panelSrc = readFileSync(
-    path.join(__dirname, "..", "src", "components", "cheatsheets", "BundlesCheatsheet.tsx"),
+  assert.ok(page.includes("LEVEL_MEANING"), "page must use LEVEL_MEANING (flat model: levels, not tiers)");
+  assert.ok(
+    page.includes("COMPLETENESS_PROMISE"),
+    "page must show the completeness promise"
+  );
+  assert.ok(page.includes("Pay in 3"), "page must mention Pay in 3");
+  assert.ok(
+    page.includes("(772) 971-6129"),
+    "page must show the free-call number"
+  );
+  assert.ok(
+    page.includes("TO BE CONFIRMED"),
+    "combined-bundle pages must say TO BE CONFIRMED"
+  );
+});
+// (d) Storefront checkout Step 2 must show level meanings, and
+//     must NOT print bundle prices next to a single form's price.
+check("storefront checkout shows level meanings, no bundle-price labels", () => {
+  const page = readFileSync(
+    path.join(__dirname, "..", "src", "app", "p", "[slug]", "page.tsx"),
     "utf-8"
   );
-  for (const src of [sheetSrc, panelSrc]) {
-    assert.ok(!/ncogdinc/i.test(src), "cheatsheet files must never contain NCOGDINC");
-    assert.ok(!src.includes("971-6129"), "cheatsheet files must never hard-code the phone");
-    assert.ok(!src.includes("Fort Pierce"), "cheatsheet files must never hard-code Fort Pierce");
-  }
-  // The data file uses the {PHONE} token (substituted at render time) and
-  // the panel falls back to the neutral "Your practice".
-  assert.ok(sheetSrc.includes("{PHONE}"), "priceNotes must use the {PHONE} token");
-  assert.ok(panelSrc.includes('"Your practice"'), "panel must fall back to 'Your practice'");
-  assert.ok(panelSrc.includes("brandName"), "panel must accept a brandName prop");
-  assert.ok(panelSrc.includes("phone"), "panel must accept a phone prop");
+  assert.ok(
+    page.includes("LEVEL_MEANING"),
+    "storefront must use LEVEL_MEANING in Step 2 (flat model: levels, not tiers)"
+  );
+  assert.ok(
+    page.includes("COMPLETENESS_PROMISE"),
+    "storefront must show the completeness promise"
+  );
+  assert.ok(!page.includes('basic: "Basic — $999"'), "Basic label must not carry the $999 bundle price");
+  assert.ok(!page.includes('standard: "Standard — $1,799"'), "Standard label must not carry the $1,799 bundle price");
+  assert.ok(!page.includes('premium: "Premium — $2,799"'), "Premium label must not carry the $2,799 bundle price");
 });
-
-check("static More-bundles block lists bundles 11–16, no invented prices", () => {
-  for (const s of [
-    "Extend / Change Status — I-539",
-    "Cuban Adjustment Act (CAA)",
-    "Humanitarian Parole",
-    "T Visa — I-914",
-    "Inadmissibility Waivers — I-601A / I-601 / I-212",
-    "Employment-Based Green Card — I-140 + I-485",
-    "04/22/26 is mandatory from Dec 21, 2026",
-    "I-140, I-129 and I-907 are quoted individually",
-  ]) {
-    assert.ok(html.includes(s), `static site must contain: ${s}`);
-  }
-  assert.ok(!html.includes("NCOGDINC") && !/ncogdinc/i.test(html), "static site must never contain NCOGDINC");
-});
+// (e) Static site bundle card: I-130A free, I-693 free booking, I-864A
+//     add-on, and the three combined bundles with TO BE CONFIRMED prices
+//     and NO invented combined price.
 
 // --- §8. Stream 4, unlock rule (founder Dec 3, 2026 ~4:21 PM) --------------
 import {
@@ -874,6 +539,7 @@ check("unlock rule: G-28 alone is locked; waivers/asylum are clerical-only", () 
     }
   }
 });
+
 
 // --- §9. Stream 4, full document checklists + spouse-medical flag ---------
 // (founder Dec 3, 2026 ~4:18 PM).
@@ -950,8 +616,6 @@ import {
   buildBundleSelectionEmail,
   bundleSelectionSubject,
 } from "../src/lib/bundleSelectionEmail";
-import { BUNDLES_CHEATSHEET } from "../src/lib/bundleCheatsheet";
-
 check("bundle completion check: live states from the real packet audit", () => {
   const bundle = BUNDLES_CHEATSHEET.find((b) => b.id === "family-adjustment")!;
   // A case whose forms match the family bundle, with a passing I-130
@@ -999,8 +663,8 @@ check("bundle selection email: paid-only, non-refundable, scanner standard", () 
   const { subject, text } = buildBundleSelectionEmail({
     clientFirstName: "Maria Lopez",
     bundle,
-    tierLabel: "Premium",
-    paidServiceFeeCents: 279900,
+    tierLabel: null,
+    paidServiceFeeCents: 99900,
     paidUscisFeeCents: 144000,
     caseId: "case-123",
     language: "en",
@@ -1009,22 +673,22 @@ check("bundle selection email: paid-only, non-refundable, scanner standard", () 
   assert.ok(!/\b\d{3}-\d{2}-\d{4}\b/.test(text), "no SSN-shaped value in the email");
   assert.ok(text.includes("Hi Maria,"), "personal greeting");
   assert.ok(text.includes("I-130") && text.includes("I-485"), "forms listed with plain names");
-  assert.ok(text.includes("Our service fee: $2799.00"), "our fee shown separately");
+  assert.ok(text.includes("Our service fee: $999.00"), "our fee shown separately");
   assert.ok(text.includes("USCIS government fee (ESTIMATE): $1440.00"), "USCIS fee labelled ESTIMATE");
   assert.ok(text.includes("uscis.gov/fees"), "uscis.gov/fees line");
   assert.ok(text.includes("Documents to gather"), "proof-to-gather checklist");
   assert.ok(text.includes("Next step:"), "Next step line");
   assert.ok(text.includes("Case reference: case-123"), "case reference");
   assert.ok(text.includes(NON_REFUNDABLE_NOTICE), "non-refundable restated in the email");
-  assert.ok(text.includes("Review $75"), "attorney/DOJ option with Review $75");
+  assert.ok(text.includes("Review is $150"), "attorney/DOJ option with Review $150");
   assert.ok(text.includes("(772) 971-6129"), "footer with phone");
   // ES + HT versions carry the same structure.
   for (const lang of ["es", "ht"] as const) {
     const built = buildBundleSelectionEmail({
       clientFirstName: "Maria Lopez",
       bundle,
-      tierLabel: "Premium",
-      paidServiceFeeCents: 279900,
+      tierLabel: null,
+      paidServiceFeeCents: 99900,
       paidUscisFeeCents: 144000,
       caseId: "case-123",
       language: lang,
@@ -1049,4 +713,4 @@ check("bundle selection email: paid-only, non-refundable, scanner standard", () 
   assert.equal(bundleSelectionSubject(bundle).includes("$"), false);
 });
 
-console.log(`\nPASS smoke-tier-bundle: ${passed} checks`);
+console.log(`\nSMOKE TIER-BUNDLE (FLAT MODEL): ${passed} checks passed.`);

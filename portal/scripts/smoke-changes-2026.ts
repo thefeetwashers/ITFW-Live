@@ -24,12 +24,12 @@
 //      /professionals, /p/[slug]).
 //   5. Every scenario example has 3–5 short sentences, shows all
 //      four choices (DIY $25 / preparer clerical help / attorney /
-//      DOJ nonprofit) + Review $75 / Human Review $199, carries no
+//      DOJ nonprofit) + Review $150, carries no
 //      receipt number, and the VAWA safety line + the asylum
 //      1-year warning appear verbatim.
 //   6. The I-864P figures the page renders are the locked 2026
 //      table (HH2 $27,050 … HH8 $69,650, +$7,100).
-//   7. Locked Stripe prices are unchanged (132) — this addition
+//   7. Locked Stripe prices are the flat-model 58 — this addition
 //      touches no price.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -187,8 +187,8 @@ for (const sc of CHANGES_2026_SCENARIOS) {
       text.includes("DOJ-accredited nonprofit")
   );
   ok(
-    `scenario ${sc.id} shows Review $75 / Human Review $199`,
-    text.includes("Review $75") && text.includes("Human Review $199")
+    `scenario ${sc.id} shows Review $150 (human check)`,
+    text.includes("Review $150") && !text.includes("Human Review $199")
   );
   ok(
     `scenario ${sc.id} carries no receipt number`,
@@ -260,8 +260,8 @@ ok(
 
 // --- 8. Locked prices unchanged ----------------------------------------------
 ok(
-  "locked Stripe price count is still 132",
-  LOCKED_STRIPE_PRICE_COUNT === 132
+  "locked Stripe price count is 58 (flat model)",
+  LOCKED_STRIPE_PRICE_COUNT === 58
 );
 
 console.log(`\nAll ${passed} checks passed.`);

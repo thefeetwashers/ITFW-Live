@@ -9,7 +9,7 @@
 //
 // Guards (all preserved):
 //   * The Price ID (or every Price ID in `items`) MUST be in the
-//     132 locked map — an unknown Price ID is rejected with 400.
+//     locked map — an unknown Price ID is rejected with 400.
 //     Never accept an arbitrary price, never invent a Price ID.
 //   * Plans: "full" (default for one-time Prices; `items` 1–10
 //     allowed ONLY with plan "full"); "installments_3" (one-time
@@ -19,10 +19,9 @@
 //     through a Stripe Subscription Schedule created by the webhook
 //     (lib/payIn3Schedule.ts) — the card is saved at checkout via
 //     setup_future_usage "off_session"; when no card can be saved,
-//     payment links are emailed instead);
-//     "monthly_6" / "monthly_12" (bundle monthly Prices only —
-//     the 6/12-payment stop is applied by the webhook via a
-//     Subscription Schedule on checkout.session.completed).
+//     payment links are emailed instead). BUNDLE Prices are Pay in
+//     Full ONLY — installments_3 on a bundle Price is rejected.
+//     Prices flagged `offered: false` (Guided DIY) are rejected.
 //   * Founder exemption: the founder's own preparer account is
 //     never charged the $49/mo preparer subscription.
 //   * DIY already-paid check: a DIY checkout with case + account
@@ -83,6 +82,7 @@ import {
 import {
   getLockedPriceById,
   getLockedPriceByKey,
+  isOfferedPrice,
   type LockedStripePrice,
 } from "./stripePrices";
 import { splitInvoices } from "./stripe";
@@ -92,9 +92,14 @@ import {
   getDiyUnlockForCase,
 } from "./diy";
 
-export type CheckoutPlan = "full" | "installments_3" | "monthly_6" | "monthly_12";
+// FLAT MODEL (Dec 10, 2026): Checkout offers Pay in Full and
+// Pay in 3 only. Monthly 6 / 12 are retired from sale — their
+// Prices left the locked map, so no monthly plan can be created
+// here (legacy monthly subscriptions are still serviced by the
+// webhook). Bundles are PAY IN FULL ONLY (guard below).
+export type CheckoutPlan = "full" | "installments_3";
 
-const PLANS: CheckoutPlan[] = ["full", "installments_3", "monthly_6", "monthly_12"];
+const PLANS: CheckoutPlan[] = ["full", "installments_3"];
 
 export interface CheckoutSessionItemInput {
   priceId: string;
@@ -283,7 +288,7 @@ export async function createCheckoutSession(
           return {
             ok: false,
             status: 400,
-            error: `Unknown Price ID "${asString(item?.priceId)}" — not one of the 132 locked Stripe Prices. No checkout session was created.`,
+            error: `Unknown Price ID "${asString(item?.priceId)}" — not one of the locked Stripe Prices. No checkout session was created.`,
           };
         }
         const qty =
@@ -305,7 +310,7 @@ export async function createCheckoutSession(
           ok: false,
           status: 400,
           error:
-            "A locked Price ID (or priceKey) is required — it must be one of the 132 locked Stripe Prices. No checkout session was created.",
+            "A locked Price ID (or priceKey) is required — it must be one of the locked Stripe Prices. No checkout session was created.",
         };
       }
       prices = [];
@@ -490,45 +495,49 @@ export async function createCheckoutSession(
   }
 
   // --- Validate the plan against the Price kind ---------------------------
-  const requestedPlan: CheckoutPlan =
-    plan && PLANS.includes(plan) ? plan : single?.cycles ? `monthly_${single.cycles}` as CheckoutPlan : "full";
-  // A bundle monthly Price is always a fixed-cycle plan, even if the
-  // caller passed "full" — otherwise the webhook would never know to
-  // apply the 6/12-payment stop.
+  // A wired-but-not-offered Price (Guided DIY) can never be sold.
+  const notOffered = prices.find((pr) => !isOfferedPrice(pr));
+  if (notOffered) {
+    return {
+      ok: false,
+      status: 400,
+      error: `${notOffered.label} is not offered yet — no checkout session was created and nothing was charged.`,
+    };
+  }
+  // An unrecognised plan is REJECTED, never silently converted to
+  // Pay in Full (Dec 10, 2026): monthly_6 / monthly_12 were retired
+  // from sale, and quietly changing a client's payment plan would be
+  // a false charge. Only "full" and "installments_3" are sold.
+  if (plan && !PLANS.includes(plan)) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Payment plan "${plan}" is not offered — choose Pay in Full or Pay in 3 (bundles are Pay in Full only). No checkout session was created and nothing was charged.`,
+    };
+  }
   const effectivePlan: CheckoutPlan =
-    single?.cycles && requestedPlan === "full"
-      ? (`monthly_${single.cycles}` as CheckoutPlan)
-      : requestedPlan;
+    plan && PLANS.includes(plan) ? plan : "full";
   if (prices.length > 1 && effectivePlan !== "full") {
     return {
       ok: false,
       status: 400,
-      error: "Pay in 3 and Monthly plans apply to one Price at a time — multi-item checkout is Pay in Full only.",
+      error: "Pay in 3 applies to one Price at a time — multi-item checkout is Pay in Full only.",
     };
   }
-  if (single?.kind === "one_time" && effectivePlan !== "full" && effectivePlan !== "installments_3") {
+  // Bundles are PAY IN FULL ONLY (founder, Dec 10, 2026).
+  if (single?.bundle && effectivePlan !== "full") {
     return {
       ok: false,
       status: 400,
-      error: `Plan "${effectivePlan}" does not apply to one-time Price ${single.priceId}. Use "full" or "installments_3".`,
+      error: "Bundles are Pay in Full only — no Pay in 3 on a bundle. No checkout session was created.",
     };
   }
   if (single && single.kind !== "one_time" && effectivePlan !== "full") {
     // Recurring Prices: "full" means "start the subscription".
-    // monthly_6/12 is only valid on a bundle monthly Price with cycles.
-    if (!(single?.cycles && effectivePlan === `monthly_${single.cycles}`)) {
-      return {
-        ok: false,
-        status: 400,
-        error: `Plan "${effectivePlan}" does not apply to recurring Price ${single?.priceId}.`,
-      };
-    }
-  }
-  if (single?.cycles && effectivePlan !== `monthly_${single.cycles}`) {
     return {
       ok: false,
       status: 400,
-      error: `Bundle monthly Price ${single.priceId} is a ${single.cycles}-payment plan — use plan "monthly_${single.cycles}", not "${effectivePlan}".`,
+      error: `Plan "${effectivePlan}" does not apply to recurring Price ${single?.priceId}.`,
     };
   }
   // Founder correction (Dec 4, 2026): Pay in Full or Pay in 3 ONLY.
@@ -546,8 +555,7 @@ export async function createCheckoutSession(
     };
   }
 
-  const isSubscription =
-    (single && single.kind !== "one_time") || effectivePlan === "monthly_6" || effectivePlan === "monthly_12";
+  const isSubscription = Boolean(single && single.kind !== "one_time");
   // Pay-in-3 base total: the server-computed prep total (tier +
   // speed) when the caller supplies it, else the single Price
   // amount. The base is never a client-supplied number.
@@ -621,19 +629,12 @@ export async function createCheckoutSession(
   }
   if (accountId) metadata.account_id = accountId;
   if (caseId) metadata.case_id = caseId;
-  if (single?.cycles) {
-    metadata.cycles = String(single.cycles);
-    metadata.bundle_total_cents = String(single.totalCents ?? single.amountCents * single.cycles);
-    if (single.monthlyDriftCents !== undefined && single.monthlyDriftCents !== 0) {
-      metadata.monthly_drift_cents = String(single.monthlyDriftCents);
-    }
-  }
 
   try {
     // --- Pay in 3: charge Instalment 1 only, as a custom amount ---------
     // Stripe has no native Pay-in-3. The locked Price is NOT charged in
     // full here; the first split instalment (see lib/stripe.ts
-    // splitInvoices — $1,799 splits $599.67 / $599.67 / $599.66) is
+    // splitInvoices — $999 splits $333.00 / $333.00 / $333.00) is
     // charged now, and instalments 2–3 are collected on the days the
     // client picked through a Stripe Subscription Schedule created
     // by the webhook (lib/payIn3Schedule.ts). The card is saved at
@@ -770,13 +771,11 @@ export async function createCheckoutSession(
     // a 502 and never redirects to it.
     const note = trialRequested
       ? `30-day free trial — $0 due today. ${TRIAL_CARD_NOTICE} After the trial, ${single?.label ?? "your subscription"} continues at the locked monthly price until you cancel. Your directory listing activates once verification is approved — a trial alone never lists an unverified professional.`
-      : isSubscription && single?.cycles
-        ? `Monthly plan: $${(single.amountCents / 100).toFixed(2)}/mo for ${single.cycles} payments, total $${((single.totalCents ?? single.amountCents * single.cycles) / 100).toFixed(2)}${single.monthlyDriftCents ? ` — Standard monthly totals drift ${single.monthlyDriftCents > 0 ? "+" : ""}${single.monthlyDriftCents}c vs the $1,799 bundle total (founder's exact monthly amounts, not changed).` : ""} The ${single.cycles}-payment stop is applied by the webhook (Subscription Schedule, ${single.cycles} iterations) when checkout completes — until then the subscription would run forever by default.`
-        : isSubscription
-          ? "Recurring subscription — open-ended (no cycle stop). Cancel anytime."
-          : customItems.length > 0
-            ? "Pay in Full — one payment for the full amount, including this professional's own price for one or more services. USCIS government fees are separate and are never part of this payment."
-            : "Pay in Full — one payment for the full locked amount. USCIS government fees are separate and are never part of this payment.";
+      : isSubscription
+        ? "Recurring subscription — open-ended (no cycle stop). Cancel anytime."
+        : customItems.length > 0
+          ? "Pay in Full — one payment for the full amount, including this professional's own price for one or more services. USCIS government fees are separate and are never part of this payment."
+          : "Pay in Full — one payment for the full locked amount. USCIS government fees are separate and are never part of this payment.";
 
     return {
       ok: true,

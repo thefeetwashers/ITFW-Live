@@ -8,7 +8,7 @@
 //   1. The Renewal & Expiry Radar flags a passport expiring in 30
 //      days (in the 180/90/30/7-day ladder) and does NOT flag one
 //      expiring in 2 years. Advance parole + visa types exist, with
-//      their locked Basic prep prices (I-131 $250; visa: none).
+//      their locked flat prep prices (I-131 $250; visa: none).
 //   2. The Fee Waiver Checker NEVER says "you qualify" — the strongest
 //      answer is "You may qualify — an attorney/DOJ rep should
 //      confirm." The 150% threshold for household 4, contiguous US,
@@ -135,14 +135,14 @@ assert.strictEqual(
 );
 assert.deepStrictEqual(
   renewalPrepPrice("advance_parole"),
-  { label: "I-131 — Basic", amountCents: 25000 },
-  "I-131 renewal prep price is the locked Basic $250"
+  { label: "I-131 — We File It", amountCents: 25000 },
+  "I-131 renewal prep price is the locked flat $250"
 );
 assert.strictEqual(renewalPrepPrice("visa"), null, "visa expiry has no USCIS renewal form or prep price");
 assert.deepStrictEqual(
   renewalPrepPrice("green_card"),
-  { label: "I-90 — Basic", amountCents: 12900 },
-  "I-90 renewal prep price is the locked Basic $129"
+  { label: "I-90 — We File It", amountCents: 25000 },
+  "I-90 renewal prep price is the locked flat $250"
 );
 console.log("1. Radar: 30-day passport flagged (rungs 180/90/30), 2-year passport NOT flagged; advance parole + visa types live.");
 
@@ -212,16 +212,16 @@ assert.ok(
 console.log("2. Waiver checker: HH4 150% = $49,500; strongest answer is only 'You may qualify — an attorney/DOJ rep should confirm.'");
 
 // --- 3. Total Cost Estimator ---------------------------------------------
-const i485 = estimateForForm("I-485", "basic")!;
-assert.strictEqual(i485.ourFee.amount, "$750", "I-485 Basic prep fee is $750");
+const i485 = estimateForForm("I-485")!;
+assert.strictEqual(i485.ourFee.amount, "$250", "I-485 flat prep fee is $250");
 assert.ok(
   i485.governmentFees.some((l) => l.label.includes("I-485") && l.amount === "$1,440"),
   "I-485 USCIS fee $1,440 must be its own separate line"
 );
 assert.notStrictEqual(i485.ourFee.amount, i485.governmentFees[0]?.amount);
 noCombinedTotal(i485, "I-485 estimate");
-const bundle = estimateForFamilyAdjustmentBundle("basic");
-assert.strictEqual(bundle.ourFee.amount, "$999", "Family Adjustment Bundle Basic is $999");
+const bundle = estimateForFamilyAdjustmentBundle();
+assert.strictEqual(bundle.ourFee.amount, "$999", "Family Adjustment Bundle is $999");
 assert.ok(
   bundle.governmentFees.some((l) => l.amount === "$1,440"),
   "bundle must still list the USCIS fee separately"

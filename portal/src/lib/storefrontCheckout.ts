@@ -7,7 +7,7 @@
 //   * validateStorefrontCart — pure validation + locked-price
 //     resolution. Every price is re-derived from the locked tables
 //     (never from the browser); a quoted form, an unbuyable form, a
-//     missing tier / plan / speed / method, or an invalid plan+cart
+//     missing level / plan / speed / method, or an invalid plan+cart
 //     combination fails closed with a 400 and creates nothing.
 //   * fulfillStorefrontCheckout — runs on a verified paid Stripe
 //     session (webhook checkout.session.completed, or the success
@@ -67,7 +67,6 @@ import {
   type IntakeGoal,
   type PaymentPlanType,
   type SpeedId,
-  type TierSelection,
 } from "./intakeCalculator";
 import {
   PopupPriceError,
@@ -86,12 +85,12 @@ import {
 import { sendBundleSelectionEmail } from "./bundleSelectionEmail";
 import { sendEmail } from "./email";
 import { dispatchWhatsAppCaseUpdate } from "./whatsappCaseUpdates";
-import { resolveBuyItemOrder } from "./feeCalculatorPurchase";
 import {
-  formTierPriceKey,
-  getLockedPriceByKey,
-  type LockedStripePrice,
-} from "./stripePrices";
+  FEE_CALCULATOR_GOAL_FOR_FORM,
+  unbuyableNoteForForm,
+} from "./feeCalculatorPurchase";
+import { isUnpricedForm } from "./quotedForms";
+import type { LockedStripePrice } from "./stripePrices";
 import { splitInvoices } from "./stripe";
 import { PORTAL_PUBLIC_URL } from "./apiPath";
 import { FOUNDER_SLUG } from "./founder";
@@ -105,12 +104,19 @@ export type { MailingAddress };
 
 const OFFICE_PHONE = "(772) 971-6129";
 
-/** Tiers the storefront cart carries. basic/standard/premium are
- *  payable (intake orders); diy/review/human_review are lead-only —
+/** Levels the storefront cart carries — FLAT MODEL (Dec 10,
+ *  2026): "we_file_it" is the one payable level ($250 flat per
+ *  form, the shared we_file_it_form Stripe Price; the form code
+ *  travels in the Checkout metadata). diy/review are lead-only —
  *  they are never charged here and never create a case (DIY $25 /
- *  Review $75 / Human Review $199 are paid from the case page after
- *  a case exists, per the fee-calculator contract). */
+ *  Review $150 are paid from the case page after a case exists,
+ *  per the fee-calculator contract). "human_review" is retired
+ *  (folded into Review) and stays only so a saved cart naming it
+ *  still renders as lead-only. The legacy tier values
+ *  basic/standard/premium are accepted from saved carts and
+ *  treated as we_file_it — never priced as tiers. */
 export type StorefrontTier =
+  | "we_file_it"
   | "basic"
   | "standard"
   | "premium"
@@ -123,8 +129,9 @@ export interface StorefrontCartItem {
   /** Form code, or "BUNDLE" for the Family Adjustment Bundle. */
   form: string;
   tier: StorefrontTier;
-  /** TPS (I-821) only: the companion I-765 tier. */
-  companionTier?: "basic" | "standard" | "premium" | null;
+  /** @deprecated Legacy TPS companion tier — accepted and ignored
+   *  (the I-765 companion is priced at the same flat $250). */
+  companionTier?: string | null;
   /** Bundle only (Dec 4, 2026): the family-bundle forms the
    *  client picked from the cheatsheet. Absent or all 7 = the
    *  whole bundle at the locked price; a subset is priced
@@ -146,7 +153,6 @@ export interface ResolvedPayableItem {
   item: StorefrontCartItem;
   goal: IntakeGoal;
   beneficiaryLocation: BeneficiaryLocation | null;
-  tierSelections: TierSelection[];
   packageTitle: string;
   forms: string[];
   prepTotalCents: number;
@@ -207,6 +213,7 @@ export class StorefrontCheckoutError extends Error {
 
 function isTier(v: unknown): v is StorefrontTier {
   return (
+    v === "we_file_it" ||
     v === "basic" ||
     v === "standard" ||
     v === "premium" ||
@@ -216,22 +223,22 @@ function isTier(v: unknown): v is StorefrontTier {
   );
 }
 
-function isPayableTier(
-  t: StorefrontTier
-): t is "basic" | "standard" | "premium" {
-  return t === "basic" || t === "standard" || t === "premium";
+function isPayableTier(t: StorefrontTier): boolean {
+  return (
+    t === "we_file_it" ||
+    t === "basic" ||
+    t === "standard" ||
+    t === "premium"
+  );
 }
 
-/** True when a form has NO locked prep price — the same derivation
- *  as the storefront page's isQuotedForm(): no Basic/Standard/
- *  Premium tier price and no flat price. Such a form is sold as
- *  "Request a quote" and never enters checkout. */
+/** True when a form has NO locked prep price — the quoted forms
+ *  (lib/quotedForms: I-526E / I-526 / I-829 / I-693 / I-907, the
+ *  forms stripePrices.ts lists as "not created, by design"). Every
+ *  other form prices at the shared flat We File It Price. Such a
+ *  form is sold as "Request a quote" and never enters checkout. */
 export function isQuotedFormCode(formCode: string): boolean {
-  if (getLockedPriceByKey(formTierPriceKey(formCode, "basic"))) return false;
-  if (getLockedPriceByKey(formTierPriceKey(formCode, "standard"))) return false;
-  if (getLockedPriceByKey(formTierPriceKey(formCode, "premium"))) return false;
-  if (getLockedPriceByKey(`${formCode.toLowerCase()}_flat`)) return false;
-  return true;
+  return isUnpricedForm(formCode.toUpperCase());
 }
 
 function formatDollars(cents: number): string {
@@ -242,16 +249,16 @@ function formatDollars(cents: number): string {
 }
 
 function itemLabel(item: StorefrontCartItem): string {
-  const tier =
+  const level =
     item.tier === "human_review"
-      ? "Human Review"
+      ? "Human Review (retired — included in Review)"
       : item.tier === "diy"
         ? "DIY"
         : item.tier === "review"
           ? "Review"
-          : item.tier.charAt(0).toUpperCase() + item.tier.slice(1);
+          : "We File It";
   const form = item.kind === "bundle" ? "Family Adjustment Bundle" : item.form;
-  return `${form} — ${tier}`;
+  return `${form} — ${level}`;
 }
 
 /**
@@ -319,12 +326,9 @@ export function validateStorefrontCart(args: {
     const form =
       typeof row.form === "string" ? row.form.trim().toUpperCase() : "";
     const tier = isTier(row.tier) ? row.tier : null;
-    const companionTier =
-      row.companionTier === "basic" ||
-      row.companionTier === "standard" ||
-      row.companionTier === "premium"
-        ? row.companionTier
-        : null;
+    // Legacy companionTier is accepted and ignored — the TPS
+    // companion I-765 prices at the same flat $250 as every form.
+    const companionTier = null;
     // Bundle picker (Dec 4, 2026): the forms the client checked
     // off. Validated (subset of the 7 bundle forms) by the shared
     // validateIntakeOrder below — never trusted here.
@@ -337,7 +341,7 @@ export function validateStorefrontCart(args: {
     if (!kind || !form || !tier) {
       throw new StorefrontCheckoutError(
         400,
-        `Service ${i + 1} in the cart is missing its form or tier — pick it again. Nothing was created and nothing was charged.`
+        `Service ${i + 1} in the cart is missing its form or level — pick it again. Nothing was created and nothing was charged.`
       );
     }
     if (kind === "bundle" && form !== "BUNDLE") {
@@ -358,8 +362,8 @@ export function validateStorefrontCart(args: {
         item.tier === "diy"
           ? "DIY $25"
           : item.tier === "review"
-            ? "Review $75"
-            : "Human Review $199";
+            ? "Review $150"
+            : "Human Review (retired — included in Review $150)";
       leadOnly.push({
         index: i,
         item,
@@ -374,25 +378,25 @@ export function validateStorefrontCart(args: {
         `Form ${item.form} has no locked price — it is priced by quote. Use the quote form instead of checkout. Nothing was created and nothing was charged.`
       );
     }
-    // Form -> intake goal (throws the honest next step for forms
-    // with no online purchase: I-130 / I-485 / I-864 alone, I-730,
-    // I-821D and the rest).
-    let mapping;
-    try {
-      mapping = resolveBuyItemOrder({
-        form: item.form,
-        tier: item.tier,
-        companionTier: item.companionTier ?? null,
-        bundleSelectedForms: item.bundleSelectedForms ?? null,
-      });
-    } catch (e) {
+    // Form -> intake goal (the honest next step for forms with
+    // no online purchase: I-130 / I-485 / I-864 alone, I-730,
+    // I-821D and the rest). Flat model: no tier is involved — the
+    // goal's prep items price at $250 per form.
+    const goalMapping = FEE_CALCULATOR_GOAL_FOR_FORM[item.form];
+    if (!goalMapping) {
       throw new StorefrontCheckoutError(
         400,
-        `${e instanceof Error ? e.message : `Form ${item.form} cannot be bought online yet.`} Nothing was created and nothing was charged.`
+        `${unbuyableNoteForForm(item.form)} Nothing was created and nothing was charged.`
       );
     }
+    const mapping = {
+      goal: goalMapping.goal,
+      beneficiaryLocation: (goalMapping.goal === "family"
+        ? "inside_us"
+        : null) as BeneficiaryLocation | null,
+    };
     // Shared intake validation (provider slug defaults to the
-    // founder; a missing tier / plan / speed is rejected here,
+    // founder; a missing plan / speed is rejected here,
     // never defaulted). The professional's own prices ride in
     // here too, so the validated prep total is the amount that
     // will actually be charged — never the locked total when the
@@ -405,7 +409,6 @@ export function validateStorefrontCart(args: {
         beneficiaryLocation: mapping.beneficiaryLocation,
         filingMethod,
         speed,
-        tierSelections: mapping.tierSelections,
         paymentPlan,
         premiumProcessing: false,
         clientName,
@@ -425,7 +428,7 @@ export function validateStorefrontCart(args: {
     if (validated.prep.prepFeeCents === null) {
       throw new StorefrontCheckoutError(
         400,
-        `The order for ${itemLabel(item)} cannot be priced yet — a required tier is unpicked or has no locked price. Nothing was created and nothing was charged.`
+        `The order for ${itemLabel(item)} cannot be priced yet — a prep item has no locked flat price. Nothing was created and nothing was charged.`
       );
     }
     // Locked Stripe Prices for this item (throws 400 for a plan
@@ -441,7 +444,6 @@ export function validateStorefrontCart(args: {
     try {
       resolution = resolvePopupPrices({
         determination: validated.determination,
-        tierSelections: mapping.tierSelections,
         paymentPlan,
         speed,
         prepTotalCents: validated.prep.prepFeeCents,
@@ -461,7 +463,6 @@ export function validateStorefrontCart(args: {
       item,
       goal: mapping.goal,
       beneficiaryLocation: mapping.beneficiaryLocation,
-      tierSelections: mapping.tierSelections,
       packageTitle: validated.determination.packageTitle,
       forms: validated.determination.forms,
       prepTotalCents: validated.prep.prepFeeCents,
@@ -469,18 +470,8 @@ export function validateStorefrontCart(args: {
       customPrices: resolution.customPrices,
       ownPricedForms: validated.prep.ownPricedKeys,
       // Monthly is rejected above, before this call — the shared
-      // resolver can only return full / installments_3 here. The
-      // check below is fail-closed belt-and-braces (and narrows
-      // the shared CheckoutPlan type for this lib).
-      checkoutPlan:
-        resolution.plan === "monthly_6" || resolution.plan === "monthly_12"
-          ? (() => {
-              throw new StorefrontCheckoutError(
-                400,
-                "Monthly payment plans are not offered — choose Pay in Full or Pay in 3. Nothing was created and nothing was charged."
-              );
-            })()
-          : resolution.plan,
+      // resolver can only return full / installments_3 here.
+      checkoutPlan: resolution.plan,
       installmentBaseCents: resolution.installmentBaseCents,
       bundleSelectedForms: item.bundleSelectedForms ?? undefined,
       installmentDueDates: args.installmentDueDates ?? null,
@@ -987,7 +978,6 @@ export async function fulfillStorefrontCheckout(args: {
         beneficiaryLocation: resolved.beneficiaryLocation,
         filingMethod: cart.filingMethod,
         speed: cart.speed,
-        tierSelections: resolved.tierSelections,
         paymentPlan: cart.paymentPlan,
         premiumProcessing: false,
         clientName: lead.full_name ?? "",

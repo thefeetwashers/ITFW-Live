@@ -5,7 +5,7 @@
 // importer (sibling build). This file is the single-lead capture +
 // lifecycle view and lives alongside it — it does not replace it.
 // - Quoted fees come ONLY from the locked lists (lib/lifecycle.ts →
-//   lib/bundles.ts): Family Adjustment Bundle $999 / $1,799 / $2,799 and
+//   lib/bundles.ts): Family Adjustment Bundle $999 (one price) and
 //   locked single-form service fees. Anything else is TO BE CONFIRMED.
 // - Payment plans are the locked plans only (lib/order.ts, lib/stripe.ts):
 //   Pay in Full / Pay in 3. No 50/50 Split.
@@ -69,7 +69,7 @@ const EMPTY_FORM = {
   referralSource: "Walk-in" as ReferralSource,
   currentImmigrationStatus: "",
   serviceRequested: "family_bundle" as ServiceRequested,
-  serviceTier: "standard" as ServiceTier,
+  serviceTier: "we_file_it" as ServiceTier,
   quoteExpiresAt: "",
   followUpDate: "",
   notes: "",
@@ -381,7 +381,7 @@ export default function LeadLifecycle() {
               </select>
             </label>
             <label className="block text-sm font-medium">
-              Bundle / service tier
+              Service level
               <select
                 value={form.serviceTier}
                 onChange={(e) =>
@@ -389,9 +389,9 @@ export default function LeadLifecycle() {
                 }
                 className="mt-1 block w-full rounded border border-slate-300 px-3 py-2 text-sm font-normal"
               >
-                <option value="basic">Basic</option>
-                <option value="standard">Standard</option>
-                <option value="premium">Premium</option>
+                <option value="diy">DIY — $25/form</option>
+                <option value="review">Review — $150/form</option>
+                <option value="we_file_it">We File It — $250/form</option>
               </select>
             </label>
             <label className="block text-sm font-medium">
@@ -434,7 +434,7 @@ export default function LeadLifecycle() {
               ? `${formatCents(quoted.amountCents)} — service fee only.`
               : "TO BE CONFIRMED — no locked price for this request."}{" "}
             <span className="text-slate-600">{quoted.note}</span>{" "}
-            Locked bundle: Basic $999 / Standard $1,799 / Premium $2,799.
+            Locked bundle: $999 — one price, Pay in Full only.
             USCIS government fees are always separate — confirm at{" "}
             <a href={USCIS_FEE_SCHEDULE_URL} target="_blank" rel="noreferrer" className="text-blue-700 underline">
               uscis.gov/fees

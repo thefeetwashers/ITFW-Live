@@ -98,7 +98,7 @@ const COPY: Record<
     caseRef: "Case reference",
     nonRefundable: NON_REFUNDABLE_NOTICE,
     attorneyOption:
-      "If you would rather have an attorney or a DOJ-accredited representative handle your case, we can connect you — Review $75 / Human Review $199. A document preparer cannot give legal advice.",
+      "If you would rather have an attorney or a DOJ-accredited representative handle your case, we can connect you — Review is $150 per form and a human always checks. A document preparer cannot give legal advice.",
     uscisFeesLine:
       "USCIS fees change. Confirm the current fee at uscis.gov/fees before you pay anything to USCIS.",
     nextStep:

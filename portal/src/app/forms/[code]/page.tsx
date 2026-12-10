@@ -18,12 +18,18 @@ import {
 
 
 import {
-  TIER_MEANING,
-  TIER_SHORT,
-  TIER_BADGE,
-  TIER_ORDER,
+  LEVEL_MEANING,
+  LEVEL_SHORT,
+  LEVEL_ORDER,
   COMPLETENESS_PROMISE,
+  type ServiceLevelKey,
 } from "@/lib/tierDescriptions";
+
+const LEVEL_LABEL: Record<ServiceLevelKey, string> = {
+  diy: "DIY — $25 per form",
+  review: "Review — $150 per form",
+  we_file_it: "We File It — $250 per form",
+};
 
 export function generateStaticParams() {
   return allFormLandings().map((f) => ({ code: f.formCode }));
@@ -82,42 +88,31 @@ export default function FormLandingPage({ params }: { params: { code: string } }
       </section>
 
       <section
-        aria-label="What each tier means"
+        aria-label="What each level means"
         className="mt-4 rounded border border-slate-200 bg-white p-4 shadow-sm"
       >
-        <h2 className="text-base font-semibold">What each tier means</h2>
+        <h2 className="text-base font-semibold">What each level means</h2>
         <ul className="mt-2 space-y-2 text-sm">
-          {TIER_ORDER.map((tier) => (
-            <li key={tier}>
-              <span className="font-semibold capitalize">{tier}</span>{" "}
-              {TIER_BADGE[tier] ? (
-                <span
-                  className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${
-                    TIER_BADGE[tier] === "Most Popular"
-                      ? "bg-amber-100 text-amber-900"
-                      : "bg-green-100 text-green-900"
-                  }`}
-                >
-                  {TIER_BADGE[tier]}
-                </span>
-              ) : null}{" "}
-              — {TIER_SHORT[tier]}
+          {LEVEL_ORDER.map((level) => (
+            <li key={level}>
+              <span className="font-semibold">{LEVEL_LABEL[level]}</span>{" "}
+              — {LEVEL_SHORT[level]}
               <span className="block text-slate-600">
-                {TIER_MEANING[tier]}
+                {LEVEL_MEANING[level]}
               </span>
             </li>
           ))}
         </ul>
         {landing.feeLocked ? (
           <p className="mt-2 text-sm">
-            Premium is our best option — your preparer handles everything,
-            including submitting the application for you. Standard is the
-            most popular choice. Basic and Standard stay as choices on every
-            form — Premium is recommended, not forced.
+            We File It is the full-service level — your preparer handles
+            everything, including submitting the application for you, at
+            one flat $250 per form. DIY ($25) and Review ($150) stay as
+            choices on every form — We File It is offered, not forced.
           </p>
         ) : (
           <p className="mt-2 text-sm">
-            This is a combined bundle — forms filed together, and the tiers
+            This is a combined bundle — forms filed together, and the levels
             above apply to each form in it. The combined bundle price is{" "}
             <strong>TO BE CONFIRMED</strong> — no combined price has been set
             yet, so nothing is charged for the bundle as a whole. Ask for a
@@ -127,7 +122,7 @@ export default function FormLandingPage({ params }: { params: { code: string } }
         )}
         <p className="mt-2 text-sm">{COMPLETENESS_PROMISE}</p>
         <p className="mt-2 text-sm">
-          Pay in 3 — no extra fee. Not sure which tier? Free 15-minute call:{" "}
+          Pay in Full, or Pay in 3 on single forms — no extra fee (bundles are Pay in Full only). Not sure which level? Free 15-minute call:{" "}
           <a href="tel:+17729716129" className="underline">
             (772) 971-6129
           </a>

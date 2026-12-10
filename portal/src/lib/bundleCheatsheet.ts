@@ -25,7 +25,7 @@
 //    exemption is requested directly on Form I-485. I-864W is never
 //    listed as a form to file.
 //  * PRICES: only the Family Adjustment Bundle has a locked combined
-//    price ($999 / $1,799 / $2,799). Every other bundle shows
+//    price ($999 — one price). Every other bundle shows
 //    "combined bundle price not set" and the locked single-form tier
 //    prices — never an invented combined price.
 //  * Dec 1, 2026 lockbox change: USCIS changed the mailing location
@@ -113,7 +113,7 @@ export interface CheatsheetBundle {
   /** One line: filing order / sequence. */
   sequence: string;
   stages: CheatsheetStage[];
-  /** Combined-price line: locked for bundle 1, "not set" otherwise. */
+  /** Combined-price line: the flat-model bundle total (lib/bundlePrices.ts). */
   priceNote: string;
   /** (f) Proof to gather for this bundle, one line. */
   proofToGather?: string;
@@ -169,7 +169,7 @@ export const DEADLINES_STRIP: readonly string[] = [
  *  client qualifies, and does NOT write the legal argument (for
  *  waivers, the hardship statement; for asylum, the legal claim).
  *  Always shown with "Attorney / DOJ recommended — Find Attorney /
- *  DOJ" and Review $75 / Human Review $199 beside the preparer path.
+ *  DOJ" and Review $150 beside the preparer path.
  *  Asylum gets the 1-year filing deadline warning.
  *  (3) G-28 — STAYS ATTORNEY / DOJ ONLY, no exception (see
  *  G28_EXPLAINER). */
@@ -281,7 +281,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Certified English translation for every non-English document.",
     ],
     priceNote:
-      "Combined bundle price (locked): Basic $999 / Standard $1,799 / Premium $2,799. Or file just one form at its own locked tier price.",
+      "Bundle price (locked): $999 — one price (5 billable forms x $250 = $1,250, minus the approved $251 saving). Pay in Full only. Or file just one form at $250.",
   },
   {
     id: "consular-family",
@@ -326,7 +326,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Certified English translation for every non-English document.",
     ],
     priceNote:
-      "Combined bundle price not set — needs founder decision. File form-by-form at the locked single-form tier prices, or call {PHONE}.",
+      "Bundle price: $500 — 2 billable forms (I-130 + I-864) x $250, no saving. Pay in Full only. DS-260 is filed by you in CEAC.",
     proofToGather:
       "Marriage / birth certificates, civil + police certificates for CEAC, sponsor\u2019s tax returns + pay stubs, passport photos. " + SPONSOR_QUALIFIER_POINTER,
   },
@@ -374,7 +374,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Certified English translations for all foreign civil/court records.",
     ],
     priceNote:
-      "Combined bundle price not set — needs founder decision. File form-by-form at the locked single-form tier prices, or call {PHONE}.",
+      "Bundle price: $1,500 — 6 billable forms x $250, no saving. Pay in Full only.",
     proofToGather:
       "Proof you met in person within 2 years (photos together, travel stamps, boarding passes), intent-to-marry statements, petitioner\u2019s U.S. citizenship proof, then joint-life evidence for adjustment. " + SPONSOR_QUALIFIER_POINTER,
   },
@@ -405,7 +405,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Certified English translation for any non-English document.",
     ],
     priceNote:
-      "Single-form tier prices (locked): Basic $139 / Standard $295 / Premium $449. Combined bundle price not set — needs founder decision.",
+      "Bundle price: $250 — 1 billable form (I-751) x $250, no saving. Or file the I-751 on its own at the same $250.",
     proofToGather:
       "Joint bona fide marriage evidence (joint taxes, bank, lease, insurance, photos, children\u2019s birth certificates, 2+ affidavits) — or waiver evidence (divorce decree, police / court / medical records, hardship evidence).",
   },
@@ -440,7 +440,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Form I-912 fee waiver evidence — only if eligible (income at/below 150% FPG, means-tested benefit, or hardship).",
     ],
     priceNote:
-      "Single-form tier prices (locked): Basic $199 / Standard $400 / Premium $600. Combined bundle price not set — needs founder decision.",
+      "Bundle price: $250 — 1 billable form (N-400) x $250, no saving.",
     proofToGather:
       "Green card, tax transcripts, travel history (every trip — a single 181+ day trip presumes a break in continuous residence), child-support proof if it applies, proof of any I-864 duties you signed for.",
   },
@@ -469,7 +469,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Form I-912 fee waiver evidence — only if eligible.",
     ],
     priceNote:
-      "Single-form tier prices (locked): Basic $129 / Standard $240 / Premium $350. Combined bundle price not set — needs founder decision.",
+      "Bundle price: $250 — 1 billable form (I-90) x $250, no saving.",
     proofToGather:
       "Expiring / expired green card, the reason for replacement, passport photos.",
   },
@@ -502,7 +502,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Check uscis.gov/TPS before filing — active countries are El Salvador, Lebanon, Sudan, Ukraine ONLY.",
     ],
     priceNote:
-      "Combined bundle price not set — needs founder decision. File form-by-form at the locked single-form tier prices (I-821 Basic $189 / Standard $295 / Premium $400; I-765 Basic $129 / Standard $249 / Premium $350), or call {PHONE}.",
+      "Bundle price: $750 — 3 billable forms (I-821 + I-765 + I-131) x $250, no saving. Pay in Full only.",
     proofToGather:
       "Proof of nationality + continuous residence since the designation date; check uscis.gov/TPS first — active countries are El Salvador, Lebanon, Sudan, Ukraine ONLY.",
   },
@@ -555,7 +555,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "VAWA (I-360) — Proof of qualifying relationship to the abuser (U.S. citizen or lawful permanent resident); evidence of battery / extreme cruelty (police, medical, court records, witness letters); Form I-485 when eligible; Affidavit of Support exemption requested ON Form I-485.",
     ],
     priceNote:
-      "Combined bundle price not set — needs founder decision. I-589 single-form tier prices (locked): Basic $900 / Standard $1,050 / Premium $1,200. U visa and VAWA are attorney / DOJ paths — no locked preparer price.",
+      "Priced per path: Asylum (I-589) $250 · U Visa (I-918) $250 · VAWA (I-360 + I-485 + I-131) $750. Attorney / DOJ recommended on every path — preparer help is clerical only.",
     proofToGather:
       "Asylum: arrival date + persecution evidence. U visa: Supplement B + evidence of substantial harm. VAWA: proof of qualifying relationship + evidence of battery / extreme cruelty.",
   },
@@ -586,7 +586,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Form I-765WS worksheet — required with every I-821D filing.",
     ],
     priceNote:
-      "Combined bundle price not set — needs founder decision. File form-by-form at the locked single-form tier prices (I-821D Basic $189 / Standard $295 / Premium $400; I-765 Basic $129 / Standard $249 / Premium $350), or call {PHONE}.",
+      "Bundle price: $500 — 2 billable forms (I-821D + I-765) x $250, no saving. Pay in Full only.",
     proofToGather:
       "Prior DACA approval, continuous residence, education / military proof, passport photos.",
   },
@@ -649,7 +649,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Passport photos (2x2).",
     ],
     priceNote:
-      "Single-form tier prices (locked): I-539 Basic $250 / Standard $375 / Premium $500. Combined bundle price not set — needs founder decision.",
+      "Bundle price: $250 — 1 billable form (I-539) x $250, no saving. Co-applicant I-539A forms are conditional.",
     proofToGather:
       "Passport, current I-94 (record + expiry date), evidence of current status (visa, prior approvals, school / employer letter), financial support evidence.",
   },
@@ -684,7 +684,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Certified English translation for every non-English document.",
     ],
     priceNote:
-      "Combined bundle price not set — needs founder decision. File form-by-form at the locked single-form tier prices (I-485 Basic $750 / Standard $1,200 / Premium $1,500; I-765 Basic $129 / Standard $249 / Premium $350; I-131 Basic $250 / Standard $325 / Premium $400), or call {PHONE}.",
+      "Bundle price: $750 — 3 billable forms (I-485 + I-765 + I-131) x $250, no saving. Pay in Full only.",
     proofToGather:
       "Cuban birth / nationality proof, entry + 1-year physical-presence proof, sealed I-693 medical exam, passport photos.",
   },
@@ -715,7 +715,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Certified English translations — signed translation certificate for all foreign records.",
     ],
     priceNote:
-      "Combined bundle price not set — needs founder decision. File form-by-form at the locked single-form tier prices (I-131 Basic $250 / Standard $325 / Premium $400; I-765 Basic $129 / Standard $249 / Premium $350), or call {PHONE}.",
+      "Bundle price: $500 — 2 billable forms (I-131 + I-134) x $250, no saving. Pay in Full only.",
     proofToGather:
       "Evidence of urgent humanitarian reasons / significant public benefit, sponsor's I-134 financial-support proof, identity + travel documents.",
   },
@@ -749,7 +749,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Verify the current Form I-914 edition at uscis.gov before filing.",
     ],
     priceNote:
-      "Combined bundle price not set — needs founder decision. I-765 locked single-form prices: Basic $129 / Standard $249 / Premium $350. No locked preparer price for the T visa petition itself.",
+      "Bundle price: $250 — 1 billable form (I-914) x $250, no saving.",
     proofToGather:
       "Evidence of human trafficking, physical presence in the U.S., cooperation with law enforcement where applicable, identity documents.",
   },
@@ -779,7 +779,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Clerical help only for preparers — the hardship statement itself is a legal argument (attorney / DOJ). DIY $25 always available; attorney / DOJ recommended.",
     ],
     priceNote:
-      "Attorney / DOJ path only — no locked preparer price. Get an attorney. Combined bundle price not set — needs founder decision.",
+      "Bundle price: $250 — 1 billable form (I-601A) x $250, no saving. Attorney / DOJ path — preparers give clerical help only.",
     proofToGather:
       "Extreme hardship evidence for the qualifying relative (medical, financial, country-conditions proof), the underlying petition / approval, identity documents.",
   },
@@ -822,7 +822,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Form I-129 support — where a nonimmigrant petition rides along; Form I-907 premium processing — quoted, no locked price.",
     ],
     priceNote:
-      "Combined bundle price not set — needs founder decision. Per-form locked prices: I-485 Basic $750 / Standard $1,200 / Premium $1,500; I-765 Basic $129 / Standard $249 / Premium $350; I-131 Basic $250 / Standard $325 / Premium $400. I-140, I-129 and I-907 quoted individually — or call {PHONE}.",
+      "Bundle price: $1,000 — 4 billable forms (I-140 + I-485 + I-765 + I-131) x $250, no saving. Pay in Full only. I-129 and I-907 are conditional — not counted.",
     proofToGather:
       "Job offer / labor certification, employer's petition support, priority-date proof, sealed I-693 medical exam, passport photos.",
   },

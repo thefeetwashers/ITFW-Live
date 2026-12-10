@@ -42,7 +42,7 @@ import CaseCommandPanel from "@/components/nextstep/CaseCommandPanel";
 //     DRAFT for review, never auto-filed. No OCR library is loaded.
 //   * E-Sign: the audit certificate logs IP + timestamp + document version,
 //     but the E-Sign provider is NOT connected — labelled on the page.
-//   * Billing: Pay in Full / Pay in 3 ONLY. There is NO
+//   * Billing: Pay in Full / Pay in 3 ONLY (bundles Pay in Full only). There is NO
 //     "50/50 Milestone Split" for immigration — do not offer it.
 //   * Fee separation: prep fee is always separate from USCIS / NVC gov fees.
 //     I-485 $1,440 locked; I-130 $675 TO BE CONFIRMED; $120 AOS + $325 IV;
@@ -261,7 +261,7 @@ export default function CompanyBackOfficePage() {
               <h2 className="text-xl font-bold">Daily Command &amp; Deadlines</h2>
               <p className="mt-1 text-sm text-slate-600">
                 Active client: <strong>Example Client A</strong> — I-130 + I-485 (Family Adjustment
-                Bundle, Standard $1,799 prep fee — locked price; USCIS fees separate).
+                Bundle, $999 prep fee — locked price; USCIS fees separate).
               </p>
               <ul className="mt-3 space-y-2 text-sm">
                 <li className="rounded border border-slate-300 bg-white px-3 py-2">
@@ -418,13 +418,13 @@ export default function CompanyBackOfficePage() {
               <h2 className="text-xl font-bold">Billing &amp; Payment Plans</h2>
               <p className="mt-1 text-sm text-slate-600">
                 Example order: {EXAMPLE_ORDER.packageTitle} — prep fee{" "}
-                <strong>{formatCents(EXAMPLE_ORDER.totalServiceFeeCents)}</strong> (Standard $1,799,
+                <strong>{formatCents(EXAMPLE_ORDER.totalServiceFeeCents)}</strong> (We File It $250,
                 locked). USCIS government fee{" "}
                 <strong>{formatCents(EXAMPLE_ORDER.estimatedUscisGovFeeCents)}</strong> is shown
                 separately and never added to the service total.
               </p>
               <p className="mt-2 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold">
-                Payment plans — Pay in Full / Pay in 3 ONLY. There is NO 50/50
+                Payment plans — Pay in Full / Pay in 3 ONLY (bundles Pay in Full only). There is NO 50/50
                 Milestone Split for immigration.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">

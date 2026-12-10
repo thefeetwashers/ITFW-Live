@@ -5,8 +5,9 @@
 // languages: EN ES HT FR PT ZH AR — src/lib/i18n.ts LANGUAGES). The
 // copilot answers from the platform's LOCKED data only — form
 // checklists (src/lib/formChecklists.ts), locked prep fees, locked
-// government fees, and the locked Review $75 / Human Review $199
-// offers (src/lib/storefront.ts) — with a SOURCE cited for every
+// government fees, and the locked Review $150 / Review Bundle $499
+// offers (src/lib/storefront.ts — a human always checks Review;
+// the old Human Review is folded into it) — with a SOURCE cited for every
 // factual answer (uscis.gov, travel.state.gov, justice.gov/eoir, or
 // the platform's own locked prices/fees).
 //
@@ -17,7 +18,7 @@
 //    anything. Any question needing a legal decision escalates:
 //    "This needs a licensed attorney or DOJ-accredited
 //    representative — here is Find Attorney / Find DOJ" + the
-//    Review $75 / Human Review $199 offers, and the escalation is
+//    Review $150 / Review Bundle $499 offers, and the escalation is
 //    logged (buildCopilotEscalationLogEntry).
 //  * NEVER invents a fee, a processing time, a cutoff date, a case
 //    status, or a legal outcome. Unknown = "I do not know — check
@@ -48,11 +49,12 @@ import {
   FORM_CHECKLIST_TEMPLATES,
   getTemplate,
   govFeeDisplay,
+  prepFeeCents,
   templateIdForService,
   type FormChecklistTemplate,
 } from "./formChecklists";
 import {
-  HUMAN_REVIEW_CENTS,
+  REVIEW_BUNDLE_CENTS,
   REVIEW_PER_FORM_CENTS,
   formatCents,
   govFeeNoteFor,
@@ -204,7 +206,7 @@ export function buildCopilotEscalationLogEntry(
       "Find Attorney / Find DOJ (justice.gov/eoir recognition-accreditation roster)",
     offers: [
       `Review — ${formatCents(REVIEW_PER_FORM_CENTS)} per form (locked)`,
-      `Human Review — ${formatCents(HUMAN_REVIEW_CENTS)} (locked)`,
+      `Review Bundle — ${formatCents(REVIEW_BUNDLE_CENTS)} (locked)`,
     ],
     persisted: false,
     persistNote:
@@ -213,8 +215,9 @@ export function buildCopilotEscalationLogEntry(
 }
 
 const ESCALATION_OFFERS =
-  `Review — ${formatCents(REVIEW_PER_FORM_CENTS)} per form (locked price) or ` +
-  `Human Review — ${formatCents(HUMAN_REVIEW_CENTS)} (locked price).`;
+  `Review — ${formatCents(REVIEW_PER_FORM_CENTS)} per form (locked price; a human always checks) or ` +
+  `Review Bundle — ${formatCents(REVIEW_BUNDLE_CENTS)} (locked price). ` +
+  `Membership is $10/mo or $100/yr (locked price).`;
 
 const ESCALATION_ANSWER =
   "This needs a licensed attorney or DOJ-accredited representative — " +
@@ -307,8 +310,9 @@ function templateForFormCode(code: string): FormChecklistTemplate | null {
 }
 
 function checklistSummary(t: FormChecklistTemplate): string {
-  const prep = t.tierPrices
-    ? `Locked prep fee — Basic $${t.tierPrices.basic} / Standard $${t.tierPrices.standard} / Premium $${t.tierPrices.premium}.`
+  const prepCents = prepFeeCents(t);
+  const prep = prepCents !== null
+    ? `Locked prep fee — We File It ${formatCents(prepCents)} flat per form.`
     : "No locked prep fee for this form — TO BE CONFIRMED.";
   const gov = t.govFees.map((g) => govFeeDisplay(g)).join("; ");
   const items = t.checklist
@@ -492,9 +496,7 @@ export function answerCopilot(
     const b = FAMILY_ADJUSTMENT_BUNDLE;
     const lines = BUNDLE_TEMPLATES.map((t) => {
       const fee = t.serviceFee
-        ? "basic" in t.serviceFee
-          ? `Basic $${t.serviceFee.basic} / Standard $${t.serviceFee.standard} / Premium $${t.serviceFee.premium} (locked)`
-          : `$${t.serviceFee.flat} flat (locked)`
+        ? `$${t.serviceFee.flat} flat (locked)`
         : "TO BE CONFIRMED — no locked combined fee";
       return `• ${t.formCode} — ${t.name}: ${fee}. ${t.uscisFeeNote}`;
     }).join("\n");
@@ -502,7 +504,7 @@ export function answerCopilot(
       ...base,
       intent: "bundles",
       answer:
-        `${b.name} (locked): Basic $${b.price.basic} / Standard $${b.price.standard} / Premium $${b.price.premium}. ` +
+        `${b.name} (locked): ${formatCents(b.priceCents)} flat — one price, Pay in Full only. ` +
         `Forms: ${b.forms.join(", ")}. I-130A is included free with I-130.\n\n` +
         `Other bundles in the catalog:\n${lines}\n\n` +
         "Government (USCIS) fees are always separate from the preparation fee — confirm the current fee at uscis.gov/fees before you pay.",
@@ -590,7 +592,7 @@ export function answerCopilot(
         "If the letter asks for something you do not understand, or asks about your " +
         "eligibility, that part needs a licensed attorney or DOJ-accredited representative — " +
         "use “Ask a human” below. I cannot tell you whether your evidence is strong enough. " +
-        `Locked RFE Response prep help: Basic ${formatCents(39900)} / Standard ${formatCents(79900)} / Premium ${formatCents(149900)}.`,
+        `Locked RFE Response prep help: Simple ${formatCents(5000)} / Mid ${formatCents(15000)} / Complex ${formatCents(25000)}. Speed: Rush +${formatCents(19900)}, 24-Hour Express +${formatCents(49900)}.`,
       sources: [SOURCES.uscis, SOURCES.eoirRoster, SOURCES.platformPrices],
       escalated: false,
       escalationReason: null,
@@ -655,19 +657,20 @@ export function answerCopilot(
       lines.push(checklistSummary(template));
     } else {
       lines.push(
-        "Locked prep fees (platform, per form — Basic / Standard / Premium): " +
-          FORM_CHECKLIST_TEMPLATES.filter((t) => t.tierPrices)
+        "Locked prep fees (platform, flat per form — We File It $250; AR-11 $19.70 is the one exception): " +
+          FORM_CHECKLIST_TEMPLATES.filter((t) => prepFeeCents(t) !== null)
             .map(
               (t) =>
-                `${t.name} $${t.tierPrices!.basic} / $${t.tierPrices!.standard} / $${t.tierPrices!.premium}`
+                `${t.name} ${formatCents(prepFeeCents(t)!)}`
             )
             .join("; ") +
-          ". Family Adjustment Bundle $999 / $1,799 / $2,799 (locked)."
+          ". Family Adjustment Bundle $999 flat (locked)."
       );
       lines.push(
-        `Review ${formatCents(REVIEW_PER_FORM_CENTS)} per form (locked). ` +
-          `Human Review ${formatCents(HUMAN_REVIEW_CENTS)} (locked). ` +
-          "Certified Translation $45 per page (locked)."
+        `DIY $25 per form (locked). Review ${formatCents(REVIEW_PER_FORM_CENTS)} per form (locked), ` +
+          `Review Bundle ${formatCents(REVIEW_BUNDLE_CENTS)} (locked). Member $10/mo or $100/yr (locked). ` +
+          "Certified Translation $60 per page (locked). " +
+          "RFE Response $50 / $150 / $250 (locked). Speed: Rush +$199, 24-Hour Express +$499 (locked)."
       );
     }
     lines.push(

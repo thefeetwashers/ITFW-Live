@@ -9,16 +9,18 @@
 //
 // SOURCES — every price and edition below is locked, never invented:
 //   * The 16 bundles + their forms/stages: BUNDLES_CHEATSHEET
-//     (src/lib/bundleCheatsheet.ts). The bundle's own priceNote says
-//     whether a combined price is locked (bundle 1 only) or not set.
-//   * Single-form tier prices: LOCKED_STRIPE_PRICES
-//     (src/lib/stripePrices.ts) — 132 locked prices; formTierPriceKey
-//     maps (form code, tier) -> price key.
-//   * Tier meanings (founder, Dec 3, 2026): Basic = we provide the
-//     document list, the client gathers. Standard = we file + verbal
-//     instructions. Premium = the preparer handles everything —
-//     submits online on the client's behalf, or gathers + mails the
-//     paper package.
+//     (src/lib/bundleCheatsheet.ts).
+//   * FLAT MODEL (Dec 10, 2026): there are no Basic / Standard /
+//     Premium tiers. We File It is ONE flat price — $250 per form,
+//     the shared we_file_it_form Stripe Price
+//     (src/lib/stripePrices.ts); AR-11 is the one exception at
+//     $19.70. Bundle totals come from src/lib/bundlePrices.ts
+//     (billable forms x $250 minus an approved saving — only the
+//     Family Bundle has one: $1,250 -> $999, Pay in Full only).
+//     Every bundle's Stripe Price was created live on Dec 10,
+//     2026 and is wired in src/lib/bundlePrices.ts +
+//     src/lib/stripePrices.ts, so the computed totals are the
+//     charged prices.
 //
 // HARD RULES enforced here (founder-locked):
 //   * Form I-942 is ELIMINATED — it is never listed (no locked price
@@ -34,11 +36,11 @@
 //     the orderable list. The server adds it to a saved selection
 //     only when the verified caller role is attorney or nonprofit.
 //     A client, preparer or student sending G-28 is rejected.
-//   * Only the family bundle has a locked combined price
-//     ($999 / $1,799 / $2,799). Every other bundle shows its forms'
-//     locked single-form prices and the flag "Combined bundle price
-//     not set — needs founder decision". No combined price is ever
-//     invented, and no summed "bundle total" is shown for those.
+//   * Only the family bundle has a live combined Stripe Price
+//     ($999). Every other bundle shows its computed flat total
+//     from bundlePrices.ts as display-only (placeholder Price ID —
+//     not sold online yet) or its forms' flat $250 prices. No
+//     combined price is ever invented beyond that locked arithmetic.
 
 import {
   BUNDLES_CHEATSHEET,
@@ -47,31 +49,22 @@ import {
 import {
   LOCKED_STRIPE_PRICES,
   getLockedPriceByKey,
-  formTierPriceKey,
+  AR11_FEE_CENTS,
+  WE_FILE_IT_FEE_CENTS,
 } from "./stripePrices";
 import { BUNDLE_TEMPLATES } from "./bundles";
+import { getBundlePrice, bundlePriceIdIsPlaceholder } from "./bundlePrices";
+import { isUnpricedForm } from "./quotedForms";
 
-export type SelectorTier = "basic" | "standard" | "premium";
-export const SELECTOR_TIERS: readonly SelectorTier[] = [
-  "basic",
-  "standard",
-  "premium",
-];
+/** @deprecated Legacy tier type — the flat model has no tiers.
+ *  Kept only so older callers that still pass a `tier` field
+ *  compile; the value is accepted and IGNORED, never priced. */
+export type SelectorTier = string;
 
-export const TIER_MEANINGS: Record<SelectorTier, string> = {
-  basic:
-    "Basic — we provide the document list, the client gathers the documents.",
-  standard: "Standard — we file + verbal instructions.",
-  premium:
-    "Premium — the preparer handles everything: submits online on the client's behalf, or gathers + mails the paper package.",
-};
-
-export function isSelectorTier(value: unknown): value is SelectorTier {
-  return (
-    typeof value === "string" &&
-    (SELECTOR_TIERS as readonly string[]).includes(value)
-  );
-}
+/** The one full-service level, in plain words (lib/tierDescriptions
+ *  LEVEL_MEANING.we_file_it carries the same promise). */
+export const WE_FILE_IT_MEANING =
+  "We File It — $250 flat per form: the preparer handles everything — submits online on the client's behalf, or gathers + mails the paper package. USCIS government fees are separate.";
 
 /** 2026 mandatory-edition alerts — verified facts only. Shown only
  *  for the forms actually selected. */
@@ -125,12 +118,12 @@ export const ELIMINATED_FORM_CODE = "I-942";
  *  price. Its cheatsheet id is "family-adjustment". */
 export const FAMILY_BUNDLE_ID = "family-adjustment";
 
-export function familyBundleTierPriceKey(tier: SelectorTier): string {
-  return `bundle_${tier}`;
+export function familyBundlePriceKey(): string {
+  return "bundle_family";
 }
 
-export function familyBundleTierPriceCents(tier: SelectorTier): number | null {
-  const entry = getLockedPriceByKey(familyBundleTierPriceKey(tier));
+export function familyBundlePriceCents(): number | null {
+  const entry = getLockedPriceByKey(familyBundlePriceKey());
   return entry ? entry.amountCents : null;
 }
 
@@ -188,47 +181,62 @@ export function bundleFormCodes(bundle: CheatsheetBundle): {
   return { required, conditional, optional };
 }
 
-/** Single-form catalogue: every form with a locked tier or flat
- *  price in Stripe. Built from LOCKED_STRIPE_PRICES at runtime, so
- *  the list can never drift from the locked prices. Payment forms,
- *  G-28 and I-942 are excluded by construction (they have no locked
- *  tier price — and the validator rejects them anyway). */
+/** Single-form catalogue: every form orderable on its own in the
+ *  FLAT MODEL. Built from BUNDLE_TEMPLATES (each plain form code
+ *  carries the flat $250 We File It price) plus the locked
+ *  per-form Stripe Prices that still exist (AR-11 $19.70, I-140G
+ *  — their locked flat Prices win over $250). Payment forms,
+ *  G-28, I-942 and quoted forms (lib/quotedForms) are excluded. */
 export interface SingleFormOption {
   code: string;
   name: string;
-  /** Locked tier prices in cents, when the form is tier-priced. */
-  tiers: Partial<Record<SelectorTier, number>>;
-  /** Locked flat price in cents, when the form is flat-priced. */
+  /** Locked flat price in cents (We File It $250, or the form's
+   *  own locked flat Price). */
   flatCents: number | null;
   /** Locked USCIS-fee note when the bundle templates carry one. */
   uscisFeeNote: string | null;
 }
 
+const PLAIN_FORM_CODE_RE = /^[A-Z]+-\d+[A-Z]?$/;
+
 export function singleFormOptions(): SingleFormOption[] {
   const byCode = new Map<string, SingleFormOption>();
-  for (const p of LOCKED_STRIPE_PRICES) {
-    if (p.kind !== "one_time" || !p.formCode) continue;
-    if (PAYMENT_FORM_CODES.includes(p.formCode)) continue;
-    if (p.formCode === REPRESENTATION_FORM_CODE) continue;
-    if (p.formCode === ELIMINATED_FORM_CODE) continue;
-    let opt = byCode.get(p.formCode);
-    if (!opt) {
-      const template = BUNDLE_TEMPLATES.find(
-        (t) => t.formCode === p.formCode
-      );
-      opt = {
-        code: p.formCode,
-        name: template ? template.name : p.formCode,
-        tiers: {},
-        flatCents: null,
-        uscisFeeNote: template ? template.uscisFeeNote : null,
-      };
-      byCode.set(p.formCode, opt);
-    }
-    if (p.tier) opt.tiers[p.tier] = p.amountCents;
-    else opt.flatCents = p.amountCents;
+  for (const t of BUNDLE_TEMPLATES) {
+    if (!PLAIN_FORM_CODE_RE.test(t.formCode)) continue;
+    if ((PAYMENT_FORM_CODES as readonly string[]).includes(t.formCode)) continue;
+    if (t.formCode === REPRESENTATION_FORM_CODE) continue;
+    if (t.formCode === ELIMINATED_FORM_CODE) continue;
+    if (isUnpricedForm(t.formCode)) continue;
+    byCode.set(t.formCode, {
+      code: t.formCode,
+      name: t.name,
+      flatCents: Math.round((t.serviceFee?.flat ?? WE_FILE_IT_FEE_CENTS / 100) * 100),
+      uscisFeeNote: t.uscisFeeNote,
+    });
+  }
+  // Locked per-form Prices (AR-11, I-140G) override the flat.
+  for (const price of LOCKED_STRIPE_PRICES) {
+    if (price.kind !== "one_time" || !price.formCode) continue;
+    if ((PAYMENT_FORM_CODES as readonly string[]).includes(price.formCode)) continue;
+    if (price.formCode === REPRESENTATION_FORM_CODE) continue;
+    if (price.formCode === ELIMINATED_FORM_CODE) continue;
+    const existing = byCode.get(price.formCode);
+    byCode.set(price.formCode, {
+      code: price.formCode,
+      name: existing ? existing.name : price.label,
+      flatCents: price.amountCents,
+      uscisFeeNote: existing ? existing.uscisFeeNote : null,
+    });
   }
   return Array.from(byCode.values()).sort((a, b) => a.code.localeCompare(b.code));
+}
+
+/** Flat We File It price (cents) for one form code, or null when
+ *  the form has no locked price (quoted — never invented). */
+export function flatPriceCentsForForm(code: string): number | null {
+  if (code === "AR-11") return AR11_FEE_CENTS;
+  const opt = singleFormOptions().find((o) => o.code === code);
+  return opt ? opt.flatCents : null;
 }
 
 /** Every form code the selector will ever accept in single mode. */
@@ -236,17 +244,19 @@ export function singleFormCodes(): string[] {
   return singleFormOptions().map((o) => o.code);
 }
 
-/** Price summary for a selection — locked prices only. For the
- *  family bundle the locked combined tier price is shown. For every
- *  other bundle the per-form locked prices are listed and the
- *  combined price is flagged as NOT SET (never invented, never
- *  summed into a bundle total). For single forms the total is the
- *  sum of the individually priced items the caller chose — a cart
- *  total, not a bundle price. */
+/** Price summary for a selection — flat locked prices only. For
+ *  a bundle whose billable forms are ALL selected, the bundle's
+ *  one price from bundlePrices.ts is shown (the Family Bundle's
+ *  $999 is a live Stripe Price; the other bundles' totals are
+ *  computed display-only — placeholder Price IDs, not sold yet).
+ *  A partial bundle selection is priced form by form at the flat
+ *  $250 (non-billable forms like I-130A / I-693 carry no prep
+ *  fee). For single forms the total is the sum of the flat prices
+ *  — a cart total, not a bundle price. */
 export interface PriceSummary {
   lines: { label: string; amountCents: number | null; note: string | null }[];
-  /** Locked combined total in cents, or null when no locked
-   *  combined price exists for this selection. */
+  /** Locked total in cents, or null when a selected form has no
+   *  locked price. */
   totalCents: number | null;
   combinedPriceNote: string | null;
 }
@@ -255,24 +265,62 @@ export function priceSummaryForSelection(args: {
   mode: "bundle" | "single";
   bundleId?: string;
   formCodes: string[];
-  tier: SelectorTier;
+  /** @deprecated Legacy tier field — accepted and ignored. */
+  tier?: unknown;
 }): PriceSummary {
-  if (args.mode === "bundle" && args.bundleId === FAMILY_BUNDLE_ID) {
-    const total = familyBundleTierPriceCents(args.tier);
-    return {
-      lines: [
-        {
-          label: `Family Adjustment Bundle — ${args.tier}`,
-          amountCents: total,
-          note: "Locked combined price.",
-        },
-      ],
-      totalCents: total,
-      combinedPriceNote: null,
-    };
+  if (args.mode === "bundle" && args.bundleId) {
+    const def = getBundlePrice(args.bundleId);
+    if (def && !def.paths) {
+      const selected = new Set(args.formCodes);
+      const allBillable = def.billableForms.every((c) => selected.has(c));
+      if (allBillable && def.billableForms.length > 0) {
+        const placeholder = bundlePriceIdIsPlaceholder(def);
+        return {
+          lines: [
+            {
+              label: `${def.title} — bundle (We File It, flat)`,
+              amountCents: def.priceCents,
+              note: placeholder
+                ? "Computed bundle total (billable forms x $250) — display only; this bundle is not sold online yet."
+                : "Locked combined price. Pay in Full only.",
+            },
+          ],
+          totalCents: def.priceCents,
+          combinedPriceNote: placeholder
+            ? "This bundle has no live Stripe Price yet — the total above is the locked flat arithmetic, shown for display only."
+            : null,
+        };
+      }
+      if (def.billableForms.length === 0) {
+        return {
+          lines: [
+            {
+              label: `${def.title} — bundle`,
+              amountCents: 0,
+              note: "Included with any bundle — no separate prep fee.",
+            },
+          ],
+          totalCents: 0,
+          combinedPriceNote: null,
+        };
+      }
+      // Partial bundle: fall through to per-form flat pricing, with
+      // the bundle note attached below.
+      const partial = perFormSummary(args.formCodes);
+      return {
+        ...partial,
+        combinedPriceNote:
+          partial.combinedPriceNote ??
+          `Partial bundle — priced form by form at the flat $250. The full bundle (all billable forms) is ${def.title} at $${(def.priceCents / 100).toLocaleString("en-US")}.`,
+      };
+    }
   }
+  return perFormSummary(args.formCodes);
+}
+
+function perFormSummary(formCodes: string[]): PriceSummary {
   const lines: PriceSummary["lines"] = [];
-  for (const code of args.formCodes) {
+  for (const code of formCodes) {
     if (code === REPRESENTATION_FORM_CODE) {
       lines.push({
         label: "Form G-28 — Notice of Entry of Appearance",
@@ -281,23 +329,11 @@ export function priceSummaryForSelection(args: {
       });
       continue;
     }
-    const key = formTierPriceKey(code, args.tier);
-    const entry = getLockedPriceByKey(key);
-    if (entry) {
+    const flat = flatPriceCentsForForm(code);
+    if (flat !== null) {
       lines.push({
-        label: `${code} — ${args.tier}`,
-        amountCents: entry.amountCents,
-        note: null,
-      });
-      continue;
-    }
-    const flat = LOCKED_STRIPE_PRICES.find(
-      (p) => p.formCode === code && p.kind === "one_time" && !p.tier
-    );
-    if (flat) {
-      lines.push({
-        label: `${code} — flat`,
-        amountCents: flat.amountCents,
+        label: `${code} — We File It (flat)`,
+        amountCents: flat,
         note: null,
       });
       continue;
@@ -307,14 +343,6 @@ export function priceSummaryForSelection(args: {
       amountCents: null,
       note: "Price not set — quoted. Confirm before checkout.",
     });
-  }
-  if (args.mode === "bundle") {
-    return {
-      lines,
-      totalCents: null,
-      combinedPriceNote:
-        "Combined bundle price not set — needs founder decision. The locked single-form prices above are what each form costs.",
-    };
   }
   const priced = lines.filter((l) => l.amountCents !== null);
   // G-28 has no separate fee by design (it rides with the attorney /
@@ -327,7 +355,7 @@ export function priceSummaryForSelection(args: {
     lines,
     totalCents:
       unpriced.length === 0
-        ? priced.reduce((s, l) => s + (l.amountCents ?? 0), 0)
+        ? priced.reduce((sum, l) => sum + (l.amountCents ?? 0), 0)
         : null,
     combinedPriceNote:
       unpriced.length > 0
@@ -343,14 +371,12 @@ export function validateSelection(args: {
   mode: unknown;
   bundleId: unknown;
   formCodes: unknown;
-  tier: unknown;
+  /** @deprecated Legacy tier field — accepted and ignored (flat model). */
+  tier?: unknown;
   callerRole: string;
 }): { ok: true; formCodes: string[] } | { ok: false; error: string } {
   if (args.mode !== "bundle" && args.mode !== "single") {
     return { ok: false, error: "mode must be 'bundle' or 'single'." };
-  }
-  if (!isSelectorTier(args.tier)) {
-    return { ok: false, error: "tier must be basic, standard or premium." };
   }
   if (!Array.isArray(args.formCodes) || args.formCodes.length === 0) {
     return { ok: false, error: "Select at least one form." };

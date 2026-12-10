@@ -70,31 +70,41 @@ export const RENEWAL_WINDOW_DAYS: Record<RenewalType, number> = {
  */
 export const RENEWAL_REMINDER_LADDER_DAYS: readonly number[] = [180, 90, 30, 7];
 
-/** Locked Basic preparation price for the renewal form, where one
- *  exists in src/lib/stripePrices.ts. Null = no locked prep price
- *  for this renewal (passport: renew with the passport office;
- *  visa: no USCIS renewal form; TPS: priced per form, see I-821). */
-export const RENEWAL_PREP_PRICE_KEY: Record<RenewalType, string | null> = {
-  green_card: "i-90_basic",
-  conditional_green_card: "i-751_basic",
-  ead: "i-765_basic",
-  tps: "i-821_basic",
+/** The renewal form for each type, where one exists. Flat model
+ *  (Dec 10, 2026): every renewal form is priced at the shared
+ *  We File It $250 price in src/lib/stripePrices.ts. Null = no
+ *  renewal form prep price (passport: renew with the passport
+ *  office; visa: no USCIS renewal form; DACA: priced as the
+ *  two-form DACA Renewal bundle — see lib/bundlePrices.ts — whose
+ *  Stripe Price was created Dec 10, 2026, so renewalPrepPrice
+ *  returns the bundle price for it). */
+export const RENEWAL_PREP_FORM_CODE: Record<RenewalType, string | null> = {
+  green_card: "I-90",
+  conditional_green_card: "I-751",
+  ead: "I-765",
+  tps: "I-821",
   passport: null,
-  advance_parole: "i-131_basic",
+  advance_parole: "I-131",
   visa: null,
-  daca: null, // DACA prep is priced per case (I-821D + I-765 together) — no locked single-form prep price; never invent one
-  n400: "n-400_basic",
+  daca: null,
+  n400: "N-400",
 };
 
 export function renewalPrepPrice(type: RenewalType): {
   label: string;
   amountCents: number;
 } | null {
-  const key = RENEWAL_PREP_PRICE_KEY[type];
-  if (!key) return null;
-  const price = getLockedPriceByKey(key);
+  if (type === "daca") {
+    // DACA renews as the two-form DACA Renewal bundle ($500).
+    const bundle = getLockedPriceByKey("bundle_daca_renewal");
+    if (!bundle) return null;
+    return { label: "DACA Renewal bundle — We File It", amountCents: bundle.amountCents };
+  }
+  const formCode = RENEWAL_PREP_FORM_CODE[type];
+  if (!formCode) return null;
+  const price = getLockedPriceByKey("we_file_it_form");
   if (!price) return null;
-  return { label: price.label, amountCents: price.amountCents };
+  return { label: `${formCode} — We File It`, amountCents: price.amountCents };
 }
 
 export type RenewalStatus = "upcoming" | "due" | "done";

@@ -17,17 +17,17 @@
 //   3. Emergency guide never gives legal advice: every scenario's
 //      attorney note names a licensed attorney / DOJ-accredited
 //      representative; the denial scenario points to an attorney and
-//      the locked I-290B prices are Basic $599 / Standard $750 /
-//      Premium $899 (read from stripePrices, never re-typed).
+//      the locked I-290B price is the flat We File It $250
+//      (read from stripePrices, never re-typed).
 //   4. Sponsor calculator matches the locked 2026 I-864P 125% figures
 //      (HH4 contiguous $41,250; military 100% $33,000), shows the
 //      shortfall and the 3x/5x asset multiples, judges a joint sponsor
 //      on their own household, and returns NO pass/fail verdict.
-//   5. Translation tracker shows $45/page (locked
+//   5. Translation tracker shows $60/page (locked
 //      addon_translation_page): 2-page birth + 1-page marriage =
 //      3 pages / $135.00; 0 pages costs $0; not-needed is excluded.
 //   6. Payment plan dashboard shows the missed-payment math exactly:
-//      Standard bundle $1,799 Pay in 3 splits $599.67 / $599.67 /
+//      A $1,799 fixture total in Pay in 3 splits $599.67 / $599.67 /
 //      $599.66 (locked splitter); a missed installment carries a 50%
 //      penalty on its unpaid part, labelled manual handling only with
 //      NO Stripe setting.
@@ -138,11 +138,11 @@ check("emergency: all four scenarios exist and every one points to an attorney",
     assert.ok(s.deadlineSource.length > 0, `${s.id} needs a deadline source`);
   }
 });
-check("emergency: denial points to an attorney and locked I-290B prices are $599/$750/$899", () => {
+check("emergency: denial points to an attorney and the locked I-290B price is the flat $250", () => {
   const denied = emergencyScenario("denied");
   assert.match(denied.attorneyNote, /before any deadline passes/);
   assert.match(denied.doNow.join(" "), /Do not re-file on your own/);
-  assert.deepEqual(i290bLockedPrices(), { basic: 59900, standard: 75000, premium: 89900 });
+  assert.deepEqual(i290bLockedPrices(), { weFileIt: 25000 });
 });
 
 // --- 4. Sponsor calculator: locked 125% figures, numbers only ------------
@@ -208,15 +208,15 @@ check("sponsor: joint sponsor judged on their own household; NO pass/fail verdic
   assert.match(r.notADecision, /only USCIS decides/);
 });
 
-// --- 5. Translation tracker: $45/page --------------------------------------
-check("translation: $45/page locked; 2 + 1 pages = 3 pages / $135.00", () => {
-  assert.equal(TRANSLATION_PRICE_PER_PAGE_CENTS, 4500);
+// --- 5. Translation tracker: $60/page --------------------------------------
+check("translation: $60/page locked; 2 + 1 pages = 3 pages / $135.00", () => {
+  assert.equal(TRANSLATION_PRICE_PER_PAGE_CENTS, 6000);
   const est = translationEstimate([
     { documentType: "birth", pages: 2, status: "needed" },
     { documentType: "marriage", pages: 1, status: "needed" },
   ]);
   assert.equal(est.totalPages, 3);
-  assert.equal(est.totalCents, 13500);
+  assert.equal(est.totalCents, 18000);
 });
 check("translation: 0 pages costs $0 and not-needed is excluded", () => {
   const est = translationEstimate([
@@ -228,7 +228,7 @@ check("translation: 0 pages costs $0 and not-needed is excluded", () => {
 });
 
 // --- 6. Payment plan dashboard: exact missed-payment math ------------------
-check("payment plan: $1,799 Pay in 3 splits $599.67 / $599.67 / $599.66", () => {
+check("payment plan: a $1,799 fixture total splits $599.67 / $599.67 / $599.66 (splitter math)", () => {
   const d = paymentPlanDashboard(
     {
       id: "fake-plan",

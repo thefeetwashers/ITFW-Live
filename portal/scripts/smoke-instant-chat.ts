@@ -82,9 +82,9 @@ async function main() {
     (legal.escalation?.routedTo ?? "").includes("Find Attorney / Find DOJ")
   );
   ok(
-    "legal: escalation offers Review $75 and Human Review $199",
-    (legal.escalation?.offers.join(" ") ?? "").includes("$99") &&
-      (legal.escalation?.offers.join(" ") ?? "").includes("$199")
+    "legal: escalation offers Review $150 and Review Bundle $499",
+    (legal.escalation?.offers.join(" ") ?? "").includes("$150") &&
+      (legal.escalation?.offers.join(" ") ?? "").includes("$499")
   );
   ok(
     "legal: answer points to a licensed attorney / DOJ representative",

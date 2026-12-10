@@ -33,7 +33,7 @@
 //   7. Large print: `.intake-large-print` rules exist in the portal
 //      globals.css, scoped to the intake root only (no `body` rule,
 //      no static-site rule), and the engine root applies the class.
-//   8. Locked price count is still exactly 132.
+//   8. Locked price count is 58 (flat model, Dec 10, 2026).
 //   9. View-preference persistence key round-trips per case + form.
 //  10. Per-question validation: required + blank blocks Next,
 //      optional + blank advances, timeline step blocked iff gaps block.
@@ -325,8 +325,8 @@ check("large-print class exists in portal globals.css, scoped, portal-only", () 
 });
 
 // --- 8. Locked price count ---------------------------------------------------
-check("LOCKED_STRIPE_PRICE_COUNT is still exactly 132", () => {
-  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 132);
+check("LOCKED_STRIPE_PRICE_COUNT is 58 (flat model)", () => {
+  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 58);
 });
 
 // --- 9. View-preference persistence ------------------------------------------

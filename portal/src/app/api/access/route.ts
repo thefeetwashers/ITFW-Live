@@ -46,7 +46,7 @@ export async function GET(req: Request) {
         reason:
           "Payment records are not connected yet (Supabase is not configured), so access cannot be verified. Nothing is unlocked.",
         unlockPriceKey: "member_monthly",
-        unlockLabel: "Member — $9.80/mo",
+        unlockLabel: "Member — $10/mo",
       },
       { status: 501 }
     );

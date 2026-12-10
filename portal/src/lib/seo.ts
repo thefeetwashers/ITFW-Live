@@ -345,13 +345,7 @@ function serviceFeeTextFor(t: BundleTemplate): {
   if (!t.serviceFee) {
     return { text: "TO BE CONFIRMED", locked: false };
   }
-  if ("flat" in t.serviceFee) {
-    return { text: `$${t.serviceFee.flat}`, locked: true };
-  }
-  return {
-    text: `Basic $${t.serviceFee.basic} / Standard $${t.serviceFee.standard} / Premium $${t.serviceFee.premium}`,
-    locked: true,
-  };
+  return { text: `$${t.serviceFee.flat}`, locked: true };
 }
 
 /** Landing content for one form code, or null when the code is not in

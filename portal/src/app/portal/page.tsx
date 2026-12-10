@@ -462,8 +462,8 @@ export default function PortalPage() {
           <SmartIntakeCalculator />
 
           {/* Unified layer — what this tier includes, in plain English. */}
-          <TierSummary tier="standard" serviceLabel="Family Adjustment Bundle (I-130 & I-485)" clientLanguage="es" />
-          <PermissionsPanel role="client" tierLabel="Standard — $1,799" />
+          <TierSummary tier="we_file_it" serviceLabel="Family Adjustment Bundle (I-130 & I-485)" clientLanguage="es" />
+          <PermissionsPanel role="client" tierLabel="We File It — $250 per form" />
 
           {/* Lifecycle — read-only guidance (EXAMPLE case is drafting). */}
           <LifecyclePipeline

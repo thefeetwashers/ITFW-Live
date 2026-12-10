@@ -34,7 +34,7 @@
 //      (gate.send); SyncChannel includes whatsapp + sms; the
 //      opt-in component exists and is mounted in RealCasesSection
 //      for clients only.
-//   9. Locked prices: stripePrices.ts still holds 132 live Price ids
+//   9. Locked prices: stripePrices.ts holds 58 live Price ids (flat model)
 //      (unchanged by this build).
 //  10. Automatic triggers (Stream 1 wiring, Dec 3, 2026): the daily
 //      deadline cron fires deadline_soon / deadline_overdue /
@@ -238,12 +238,12 @@ async function main() {
     realCases.includes("WhatsAppUpdatesOptIn") && realCases.includes("!isProfessional")
   );
 
-  // 9. Locked prices unchanged: 132 live Price ids.
+  // 9. Locked prices: 58 live Price ids (flat model, Dec 10 fill-in).
   const stripePrices = readFileSync("src/lib/stripePrices.ts", "utf8");
   const priceIds = stripePrices.match(/price_1[A-Za-z0-9]+/g) ?? [];
   check(
-    `stripePrices.ts still holds 132 live Price ids (found ${new Set(priceIds).size} unique)`,
-    new Set(priceIds).size === 132
+    `stripePrices.ts holds 58 live Price ids (flat model) (found ${new Set(priceIds).size} unique)`,
+    new Set(priceIds).size === 58
   );
 
   // 1c. Templates themselves hold no sensitive-identifier placeholder.

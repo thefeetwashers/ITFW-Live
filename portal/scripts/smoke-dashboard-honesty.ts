@@ -41,7 +41,7 @@
 //   Guards — Fix 1 + platform invariants, not regressed:
 //     k. preparer-dashboard route has no phantom imports
 //        (supabaseServer / diyAuth / @/lib/vault).
-//     l. Locked Stripe prices still 132.
+//     l. Locked Stripe prices are the flat-model 58.
 //     m. Founder exemption intact (her email + account id exempt,
 //        anyone else not; preparer price key unchanged).
 //
@@ -309,7 +309,7 @@ async function main() {
   );
   check(
     "Guard: locked Stripe prices still 132",
-    LOCKED_STRIPE_PRICE_COUNT === 132
+    LOCKED_STRIPE_PRICE_COUNT === 58
   );
   check(
     "Guard: founder email is thefeetwashers@gmail.com",

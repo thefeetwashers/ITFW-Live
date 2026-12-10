@@ -258,8 +258,7 @@ export default function Changes2026Page() {
           </li>
           <li>
             Real locked prices, shown before you pay: Family Adjustment
-            Bundle $999 / $1,799 / $2,799; DIY $25; Review $75; Human
-            Review $199.
+            Bundle $999; DIY $25; Review $150; We File It $250.
           </li>
           <li>
             Pay in Full or Pay in 3, on dates you choose.
@@ -288,7 +287,7 @@ export default function Changes2026Page() {
           work or be approved, and no example is legal advice. Every
           example shows all four ways to file — do it yourself,
           preparer clerical help, attorney, or DOJ nonprofit — plus
-          Review $75 / Human Review $199.
+          Review $150 (a human always checks).
         </p>
         <div className="mt-3 space-y-3">
           {CHANGES_2026_SCENARIOS.map((sc) => (

@@ -333,18 +333,12 @@ const ATTORNEY_EVERYWHERE =
 export const EMERGENCY_GUIDE_INTRO =
   "Something went wrong with a case. This guide says what each situation usually means and what to do first. It is general information only — not legal advice. Deadlines in immigration are real and short: when in doubt, ask a licensed attorney or DOJ-accredited representative right away, and tell your preparer the same day.";
 
-function i290bPriceCents(tier: "basic" | "standard" | "premium"): number {
-  const price = getLockedPriceByKey(`i-290b_${tier}`);
-  if (!price) throw new Error(`Locked I-290B ${tier} price is missing from stripePrices.ts — do not guess it.`);
-  return price.amountCents;
-}
-
-export function i290bLockedPrices(): { basic: number; standard: number; premium: number } {
-  return {
-    basic: i290bPriceCents("basic"),
-    standard: i290bPriceCents("standard"),
-    premium: i290bPriceCents("premium"),
-  };
+// Flat model (Dec 10, 2026): I-290B preparation is the shared
+// We File It price — there are no per-tier I-290B prices anymore.
+export function i290bLockedPrices(): { weFileIt: number } {
+  const price = getLockedPriceByKey("we_file_it_form");
+  if (!price) throw new Error("Locked We File It price is missing from stripePrices.ts — do not guess it.");
+  return { weFileIt: price.amountCents };
 }
 
 export const EMERGENCY_GUIDE: EmergencyScenario[] = [
@@ -409,7 +403,7 @@ export const EMERGENCY_GUIDE: EmergencyScenario[] = [
       "Read the denial notice in full — it states whether an appeal or motion is available and the deadline (often 30 days, but the notice controls).",
       "Show the denial notice to a licensed attorney or DOJ-accredited representative right away — deadlines apply and the choice between appeal, motion, and re-filing is legal advice.",
       "Do not re-file on your own while an appeal or motion deadline is running.",
-      "If an attorney advises filing Form I-290B, the locked document-preparation prices are Basic $599, Standard $750, Premium $899 — preparation only, never the legal decision to file.",
+      "If an attorney advises filing Form I-290B, the locked document-preparation price is $250 flat (We File It) — preparation only, never the legal decision to file.",
     ],
     doNot: [
       "Do not re-file on your own.",
@@ -601,7 +595,7 @@ export function translationEstimate(items: TranslationItem[]): TranslationEstima
     totalPages: rows.reduce((sum, r) => sum + (r.status === "not-needed" ? 0 : r.pages), 0),
     totalCents: rows.reduce((sum, r) => sum + r.costCents, 0),
     pricePerPageCents: TRANSLATION_PRICE_PER_PAGE_CENTS,
-    note: "Certified translation — $45 per page (locked price). Pages are counted as entered; a document with 0 pages has no cost yet because its page count is unknown — never guessed. Translations already marked done are still shown with their cost so the total stays honest.",
+    note: "Certified translation — $60 per page (locked price). Pages are counted as entered; a document with 0 pages has no cost yet because its page count is unknown — never guessed. Translations already marked done are still shown with their cost so the total stays honest.",
   };
 }
 

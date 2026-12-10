@@ -18,7 +18,7 @@
 //       result, linking to the verified directory (/professionals
 //       with the role filter). Founder standing rule: always give
 //       the option for an attorney.
-//   (c) Review $75 / Human Review $199 — locked Stripe prices via
+//   (c) Review $150 — locked Stripe price via
 //       the existing CheckoutButton (/api/checkout). Optional add-on,
 //       never required.
 // RED-FLAG ROUTING: three self-report checkboxes (deportation /

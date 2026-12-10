@@ -17,7 +17,7 @@
 //     I-821      $189 / $295 / $400      I-765      $129 / $249 / $350
 //     N-400      $199 / $400 / $600      I-589      $900 / $1,050 / $1,200
 //     I-90       $129 / $240 / $350      I-864      $99 / $175 / $250
-//     Family Adjustment Bundle           $999 / $1,799 / $2,799
+//     Family Adjustment Bundle           $999 (one price)
 //     I-131      $250 / $325 / $400      I-751      $139 / $295 / $449
 //     I-539      $250 / $375 / $500      I-129F     $750 / $925 / $1,095
 //   Speed fees (same for the four expanded forms, LOCKED): Standard
@@ -151,21 +151,20 @@ export interface GovFeeLine {
   note?: string;
 }
 
-/** Locked prep-fee tiers, dollars. Null tierPrices = no locked fee. */
-export interface TierPrices {
-  basic: number;
-  standard: number;
-  premium: number;
-}
+/** Flat prep fee, dollars (Dec 10, 2026 flat model): We File It is
+ *  $250 per form for every form (AR-11 is the one exception at
+ *  $19.70). Null prepFeeUsd = no locked fee. The old per-form
+ *  Basic / Standard / Premium TierPrices are retired. */
+export type TierPrices = number;
 
 export interface FormChecklistTemplate {
   id: string;
   name: string;
   formsIncluded: string[];
   summary: string;
-  /** Locked prep fee by tier, or null when no locked fee exists. */
-  tierPrices: TierPrices | null;
-  /** Explains the prep fee (which tier prices, what is TBC). */
+  /** Flat prep fee in dollars, or null when no locked fee exists. */
+  prepFeeUsd: number | null;
+  /** Explains the prep fee (the flat price, what is TBC). */
   prepFeeNote: string;
   govFees: GovFeeLine[];
   /** Why there is no single combined total (or the conditional total). */
@@ -195,13 +194,12 @@ export function lockedGovFeeCents(template: FormChecklistTemplate): number {
   );
 }
 
-/** Locked prep fee for one tier, integer cents, or null if not locked. */
-export function prepFeeCentsForTier(
-  template: FormChecklistTemplate,
-  tier: ServiceTier
-): number | null {
-  if (!template.tierPrices) return null;
-  return template.tierPrices[tier] * 100;
+/** Flat prep fee for a template, integer cents, or null if not
+ *  locked. (Replaces prepFeeCentsForTier — there are no tiers in
+ *  the flat model.) */
+export function prepFeeCents(template: FormChecklistTemplate): number | null {
+  if (template.prepFeeUsd === null) return null;
+  return Math.round(template.prepFeeUsd * 100);
 }
 
 function dollars(cents: number): string {
@@ -420,9 +418,9 @@ const I130_NVC_TEMPLATE: FormChecklistTemplate = {
   // the I-130 + NVC bundle (bundles.ts I-130+NVC has no serviceFee) —
   // the NVC consular-guidance portion is TO BE CONFIRMED, never added
   // to this price by assumption.
-  tierPrices: { basic: 299, standard: 499, premium: 750 },
+  prepFeeUsd: 250,
   prepFeeNote:
-    "Locked I-130 single-form prep fee — Basic $299 / Standard $499 / Premium $750. No locked combined fee for the I-130 + NVC bundle yet — the NVC consular-guidance portion is TO BE CONFIRMED; do not quote a bundle total until it is confirmed.",
+    "Prep fee — $250 flat (We File It, one price per form). The Consular Family bundle (I-130 + I-864) is $500 — see src/lib/bundlePrices.ts.",
   govFees: [
     {
       label: "USCIS fee — I-130",
@@ -477,9 +475,9 @@ const I485_TEMPLATE: FormChecklistTemplate = {
   formsIncluded: ["I-485", "I-864", "I-765", "I-131", "I-693"],
   summary:
     "Application to Register Permanent Residence / Adjust Status for a person already in the United States. Paper filing only, mandatory 09/18/26 edition.",
-  tierPrices: { basic: 750, standard: 1200, premium: 1500 },
+  prepFeeUsd: 250,
   prepFeeNote:
-    "Locked I-485 prep fee — Basic $750 / Standard $1,200 / Premium $1,500.",
+    "Prep fee — $250 flat (We File It, one price per form).",
   govFees: [
     {
       label: "USCIS fee — I-485 (paper)",
@@ -521,7 +519,7 @@ const I485_TEMPLATE: FormChecklistTemplate = {
   ],
   lifecycleStage: "active_client",
   stage4Note:
-    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the forms, then e-sign once the balance is paid. Family Adjustment Bundle alternative: 7 forms (I-130, I-485, I-130A, I-864, I-765, I-131, I-693) at Basic $999 / Standard $1,799 / Premium $2,799 — see the family-adjustment template.",
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the forms, then e-sign once the balance is paid. Family Adjustment Bundle alternative: 7 forms (I-130, I-485, I-130A, I-864, I-765, I-131, I-693) at $999 — one price, Pay in Full only — see the family-adjustment template.",
 };
 
 const I821_I765_TEMPLATE: FormChecklistTemplate = {
@@ -533,9 +531,9 @@ const I821_I765_TEMPLATE: FormChecklistTemplate = {
   // No locked COMBINED service fee (bundles.ts I-821+I-765). The two
   // single-form locked fees are named in the note; they are NOT added
   // into an invented bundle price.
-  tierPrices: null,
+  prepFeeUsd: null,
   prepFeeNote:
-    "No locked combined prep fee for I-821 + I-765 — TO BE CONFIRMED. Locked single-form fees: I-821 TPS Basic $189 / Standard $295 / Premium $400; I-765 EAD Basic $129 / Standard $249 / Premium $350. Do not add them into a bundle price until a combined fee is confirmed.",
+    "Prep fee — $250 flat per form (We File It). The TPS bundle (I-821 + I-765 + I-131) is $750 — see src/lib/bundlePrices.ts.",
   govFees: [
     {
       label: "USCIS fee — I-821 (TPS)",
@@ -580,9 +578,9 @@ const I765_TEMPLATE: FormChecklistTemplate = {
   // Checklist items are verbatim from the I-821 + I-765 template's
   // I-765 rows (same items, standalone form). No new document was
   // invented here.
-  tierPrices: { basic: 129, standard: 249, premium: 350 },
+  prepFeeUsd: 250,
   prepFeeNote:
-    "Locked I-765 prep fee — Basic $129 / Standard $249 / Premium $350.",
+    "Prep fee — $250 flat (We File It, one price per form).",
   govFees: [
     {
       label: "USCIS fee — I-765 (EAD)",
@@ -609,9 +607,9 @@ const N400_TEMPLATE: FormChecklistTemplate = {
   formsIncluded: ["N-400"],
   summary:
     "Application for Naturalization. Individual application — one applicant per filing.",
-  tierPrices: { basic: 199, standard: 400, premium: 600 },
+  prepFeeUsd: 250,
   prepFeeNote:
-    "Locked N-400 prep fee — Basic $199 / Standard $400 / Premium $600. (The paste's $350 example price is NOT used.)",
+    "Prep fee — $250 flat (We File It, one price per form).",
   govFees: [
     {
       label: "USCIS fee — N-400",
@@ -641,9 +639,9 @@ const I589_TEMPLATE: FormChecklistTemplate = {
   formsIncluded: ["I-589"],
   summary:
     "Application for Asylum and for Withholding of Removal. CLERICAL PREP ONLY — we prepare the forms from the client's own words and documents; this is not legal advice and not a guarantee of any outcome.",
-  tierPrices: { basic: 900, standard: 1050, premium: 1200 },
+  prepFeeUsd: 250,
   prepFeeNote:
-    "Locked I-589 prep fee — Basic $900 / Standard $1,050 / Premium $1,200. (The paste's '$1,200+' is the locked $1,200 premium; the '+' adds no unlisted amount.)",
+    "Prep fee — $250 flat (We File It, one price per form). Asylum stays clerical-help-only for preparers; attorney / DOJ recommended.",
   govFees: [
     {
       label: "USCIS fee — I-589",
@@ -680,9 +678,9 @@ const I864_TEMPLATE: FormChecklistTemplate = {
   formsIncluded: ["I-864", "I-864A"],
   summary:
     "Affidavit of Support, built from the locked 2026 sponsor qualifier (2026 USCIS Form I-864P, effective March 1, 2026; Form I-864 edition 08/24/26 mandatory since Oct 1, 2026). Sponsor income is checked at 125% of the 2026 guidelines (100% for active-duty military); joint sponsor or household-member (I-864A) flow when the petitioner is below the line. This template was requested but was NOT in the paste — it is built here.",
-  tierPrices: { basic: 99, standard: 175, premium: 250 },
+  prepFeeUsd: 250,
   prepFeeNote:
-    "Locked I-864 prep fee — Basic $99 / Standard $175 / Premium $250. (bundles.ts still marks the I-864-only service fee TO BE CONFIRMED — see the header flag; this price comes from the locked price list for this build.)",
+    "Prep fee — $250 flat (We File It, one price per form).",
   govFees: [
     {
       label: "USCIS fee — I-864",
@@ -722,9 +720,9 @@ const I90_TEMPLATE: FormChecklistTemplate = {
   formsIncluded: ["I-90"],
   summary:
     "Application to Replace Permanent Resident Card (lost / stolen / expired / damaged). Individual application — one applicant per filing.",
-  tierPrices: { basic: 129, standard: 240, premium: 350 },
+  prepFeeUsd: 250,
   prepFeeNote:
-    "Locked I-90 prep fee — Basic $129 / Standard $240 / Premium $350. (bundles.ts still marks the I-90 service fee TO BE CONFIRMED — see the header flag; this price comes from the locked price list for this build.)",
+    "Prep fee — $250 flat (We File It, one price per form).",
   govFees: [
     {
       label: "USCIS fee — I-90",
@@ -766,9 +764,9 @@ const I131_TEMPLATE: FormChecklistTemplate = {
   formsIncluded: ["I-131"],
   summary:
     "Application for Travel Document — Advance Parole (pending I-485 / TPS), Reentry Permit, Refugee Travel Document, or Emergency Advance Parole. Applicant only — each traveller files their own I-131.",
-  tierPrices: { basic: 250, standard: 325, premium: 400 },
+  prepFeeUsd: 250,
   prepFeeNote:
-    "Locked I-131 prep fee — Basic $250 / Standard $325 / Premium $400. Speed fee: Standard +$0, Rush +$199, Express +$399 (packet preparation time, NOT USCIS processing time). The paste's $250/$350/$475 example tiers are NOT used.",
+    "Prep fee — $250 flat (We File It, one price per form). Speed fee: Standard +$0, Rush +$199, 24-Hour Express +$499 (packet preparation time, NOT USCIS processing time).",
   govFees: [
     {
       label: "USCIS fee — I-131 (online)",
@@ -811,9 +809,9 @@ const I751_TEMPLATE: FormChecklistTemplate = {
   formsIncluded: ["I-751"],
   summary:
     "Petition to Remove Conditions on Residence for a 2-year conditional green card. File within the 90-day window before the conditional card expires — jointly with the petitioning spouse, or alone on a waiver (divorce, battery/cruelty, or hardship).",
-  tierPrices: { basic: 139, standard: 295, premium: 449 },
+  prepFeeUsd: 250,
   prepFeeNote:
-    "Locked I-751 prep fee — Basic $139 / Standard $295 / Premium $449. Speed fee: Standard +$0, Rush +$199, Express +$399 (packet preparation time, NOT USCIS processing time). The paste's $550/$725/$900 example tiers are NOT used.",
+    "Prep fee — $250 flat (We File It, one price per form). Speed fee: Standard +$0, Rush +$199, 24-Hour Express +$499 (packet preparation time, NOT USCIS processing time).",
   govFees: [
     {
       label: "USCIS fee — I-751 (paper)",
@@ -844,9 +842,9 @@ const I539_TEMPLATE: FormChecklistTemplate = {
   formsIncluded: ["I-539", "I-539A"],
   summary:
     "Application to Extend / Change Nonimmigrant Status, or to request reinstatement. Must be filed BEFORE the current I-94 expires. Co-applicants file on Form I-539A.",
-  tierPrices: { basic: 250, standard: 375, premium: 500 },
+  prepFeeUsd: 250,
   prepFeeNote:
-    "Locked I-539 prep fee — Basic $250 / Standard $375 / Premium $500. Speed fee: Standard +$0, Rush +$199, Express +$399 (packet preparation time, NOT USCIS processing time). The paste's $350/$475/$625 example tiers are NOT used.",
+    "Prep fee — $250 flat (We File It, one price per form). Speed fee: Standard +$0, Rush +$199, 24-Hour Express +$499 (packet preparation time, NOT USCIS processing time).",
   govFees: [
     {
       label: "USCIS fee — I-539 (online)",
@@ -889,9 +887,9 @@ const I129F_TEMPLATE: FormChecklistTemplate = {
   formsIncluded: ["I-129F"],
   summary:
     "Petition for Alien Fiancé(e) (K-1). The U.S. citizen petitioner and the fiancé(e) abroad must have met in person within 2 years before filing. After USCIS approval the case transfers to NVC, then to the embassy for the K-1 interview — tracked with the same NVC engine as I-130 consular (src/lib/nvc.ts).",
-  tierPrices: { basic: 750, standard: 925, premium: 1095 },
+  prepFeeUsd: 250,
   prepFeeNote:
-    "Locked I-129F prep fee — Basic $750 / Standard $925 / Premium $1,095. Speed fee: Standard +$0, Rush +$199, Express +$399 (packet preparation time, NOT USCIS processing time). The paste's $750/$975/$1,200 example tiers are NOT used.",
+    "Prep fee — $250 flat (We File It, one price per form). Speed fee: Standard +$0, Rush +$199, 24-Hour Express +$499 (packet preparation time, NOT USCIS processing time).",
   govFees: [
     {
       label: "USCIS fee — I-129F",
@@ -941,12 +939,8 @@ function buildFamilyAdjustmentTemplate(): FormChecklistTemplate {
     formsIncluded: [...FAMILY_ADJUSTMENT_BUNDLE.forms],
     summary:
       "Marriage / Family Green Card inside the U.S.: I-130, I-485, I-130A, I-864, I-765, I-131, I-693. I-130A included free with I-130.",
-    tierPrices: {
-      basic: FAMILY_ADJUSTMENT_BUNDLE.price.basic,
-      standard: FAMILY_ADJUSTMENT_BUNDLE.price.standard,
-      premium: FAMILY_ADJUSTMENT_BUNDLE.price.premium,
-    },
-    prepFeeNote: `Locked Family Adjustment Bundle prep fee — Basic $${FAMILY_ADJUSTMENT_BUNDLE.price.basic} / Standard $${FAMILY_ADJUSTMENT_BUNDLE.price.standard} / Premium $${FAMILY_ADJUSTMENT_BUNDLE.price.premium}.`,
+    prepFeeUsd: FAMILY_ADJUSTMENT_BUNDLE.priceCents / 100,
+    prepFeeNote: `Family Adjustment Bundle prep fee — one price, $${(FAMILY_ADJUSTMENT_BUNDLE.priceCents / 100).toLocaleString("en-US")} (5 billable forms x $250 = $1,250, minus the approved $251 bundle saving). Pay in Full only.`,
     govFees: [
       {
         label: "USCIS fee — I-485 (paper)",
@@ -1088,7 +1082,6 @@ export interface OrderLineDraft {
 
 export interface TemplateRows {
   template: FormChecklistTemplate;
-  tier: ServiceTier;
   prepFeeCents: number | null;
   lockedGovFeeCents: number;
   inboxItems: InboxItemDraft[];
@@ -1097,13 +1090,10 @@ export interface TemplateRows {
   orderLines: OrderLineDraft[];
 }
 
-export function rowsForTemplate(
-  templateId: string,
-  tier: ServiceTier = "standard"
-): TemplateRows | null {
+export function rowsForTemplate(templateId: string): TemplateRows | null {
   const template = getTemplate(templateId);
   if (!template) return null;
-  const prepFeeCents = prepFeeCentsForTier(template, tier);
+  const feeCents = prepFeeCents(template);
   const lockedGov = lockedGovFeeCents(template);
   const inboxItems: InboxItemDraft[] = template.checklist.map((item) => ({
     type: "missing_document",
@@ -1133,11 +1123,11 @@ export function rowsForTemplate(
   const orderLines: OrderLineDraft[] = [
     {
       kind: "preparation",
-      label: `Clerical prep fee — ${template.name} (${tier})`,
-      amountCents: prepFeeCents,
-      locked: prepFeeCents !== null,
+      label: `Clerical prep fee — ${template.name} (We File It)`,
+      amountCents: feeCents,
+      locked: feeCents !== null,
       note:
-        prepFeeCents === null
+        feeCents === null
           ? "TO BE CONFIRMED — no locked prep fee for this template. Do not charge until confirmed."
           : template.prepFeeNote,
     },
@@ -1149,7 +1139,7 @@ export function rowsForTemplate(
       note: fee.note,
     })),
   ];
-  return { template, tier, prepFeeCents, lockedGovFeeCents: lockedGov, inboxItems, auditItems, orderLines };
+  return { template, prepFeeCents: feeCents, lockedGovFeeCents: lockedGov, inboxItems, auditItems, orderLines };
 }
 
 // ---------------------------------------------------------------------------
@@ -1205,7 +1195,6 @@ export interface ServiceOrderDraft {
 
 export function serviceOrderDraftForTemplate(
   templateId: string,
-  tier: ServiceTier,
   plan: PaymentPlanType
 ): ServiceOrderDraft | null {
   const template = getTemplate(templateId);
@@ -1218,7 +1207,7 @@ export function serviceOrderDraftForTemplate(
     packageTitle: template.name,
     orderedForms: template.formsIncluded,
     paymentPlanType: plan,
-    totalServiceFeeCents: prepFeeCentsForTier(template, tier),
+    totalServiceFeeCents: prepFeeCents(template),
     estimatedUscisGovFeeCents: lockedGovFeeCents(template),
     govFeeNote: tbcGov
       ? `Gov fees NOT in this estimate (TO BE CONFIRMED): ${tbcGov}. ${template.govTotalNote}`
@@ -1240,7 +1229,6 @@ export interface InsertChecklistArgs {
   requestedBy: string;
   providerId?: string | null;
   templateId: string;
-  tier?: ServiceTier;
   /** Extra case-level items appended to the template rows — used by
    *  the spouse-medical flag (spouseMedicalFlag.ts): the two medical
    *  items are added automatically when the flag is YES. They are
@@ -1284,7 +1272,7 @@ export async function insertChecklistRows(
     insertedAuditItems: 0,
     errors: [],
   };
-  const rows = rowsForTemplate(args.templateId, args.tier ?? "standard");
+  const rows = rowsForTemplate(args.templateId);
   if (!rows) {
     result.errors.push(
       `Unknown template id "${args.templateId}" — no checklist rows inserted.`

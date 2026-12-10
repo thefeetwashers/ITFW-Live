@@ -89,7 +89,7 @@ export default function BundlesCheatsheet(props: {
         Every bundle shows its forms, its stages, and whether each form is
         required, optional, or only if it applies. Need just one form?
         Every bundle links to its forms, and each form can also be filed
-        on its own at its locked single-form tier price — the single-form
+        on its own at its locked single-form flat price — the single-form
         option stays visible on every bundle.
       </p>
       <p className="mt-2 rounded border border-emerald-400 bg-emerald-50 p-2 text-sm font-medium text-emerald-900">
@@ -250,8 +250,8 @@ export default function BundlesCheatsheet(props: {
                             <span className="ml-1 font-medium text-amber-800">
                               Clerical help only — typing from your own
                               information, translating, assembling. DIY $25
-                              always available. Review $75 / Human Review
-                              $199. {ATTORNEY_RECOMMENDED_LABEL} —{" "}
+                              always available. Review $150 — a human
+                              always checks. {ATTORNEY_RECOMMENDED_LABEL} —{" "}
                               <Link
                                 href="/professionals"
                                 className="text-blue-700 underline"

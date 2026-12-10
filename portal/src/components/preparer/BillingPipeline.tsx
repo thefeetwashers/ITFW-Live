@@ -1,6 +1,7 @@
 // Billing & Payment Arrangement Pipeline — preparer view.
-// Locked plans only: Pay in Full / Pay in 3.
-// Example order is the locked $1,799 Standard Family Adjustment Bundle
+// Locked plans only: Pay in Full / Pay in 3 for single forms;
+// bundles are Pay in Full only.
+// Example order is the locked $250 We File It single-form order
 // (Pay in 3) from lib/order.ts. The clerical prep fee is ALWAYS shown
 // separately from USCIS / NVC government fees.
 "use client";
@@ -12,11 +13,11 @@ import {
   formatCents,
 } from "@/lib/order";
 import { splitInvoices } from "@/lib/stripe";
-import { FAMILY_ADJUSTMENT_BUNDLE } from "@/lib/bundles";
 import { NUDGE_INTERVAL_HOURS, shouldNudge } from "@/lib/nudges";
 import { getSupabase } from "@/lib/supabase";
 
 import { apiUrl } from "@/lib/apiPath";
+
 const PIPELINE_BUCKETS = [
   "Paid in Full",
   "Active Payment Arrangement",
@@ -125,10 +126,9 @@ export default function BillingPipeline() {
         Billing &amp; Payment Arrangement Pipeline
       </h2>
       <p className="mt-1 text-sm text-slate-600">
-        {order.packageTitle} — {FAMILY_ADJUSTMENT_BUNDLE.name} (Standard,{" "}
-        {formatCents(FAMILY_ADJUSTMENT_BUNDLE.price.standard * 100)} locked).
-        Locked plans only: Pay in Full / Pay in 3. No
-        other split plan exists for immigration bundles.
+        {order.packageTitle} — {formatCents(order.totalServiceFeeCents)} locked.
+        Locked plans only: Pay in Full / Pay in 3 for single forms;
+        bundles are Pay in Full only.
       </p>
 
       <div className="mt-4 grid gap-2 sm:grid-cols-4" role="list">

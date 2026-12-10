@@ -4,7 +4,7 @@
 // invented. Service fee and USCIS fee are always separate.
 export interface FeeBreakdownLine {
   label: string;
-  // Display amount: "$120", "$999–$2,799", or "TO BE CONFIRMED".
+  // Display amount: "$120", "$999", or "TO BE CONFIRMED".
   amount: string;
   locked: boolean;
   note?: string;
@@ -13,10 +13,11 @@ export interface FeeBreakdownLine {
 export interface BundleTemplate {
   formCode: string;
   name: string;
-  // Our service fee only, Basic / Standard / Premium (locked).
-  // OPTIONAL: new services with no locked service fee yet omit this
-  // and are shown as TO BE CONFIRMED — never invent a service fee.
-  serviceFee?: { basic: number; standard: number; premium: number } | { flat: number };
+  // Our service fee only — FLAT MODEL (Dec 10, 2026): one price per
+  // form ({ flat: 250 } for We File It; AR-11 is { flat: 19.7 }).
+  // OPTIONAL: services with no locked service fee yet omit this and
+  // are shown as TO BE CONFIRMED — never invent a service fee.
+  serviceFee?: { flat: number };
   uscisFeeNote: string; // locked fee, or TO BE CONFIRMED
   // Short human note shown with the bundle (not a price).
   note?: string;
@@ -32,7 +33,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
   {
     formCode: "I-130",
     name: "Petition for Alien Relative",
-    serviceFee: { basic: 299, standard: 499, premium: 750 },
+    serviceFee: { flat: 250 },
     uscisFeeNote: "TO BE CONFIRMED — USCIS fee for I-130 is not in the locked fee list; $675 TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
     checklist: [
       { label: "Petitioner passport / ID", status: "locked" },
@@ -43,7 +44,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Petitioner + 1 principal beneficiary; derivatives listed in the Family Tree roster.",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-130)", amount: "Basic $299 / Standard $499 / Premium $750", locked: true },
+      { label: "Clerical prep fee (I-130)", amount: "$250 flat — We File It (one price per form)", locked: true },
       { label: "USCIS fee — I-130", amount: "$675 — TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
   },
@@ -68,7 +69,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Petitioner + principal beneficiary + derivative spouse / children (see Family Tree roster).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-130 + NVC bundle)", amount: "TO BE CONFIRMED", locked: false, note: "No locked service fee for this bundle yet — $1,200 / $600 / $300 figures in pastes are EXAMPLE, not locked prices." },
+      { label: "Clerical prep fee (Consular Family bundle)", amount: "$500 — 2 billable forms x $250", locked: true, note: "Flat model (Dec 10, 2026): I-130 + I-864 count; DS-260 is filed by the client in CEAC. See src/lib/bundlePrices.ts." },
       { label: "USCIS fee — I-130", amount: "$675 — TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
       { label: "DOS fee — AOS (CEAC)", amount: "$120 per case", locked: true, note: "Paid in CEAC, separate from the prep fee." },
       { label: "DOS fee — IV (CEAC)", amount: "$325 per applicant", locked: true, note: "Paid in CEAC, separate from the prep fee." },
@@ -77,7 +78,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
   {
     formCode: "I-485",
     name: "Application to Register Permanent Residence / Adjust Status",
-    serviceFee: { basic: 750, standard: 1200, premium: 1500 },
+    serviceFee: { flat: 250 },
     uscisFeeNote: "USCIS fee $1,440 — Paper only, mandatory 09/18/26 edition (locked).",
     checklist: [
       { label: "I-130 receipt / approval (if filing together, I-130 checklist applies)", status: "locked" },
@@ -89,14 +90,14 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Principal applicant + derivatives (spouse / unmarried children — confirm eligibility; clerical help only, not legal advice).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-485)", amount: "Basic $750 / Standard $1,200 / Premium $1,500", locked: true },
+      { label: "Clerical prep fee (I-485)", amount: "$250 flat — We File It (one price per form)", locked: true },
       { label: "USCIS fee — I-485 (paper)", amount: "$1,440", locked: true, note: "Paper only, mandatory 09/18/26 edition." },
     ],
   },
   {
     formCode: "N-400",
     name: "Application for Naturalization",
-    serviceFee: { basic: 199, standard: 400, premium: 600 },
+    serviceFee: { flat: 250 },
     uscisFeeNote: "USCIS fee: $710 online / $760 paper. Reduced fee $380 — the reduced fee is built into N-400 Part 10 (Form I-942 is no longer a separate form). $0 with an approved I-912 fee waiver. Verify the current fee at uscis.gov/fees before you pay.",
     checklist: [
       { label: "Green card (front and back)", status: "locked" },
@@ -109,14 +110,14 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only (N-400 is an individual application).",
     feeBreakdown: [
-      { label: "Clerical prep fee (N-400)", amount: "Basic $199 / Standard $400 / Premium $600", locked: true },
+      { label: "Clerical prep fee (N-400)", amount: "$250 flat — We File It (one price per form)", locked: true },
       { label: "USCIS fee — N-400", amount: "$710 online / $760 paper / $380 reduced / $0 with I-912 waiver", locked: true, note: "Verified Dec 3, 2026 (Phase 0, uscis.gov/n-400). Reduced fee is built into N-400 Part 10. Confirm at uscis.gov/fees before paying." },
     ],
   },
   {
     formCode: "I-589",
     name: "Application for Asylum and for Withholding of Removal — Clerical Prep",
-    serviceFee: { basic: 900, standard: 1050, premium: 1200 },
+    serviceFee: { flat: 250 },
     uscisFeeNote: "USCIS fee $100 + $105/year (locked).",
     note: "The client always chooses: file it themselves (DIY $25, always unlocked), get clerical help from a preparer (typing, translating, assembling only — the preparer does NOT choose the form, does NOT advise whether the client qualifies, and does NOT write the legal claim), or hand it to a licensed attorney / DOJ-accredited representative (recommended). Asylum warning: generally file within 1 year of U.S. arrival. Form I-765 (c)(8) work permit comes only after the asylum waiting period — the timing rules have changed repeatedly; ask before filing. The I-589 trilingual checklist (I-751 / I-129F / I-589 file) covers the documents for this bundle.",
     checklist: [
@@ -128,14 +129,14 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Principal applicant + derivatives (spouse / unmarried children — confirm eligibility; clerical help only, not legal advice).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-589)", amount: "Basic $900 / Standard $1,050 / Premium $1,200", locked: true },
+      { label: "Clerical prep fee (I-589)", amount: "$250 flat — We File It (one price per form)", locked: true },
       { label: "USCIS fee — I-589", amount: "$100 + $105/year", locked: true },
     ],
   },
   {
     formCode: "I-821",
     name: "Application for Temporary Protected Status",
-    serviceFee: { basic: 189, standard: 295, premium: 400 },
+    serviceFee: { flat: 250 },
     uscisFeeNote: "USCIS fee — I-821 initial: $50 registration + $30 biometrics + $520 H.R. 1 statutory fee (non-waivable, separate payment); re-registration $0 + $30 biometrics. Per the Form G-1055 desk sheet (Ed. 11/30/26) — confirm at uscis.gov/fees before paying.",
     checklist: [
       { label: "Passport / identity documents", status: "locked" },
@@ -144,7 +145,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only — each family member files their own I-821 (confirm eligibility; clerical help only).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-821)", amount: "Basic $189 / Standard $295 / Premium $400", locked: true },
+      { label: "Clerical prep fee (I-821)", amount: "$250 flat — We File It (one price per form)", locked: true },
       { label: "USCIS fee — I-821 (TPS) initial", amount: "$50 registration + $30 biometrics + $520 H.R. 1 statutory (separate payment)", locked: false, note: "Per the Form G-1055 desk sheet (Ed. 11/30/26). Re-registration $0 + $30 biometrics. Confirm at uscis.gov/fees before paying." },
     ],
   },
@@ -166,7 +167,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only — each family member files their own I-821 + I-765 (confirm eligibility; clerical help only).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-821 + I-765)", amount: "TO BE CONFIRMED", locked: false, note: "No locked combined service fee yet — $1,200 / $600 / $300 figures in pastes are EXAMPLE, not locked prices." },
+      { label: "Clerical prep fee (I-821 + I-765)", amount: "$250 per form — We File It flat", locked: true, note: "Flat model (Dec 10, 2026): each form is $250. TPS bundle (with I-131) is $750 — see src/lib/bundlePrices.ts." },
       { label: "USCIS fee — I-821 (TPS) initial", amount: "$50 registration + $30 biometrics + $520 H.R. 1 statutory (separate payment)", locked: false, note: "Per the Form G-1055 desk sheet (Ed. 11/30/26). Confirm at uscis.gov/fees before paying." },
       { label: "USCIS fee — I-765 (EAD)", amount: "TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
@@ -174,10 +175,8 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
   {
     formCode: "I-821D+I-765",
     name: "DACA Renewal + Work Permit (I-821D + I-765)",
-    // No locked combined service fee — TO BE CONFIRMED, never invented.
-    // The two forms are priced per form (I-821D $189 / $295 / $400,
-    // I-765 $129 / $249 / $350 — locked Stripe prices) until the founder
-    // sets a combined DACA bundle price.
+    // Flat model (Dec 10, 2026): the DACA Renewal bundle is $500
+    // (2 billable forms x $250) — see src/lib/bundlePrices.ts.
     // USCIS (uscis.gov/i-821d): everyone filing Form I-821D must also file
     // Form I-765 AND Form I-765WS (worksheet) — the worksheet is part of
     // the package the client signs, so it is on the checklist below.
@@ -195,7 +194,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only — each person files their own DACA renewal + EAD (confirm eligibility; clerical help only).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-821D + I-765)", amount: "TO BE CONFIRMED", locked: false, note: "No locked combined service fee yet. Per-form locked prices: I-821D $189 / $295 / $400, I-765 $129 / $249 / $350." },
+      { label: "Clerical prep fee (DACA Renewal bundle)", amount: "$500 — 2 billable forms x $250", locked: true, note: "Flat model (Dec 10, 2026): I-821D + I-765 count; the I-765WS worksheet rides with the I-765. See src/lib/bundlePrices.ts." },
       { label: "USCIS fee — I-821D", amount: "TO BE CONFIRMED", locked: false, note: "See the Form G-1055 schedule; confirm at uscis.gov/fees before paying." },
       { label: "USCIS fee — I-765 (EAD)", amount: "TO BE CONFIRMED", locked: false, note: "See the Form G-1055 schedule; confirm at uscis.gov/fees before paying." },
     ],
@@ -203,7 +202,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
   {
     formCode: "I-90",
     name: "Application to Replace Permanent Resident Card",
-    serviceFee: { basic: 129, standard: 240, premium: 350 },
+    serviceFee: { flat: 250 },
     uscisFeeNote: "TO BE CONFIRMED — USCIS fee for I-90 is not in the locked fee list; confirm at uscis.gov/fees before paying.",
     checklist: [
       { label: "Current green card (front and back) or proof of LPR status", status: "locked" },
@@ -215,14 +214,14 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only (I-90 is an individual application).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-90)", amount: "Basic $129 / Standard $240 / Premium $350", locked: true },
+      { label: "Clerical prep fee (I-90)", amount: "$250 flat — We File It (one price per form)", locked: true },
       { label: "USCIS fee — I-90", amount: "TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
   },
   {
     formCode: "I-131",
     name: "Application for Travel Document",
-    serviceFee: { basic: 250, standard: 325, premium: 400 },
+    serviceFee: { flat: 250 },
     uscisFeeNote: "TO BE CONFIRMED — USCIS fee for I-131 is not in the locked fee list; confirm at uscis.gov/fees before paying.",
     checklist: [
       { label: "Passport bio page", status: "locked" },
@@ -233,14 +232,14 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only — each traveller files their own I-131 (confirm eligibility; clerical help only).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-131)", amount: "Basic $250 / Standard $325 / Premium $400", locked: true },
+      { label: "Clerical prep fee (I-131)", amount: "$250 flat — We File It (one price per form)", locked: true },
       { label: "USCIS fee — I-131", amount: "TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
   },
   {
     formCode: "I-864",
     name: "I-864 Only — Affidavit of Support",
-    serviceFee: { basic: 99, standard: 175, premium: 250 },
+    serviceFee: { flat: 250 },
     uscisFeeNote: "No separate USCIS fee — the I-864 is filed with the underlying petition / submitted to NVC. Confirm at uscis.gov/fees before paying anything.",
     checklist: [
       { label: "IRS tax transcripts (petitioner / sponsor)", status: "locked" },
@@ -251,7 +250,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Petitioner / sponsor + household members counted on the I-864.",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-864 only)", amount: "Basic $99 / Standard $175 / Premium $250", locked: true },
+      { label: "Clerical prep fee (I-864 only)", amount: "$250 flat — We File It (one price per form)", locked: true },
       { label: "USCIS fee — I-864", amount: "No separate USCIS fee", locked: true, note: "Filed with the underlying petition / submitted to NVC." },
       { label: "DOS fee — AOS (CEAC, consular cases)", amount: "$120 per case", locked: true, note: "Paid in CEAC, separate from the prep fee." },
     ],
@@ -259,7 +258,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
   {
     formCode: "I-765",
     name: "Application for Employment Authorization (standalone)",
-    serviceFee: { basic: 129, standard: 249, premium: 350 },
+    serviceFee: { flat: 250 },
     uscisFeeNote: "TO BE CONFIRMED — USCIS fee for I-765 (EAD) is not in the locked fee list; confirm at uscis.gov/fees before paying.",
     checklist: [
       { label: "Passport / identity documents", status: "locked" },
@@ -268,14 +267,14 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only — each person files their own I-765 (confirm eligibility; clerical help only).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-765)", amount: "Basic $129 / Standard $249 / Premium $350", locked: true },
+      { label: "Clerical prep fee (I-765)", amount: "$250 flat — We File It (one price per form)", locked: true },
       { label: "USCIS fee — I-765 (EAD)", amount: "TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
   },
   {
     formCode: "I-751",
     name: "Petition to Remove Conditions on Residence",
-    serviceFee: { basic: 139, standard: 295, premium: 449 },
+    serviceFee: { flat: 250 },
     uscisFeeNote: "USCIS fee $750 — Paper only (locked). File within the 90-day window before the conditional card expires.",
     checklist: [
       { label: "Conditional green card (front and back) + expiry date", status: "locked" },
@@ -288,14 +287,14 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only — file within the 90-day window before the conditional card expires; joint filing or waiver (divorce / battery-cruelty / hardship).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-751)", amount: "Basic $139 / Standard $295 / Premium $449", locked: true },
+      { label: "Clerical prep fee (I-751)", amount: "$250 flat — We File It (one price per form)", locked: true },
       { label: "USCIS fee — I-751 (paper)", amount: "$750", locked: true, note: "Paper only." },
     ],
   },
   {
     formCode: "I-539",
     name: "Application to Extend / Change Nonimmigrant Status",
-    serviceFee: { basic: 250, standard: 375, premium: 500 },
+    serviceFee: { flat: 250 },
     uscisFeeNote: "USCIS fee $420 online / $470 paper — TO BE CONFIRMED. Must be filed BEFORE the current I-94 expires. Confirm at uscis.gov/fees before paying.",
     // Bundle 11 (Dec 3, 2026): I-539 + I-539A (each co-applicant) +
     // I-134 (if a host/sponsor covers expenses) + I-765 (OPT/CPT or
@@ -313,7 +312,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Principal applicant + co-applicants on Form I-539A.",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-539)", amount: "Basic $250 / Standard $375 / Premium $500", locked: true },
+      { label: "Clerical prep fee (I-539)", amount: "$250 flat — We File It (one price per form)", locked: true },
       { label: "USCIS fee — I-539 (online)", amount: "$420 — TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
       { label: "USCIS fee — I-539 (paper)", amount: "$470 — TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
@@ -321,7 +320,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
   {
     formCode: "I-129F",
     name: "Petition for Alien Fiancé(e) (K-1)",
-    serviceFee: { basic: 750, standard: 925, premium: 1095 },
+    serviceFee: { flat: 250 },
     uscisFeeNote: "USCIS fee $675 TO BE CONFIRMED + $265 K-1 visa fee at the embassy TO BE CONFIRMED. After USCIS approval the case moves to NVC, then the embassy. Confirm at uscis.gov/fees before paying.",
     checklist: [
       { label: "Petitioner proof of U.S. citizenship (birth certificate, passport, or naturalization certificate)", status: "locked" },
@@ -333,7 +332,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "U.S. citizen petitioner + fiancé(e) abroad; after approval the case moves to NVC, then the embassy for the K-1 interview.",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-129F)", amount: "Basic $750 / Standard $925 / Premium $1,095", locked: true },
+      { label: "Clerical prep fee (I-129F)", amount: "$250 flat — We File It (one price per form)", locked: true },
       { label: "USCIS fee — I-129F", amount: "$675 — TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
       { label: "K-1 visa fee at the embassy", amount: "$265 — TO BE CONFIRMED", locked: false, note: "Paid at the embassy, separate from the USCIS fee and from the prep fee." },
     ],
@@ -341,11 +340,9 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
   {
     formCode: "I-129F+K1",
     name: "Fiancé(e) K-1 & Marriage Bundle",
-    // No locked combined service fee — TO BE CONFIRMED, never invented.
-    // Per-form locked prices: I-129F $750 / $925 / $1,095; I-485 $750 /
-    // $1,200 / $1,500; I-864 $99 / $175 / $250; I-765 $129 / $249 / $350;
-    // I-131 $250 / $325 / $400. DS-160 and I-134 have no locked prep
-    // price — quoted individually.
+    // Flat model (Dec 10, 2026): the K-1 & Marriage bundle is $1,500
+    // (6 billable forms x $250) — see src/lib/bundlePrices.ts. DS-160
+    // is filed by the client with the State Department.
     uscisFeeNote: "USCIS fee — I-129F $675 TO BE CONFIRMED + $265 K-1 visa fee at the embassy TO BE CONFIRMED. I-485 USCIS fee $1,440 (locked). Confirm at uscis.gov/fees before paying.",
     note: "Stage 1: I-129F (petitioner must be a U.S. citizen; you must have met in person within 2 years; marry within 90 days of entry). Stage 2: DS-160 + I-134 at the embassy. Stage 3 after entry and marriage: I-485 + I-864 + I-693 + I-765 + I-131.",
     checklist: [
@@ -360,7 +357,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "U.S. citizen petitioner + fiancé(e) abroad; after entry and marriage, adjustment in the U.S.",
     feeBreakdown: [
-      { label: "Clerical prep fee (K-1 bundle)", amount: "TO BE CONFIRMED", locked: false, note: "No locked combined service fee yet. Per-form locked prices: I-129F $750 / $925 / $1,095; I-485 $750 / $1,200 / $1,500; I-864 $99 / $175 / $250; I-765 $129 / $249 / $350; I-131 $250 / $325 / $400. DS-160 and I-134 quoted individually." },
+      { label: "Clerical prep fee (K-1 & Marriage bundle)", amount: "$1,500 — 6 billable forms x $250", locked: true, note: "Flat model (Dec 10, 2026): I-129F, I-134, I-485, I-864, I-765, I-131 count; DS-160 is filed by the client; I-693 prepared with the packet. See src/lib/bundlePrices.ts." },
       { label: "USCIS fee — I-129F", amount: "$675 — TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
       { label: "K-1 visa fee at the embassy", amount: "$265 — TO BE CONFIRMED", locked: false, note: "Paid at the embassy, separate from the USCIS fee and from the prep fee." },
       { label: "USCIS fee — I-485 (paper)", amount: "$1,440", locked: true, note: "Paper only, mandatory 09/18/26 edition." },
@@ -385,7 +382,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Principal applicant + derivatives on Supplement A (confirm eligibility; attorney / DOJ-accredited representative only).",
     feeBreakdown: [
-      { label: "Clerical prep fee (U visa bundle)", amount: "TO BE CONFIRMED", locked: false, note: "Attorney / DOJ path only — no locked preparer price. Get an attorney." },
+      { label: "Clerical prep fee (U visa path)", amount: "$250 — 1 billable form (I-918)", locked: true, note: "Flat model (Dec 10, 2026). Attorney / DOJ recommended; preparer help is clerical only. Supplement B is the law-enforcement agency certification — not counted." },
       { label: "USCIS fee — I-918 + Supplement A", amount: "$0", locked: true, note: "No fee for the U visa petition or derivatives." },
       { label: "USCIS fee — I-192 waiver", amount: "TO BE CONFIRMED", locked: false, note: "Sources conflict ($0 for U petitioners vs $930 standard). Confirm on Form G-1055 before paying." },
     ],
@@ -411,7 +408,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Self-petitioner + derivative children where eligible (confirm eligibility; attorney / DOJ-accredited representative only).",
     feeBreakdown: [
-      { label: "Clerical prep fee (VAWA bundle)", amount: "TO BE CONFIRMED", locked: false, note: "Attorney / DOJ path only — no locked preparer price. Get an attorney." },
+      { label: "Clerical prep fee (VAWA path)", amount: "$750 — 3 billable forms x $250", locked: true, note: "Flat model (Dec 10, 2026): I-360, I-485, I-131 count. Attorney / DOJ recommended; preparer help is clerical only." },
       { label: "USCIS fee — I-360 (VAWA self-petition)", amount: "$0", locked: true, note: "No fee for a VAWA self-petition." },
       { label: "USCIS fee — I-485 (paper)", amount: "$1,440", locked: true, note: "Paper only. VAWA self-petitioners may be exempt — confirm on Form G-1055 before paying." },
       { label: "USCIS fee — I-765 (VAWA)", amount: "$0", locked: true, note: "No fee for VAWA self-petitioners and derivatives under (c)(9) / (c)(31)." },
@@ -443,11 +440,10 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     name: "Cuban Adjustment Act — I-485 Adjustment (CAA)",
     // Bundle 12 (Dec 3, 2026): I-485 + I-693 + I-765 + I-131. CAA
     // applicants are generally exempt from Form I-864 — shown with a
-    // uscis.gov check note, not as a settled fact. No locked combined
-    // service fee — TO BE CONFIRMED, never invented.
-    // Per-form locked prices: I-485 $750 / $1,200 / $1,500; I-765 $129 /
-    // $249 / $350; I-131 $250 / $325 / $400. I-693 is a free booking
-    // (doctor's fee $250–$500 paid to the doctor).
+    // uscis.gov check note, not as a settled fact. Flat model
+    // (Dec 10, 2026): the Cuban Adjustment bundle is $750 (3 billable
+    // forms x $250) — see src/lib/bundlePrices.ts. I-693 is a free
+    // booking (doctor's fee $250–$500 paid to the doctor).
     uscisFeeNote: "USCIS fee — I-485 (paper) $1,440 (locked). I-765 / I-131 USCIS fees: confirm at uscis.gov/fees before paying. CAA applicants are generally exempt from Form I-864 — check uscis.gov before filing.",
     note: "Bundle 12 — Cuban Adjustment Act (high demand in Florida). Adjustment under the CAA: I-485 + I-693 + I-765 + I-131. CAA applicants are generally exempt from Form I-864 — check uscis.gov before filing; do not file I-864 for a CAA case without confirming the exemption applies.",
     checklist: [
@@ -459,7 +455,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "CAA applicant (+ derivatives where eligible).",
     feeBreakdown: [
-      { label: "Clerical prep fee (CAA bundle)", amount: "TO BE CONFIRMED", locked: false, note: "No locked combined service fee yet. Per-form locked prices: I-485 $750 / $1,200 / $1,500; I-765 $129 / $249 / $350; I-131 $250 / $325 / $400. I-693 is a free booking." },
+      { label: "Clerical prep fee (Cuban Adjustment bundle)", amount: "$750 — 3 billable forms x $250", locked: true, note: "Flat model (Dec 10, 2026): I-485, I-765, I-131 count; I-693 prepared with the packet (free booking); I-864 generally not required for CAA. See src/lib/bundlePrices.ts." },
       { label: "USCIS fee — I-485 (paper)", amount: "$1,440", locked: true, note: "Paper only." },
       { label: "USCIS fee — I-765 / I-131", amount: "TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
@@ -481,7 +477,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Parole applicant (+ derivatives where eligible).",
     feeBreakdown: [
-      { label: "Clerical prep fee (parole bundle)", amount: "TO BE CONFIRMED", locked: false, note: "No locked combined service fee yet. Per-form locked prices: I-131 $250 / $325 / $400; I-765 $129 / $249 / $350. I-134 quoted individually." },
+      { label: "Clerical prep fee (Parole & Re-Parole bundle)", amount: "$500 — 2 billable forms x $250", locked: true, note: "Flat model (Dec 10, 2026): I-131 + I-134 count; I-765 is filed separately once paroled. See src/lib/bundlePrices.ts." },
       { label: "USCIS fee — I-131 (parole)", amount: "TO BE CONFIRMED", locked: false, note: "Parole fee $1,050 under H.R. 1 (Oct 16, 2026) — confirm at uscis.gov/fees before paying." },
     ],
   },
@@ -503,7 +499,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Principal applicant + derivatives on Supplement A (confirm eligibility).",
     feeBreakdown: [
-      { label: "Clerical prep fee (T visa bundle)", amount: "TO BE CONFIRMED", locked: false, note: "No locked combined service fee yet. I-765 locked single-form prices: Basic $129 / Standard $249 / Premium $350." },
+      { label: "Clerical prep fee (T visa bundle)", amount: "$250 — 1 billable form (I-914)", locked: true, note: "Flat model (Dec 10, 2026). Supplement A, I-765 and I-192 are conditional — not counted." },
       { label: "USCIS fee — I-914 + Supplement A", amount: "$0", locked: true, note: "No fee for the T visa application or derivatives." },
       { label: "USCIS fee — I-192 waiver", amount: "TO BE CONFIRMED", locked: false, note: "Confirm on Form G-1055 before paying." },
     ],
@@ -530,23 +526,20 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Waiver applicant (+ qualifying relative whose hardship is shown).",
     feeBreakdown: [
-      { label: "Clerical prep fee (waivers bundle)", amount: "TO BE CONFIRMED", locked: false, note: "Clerical help only — no locked preparer price. DIY $25 always available; attorney / DOJ recommended." },
+      { label: "Clerical prep fee (waivers bundle)", amount: "$250 — 1 billable form (I-601A)", locked: true, note: "Flat model (Dec 10, 2026). Clerical help only; DIY $25 always available; attorney / DOJ recommended. I-601 / I-212 are conditional — not counted." },
       { label: "USCIS fee — I-601A / I-601 / I-212", amount: "TO BE CONFIRMED", locked: false, note: "Confirm on Form G-1055 before paying." },
     ],
   },
   {
     formCode: "I-140+I-485",
     name: "Employment-Based Green Card (I-140 + I-485)",
-    // Bundle 16 (Dec 3, 2026): I-140 + I-485 + I-485 Supplement J +
-    // I-693 + I-765 + I-131; and I-129 + I-907 optional premium
-    // processing. NOTE: I-140 and I-129 have NO locked single-form
-    // tier price in the platform (they are not in
-    // SINGLE_FORM_TIER_PRICES) — the founder's paste called them
-    // "priced forms", but no price is locked in the tree, so both are
-    // shown as quoted / TO BE CONFIRMED, never invented. I-907 has no
-    // locked price — quoted. No locked combined service fee.
+    // Bundle 16: I-140 + I-485 + I-485 Supplement J + I-693 +
+    // I-765 + I-131; I-129 + I-907 optional premium processing rides
+    // alongside where it applies (conditional — not counted). Flat
+    // model (Dec 10, 2026): the Employment-Based bundle is $1,000
+    // (4 billable forms x $250) — see src/lib/bundlePrices.ts.
     uscisFeeNote: "USCIS fee — I-485 (paper) $1,440 (locked). I-140 / I-129 / I-907 USCIS fees: TO BE CONFIRMED — confirm at uscis.gov/fees before paying.",
-    note: "Bundle 16 — Employment-Based. I-140 petition first (or concurrent with I-485 when the priority date is current), then I-485 + Supplement J (job portability) + I-693 + I-765 + I-131. I-129 + I-907 optional premium processing rides alongside where it applies. I-140 and I-129 prep prices are NOT locked in the platform — quoted individually; I-907 is quoted.",
+    note: "Bundle 16 — Employment-Based. I-140 petition first (or concurrent with I-485 when the priority date is current), then I-485 + Supplement J (job portability) + I-693 + I-765 + I-131. I-129 + I-907 optional premium processing rides alongside where it applies (conditional — not counted in the bundle price).",
     checklist: [
       { label: "Form I-140 immigrant petition (employer-sponsored) — quoted individually; no locked prep price", status: "to_be_confirmed" },
       { label: "Form I-485 adjustment — when the priority date is current", status: "locked" },
@@ -559,7 +552,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Principal worker + derivatives (spouse / children) where eligible.",
     feeBreakdown: [
-      { label: "Clerical prep fee (employment bundle)", amount: "TO BE CONFIRMED", locked: false, note: "No locked combined service fee yet. Per-form locked prices: I-485 $750 / $1,200 / $1,500; I-765 $129 / $249 / $350; I-131 $250 / $325 / $400. I-140, I-129 and I-907 quoted individually." },
+      { label: "Clerical prep fee (Employment-Based bundle)", amount: "$1,000 — 4 billable forms x $250", locked: true, note: "Flat model (Dec 10, 2026): I-140, I-485, I-765, I-131 count; Supplement J rides with the I-485; I-129 / I-907 conditional — not counted. See src/lib/bundlePrices.ts." },
       { label: "USCIS fee — I-485 (paper)", amount: "$1,440", locked: true, note: "Paper only." },
       { label: "USCIS fee — I-140 / I-129 / I-907", amount: "TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
@@ -594,10 +587,14 @@ export const SERVICE_CATALOG_ORDER = [
   "G-1450",
 ] as const;
 
-// Family Adjustment Bundle (locked): Basic $999 / Standard $1,799 / Premium $2,799.
-// 7 forms: I-130, I-485, I-130A, I-864, I-765, I-131, I-693. I-130A included free with I-130.
+// Family Adjustment Bundle — FLAT MODEL (Dec 10, 2026): ONE price,
+// $999. 5 billable forms x $250 = $1,250 minus the one approved
+// bundle saving of $251. No tiers. Pay in Full only.
+// 7 forms: I-130, I-485, I-130A, I-864, I-765, I-131, I-693. I-130A
+// included free with I-130; I-693 prepared with the packet (the
+// doctor is paid separately). See src/lib/bundlePrices.ts.
 export const FAMILY_ADJUSTMENT_BUNDLE = {
   name: "Family Adjustment Bundle",
   forms: ["I-130", "I-485", "I-130A", "I-864", "I-765", "I-131", "I-693"],
-  price: { basic: 999, standard: 1799, premium: 2799 },
+  priceCents: 99900,
 };

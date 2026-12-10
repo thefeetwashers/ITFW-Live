@@ -133,7 +133,7 @@ export default function InterviewPrepPage() {
           <PaywallLocked
             surfaceLabel="Interview Preparation"
             unlockPriceKey="member_monthly"
-            reason="Pay first to unlock interview preparation — Member $9.80/mo, or any paid bundle. Nothing is shown until your payment is confirmed in our records."
+            reason="Pay first to unlock interview preparation — Member $10/mo, or any paid order. Nothing is shown until your payment is confirmed in our records."
           />
         </div>
       )}

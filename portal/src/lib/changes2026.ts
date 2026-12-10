@@ -25,22 +25,25 @@
 //     LOCKBOX_NOTE (11 forms incl. I-130, I-485, I-864, I-765,
 //     I-131, I-539; prior location accepted if postmarked on or
 //     before Jan 4, 2027).
-//   * Single-form tier prices: src/lib/serviceTiers.ts
-//     SINGLE_FORM_TIER_PRICES (locked); the buy links below use
-//     the existing /buy?item=<kind>:<form>:<tier> pattern from the
+//   * Flat prep prices (Dec 10, 2026): We File It is $250 per
+//     form for every form (one shared Stripe Price —
+//     src/lib/stripePrices.ts); the buy links below use the
+//     existing /buy?item=<kind>:<form>:<tier> pattern from the
 //     live Fee Calculator (static-site/index.html fcBuy) and
-//     src/lib/feeCalculatorPurchase.ts — I-130 / I-485 / I-864 are
-//     NOT buyable alone, so they link to the Family Adjustment
-//     Bundle (bundle:BUNDLE:standard); the buy page re-derives
-//     every price server-side and shows the honest next step for
-//     any form with no online purchase.
+//     src/lib/feeCalculatorPurchase.ts — the tier segment is a
+//     legacy link field the buy page ignores in the flat model.
+//     I-130 / I-485 / I-864 are NOT buyable alone, so they link
+//     to the Family Adjustment Bundle (bundle:BUNDLE:standard);
+//     the buy page re-derives every price server-side and shows
+//     the honest next step for any form with no online purchase.
 //
 // UNLOCK RULE (founder, Dec 3, 2026): DIY is ALWAYS unlocked —
 // the client can always file their own forms, including waivers
 // (I-601 / I-601A / I-212) and asylum (I-589). A preparer gives
 // clerical help only (typing, translating, assembling). ONLY
 // Form G-28 stays attorney / DOJ only. Every form on this page
-// shows Find Attorney / DOJ + Review $75 / Human Review $199.
+// shows Find Attorney / DOJ + Review $150 (a human always
+// checks — the old $199 Human Review is folded into Review).
 //
 // PRIVACY: the check runs entirely in the browser. Nothing the
 // visitor types is stored, sent, or logged — same as the Sponsor
@@ -324,7 +327,7 @@ export function checkChanges2026(args: {
 // Scenario examples — every scenario is labelled EXAMPLE, uses no real
 // name and no real receipt number, promises nothing, shows ALL FOUR
 // choices (DIY $25 / preparer clerical help / attorney / DOJ
-// nonprofit) + Review $75 / Human Review $199, and ends with the
+// nonprofit) + Review $150, and ends with the
 // pick-your-bundle line (rendered by the page).
 // ---------------------------------------------------------------------------
 
@@ -346,7 +349,7 @@ export const CHANGES_2026_SCENARIOS: readonly Changes2026Scenario[] = [
       "A woman married to a U.S. citizen left after years of abuse and wants to file for herself, without her husband knowing.",
       "VAWA lets some abused spouses, children, and parents of U.S. citizens and lawful permanent residents file Form I-360 on their own, and the I-864 exemption is requested directly on Form I-485 (Form I-864W is discontinued).",
       "If the abuser is the petitioner, don't file without an attorney or DOJ Accredited Representative first.",
-      "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $75 or Human Review $199 before you mail anything.",
+      "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $150 (a human check) before you mail anything.",
     ],
     buyHref: "/buy?item=form:I-360:standard",
     formHref: "/forms/I-360",
@@ -358,7 +361,7 @@ export const CHANGES_2026_SCENARIOS: readonly Changes2026Scenario[] = [
       "A man was robbed at gunpoint, called the police, and helped them with the case; now he wants to know if a U visa could help him stay.",
       "A U visa needs Form I-918 plus a Supplement B certification signed by police, a prosecutor, a judge, or another certifying agency — no agency is required to sign, and USCIS must receive the petition within 6 months of the signature.",
       "A waiver (Form I-192) is only needed if a ground of inadmissibility applies, and an attorney decides that.",
-      "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $75 or Human Review $199 before you mail anything.",
+      "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $150 (a human check) before you mail anything.",
     ],
     buyHref: "/buy?item=form:I-918:standard",
     formHref: "/forms/I-918",
@@ -370,7 +373,7 @@ export const CHANGES_2026_SCENARIOS: readonly Changes2026Scenario[] = [
       "A woman was brought to the U.S. for work, had her passport taken, and was never paid; she escaped and wants to know if a T visa could help.",
       "A T visa needs Form I-914, evidence of the trafficking, proof she is in the U.S. because of it, and cooperation with law enforcement where it applies — the Form I-914 fee is $0, and the current edition must be verified at uscis.gov before filing.",
       "Family members may qualify as derivatives on Supplement A, if they qualify.",
-      "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $75 or Human Review $199 before you mail anything.",
+      "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $150 (a human check) before you mail anything.",
     ],
     buyHref: "/buy?item=form:I-914:standard",
     formHref: "/forms/I-914",
@@ -382,7 +385,7 @@ export const CHANGES_2026_SCENARIOS: readonly Changes2026Scenario[] = [
       "A teenager in foster care was abused by one parent, and a state court found she cannot safely return to that parent's care.",
       "SIJS needs a state court order first, then Form I-360, and the court order must come before the child turns 21 — timing matters, so do not wait.",
       "The I-360 fee for SIJS is $0 — confirm the current fee at uscis.gov/fees.",
-      "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $75 or Human Review $199 before you mail anything.",
+      "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $150 (a human check) before you mail anything.",
     ],
     buyHref: "/buy?item=form:I-360:standard",
     formHref: "/forms/I-360",
@@ -394,7 +397,7 @@ export const CHANGES_2026_SCENARIOS: readonly Changes2026Scenario[] = [
       "A man from an active TPS country wants to renew his status and keep his work permit.",
       "TPS needs Forms I-821 and I-765 filed together; the I-821 fee is $520 plus $30 biometrics, and the first TPS I-765 carries a $570 H.R. 1 fee in addition to the regular fee.",
       "Active TPS countries are El Salvador, Lebanon, Sudan, and Ukraine only — check uscis.gov/TPS before filing, because designations change.",
-      "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $75 or Human Review $199 before you mail anything.",
+      "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $150 (a human check) before you mail anything.",
     ],
     buyHref: "/buy?item=form:I-821:standard",
     formHref: "/forms/I-821+I-765",
@@ -406,7 +409,7 @@ export const CHANGES_2026_SCENARIOS: readonly Changes2026Scenario[] = [
       "A woman fled her country after threats, arrived in the U.S. eight months ago, and has not filed anything yet.",
       "Asylum (Form I-589) generally must be filed within 1 year of U.S. arrival — the 1-year filing deadline — so she should ask an attorney before the deadline passes.",
       "The I-589 fee is $100 plus a $105-per-year annual asylum fee, and a work permit (Form I-765) comes only after the asylum waiting period.",
-      "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $75 or Human Review $199 before you mail anything.",
+      "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $150 (a human check) before you mail anything.",
     ],
     buyHref: "/buy?item=form:I-589:standard",
     formHref: "/forms/I-589",

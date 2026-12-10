@@ -510,8 +510,8 @@ function IntakePageContent() {
         </p>
         <p className="mt-2 text-xs text-slate-500">
           Missed-payment rule: “If you miss a payment, 50% is added to the
-          total amount.” ($999 → +$499.50 → $1,498.50; $1,799 → +$899.50 →{" "}
-          $2,698.50; $2,799 → +$1,399.50 → $4,198.50.) If you think you
+          total amount.” ($999 → +$499.50 → $1,498.50; $250 → +$125.00 →
+          $375.00.) If you think you
           will miss a payment, tell your provider before the due date.
         </p>
       </section>

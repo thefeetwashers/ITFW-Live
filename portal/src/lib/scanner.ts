@@ -23,7 +23,7 @@
 //   * No DOB, A-Number, SSN or passport number is asked for, stored,
 //     logged, or emailed. Dates asked for here (green-card date, marriage
 //     date, entry date) are dates only, never identifiers.
-//   * Locked platform prices only: Review $75 / Human Review $199
+//   * Locked platform prices only: Review $150 (a human always checks)
 //     (attorney option). No pasted prices, no "Zero-RFE", no guarantee
 //     wording — the completeness promise only.
 import { fpgThreshold, type SponsorRegion } from "./formChecklists";
@@ -376,8 +376,8 @@ export function runScanner(a: ScannerAnswers, todayIso: string): ScannerResult {
       detail:
         "A licensed immigration attorney or DOJ-accredited representative can review your answers and your packet before anything is filed. " +
         "Red-flag results above should always go to an attorney or DOJ representative, never to a do-it-yourself filing.",
-      reviewPrice: "Review $75",
-      humanReviewPrice: "Human Review $199",
+      reviewPrice: "Review $150",
+      humanReviewPrice: "Human check included in Review",
     },
     estimateLabel: SCANNER_ESTIMATE_LABEL,
     notLegalAdvice: SCANNER_NOT_LEGAL_ADVICE,

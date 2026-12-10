@@ -82,9 +82,9 @@ import {
   priceSummaryForSelection,
   editionAlertsForForms,
   validateSelection,
-  familyBundleTierPriceCents,
+  familyBundlePriceCents,
   FAMILY_BUNDLE_ID,
-  TIER_MEANINGS,
+  WE_FILE_IT_MEANING,
 } from "../src/lib/bundleSelector";
 import {
   MISSED_PAYMENT_RULE,
@@ -192,16 +192,12 @@ async function main() {
       bundleById(FAMILY_BUNDLE_ID)?.title.includes("Family") === true
   );
   check(
-    "Selector: family bundle Basic $999 / Standard $1,799 / Premium $2,799",
-    familyBundleTierPriceCents("basic") === 99900 &&
-      familyBundleTierPriceCents("standard") === 179900 &&
-      familyBundleTierPriceCents("premium") === 279900
+    "Selector: family bundle is one price — $999",
+    familyBundlePriceCents() === 99900
   );
   check(
-    "Selector: tier meanings exist for all three tiers",
-    Boolean(TIER_MEANINGS.basic) &&
-      Boolean(TIER_MEANINGS.standard) &&
-      Boolean(TIER_MEANINGS.premium)
+    "Selector: the We File It meaning exists",
+    Boolean(WE_FILE_IT_MEANING)
   );
 
   // --- e: exclusions from the orderable catalogue. ---
@@ -254,19 +250,18 @@ async function main() {
     tier: "standard",
   });
   check(
-    "Selector: non-family bundle has no combined total",
+    "Selector: non-family bundle selection with unpriced forms has no total (quoted)",
     other.totalCents === null &&
-      (other.combinedPriceNote ?? "").includes("not set")
+      (other.combinedPriceNote ?? "").includes("no locked price yet")
   );
   const family = priceSummaryForSelection({
     mode: "bundle",
     bundleId: FAMILY_BUNDLE_ID,
-    formCodes: [],
-    tier: "premium",
+    formCodes: (() => { const fc = bundleFormCodes(bundleById(FAMILY_BUNDLE_ID)!); return [...fc.required, ...fc.optional, ...fc.conditional]; })(),
   });
   check(
-    "Selector: family bundle Premium total is $2,799",
-    family.totalCents === 279900
+    "Selector: family bundle total is $999 — one price",
+    family.totalCents === 99900
   );
 
   // --- h: validateSelection matrix. ---
@@ -365,7 +360,7 @@ async function main() {
   });
   check(
     "Selector: attorney single-form total is NOT voided by the $0 G-28 line",
-    attorneyTotal.totalCents === 49900
+    attorneyTotal.totalCents === 25000
   );
 
   // --- i/j/k: overdue reminders. ---
@@ -603,7 +598,7 @@ async function main() {
   // --- s: platform invariants. ---
   check(
     "Guard: locked Stripe prices still 132",
-    LOCKED_STRIPE_PRICE_COUNT === 132
+    LOCKED_STRIPE_PRICE_COUNT === 58
   );
   check(
     "Guard: founder email is thefeetwashers@gmail.com",

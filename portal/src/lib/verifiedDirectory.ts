@@ -18,8 +18,9 @@
 //     (subscription_attorney), DOJ Standard $24.50/mo
 //     (subscription_doj_standard), DOJ Full $49.50/mo
 //     (subscription_doj_full), Law Student $35/mo
-//     (subscription_law_student); single-form tiers via
-//     formTierPriceKey(); DIY $25 (diy_form), Review $75 (review_form).
+//     (subscription_law_student); single forms at the FLAT
+//     We File It price (we_file_it_form, $250; AR-11 $19.70);
+//     DIY $25 (diy_form), Review $150 (review_form).
 //   * /p/[slug] storefront pages (already built).
 //
 // RULES (locked — do not weaken):
@@ -51,8 +52,8 @@
 //     legal advice (8 CFR 292.1). Preparers give clerical help only.
 import type { LanguageCode } from "./i18n";
 import {
-  formTierPriceKey,
   getLockedPriceByKey,
+  weFileItPriceKey,
   type LockedStripePrice,
 } from "./stripePrices";
 
@@ -188,15 +189,18 @@ export function lawStudentPrice(): LockedStripePrice | undefined {
   return getLockedPriceByKey("subscription_law_student");
 }
 
-/** Locked single-form tier price (flat), e.g. ("I-485","standard"). */
+/** Locked single-form price (flat model): the ONE shared
+ *  We File It Price ($250) for every form — the form code travels
+ *  in checkout metadata, never in a per-form Price. AR-11 is the
+ *  one exception ($19.70, its own locked Price). */
 export function flatPriceForForm(
-  formCode: string,
-  tier: "basic" | "standard" | "premium"
+  formCode: string
 ): LockedStripePrice | undefined {
-  return getLockedPriceByKey(formTierPriceKey(formCode, tier));
+  if (formCode.toUpperCase() === "AR-11") return getLockedPriceByKey("ar11");
+  return getLockedPriceByKey(weFileItPriceKey(formCode));
 }
 
-/** DIY $25 / Review $75 flat prices (locked). */
+/** DIY $25 / Review $150 flat prices (locked). */
 export function diyPrice(): LockedStripePrice | undefined {
   return getLockedPriceByKey("diy_form");
 }
@@ -230,7 +234,7 @@ export interface DirectoryFilters {
    *  selected languages. Empty / absent = no language filter. */
   languages?: LanguageCode[];
   formCode?: string;
-  /** Maximum flat price in cents (form fee or locked tier price). */
+  /** Maximum flat price in cents (form fee or locked flat price). */
   maxPriceCents?: number;
   role?: "preparer" | "attorney" | "nonprofit";
   acceptingNewClientsOnly?: boolean;

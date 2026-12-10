@@ -21,7 +21,7 @@
 // blocks the "ready to file" summary, it does not give legal advice.
 //
 // Document slots come from src/lib/formChecklists.ts for the selected
-// form only (schema.documentSlotIds). Review $75 / Human Review $199
+// form only (schema.documentSlotIds). Review $150
 // are brief-given prices (src/lib/serviceTiers.ts), not repo-locked.
 "use client";
 
@@ -74,7 +74,7 @@ function ServiceOptionBar({
         ))}
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        Review $75 / Human Review $199 are available add-ons (brief-given
+        Review $150 is an available add-on (brief-given
         prices). Only an attorney gives legal advice.
       </p>
     </div>
@@ -269,7 +269,7 @@ export default function DynamicFormIntakeEngine() {
             Mode: {INTAKE_MODE_LABEL[mode]} — the same {schema.formCode}{" "}
             sections, timeline checks and document slots load in both modes.
             {mode === "client_diy"
-              ? " In DIY mode you answer the questions yourself; a preparer reviews only if you add Review $75 / Human Review $199."
+              ? " In DIY mode you answer the questions yourself; a preparer reviews only if you add Review $150."
               : " In preparer-assisted mode your assigned preparer sees the same answers and checklist."}
           </p>
 

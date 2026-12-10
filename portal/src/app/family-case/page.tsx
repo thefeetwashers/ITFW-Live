@@ -23,7 +23,7 @@ const EXAMPLE_SHARED: SharedCaseContent = {
     "Stage 4 — documents and drafting",
     "Stage 6 — visa approved, travel prep",
   ],
-  invoices: [{ label: "Family Adjustment Bundle — Standard", amountCents: 179900 }],
+  invoices: [{ label: "Family Adjustment Bundle — We File It", amountCents: 99900 }],
   messages: [{ from: "Preparer", text: "EXAMPLE message — not a real thread." }],
 };
 

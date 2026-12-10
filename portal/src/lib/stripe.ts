@@ -25,7 +25,7 @@ export function splitInvoices(
   const count =
     plan === "full_upfront" ? 1 : plan === "installments_3" ? 3 : plan === "monthly_6" ? 6 : 12;
   // Distribute the remainder 1 cent at a time over the FIRST
-  // installments, so Pay in 3 on $1,799 = $599.67 / $599.67 / $599.66
+  // installments, so Pay in 3 on $250 = $83.34 / $83.33 / $83.33
   // (the locked v33 split), not $599.66 / $599.66 / $599.68.
   const base = Math.floor(totalServiceFeeCents / count);
   const remainder = totalServiceFeeCents - base * count;

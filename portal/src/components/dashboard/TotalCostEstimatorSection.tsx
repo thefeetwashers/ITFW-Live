@@ -15,18 +15,15 @@ import {
   estimateForFamilyAdjustmentBundle,
   estimateForForm,
   estimableFormCodes,
-  COST_TIER_LABEL,
-  type CostTier,
+  COST_LEVEL_LABEL,
   type TotalCostEstimate,
 } from "@/lib/totalCostEstimator";
-
-const TIERS: CostTier[] = ["basic", "standard", "premium"];
 
 export function CostEstimateView({ estimate }: { estimate: TotalCostEstimate }) {
   return (
     <div className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-3 text-sm">
       <p className="font-semibold">
-        {estimate.name} — {COST_TIER_LABEL[estimate.tier]}
+        {estimate.name} — {COST_LEVEL_LABEL[estimate.level]}
       </p>
       <p className="mt-2 font-semibold">Our preparation fee (paid to us):</p>
       <ul className="mt-1 list-disc pl-5">
@@ -82,15 +79,14 @@ export default function TotalCostEstimatorSection({
   const codes = estimableFormCodes();
   const [mode, setMode] = useState<"form" | "family_bundle" | "diy">("form");
   const [formCode, setFormCode] = useState("I-485");
-  const [tier, setTier] = useState<CostTier>("basic");
   const [diyBundle, setDiyBundle] = useState(false);
 
   const estimate: TotalCostEstimate | null =
     mode === "family_bundle"
-      ? estimateForFamilyAdjustmentBundle(tier)
+      ? estimateForFamilyAdjustmentBundle()
       : mode === "diy"
         ? estimateForDiy(formCode, { bundle: diyBundle })
-        : estimateForForm(formCode, tier);
+        : estimateForForm(formCode);
 
   return (
     <section
@@ -147,22 +143,6 @@ export default function TotalCostEstimatorSection({
               {codes.map((c) => (
                 <option key={c} value={c}>
                   {c}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {mode !== "diy" && (
-          <label className="flex items-center gap-2">
-            <span className="font-semibold">Tier</span>
-            <select
-              value={tier}
-              onChange={(e) => setTier(e.target.value as CostTier)}
-              className="rounded border border-slate-300 px-2 py-1"
-            >
-              {TIERS.map((t) => (
-                <option key={t} value={t}>
-                  {COST_TIER_LABEL[t]}
                 </option>
               ))}
             </select>

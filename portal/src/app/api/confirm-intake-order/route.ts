@@ -32,7 +32,6 @@ import {
   type BeneficiaryLocation,
   type FilingMethod,
   type SpeedId,
-  type TierSelection,
   type PaymentPlanType,
 } from "@/lib/intakeCalculator";
 import { createIntakeOrder } from "@/lib/intakeOrder";
@@ -67,12 +66,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
   }
 
-  const tierSelections: TierSelection[] = Array.isArray(body.tierSelections)
-    ? (body.tierSelections as unknown[]).map((s) => {
-        const row = s as Record<string, unknown>;
-        return { key: asString(row.key), tier: asString(row.tier) as TierSelection["tier"] };
-      })
-    : [];
+  // Flat model (Dec 10, 2026): there are no tier selections anymore.
+  // A legacy `tierSelections` field in the request body is accepted
+  // and IGNORED (old clients must not 400) — pricing is always
+  // derived server-side from the determination's flat prices.
   const preferredLanguage =
     typeof body.preferredLanguage === "string" && LANGUAGE_CODES.includes(body.preferredLanguage)
       ? (body.preferredLanguage as LanguageCode)
@@ -88,7 +85,6 @@ export async function POST(req: Request) {
     beneficiaryLocation: (typeof body.beneficiaryLocation === "string" ? body.beneficiaryLocation : null) as BeneficiaryLocation | null,
     filingMethod: asString(body.filingMethod) as FilingMethod,
     speed: asString(body.speed) as SpeedId,
-    tierSelections,
     paymentPlan: asString(body.paymentPlan) as PaymentPlanType,
     premiumProcessing: body.premiumProcessing === true,
     clientName: asString(body.clientName),

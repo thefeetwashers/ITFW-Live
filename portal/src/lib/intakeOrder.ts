@@ -52,7 +52,6 @@ import {
   type BeneficiaryLocation,
   type FilingMethod,
   type SpeedId,
-  type TierSelection,
   type PaymentPlanType,
 } from "./intakeCalculator";
 import { insertChecklistRows } from "./formChecklists";
@@ -80,7 +79,6 @@ export interface CreateIntakeOrderInput {
   beneficiaryLocation: BeneficiaryLocation | null;
   filingMethod: FilingMethod;
   speed: SpeedId;
-  tierSelections: TierSelection[];
   paymentPlan: PaymentPlanType;
   premiumProcessing: boolean;
   clientName: string;
@@ -191,7 +189,6 @@ export async function createIntakeOrder(
       beneficiaryLocation: input.beneficiaryLocation,
       filingMethod: input.filingMethod,
       speed: input.speed,
-      tierSelections: input.tierSelections,
       paymentPlan: input.paymentPlan,
       premiumProcessing: input.premiumProcessing,
       clientName: input.clientName,
@@ -216,7 +213,7 @@ export async function createIntakeOrder(
       ok: false,
       status: 400,
       error:
-        "The order cannot be priced yet — a required tier is unpicked or has no locked price. Nothing was created.",
+        "The order cannot be priced yet — a prep item has no locked flat price yet. Nothing was created.",
     };
   }
   const prepTotalCents = prep.prepFeeCents;
@@ -248,20 +245,6 @@ export async function createIntakeOrder(
   const providerSlug = validated.providerSlug;
   const routedToFounder = providerSlug === FOUNDER_SLUG;
   const additionalForms = (input.additionalForms ?? []).filter(Boolean);
-
-  // Reject tier picks for prep items that do not exist in this intake —
-  // the server must not accept junk the calculator never offered.
-  const knownKeys = new Set(determination.prepItems.map((i) => i.key));
-  const unknownKeys = input.tierSelections
-    .filter((s) => !knownKeys.has(s.key))
-    .map((s) => s.key);
-  if (unknownKeys.length > 0) {
-    return {
-      ok: false,
-      status: 400,
-      error: `Unknown prep item(s) in tierSelections: ${unknownKeys.join(", ")}. Nothing was created.`,
-    };
-  }
 
   // (1) Provider by slug in professional_profiles.
   const { data: profile, error: profileError } = await admin
@@ -544,13 +527,14 @@ export async function createIntakeOrder(
     }
 
     // (4a) service_orders — prep fee ONLY; gov fees separate.
-    const tierSummary = determination.prepItems
-      .map((item) => {
-        const pick = input.tierSelections.find((s) => s.key === item.key);
-        return pick ? `${item.key} ${pick.tier}` : `${item.key} (unpicked)`;
-      })
+    // Flat model (Dec 10, 2026): every prep item carries its one
+    // flat We File It price — there are no tier picks to summarise.
+    const flatSummary = determination.prepItems
+      .map((item) =>
+        item.flatPriceUsd !== null ? `${item.key} $${item.flatPriceUsd}` : `${item.key} (price to be confirmed)`
+      )
       .join(", ");
-    const packageTitle = `${determination.packageTitle} — ${tierSummary} — ${input.speed}`;
+    const packageTitle = `${determination.packageTitle} — ${flatSummary} — ${input.speed}`;
     const { data: orderRow, error: orderError } = await admin
       .from("service_orders")
       .insert({
@@ -671,8 +655,6 @@ export async function createIntakeOrder(
     if (lifecycleError) throw new Error(`Lifecycle stage could not be recorded: ${lifecycleError.message}.`);
 
     // (5) Checklist into inbox_items + packet_audit_items (NOT documents).
-    const checklistTier =
-      input.tierSelections.find((s) => determination.prepItems.some((i) => i.key === s.key && i.tierPrices))?.tier ?? "standard";
     let checklist: IntakeOrderChecklist;
     if (!determination.templateId) {
       checklist = {
@@ -689,7 +671,6 @@ export async function createIntakeOrder(
         requestedBy: provider.account_id,
         providerId: provider.account_id,
         templateId: determination.templateId,
-        tier: checklistTier as "basic" | "standard" | "premium",
         // Spouse-medical flag: the two medical items ride with the
         // template rows when the intake answer was YES.
         extraItems: input.spouseMedicalFlag === true ? spouseMedicalExtraItems() : undefined,

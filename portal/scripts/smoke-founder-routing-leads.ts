@@ -662,11 +662,10 @@ async function main() {
   check("DIY review offers picking another professional", reviewer.directoryPath === "/professionals");
   const reviewOptions = diyReviewOptions();
   check(
-    "review options are unchanged (Review $75 / Human Review $199 / Bundle $398.90)",
-    reviewOptions.length === 3 &&
-      reviewOptions.find((o) => o.key === "review_form")?.amountCents === 9900 &&
-      reviewOptions.find((o) => o.key === "review_human")?.amountCents === 19900 &&
-      reviewOptions.find((o) => o.key === "review_bundle")?.amountCents === 39900
+    "review options are the flat pair (Review $150 / Bundle $499; Human Review retired)",
+    reviewOptions.length === 2 &&
+      reviewOptions.find((o) => o.key === "review_form")?.amountCents === 15000 &&
+      reviewOptions.find((o) => o.key === "review_bundle")?.amountCents === 49900
   );
   check("print still works without a review", canPrintWithoutReview().allowed === true);
 

@@ -377,11 +377,11 @@ check("NEGATIVE C (text): accept route locks the invite on the 3rd wrong code", 
 });
 
 // 10. Locked prices unchanged.
-check("132 locked Stripe Prices; bundles $999 / $1,799 / $2,799; preparer $49/mo", () => {
-  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 132);
-  assert.equal(getLockedPriceByKey("bundle_basic")?.amountCents, 99900);
-  assert.equal(getLockedPriceByKey("bundle_standard")?.amountCents, 179900);
-  assert.equal(getLockedPriceByKey("bundle_premium")?.amountCents, 279900);
+check("58 locked Stripe Prices (flat model); Family Bundle $999; tier bundle keys retired; preparer $49/mo", () => {
+  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 58);
+  assert.equal(getLockedPriceByKey("bundle_family")?.amountCents, 99900);
+  assert.equal(getLockedPriceByKey("bundle_standard"), undefined);
+  assert.equal(getLockedPriceByKey("bundle_premium"), undefined);
   assert.equal(getLockedPriceByKey("subscription_preparer")?.amountCents, 4900);
 });
 

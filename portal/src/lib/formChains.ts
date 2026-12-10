@@ -23,7 +23,7 @@
 //     → I-131 → I-693.
 //     - The SET of 7 forms comes from FAMILY_ADJUSTMENT_BUNDLE.forms
 //       in src/lib/bundles.ts ("Family Adjustment Bundle", Basic $999 /
-//       Standard $1,799 / Premium $2,799; I-130A included free with
+//       $999 one price; I-130A included free with
 //       I-130). That list is a set, NOT a filing order — it lists I-485
 //       second, before I-130A and I-864, which cannot be the filing
 //       order: I-130A is the supplement to the I-130 and I-864 is filed

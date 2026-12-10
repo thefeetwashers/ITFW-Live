@@ -8,10 +8,10 @@
 // asserts it).
 //
 // PRICES (locked Stripe Prices in src/lib/stripePrices.ts — never
-// changed here):
-//   * Review $75/form (review_form, price_1Ul52VPfd9SRUcvh73csgBKR)
-//   * Review + Human Review $199 (review_human, price_1UfS7bPfd9SRUcvhY0CRdMUf)
-//   * Review Bundle $398.90 (review_bundle, price_1Ul531Pfd9SRUcvhJjVgDpeb)
+// changed here; flat model, Dec 10, 2026):
+//   * Review $150/form (review_form) — a human always checks; the
+//     old $199 "Human Review" level is folded into Review.
+//   * Review Bundle $499 (review_bundle)
 // A review purchase NEVER unlocks printing — printing is unlocked by
 // the DIY payment only (src/lib/diy.ts decideDiyUnlock). Buying a review and
 // then not paying DIY still leaves print locked, and paying DIY
@@ -24,7 +24,7 @@ import {
   FOUNDER_SLUG,
 } from "./founder";
 
-export type DiyReviewOptionKey = "review_form" | "review_human" | "review_bundle";
+export type DiyReviewOptionKey = "review_form" | "review_bundle";
 
 export interface DiyReviewOption {
   key: DiyReviewOptionKey;
@@ -39,15 +39,13 @@ export interface DiyReviewOption {
 
 const REVIEW_COVERS: Record<DiyReviewOptionKey, string> = {
   review_form:
-    "A second-person review of one DIY form before you print it — someone else checks the packet against the checklist.",
-  review_human:
-    "Review of one DIY form plus a human review — a person (not only a checklist) reviews the packet before you print it.",
+    "A human review of one DIY form before you print it — a person checks the packet against the checklist.",
   review_bundle:
-    "Review bundle — second-person review across the forms in your DIY bundle before you print.",
+    "Review bundle — human review across the forms in your DIY bundle before you print.",
 };
 
 export function diyReviewOptions(): DiyReviewOption[] {
-  const keys: DiyReviewOptionKey[] = ["review_form", "review_human", "review_bundle"];
+  const keys: DiyReviewOptionKey[] = ["review_form", "review_bundle"];
   return keys
     .map((key) => {
       const price = getLockedPriceByKey(key);
@@ -92,7 +90,7 @@ export function reviewAddOnTotalCents(selectedKeys: DiyReviewOptionKey[]): numbe
 
 export const DIY_REVIEW_UPSELL_NOTE =
   "Optional add-on — you do not need a review to print. " +
-  "Review $75/form · Review + Human Review $199 · Review Bundle $398.90 (locked prices). " +
+  "Review $150/form · Review Bundle $499 (locked prices). " +
   "A review does not unlock printing, and printing does not require a review.";
 
 /** Who does a DIY review when the buyer picks one. Founder default
@@ -101,8 +99,8 @@ export const DIY_REVIEW_UPSELL_NOTE =
  *  pick a different professional from the directory. This changes
  *  nothing about pricing or unlocks: the review options above are
  *  untouched, and the attorney option stays available on every
- *  form/package (Find Attorney / DOJ + Review $75 / Human Review
- *  $199) — nothing here removes it. */
+ *  form/package (Find Attorney / DOJ + Review $150) — nothing here
+ *  removes it. */
 export interface DiyReviewPreparer {
   name: string;
   slug: string;

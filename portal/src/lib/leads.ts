@@ -32,7 +32,8 @@
 // - Blank optional fields stay blank (null) — data is never invented.
 // - Quoted fee is stored as integer cents (quoted_fee_cents).
 // - Payment plan offered is limited to the locked immigration plans
-//   (full_upfront / installments_3). There is
+//   (full_upfront / installments_3 for new sales; monthly_6 /
+//   monthly_12 survive only on historical orders). There is
 //   NO 50/50 Split plan for immigration bundles — 50/50 is the Florida
 //   Property Compliance OS default, a different business (see lib/order.ts).
 import type { PaymentPlanType } from "./order";

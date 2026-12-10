@@ -182,7 +182,7 @@ async function main() {
   ok("DIY flow: banner names the $25 fee", flowSrc.includes("Before you start — the DIY fee"));
   ok("DIY flow: banner shows Already paid when unlocked", flowSrc.includes("Already paid — you will not be charged again"));
   ok("DIY flow: pay buttons pass formCode to checkout", flowSrc.includes("formCode={formCode}"));
-  const checkoutSrc = readFileSync("src/app/api/checkout/route.ts", "utf8");
+  const checkoutSrc = readFileSync("src/lib/checkoutSession.ts", "utf8");
   ok("checkout: duplicate-DIY guard exists (409)", checkoutSrc.includes("alreadyPaid: true") && checkoutSrc.includes("status: 409"));
   ok("checkout: guard says Already paid", checkoutSrc.includes("Already paid"));
   const paidDecision = decideDiyUnlock(
@@ -256,7 +256,7 @@ async function main() {
   ok("fee Q: intent is fees", i130fee.intent === "fees");
   ok(
     "fee Q: answer names the locked I-130 prep fee",
-    i130fee.answer.includes("Basic $299")
+    i130fee.answer.includes("We File It $250.00 flat")
   );
   ok(
     "fee Q: answer does not invent the USCIS fee as locked",
@@ -284,7 +284,7 @@ async function main() {
   ok("DIY Q: answer names $25 and $99 locked prices", diyQ.answer.includes("$25") && diyQ.answer.includes("$99"));
   const bundleQ = answerInstantly("what is the Family Adjustment Bundle?");
   ok("bundle Q: intent is bundles", bundleQ.intent === "bundles");
-  ok("bundle Q: answer names locked $999 / $1799 / $2799", bundleQ.answer.includes("$999") && bundleQ.answer.includes("$1799") && bundleQ.answer.includes("$2799"));
+  ok("bundle Q: answer names the one locked bundle price $999", bundleQ.answer.includes("$999") && !bundleQ.answer.includes("$1799") && !bundleQ.answer.includes("$2799"));
   const newsAnswer = answerInstantly("is there any immigration news?", { caseForms: ["I-485"] });
   ok("news Q: intent is news", newsAnswer.intent === "news");
   ok("news Q: answer says no live feed is connected", newsAnswer.answer.includes("No live feed connected yet"));

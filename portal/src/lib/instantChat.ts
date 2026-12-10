@@ -15,7 +15,7 @@
 //    strength, or safe-to-leave / safe-to-travel; NEVER gives legal
 //    advice, represents, or files. A legal-decision question gets NO
 //    legal answer — it escalates to Find Attorney / Find DOJ
-//    (justice.gov/eoir roster) + Review $75 / Human Review $199
+//    (justice.gov/eoir roster) + Review $150
 //    (locked prices), and the escalation is logged
 //    (buildCopilotEscalationLogEntry) and flagged to the professional
 //    in the same thread.
@@ -153,7 +153,7 @@ export function answerInstantly(
   };
 
   // 1. Legal-decision question: NO legal answer. Escalation text
-  // (Find Attorney / Find DOJ + Review $75 / Human Review $199),
+  // (Find Attorney / Find DOJ + Review $150),
   // logged, flagged to the professional in the same thread.
   if (engine.escalated) {
     return {

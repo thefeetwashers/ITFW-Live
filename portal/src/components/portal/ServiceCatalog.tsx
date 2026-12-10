@@ -3,8 +3,8 @@
 // loads its required documents, family slots, and USCIS / NVC fee
 // breakdown using ONLY locked prices / fees; unverifiable items are
 // marked TO BE CONFIRMED, never invented.
-// Locked bundle prices: Family Adjustment Bundle Basic $999 / Standard
-// $1,799 / Premium $2,799. $1,200 / $600 / $300 in pastes are EXAMPLE.
+// Locked bundle price: Family Adjustment Bundle $999 flat (one
+// price, no tiers). $1,200 / $600 / $300 in pastes are EXAMPLE.
 "use client";
 
 import { useMemo, useState } from "react";
@@ -18,14 +18,20 @@ import {
   CATALOG_STANDALONE_FORM_COUNT,
 } from "@/lib/catalogAudit";
 import {
-  TIER_MEANING,
-  TIER_SHORT,
-  TIER_BADGE,
-  TIER_ORDER,
+  LEVEL_MEANING,
+  LEVEL_SHORT,
+  LEVEL_ORDER,
   COMPLETENESS_PROMISE,
+  type ServiceLevelKey,
 } from "@/lib/tierDescriptions";
 import { LOCKED_PRICE_BY_KEY } from "@/lib/stripePrices";
 import RequestQuoteForm from "@/components/portal/RequestQuoteForm";
+
+const LEVEL_LABEL: Record<ServiceLevelKey, string> = {
+  diy: "DIY — $25 per form",
+  review: "Review — $150 per form",
+  we_file_it: "We File It — $250 per form",
+};
 
 export default function ServiceCatalog() {
   const ordered = useMemo(
@@ -52,9 +58,7 @@ export default function ServiceCatalog() {
         Select a service to load its required documents, family slots, and
         fee breakdown. Only locked prices / fees are shown as locked;
         everything else is TO BE CONFIRMED. Family Adjustment Bundle
-        (locked): Basic ${FAMILY_ADJUSTMENT_BUNDLE.price.basic} / Standard $
-        {FAMILY_ADJUSTMENT_BUNDLE.price.standard} / Premium $
-        {FAMILY_ADJUSTMENT_BUNDLE.price.premium} —{" "}
+        (locked): ${(FAMILY_ADJUSTMENT_BUNDLE.priceCents / 100).toLocaleString("en-US")} flat —{" "}
         {FAMILY_ADJUSTMENT_BUNDLE.forms.join(", ")}. $1,200 / $600 / $300
         figures in pastes are EXAMPLE, not locked prices.
       </p>
@@ -64,37 +68,24 @@ export default function ServiceCatalog() {
         {CATALOG_COUNT_NOTE}
       </p>
 
-      {/* What each tier means — founder's definitions (Dec 3, 2026).
+      {/* What each level means — flat model (Dec 10, 2026).
           Same wording as the public site (tierDescriptions.ts), so the
-          two surfaces never disagree. Standard keeps "Most Popular"
-          (most chosen); Premium is the "Best option" (full service). */}
+          two surfaces never disagree. No tiers, no badges: DIY $25 ·
+          Review $150 · We File It $250, flat per form. */}
       <div className="mt-4 rounded border border-slate-200 p-3">
-        <h3 className="text-sm font-semibold">What each tier means</h3>
+        <h3 className="text-sm font-semibold">What each level means</h3>
         <ul className="mt-2 space-y-2 text-sm">
-          {TIER_ORDER.map((tier) => (
-            <li key={tier}>
-              <span className="font-semibold capitalize">{tier}</span>{" "}
-              {TIER_BADGE[tier] ? (
-                <span
-                  className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${
-                    TIER_BADGE[tier] === "Most Popular"
-                      ? "bg-amber-100 text-amber-900"
-                      : "bg-green-100 text-green-900"
-                  }`}
-                >
-                  {TIER_BADGE[tier]}
-                </span>
-              ) : null}{" "}
-              — {TIER_SHORT[tier]}
-              <span className="block text-slate-600">{TIER_MEANING[tier]}</span>
+          {LEVEL_ORDER.map((level) => (
+            <li key={level}>
+              <span className="font-semibold">{LEVEL_LABEL[level]}</span>{" "}
+              — {LEVEL_SHORT[level]}
+              <span className="block text-slate-600">{LEVEL_MEANING[level]}</span>
             </li>
           ))}
         </ul>
         <p className="mt-2 text-sm">
-          Family Adjustment Bundle: Basic $
-          {FAMILY_ADJUSTMENT_BUNDLE.price.basic} / Standard $
-          {FAMILY_ADJUSTMENT_BUNDLE.price.standard} / Premium $
-          {FAMILY_ADJUSTMENT_BUNDLE.price.premium} —{" "}
+          Family Adjustment Bundle: $
+          {(FAMILY_ADJUSTMENT_BUNDLE.priceCents / 100).toLocaleString("en-US")} flat —{" "}
           {FAMILY_ADJUSTMENT_BUNDLE.forms.join(", ")}. I-130A is included
           with I-130 at no extra charge, and I-693 is a free medical-exam
           booking (the doctor&apos;s fee of $250–$500 is paid to the
@@ -103,7 +94,7 @@ export default function ServiceCatalog() {
         </p>
         <p className="mt-2 text-sm">{COMPLETENESS_PROMISE}</p>
         <p className="mt-2 text-sm">
-          Pay in 3 — no extra fee. Not sure which tier? Free 15-minute
+          Pay in Full, or Pay in 3 on single forms — no extra fee (bundles are Pay in Full only). Not sure which level? Free 15-minute
           call: <a href="tel:+17729716129" className="underline">(772) 971-6129</a>.
         </p>
       </div>
@@ -137,15 +128,7 @@ export default function ServiceCatalog() {
         <p className="mt-1 text-sm">
           <span className="font-semibold">Clerical prep fee: </span>
           {bundle.serviceFee ? (
-            "basic" in bundle.serviceFee ? (
-              <>
-                Basic ${bundle.serviceFee.basic} / Standard $
-                {bundle.serviceFee.standard} / Premium $
-                {bundle.serviceFee.premium} (locked)
-              </>
-            ) : (
-              <>${bundle.serviceFee.flat} (locked flat fee)</>
-            )
+            <>${bundle.serviceFee.flat} (locked flat fee — We File It)</>
           ) : (
             <span className="font-semibold text-amber-700">
               TO BE CONFIRMED — no locked service fee for this bundle yet.
@@ -224,9 +207,14 @@ export default function ServiceCatalog() {
             a preparer reviews your whole bundle once.
           </li>
           <li>
-            <strong>Review + Human Review — ${(LOCKED_PRICE_BY_KEY.review_human.amountCents / 100).toFixed(0)}:</strong>{" "}
-            a preparer reviews your work and messages you in the thread.
-            Not full preparation or filing.
+            <strong>We File It — ${(LOCKED_PRICE_BY_KEY.we_file_it_form.amountCents / 100).toFixed(0)} per form:</strong>{" "}
+            your preparer handles everything and files for you (AR-11 is
+            the one exception at ${(LOCKED_PRICE_BY_KEY.ar11.amountCents / 100).toFixed(2)}).
+          </li>
+          <li>
+            <strong>Member — ${(LOCKED_PRICE_BY_KEY.member_monthly.amountCents / 100).toFixed(0)}/month or ${(LOCKED_PRICE_BY_KEY.member_yearly.amountCents / 100).toFixed(0)}/year:</strong>{" "}
+            membership on its own — it never includes preparation or
+            USCIS fees.
           </li>
         </ul>
         <p className="mt-2 text-sm">{COMPLETENESS_PROMISE}</p>

@@ -45,7 +45,7 @@
 //      /free-tools/sponsor-intake links /intake + /portal
 //      #document-vault; sticky WhatsApp + SMS constants are the
 //      public number only; both pages render the button.
-//  13. Locked Stripe prices are unchanged (132) and the founder
+//  13. Locked Stripe prices are the flat-model 58 and the founder
 //      exemption is intact.
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
@@ -499,7 +499,7 @@ check("routes: checklist [form] page covers all 7 slugs incl. i-765 pending", ()
 });
 
 // --- 13. Prices + founder exemption ----------------------------------------
-ok("locked Stripe price count is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
+ok("locked Stripe price count is 58 (flat model)", LOCKED_STRIPE_PRICE_COUNT === 58);
 check("founder exemption intact", () => {
   assert.equal(isFounderExempt(FOUNDER_ACCOUNT_ID, null), true);
   assert.equal(isFounderExempt(null, FOUNDER_EMAIL), true);

@@ -74,7 +74,7 @@ async function main() {
   const unpaidClient = decidePaidAccess(evidence({ role: "client" }), "interview_prep");
   ok("unpaid client denied", unpaidClient.allowed === false);
   ok("unpaid client unlock is member_monthly", unpaidClient.unlockPriceKey === "member_monthly");
-  ok("unpaid client unlock label is $9.80/mo", (unpaidClient.unlockLabel ?? "").includes("$9.80/mo"));
+  ok("unpaid client unlock label is $10/mo", (unpaidClient.unlockLabel ?? "").includes("$10/mo"));
 
   const unpaidPreparer = decidePaidAccess(
     evidence({ role: "preparer", professionalSubscriptionStatus: "none" }),
@@ -238,19 +238,16 @@ async function main() {
   // 5) Locked prices unchanged ------------------------------------------
   console.log("locked prices unchanged");
   const priceChecks: Array<[string, number]> = [
-    ["bundle_basic", 99900],
-    ["bundle_standard", 179900],
-    ["bundle_premium", 279900],
-    ["member_monthly", 980],
-    ["member_yearly", 9800],
+    ["bundle_family", 99900],
+    ["member_monthly", 1000],
+    ["member_yearly", 10000],
     ["subscription_preparer", 4900],
     ["subscription_attorney", 9900],
     ["subscription_doj_standard", 2450],
     ["subscription_doj_full", 4950],
     ["subscription_law_student", 3500],
     ["diy_form", 2500],
-    ["review_form", 9900],
-    ["review_human", 19900],
+    ["review_form", 15000],
     ["addon_mock_interview", 19900],
   ];
   for (const [key, cents] of priceChecks) {

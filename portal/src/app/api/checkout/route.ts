@@ -30,12 +30,10 @@
 //     saved, payment links are emailed instead. The response says
 //     this in plain text. (Founder, Dec 9, 2026 — auto-charge wins
 //     everywhere, /buy and storefront alike.)
-//   * "monthly_6" / "monthly_12" (bundle monthly Prices only): Checkout
-//     in subscription mode with the locked monthly Price. The 6/12
-//     payment STOP is not a property of the Price — the webhook
-//     (/api/stripe/webhook) applies a Subscription Schedule with
-//     iterations = cycles on checkout.session.completed. Until the
-//     webhook runs, the subscription would run forever by default.
+//   * "monthly_6" / "monthly_12": RETIRED from sale (Dec 10, 2026).
+//     checkoutSession.ts rejects them — Pay in Full / Pay in 3 only
+//     (bundles Pay in Full only). The webhook still services legacy
+//     monthly subscriptions created before the retirement.
 //   * Subscriptions (Member / Preparer / Attorney / DOJ / Law Student /
 //     Employer): Checkout in subscription mode, open-ended (no cycle
 //     stop — these are real monthly/annual memberships).

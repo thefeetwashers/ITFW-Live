@@ -11,35 +11,25 @@ import type { LanguageCode } from "./i18n";
 // Review Bundle $499 (all 6). Human Review $199 is RETIRED —
 // folded into Review $150 (one human check, one price); it is no
 // longer offered as a separate level on the storefront.
-// Bundles Basic $999 / Standard $1,799 / Premium $2,799 (locked).
+// The Family Bundle is ONE price: $999 (locked). There are no
+// bundle tiers. (BUNDLE_TIER_CENTS and the tier ServiceLevel labels
+// were removed in the Dec 10, 2026 restructure — nothing used them.)
 // ---------------------------------------------------------------------------
-export const BUNDLE_TIER_CENTS = { basic: 99900, standard: 179900, premium: 279900 } as const;
+export const FAMILY_BUNDLE_CENTS = 99900;
 export const DIY_PER_FORM_CENTS = 2500;
 export const DIY_BUNDLE_CENTS = 9900;
 export const REVIEW_PER_FORM_CENTS = 15000;
 export const REVIEW_BUNDLE_CENTS = 49900;
-/** @deprecated Retired Dec 10, 2026 — folded into Review $150.
- *  Kept only so older imports (askNiptei) still compile; the
- *  storefront no longer offers this level. */
-export const HUMAN_REVIEW_CENTS = 19900;
+export const WE_FILE_IT_PER_FORM_CENTS = 25000;
 export const FREE_CALL_MINUTES = 15;
 export const CONSULTATION_30MIN_CENTS = 9900;
 
-export type ServiceLevel =
-  | "diy"
-  | "review"
-  | "human_review"
-  | "basic"
-  | "standard"
-  | "premium";
+export type ServiceLevel = "diy" | "review" | "we_file_it";
 
 export const SERVICE_LEVEL_LABEL: Record<ServiceLevel, string> = {
   diy: "DIY — $25 per form",
   review: "Review — $150 per form",
-  human_review: "Human Review — retired Dec 10, 2026 (included in Review)",
-  basic: "Basic — $999",
-  standard: "Standard — $1,799",
-  premium: "Premium — $2,799",
+  we_file_it: "We File It — $250 per form",
 };
 
 // ---------------------------------------------------------------------------
@@ -87,7 +77,7 @@ export const GOV_FEE_NOTES: Record<string, string> = {
   "I-485": "USCIS fee — I-485 paper filing $1,440 (locked). Paid to U.S. Department of Homeland Security, separate from the prep fee.",
   "I-130": "USCIS fee — I-130 $675 TO BE CONFIRMED. Confirm the current fee at uscis.gov/fees before you pay.",
   "I-751": "USCIS fee — I-751 paper filing $750. Paid to U.S. Department of Homeland Security, separate from the prep fee.",
-  "I-730": "USCIS fee — I-730 $0. Our prep fee is $299 flat.",
+  "I-730": "USCIS fee — I-730 $0. Our prep fee is $250 flat.",
   "I-130+NVC":
     "DOS fees paid in CEAC: $120 AOS + $325 IV per applicant, plus $235 USCIS Immigrant Fee. Separate from the prep fee.",
   "N-400": "USCIS fee — N-400 TO BE CONFIRMED. Confirm the current fee at uscis.gov/fees before you pay.",

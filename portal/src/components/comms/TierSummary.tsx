@@ -1,4 +1,4 @@
-// Tier summary — shows the client exactly what their tier includes
+// Level summary — shows the client exactly what their level includes
 // and does NOT include, in plain English, in their language.
 // The English text comes from src/lib/serviceTiers.ts
 // (createCaseFromOrder plainEnglish); translation goes through the
@@ -7,19 +7,19 @@
 // "translation not configured" label.
 "use client";
 
-import { tierDef, featureLabels, type ServiceTierId } from "@/lib/serviceTiers";
+import { levelDef, featureLabels, type ServiceLevelId } from "@/lib/serviceTiers";
 import type { LanguageCode } from "@/lib/i18n";
 
 export default function TierSummary(props: {
-  tier: ServiceTierId;
+  tier: ServiceLevelId;
   serviceLabel: string;
   clientLanguage?: LanguageCode;
 }) {
-  const def = tierDef(props.tier);
+  const def = levelDef(props.tier);
   const lang = props.clientLanguage ?? "en";
   return (
-    <section aria-label={`What your ${def.label} tier includes`} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <h3 className="text-base font-semibold">What your tier includes — {props.serviceLabel} · {def.label}</h3>
+    <section aria-label={`What your ${def.label} level includes`} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <h3 className="text-base font-semibold">What your level includes — {props.serviceLabel} · {def.label}</h3>
       <p className="mt-1 text-xs text-slate-500">
         Shown in your language ({lang.toUpperCase()}) when translation is connected. Translation is not configured in this build, so the English text below is shown with that label — nothing was translated by machine here.
       </p>
@@ -31,7 +31,7 @@ export default function TierSummary(props: {
           </ul>
         </div>
         <div>
-          <h4 className="text-sm font-bold text-red-800">✗ NOT included at this tier</h4>
+          <h4 className="text-sm font-bold text-red-800">✗ NOT included at this level</h4>
           <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
             {def.notIncluded.map((n) => (<li key={n}>{n}</li>))}
           </ul>

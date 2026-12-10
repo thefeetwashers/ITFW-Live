@@ -28,7 +28,7 @@ export function OrderSummary() {
   );
   const feeLines = exampleInvoiceLines();
   // Current stage for the refund box: drafting is under way, so the
-  // example order sits in document collection (50% tier, draft policy).
+  // example order sits in document collection (50% stage, draft policy).
   const refund = refundStatus("document_collection");
 
   return (
@@ -266,11 +266,10 @@ export function FormsIncluded() {
         3. Forms Included in Your Order &amp; Required Checklist
       </h2>
       <p className="mt-1 text-sm text-slate-600">
-        {FAMILY_ADJUSTMENT_BUNDLE.name}: Basic $
-        {FAMILY_ADJUSTMENT_BUNDLE.price.basic} / Standard $
-        {FAMILY_ADJUSTMENT_BUNDLE.price.standard} / Premium $
-        {FAMILY_ADJUSTMENT_BUNDLE.price.premium} (locked bundle prices). Your
-        order: Standard $1,799.
+        {FAMILY_ADJUSTMENT_BUNDLE.name}: $
+        {(FAMILY_ADJUSTMENT_BUNDLE.priceCents / 100).toLocaleString("en-US")} flat
+        (locked bundle price, Pay in Full only). Your
+        order: We File It — Form I-130, $250 flat (example order).
       </p>
       {ordered.map((b) => (
         <div key={b.formCode} className="mt-3 rounded border border-slate-200 p-3">
@@ -280,12 +279,7 @@ export function FormsIncluded() {
           <p className="text-xs text-slate-500">
             {b.serviceFee ? (
               <>
-                Service fee (locked): Basic $
-                {"basic" in b.serviceFee ? b.serviceFee.basic : ""} /
-                Standard $
-                {"standard" in b.serviceFee ? b.serviceFee.standard : ""} /
-                Premium $
-                {"premium" in b.serviceFee ? b.serviceFee.premium : ""}.
+                Service fee (locked): ${b.serviceFee.flat} flat — We File It.
               </>
             ) : (
               <>Service fee: TO BE CONFIRMED — no locked service fee for this bundle yet.</>

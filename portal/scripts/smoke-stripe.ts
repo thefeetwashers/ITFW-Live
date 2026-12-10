@@ -28,23 +28,49 @@ function ok(name: string, cond: boolean) {
   console.log(`  PASS ${name}`);
 }
 
-// 1) Locked price map: 132 Prices, all real-looking, no duplicates.
-//    132 = the number of sale-price ENTRIES in stripePrices.ts. The
-//    original Nov 24 batch IDs start with price_1Uf; the three Prices
-//    created Dec 10, 2026 for the founder price changes (review_form
-//    $75, review_bundle $398.90, ar-11_basic $20) start with price_1Ul.
-//    Both batches live on the same account, so every ID must carry the
-//    account fragment Pfd9SRUcvh — that, not the batch prefix, is the
-//    invariant.
+// 1) Locked price map: 58 Prices (flat model, Dec 10, 2026), all
+// real-looking, no duplicates. Tier prices, bundle-monthly prices,
+// the $9.80/$98 member prices, the $99/$399 review prices and the
+// $399 RFE prices are RETIRED from the map — checkout rejects them.
+// The original Nov 24 batch IDs start with price_1Uf; the Prices
+// created Dec 10, 2026 for the flat model start with price_1Ul.
+// Both batches live on the same account, so every ID must carry the
+// account fragment Pfd9SRUcvh — that, not the batch prefix, is the
+// invariant.
 console.log("price map");
-ok("LOCKED_STRIPE_PRICE_COUNT is 132", LOCKED_STRIPE_PRICE_COUNT === 132);
+ok("LOCKED_STRIPE_PRICE_COUNT is 58", LOCKED_STRIPE_PRICE_COUNT === 58);
 const ids = Object.values(LOCKED_PRICE_BY_KEY).map((p) => p.priceId);
 ok("every Price ID is on the immigration account (Pfd9SRUcvh)", ids.every((id) => id.startsWith("price_1U") && id.includes("Pfd9SRUcvh")));
 ok("no duplicate Price IDs", new Set(ids).size === ids.length);
 ok(
-  "bundle monthly prices carry cycles 6/12",
-  ["bundle_monthly_basic_6", "bundle_monthly_basic_12", "bundle_monthly_standard_6", "bundle_monthly_standard_12", "bundle_monthly_premium_6", "bundle_monthly_premium_12"].every(
-    (k) => getLockedPriceByKey(k)?.cycles === 6 || getLockedPriceByKey(k)?.cycles === 12
+  "We File It shared price is $250 with the Dec 10 price-book ID",
+  getLockedPriceByKey("we_file_it_form")?.priceId === "price_1Ul9khPfd9SRUcvhFq9MLk9V" &&
+    getLockedPriceByKey("we_file_it_form")?.amountCents === 25000
+);
+ok(
+  "Rush is the NEW $199 price, not the old Speed price",
+  getLockedPriceByKey("speed_rush")?.priceId === "price_1Ul9tRPfd9SRUcvh1Kn9INMT" &&
+    getLockedPriceById("price_1UfSHTPfd9SRUcvhYC3naZZh") === undefined
+);
+ok(
+  "membership is $10/mo and $100/yr",
+  getLockedPriceByKey("member_monthly")?.amountCents === 1000 &&
+    getLockedPriceByKey("member_yearly")?.amountCents === 10000
+);
+ok(
+  "review is $150 / bundle $499",
+  getLockedPriceByKey("review_form")?.amountCents === 15000 &&
+    getLockedPriceByKey("review_bundle")?.amountCents === 49900
+);
+ok(
+  "Guided DIY is wired but NOT offered at launch",
+  getLockedPriceByKey("guided_diy_form")?.amountCents === 7500 &&
+    getLockedPriceByKey("guided_diy_form")?.offered === false
+);
+ok(
+  "retired keys are gone from the map",
+  ["bundle_monthly_basic_6", "bundle_standard", "bundle_premium", "review_human", "rfe_basic"].every(
+    (k) => getLockedPriceByKey(k) === undefined
   )
 );
 ok("unknown key returns undefined", getLockedPriceByKey("nope_not_real") === undefined);
@@ -94,35 +120,44 @@ console.log("checkout — fake key, locked Price");
   ok("locked Price with fake key returns 502 (Stripe call attempted, rejected)", res.status === 502);
 }
 
-// 5) Checkout with a FAKE key: Pay in 3 passes validation (502, not 400);
-// bundle monthly is refused fail-closed (400 — founder correction Dec 4,
-// 2026: Pay in Full or Pay in 3 ONLY; Monthly Prices stay in the catalog).
-console.log("checkout — Pay in 3 passes, bundle monthly refused");
+// 5) Checkout with a FAKE key: flat-model plan rules.
+// Single forms: Pay in Full or Pay in 3. Bundles: Pay in Full ONLY.
+// Monthly plans and not-offered prices are rejected (400) before any
+// Stripe call.
+console.log("checkout — flat-model plan rules");
 {
   const res = await checkoutPost(
+    new Request("http://localhost/api/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ priceId: "price_1Ul9khPfd9SRUcvhFq9MLk9V", plan: "installments_3" }),
+    })
+  );
+  ok("Pay in 3 on a single form passes validation (502 with fake key)", res.status === 502);
+  const res2 = await checkoutPost(
     new Request("http://localhost/api/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ priceId: "price_1UfROkPfd9SRUcvhACVlMQdq", plan: "installments_3" }),
     })
   );
-  ok("Pay in 3 passes validation (502 with fake key)", res.status === 502);
-  const res2 = await checkoutPost(
-    new Request("http://localhost/api/checkout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ priceId: "price_1UfSJfPfd9SRUcvhrjImjfrS", plan: "monthly_6" }),
-    })
-  );
-  ok("bundle monthly 6 is refused fail-closed (400, no longer offered)", res2.status === 400);
+  ok("Pay in 3 on a BUNDLE is rejected — bundles are Pay in Full only (400)", res2.status === 400);
   const res3 = await checkoutPost(
     new Request("http://localhost/api/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ priceId: "price_1UfSJfPfd9SRUcvhrjImjfrS", plan: "monthly_12" }),
+      body: JSON.stringify({ priceId: "price_1Ul9khPfd9SRUcvhFq9MLk9V", plan: "monthly_6" }),
     })
   );
-  ok("bundle monthly with the WRONG cycle count is rejected (400)", res3.status === 400);
+  ok("a monthly plan is rejected — retired from sale (400)", res3.status === 400);
+  const res4 = await checkoutPost(
+    new Request("http://localhost/api/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ priceId: "price_1Ul9yQPfd9SRUcvhTbcJ7vlf", plan: "full" }),
+    })
+  );
+  ok("Guided DIY is rejected — wired but not offered at launch (400)", res4.status === 400);
 }
 
 // 6) Webhook without a secret → 501; with a bad signature → 400.

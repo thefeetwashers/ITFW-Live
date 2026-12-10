@@ -299,7 +299,7 @@ async function main() {
 
   // 7) Locked prices untouched.
   console.log("locked prices");
-  check("locked Stripe price count is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
+  check("locked Stripe price count is 58 (flat model)", LOCKED_STRIPE_PRICE_COUNT === 58);
 
   // 8) Stream C (Dec 3, 2026) — unmatched ?caseId= never shows
   // example content; Book-a-call links to /book.

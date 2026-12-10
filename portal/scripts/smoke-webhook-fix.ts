@@ -220,7 +220,7 @@ async function main() {
 
   // 0) Locked prices unchanged by this fix.
   console.log("locked prices");
-  ok("LOCKED_STRIPE_PRICE_COUNT is still 132", LOCKED_STRIPE_PRICE_COUNT === 132);
+  ok("LOCKED_STRIPE_PRICE_COUNT is 58 (flat model)", LOCKED_STRIPE_PRICE_COUNT === 58);
   ok(
     "diy_form is still $25 / diy_bundle is still $99",
     getLockedPriceByKey("diy_form")?.amountCents === 2500 &&
@@ -234,12 +234,12 @@ async function main() {
     resolveCheckoutFormCode({ form_code: "I-485" }, ["diy_form"], ["price_1UfS5APfd9SRUcvh47Ks9Lw0"]) === "I-485"
   );
   ok(
-    "locked Price formCode is the fallback when metadata has none",
-    resolveCheckoutFormCode({}, ["i-485_basic"], ["price_1UfRYiPfd9SRUcvhDmLumyYP"]) === "I-485"
+    "shared We File It Price carries no single formCode — no metadata, no form (never a guess)",
+    resolveCheckoutFormCode({}, ["we_file_it_form"], ["price_1Ul9khPfd9SRUcvhFq9MLk9V"]) === null
   );
   ok(
-    "an invented metadata form_code is ignored, locked Price wins",
-    resolveCheckoutFormCode({ form_code: "I-999" }, ["i-130_basic"], ["price_1UfRZnPfd9SRUcvh0ZOoIHNw"]) === "I-130"
+    "an invented metadata form_code is ignored, never trusted",
+    resolveCheckoutFormCode({ form_code: "I-999" }, ["we_file_it_form"], ["price_1Ul9khPfd9SRUcvhFq9MLk9V"]) === null
   );
   ok(
     "no form anywhere resolves to null, never a guess",
@@ -301,8 +301,9 @@ async function main() {
     ok("bundle invoice form_code is null", (store.invoices[0] as Row).form_code === null);
   }
 
-  // 4) Single-form tier price: form_code from the locked Price.
-  console.log("single-form tier checkout");
+  // 4) Single-form We File It price: form_code from checkout metadata
+  //    (the shared flat Price carries no form of its own).
+  console.log("single-form We File It checkout");
   {
     const store = baseStore();
     const admin = fakeAdmin(store);
@@ -314,17 +315,18 @@ async function main() {
       invoice: "in_form_1",
       customer: "cus_fake",
       metadata: {
-        price_id: "price_1UfRYiPfd9SRUcvhDmLumyYP",
-        price_key: "i-485_basic",
+        price_id: "price_1Ul9khPfd9SRUcvhFq9MLk9V",
+        price_key: "we_file_it_form",
         plan: "full",
-        total_cents: "75000",
+        total_cents: "25000",
+        form_code: "I-485",
         case_id: CASE_ID,
         account_id: CLIENT_ID,
       },
     });
-    ok("tier checkout writes the invoice", r.wroteInvoice);
-    ok("tier invoice form_code is I-485 from the locked Price", (store.invoices[0] as Row).form_code === "I-485");
-    ok("tier checkout writes no DIY unlock", r.wroteDiyUnlock === false && store.diy_unlocks.length === 0);
+    ok("We File It checkout writes the invoice", r.wroteInvoice);
+    ok("invoice form_code is I-485 from checkout metadata", (store.invoices[0] as Row).form_code === "I-485");
+    ok("We File It checkout writes no DIY unlock", r.wroteDiyUnlock === false && store.diy_unlocks.length === 0);
   }
 
   // 5) Law Student subscription with NO case.

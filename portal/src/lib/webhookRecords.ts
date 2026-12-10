@@ -4,7 +4,7 @@
 // FIX (Nov 28, 2026): before this module, /api/stripe/webhook wrote
 // NO invoices.form_code and NO diy_unlocks row, and NO subscription
 // record for a payer with no case — so a paid DIY form could not
-// prove WHICH form was paid for, and a paying Member ($9.80/mo) or
+// prove WHICH form was paid for, and a paying Member ($10/mo) or
 // Law Student ($35/mo) was invisible to the paywall and could be
 // denied after paying. This module is the fix, and it is written so
 // it can be tested WITHOUT Stripe or Supabase: every function takes

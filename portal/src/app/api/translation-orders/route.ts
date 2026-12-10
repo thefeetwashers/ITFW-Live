@@ -1,6 +1,6 @@
 // Translation orders — POST /api/translation-orders, GET ?caseId=.
-// Certified document translation at the LOCKED $45/page
-// (addon_translation_page, 4500 cents — portal src/lib/stripePrices.ts).
+// Certified document translation at the LOCKED $60/page
+// (addon_translation_page, 6000 cents — portal src/lib/stripePrices.ts).
 // Page counts come ONLY from document_translations rows (migration
 // 0030) via translationEstimate() in src/lib/moreAdded.ts — 0 pages
 // means "not counted yet", never guessed.

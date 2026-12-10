@@ -43,7 +43,7 @@ import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import type { BuyPageItem } from "./page";
 import BuyQuoteRequestForm from "./QuoteRequestForm";
-import type { PaymentPlanType, SpeedId, TierId } from "@/lib/intakeCalculator";
+import type { PaymentPlanType, SpeedId } from "@/lib/intakeCalculator";
 import {
   CRIMINAL_DISPOSITION_PRICES,
   FAMILY_BUNDLE_ALL_FORMS,
@@ -53,7 +53,7 @@ import {
   validateInstallmentDates,
 } from "@/lib/intakeCalculator";
 import { FAMILY_ADJUSTMENT_BUNDLE } from "@/lib/bundles";
-import { PAPER_TIER_MEANING, TIER_PICKER_HERO_LABEL, TIER_PICKER_LINE } from "@/lib/tierDescriptions";
+import { LEVEL_MEANING } from "@/lib/tierDescriptions";
 import { splitInvoices } from "@/lib/stripe";
 import { apiUrl, appPath } from "@/lib/apiPath";
 
@@ -69,17 +69,13 @@ interface BuyFormProps {
 const SPEED_OPTIONS: { id: SpeedId; label: string; note: string }[] = [
   { id: "standard", label: "Standard — 15 to 30 days", note: "$0 extra, included. Packet preparation time — NOT USCIS processing time." },
   { id: "rush", label: "Rush — 7 days", note: "+$199. Packet preparation time — NOT USCIS processing time." },
-  { id: "express", label: "24-Hour Express — 24 hours", note: "+$399. Packet preparation time — NOT USCIS processing time." },
+  { id: "express", label: "24-Hour Express — 24 hours", note: "+$499. Packet preparation time — NOT USCIS processing time." },
 ];
 
 const PLAN_OPTIONS: { id: PaymentPlanType; label: string; note: string }[] = [
   { id: "full_upfront", label: "Pay in Full", note: "One payment now, no extra fee." },
   { id: "installments_3", label: "Pay in 3", note: "No extra fee. Work starts on your first payment." },
 ];
-
-function formatDollars(dollars: number): string {
-  return `$${dollars.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -106,16 +102,10 @@ export default function BuyForm({
   const [filingMethod, setFilingMethod] = useState<"" | "online" | "paper">("");
   const [spouseMedical, setSpouseMedical] = useState(false);
   const [userDirection, setUserDirection] = useState(false);
-  const [companionTier, setCompanionTier] = useState<"" | TierId>("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Fix 3 (Dec 4, 2026): the bundle tier the client picked on THIS
-  // page (per bundle item key) — the URL tier is their earlier
-  // choice, shown as chosen and changeable. The tier choice after
-  // the bundle (founder, Dec 4 ~6:00 AM): all three tiers side by
-  // side, nothing pre-selected by us, Premium visually the
-  // recommended one ("Best — we handle everything").
-  const [bundleTier, setBundleTier] = useState<Record<string, TierId>>({});
+  // Flat model (Dec 10, 2026): there is NO tier to pick — We File
+  // It is one flat price ($250 per form; the full bundle $999).
   // Fix 3: the family-bundle forms the client checked off (per
   // bundle item key). Absent = the COMPLETE bundle — all 7 forms
   // (Dec 10, 2026 buy-total fix): a bundle item arrives as the
@@ -209,15 +199,7 @@ export default function BuyForm({
   const isProfessional =
     !!accessToken && !!accountRole && accountRole !== "client";
 
-  // --- Fix 3 helpers: bundle tier + form picker -------------------
-  const effectiveTier = (item: BuyPageItem): TierId | null => {
-    // BuyPageItem.tier is a string from the URL — validate it
-    // (the server page already did, this is the client-side
-    // guard; an unknown tier means "no tier", never a guess).
-    const raw = item.kind === "bundle" ? bundleTier[item.key] ?? item.tier : item.tier;
-    return raw === "basic" || raw === "standard" || raw === "premium" ? raw : null;
-  };
-
+  // --- Fix 3 helpers: bundle form picker -------------------------
   const selectedFormsFor = (item: BuyPageItem): string[] => {
     if (item.kind !== "bundle") return [];
     // The starting selection is the COMPLETE bundle — all 7
@@ -266,10 +248,8 @@ export default function BuyForm({
   const speedFeeCents = speed ? speedOption(speed).feeCents : 0;
   const itemTotalCents = (item: BuyPageItem): number | null => {
     if (item.kind === "bundle") {
-      const tier = effectiveTier(item);
-      if (!tier) return null;
       return (
-        priceBundleSelection(selectedFormsFor(item), tier).tierTotalCents +
+        priceBundleSelection(selectedFormsFor(item)).totalCents +
         speedFeeCents
       );
     }
@@ -277,17 +257,19 @@ export default function BuyForm({
     return Math.round(item.prepPriceDollars * 100) + speedFeeCents;
   };
 
-  // The bundle title follows the tier the client picked on this
-  // page — the server-rendered title is the URL tier, which goes
-  // stale the moment they switch.
   const displayTitle = (item: BuyPageItem): string => {
     if (item.kind !== "bundle") return item.title;
-    const tier = effectiveTier(item);
-    const label = tier
-      ? tier.charAt(0).toUpperCase() + tier.slice(1)
-      : "";
-    return `Family Adjustment Bundle — ${label}`;
+    return "Family Adjustment Bundle — We File It ($999)";
   };
+
+  // A FULL bundle (all 7 forms) is Pay in Full only — no Pay in 3
+  // on a bundle. A subset is priced form by form and may use Pay
+  // in 3 like any single service.
+  const hasFullBundle = buyableItems.some(
+    (i) =>
+      i.kind === "bundle" &&
+      selectedFormsFor(i).length >= FAMILY_BUNDLE_PICKER_FORMS.length
+  );
 
   const cartTotalCents = buyableItems.reduce(
     (sum, i) => sum + (itemTotalCents(i) ?? 0),
@@ -340,10 +322,6 @@ export default function BuyForm({
       setError("Pick how you want to file first — online or on paper.");
       return;
     }
-    if (item.form === "I-821" && !companionTier) {
-      setError("TPS includes a work permit (Form I-765) — choose its tier too before paying.");
-      return;
-    }
     if (!userDirection) {
       setError("To continue, check the box that says you direct us to prepare your forms.");
       return;
@@ -354,9 +332,16 @@ export default function BuyForm({
       setError(installmentDatesValidation.error);
       return;
     }
-    const tier = effectiveTier(item);
-    if (!item.form || !tier) {
-      setError("That service is missing its form or tier — pick it again on the Fee Calculator.");
+    if (
+      plan === "installments_3" &&
+      item.kind === "bundle" &&
+      selectedFormsFor(item).length >= FAMILY_BUNDLE_PICKER_FORMS.length
+    ) {
+      setError("Bundles are Pay in Full only — no Pay in 3 on a bundle. Choose Pay in Full for the bundle.");
+      return;
+    }
+    if (!item.form) {
+      setError("That service is missing its form — pick it again on the Fee Calculator.");
       return;
     }
     setBusyKey(item.key);
@@ -368,8 +353,7 @@ export default function BuyForm({
           Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify({
-          items: [{ kind: item.kind, form: item.form, tier }],
-          companionTier: item.form === "I-821" ? companionTier : null,
+          items: [{ kind: item.kind, form: item.form }],
           speed,
           paymentPlan: plan,
           filingMethod,
@@ -441,16 +425,12 @@ export default function BuyForm({
       setError("Pay in 3 applies to one service at a time — choose Pay in Full to check out the whole cart at once, or buy one service at a time.");
       return;
     }
-    if (buyableItems.some((i) => i.form === "I-821") && !companionTier) {
-      setError("TPS includes a work permit (Form I-765) — choose its tier too before paying.");
-      return;
-    }
     if (!userDirection) {
       setError("To continue, check the box that says you direct us to prepare your forms.");
       return;
     }
-    if (buyableItems.some((i) => !i.form || !effectiveTier(i))) {
-      setError("A service in your cart is missing its form or tier — pick it again on the Fee Calculator.");
+    if (buyableItems.some((i) => !i.form)) {
+      setError("A service in your cart is missing its form — pick it again on the Fee Calculator.");
       return;
     }
     setBusyKey("cart");
@@ -466,8 +446,6 @@ export default function BuyForm({
           items: buyableItems.map((i) => ({
             kind: i.kind,
             form: i.form,
-            tier: effectiveTier(i),
-            companionTier: i.form === "I-821" ? companionTier : null,
             // Fix 3: the forms the client checked off (bundle
             // items only — the route re-validates the subset).
             bundleSelectedForms:
@@ -591,7 +569,9 @@ export default function BuyForm({
             those forms are for USCIS fees only, never for our service fee.
           </p>
           <div className="mt-2 space-y-2">
-            {PLAN_OPTIONS.map((o) => (
+            {PLAN_OPTIONS.map((o) => {
+              const blockedForBundle = o.id === "installments_3" && hasFullBundle;
+              return (
               <label
                 key={o.id}
                 className="flex cursor-pointer items-start gap-2 text-sm text-slate-800"
@@ -600,15 +580,20 @@ export default function BuyForm({
                   type="radio"
                   name="buyPlan"
                   value={o.id}
-                  checked={plan === o.id}
+                  disabled={blockedForBundle}
+                  checked={plan === o.id && !blockedForBundle}
                   onChange={() => setPlan(o.id)}
                   className="mt-0.5"
                 />
                 <span>
                   <strong>{o.label}</strong> — {o.note}
+                  {blockedForBundle
+                    ? " Not available for a bundle — bundles are Pay in Full only."
+                    : ""}
                 </span>
               </label>
-            ))}
+              );
+            })}
           </div>
           {plan === "installments_3" && (
             <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
@@ -702,23 +687,23 @@ export default function BuyForm({
           </div>
         </fieldset>
 
-        {/* Paper filing — what each tier means (Dec 4, 2026 ~7:00
-            AM): the same words as the storefront paper box, from
-            the shared PAPER_TIER_MEANING. "We file" is the ONLINE
-            path — on paper, Standard mails nothing: the client
-            mails it with the preparer's instructions; Premium
-            mails it for them. */}
+        {/* Paper filing under the flat model (Dec 10, 2026): there
+            are no tiers to explain. We File It is the one level —
+            for a paper form the preparer gathers and mails the
+            whole package (LEVEL_MEANING.we_file_it, shown in the
+            bundle box below). The Dec 4, 2026 clarification that
+            paper behaviour is explained on this page is kept, with
+            the flat wording. */}
         {filingMethod === "paper" && (
           <div className="mt-3 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
             <p className="font-semibold">
-              If your form must be mailed (paper filing), here&apos;s what each tier means:
+              If your form must be mailed (paper filing):
             </p>
             <p className="mt-1">You sign the form online once your preparer completes it.</p>
-            <ul className="mt-1 list-disc space-y-1 pl-5">
-              <li>{PAPER_TIER_MEANING.basic}</li>
-              <li>{PAPER_TIER_MEANING.standard}</li>
-              <li>{PAPER_TIER_MEANING.premium}</li>
-            </ul>
+            <p className="mt-1">
+              Your preparer gathers the whole package and sends it to immigration for you at
+              no extra cost — that is part of We File It, the one flat level.
+            </p>
           </div>
         )}
 
@@ -811,19 +796,18 @@ export default function BuyForm({
         )}
         <div className="mt-3 space-y-4">
           {buyableItems.map((item) => {
-            const tier = effectiveTier(item);
             const totalCents = itemTotalCents(item);
             const selectedForms = selectedFormsFor(item);
             const isSubset =
               item.kind === "bundle" &&
               selectedForms.length < FAMILY_BUNDLE_PICKER_FORMS.length;
             const bundlePricing =
-              item.kind === "bundle" && tier
-                ? priceBundleSelection(selectedForms, tier)
+              item.kind === "bundle"
+                ? priceBundleSelection(selectedForms)
                 : null;
             const fullBundleCents =
-              item.kind === "bundle" && tier
-                ? FAMILY_ADJUSTMENT_BUNDLE.price[tier] * 100
+              item.kind === "bundle"
+                ? FAMILY_ADJUSTMENT_BUNDLE.priceCents
                 : null;
             // Fix 1: the Pay-in-3 split from the same splitInvoices
             // the server uses — the amounts must match the charge.
@@ -885,7 +869,10 @@ export default function BuyForm({
                     {speed === "rush" ? "Rush" : "24-Hour Express"} {formatCents(speedFeeCents)}
                   </>
                 )}
-                {" · "}Pay in 3 available — no extra fee.
+                {" · "}
+                {item.kind === "bundle" && selectedForms.length >= FAMILY_BUNDLE_PICKER_FORMS.length
+                  ? "Pay in Full only (bundles never take Pay in 3)."
+                  : "Pay in 3 available — no extra fee."}
               </p>
               {bundlePricing && fullBundleCents !== null && (
                 <p className="mt-1 text-sm text-slate-800">
@@ -902,11 +889,11 @@ export default function BuyForm({
                   ) : (
                     <>
                       {selectedForms.length} of 7 forms —{" "}
-                      <strong>{formatCents(bundlePricing.tierTotalCents)}</strong> form by form.
+                      <strong>{formatCents(bundlePricing.totalCents)}</strong> form by form.
                       The full bundle (all 7 forms) is{" "}
                       <strong>{formatCents(fullBundleCents)}</strong>
-                      {bundlePricing.tierTotalCents > fullBundleCents
-                        ? ` — ${formatCents(bundlePricing.tierTotalCents - fullBundleCents)} less than these ${selectedForms.length} alone. ${bundleNudge}`
+                      {bundlePricing.totalCents > fullBundleCents
+                        ? ` — ${formatCents(bundlePricing.totalCents - fullBundleCents)} less than these ${selectedForms.length} alone. ${bundleNudge}`
                         : "."}
                     </>
                   )}
@@ -920,64 +907,17 @@ export default function BuyForm({
                   automatically to the same card. No extra fee.
                 </p>
               )}
-              {/* Fix 3 — tier choice after the bundle (founder,
-                  Dec 4 ~6:00 AM): keep all three tiers, side by
-                  side, with who does what. Nothing is pre-selected
-                  by us — the tier shown is the one the client
-                  already picked; tap another to change it, and the
-                  price updates everywhere on this page. Premium is
-                  the hero: "Best — we handle everything". */}
+              {/* Flat model (Dec 10, 2026): no tier picker — one
+                  level, We File It, at one flat price. */}
               {item.kind === "bundle" && (
-                <fieldset className="mt-3">
-                  <legend className="text-sm font-semibold text-slate-900">
-                    Choose how much help you want — all three tiers, one bundle
-                  </legend>
-                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    {(["basic", "standard", "premium"] as TierId[]).map((t) => {
-                      const price = FAMILY_ADJUSTMENT_BUNDLE.price[t];
-                      const isCurrent = tier === t;
-                      const isHero = t === "premium";
-                      return (
-                        <label
-                          key={t}
-                          className={`cursor-pointer rounded border-2 p-3 text-sm ${
-                            isCurrent
-                              ? "border-slate-900 bg-slate-50"
-                              : "border-slate-300 bg-white"
-                          } ${isHero ? "ring-2 ring-amber-500" : ""}`}
-                        >
-                          <input
-                            type="radio"
-                            name={`bundleTier-${item.key}`}
-                            value={t}
-                            checked={isCurrent}
-                            onChange={() => setBundleTier((prev) => ({ ...prev, [item.key]: t }))}
-                            className="sr-only"
-                          />
-                          <span className="block font-bold text-slate-900">
-                            {t === "basic" ? "Basic" : t === "standard" ? "Standard" : "Premium"} —{" "}
-                            {formatDollars(price)}
-                          </span>
-                          {t === "standard" && (
-                            <span className="mt-1 inline-block rounded bg-amber-500 px-2 py-0.5 text-xs font-bold text-slate-900">
-                              Most Popular
-                            </span>
-                          )}
-                          {isHero && (
-                            <span className="mt-1 inline-block rounded bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">
-                              {TIER_PICKER_HERO_LABEL}
-                            </span>
-                          )}
-                          <span className="mt-1 block text-slate-700">{TIER_PICKER_LINE[t]}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
+                <div className="mt-3 rounded border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">
+                  <p className="font-semibold">We File It — $999 for the full bundle (Pay in Full only)</p>
+                  <p className="mt-1">{LEVEL_MEANING.we_file_it}</p>
                   <p className="mt-1 text-xs text-slate-500">
-                    The tier shown is the one you already picked — tap another to change it. The
-                    price, the button total, and the Pay-in-3 split update right away.
+                    One flat price — there are no Basic / Standard / Premium tiers. A partial
+                    bundle is priced form by form at $250 per billable form.
                   </p>
-                </fieldset>
+                </div>
               )}
               {/* Fix 3 — the bundle picker, from the cheatsheet.
                   Dec 10, 2026 buy-total fix: the picker starts
@@ -1230,33 +1170,11 @@ export default function BuyForm({
                 )}
               </div>
               {item.form === "I-821" && (
-                <fieldset className="mt-3">
-                  <legend className="text-sm font-semibold text-slate-900">
-                    TPS also includes a work permit (Form I-765) — choose its tier too:
-                  </legend>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {(["basic", "standard", "premium"] as TierId[]).map((t) => (
-                      <label
-                        key={t}
-                        className={`cursor-pointer rounded border px-3 py-2 text-sm font-semibold ${
-                          companionTier === t
-                            ? "border-slate-900 bg-slate-900 text-white"
-                            : "border-slate-300 bg-white text-slate-800"
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="companionTier"
-                          value={t}
-                          checked={companionTier === t}
-                          onChange={() => setCompanionTier(t)}
-                          className="sr-only"
-                        />
-                        {t === "basic" ? "Basic" : t === "standard" ? "Standard" : "Premium"}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+                <p className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">
+                  TPS also includes a work permit (Form I-765) — it is priced at the same flat
+                  $250 as every form and is already counted in the total above. There is no
+                  separate tier to choose for it.
+                </p>
               )}
               {/* Fix 1 + Fix 4: the button shows the full total
                   (prep + speed) — the exact amount Stripe charges.
@@ -1353,8 +1271,8 @@ export default function BuyForm({
           >
             EOIR roster of DOJ-recognized organizations
           </a>
-          . Review ($75 per form) and Review + Human Review ($199) are available on every form —
-          add them from your case page after your case is created.
+          . Review ($150 per form — a human always checks) is available on every form —
+          add it from your case page after your case is created.
         </p>
         <p className="mt-2">
           You can always file your own forms — you can file it yourself: DIY is $25 per form

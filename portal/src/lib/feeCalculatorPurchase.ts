@@ -1,31 +1,32 @@
 // Fee Calculator + cart purchase — form → intake-goal mapping
-// (Dec 3, 2026).
+// (Dec 3, 2026; FLAT MODEL Dec 10, 2026).
 //
 // The public Fee Calculator (#view-feecalc) and the cart let a
-// visitor pick ONE form + tier. The intake engine is goal-based
+// visitor pick ONE form. The intake engine is goal-based
 // (src/lib/intakeCalculator.ts), so this lib maps a picked form to
 // the goal whose prep items are exactly that form — or, for the
 // bundle, the Family Adjustment Bundle goal. NOTHING here invents
-// a price: every price is re-derived from the locked tables
-// (SINGLE_FORM_TIER_PRICES / FAMILY_ADJUSTMENT_BUNDLE) and the
-// intake engine re-validates the whole order server-side before
-// anything is created.
+// a price: in the flat model every form is $250 (We File It, one
+// price per form) and the Family Adjustment Bundle is one price,
+// $999 (FAMILY_ADJUSTMENT_BUNDLE.priceCents). There are NO tiers.
+// The intake engine re-validates the whole order server-side
+// before anything is created.
 //
 // Buyable online (a goal exists for the form):
 //   N-400, I-90, I-765, I-589, I-131, I-751, I-539, I-129F —
 //   single-form goals, one prep item each.
-//   I-821 — TPS goal, TWO prep items (I-821 + I-765): the buy
-//   page asks for the I-765 tier too (nothing pre-selected).
+//   I-821 — TPS goal, TWO prep items (I-821 + I-765), both priced
+//   flat by the intake engine — no companion pick is needed.
 //   BUNDLE — Family Adjustment Bundle goal (inside the US).
 //
 // NOT buyable online (no goal exists for the form alone):
 //   I-130 / I-485 / I-864 — bundle forms. They are bought as the
 //   Family Adjustment Bundle, or priced one by one in the guided
 //   intake. The buy page says so plainly and offers the bundle.
-//   I-730 — flat $299, no intake goal. Arranged with the office.
+//   I-730 — no intake goal. Arranged with the office.
 //   Quoted forms, DIY, Review, RFE responses — not intake
 //   orders either. The buy page lists them with an honest note
-//   (DIY $25 / Review $75 are paid from the case page after the
+//   (DIY $25 / Review $150 are paid from the case page after the
 //   case is created; RFE responses are priced after the
 //   preparer reads the notice).
 //
@@ -39,11 +40,11 @@
 import {
   type BeneficiaryLocation,
   type IntakeGoal,
-  type TierId,
-  type TierSelection,
 } from "./intakeCalculator";
 import { FAMILY_ADJUSTMENT_BUNDLE } from "./bundles";
-import { SINGLE_FORM_TIER_PRICES } from "./serviceTiers";
+
+/** Flat We File It price per form, dollars (Dec 10, 2026). */
+export const FLAT_FORM_PRICE_DOLLARS = 250;
 
 /** Kinds of cart / Fee Calculator selections the buy page carries. */
 export type BuyItemKind =
@@ -60,12 +61,12 @@ export interface BuyItem {
   /** Form code, or "BUNDLE" for the Family Adjustment Bundle,
    *  or null when the item has no form (RFE / Human Review). */
   form: string | null;
-  tier: TierId | null;
 }
 
 /** Form code → the intake goal that orders exactly that form.
- *  `companionForm` is a second prep item the goal requires
- *  (TPS: I-821 + I-765) — its tier is collected on the buy page. */
+ *  `companionForm` is a second prep item the goal includes
+ *  (TPS: I-821 + I-765) — it is priced flat with the goal, no
+ *  separate pick is collected on the buy page. */
 export const FEE_CALCULATOR_GOAL_FOR_FORM: Record<
   string,
   { goal: IntakeGoal; companionForm?: string }
@@ -111,16 +112,6 @@ export function unbuyableNoteForForm(form: string): string {
   );
 }
 
-export const TIER_LABELS: Record<TierId, string> = {
-  basic: "Basic",
-  standard: "Standard",
-  premium: "Premium",
-};
-
-function isTierId(v: string): v is TierId {
-  return v === "basic" || v === "standard" || v === "premium";
-}
-
 function isBuyItemKind(v: string): v is BuyItemKind {
   return (
     v === "form" ||
@@ -135,47 +126,49 @@ function isBuyItemKind(v: string): v is BuyItemKind {
 
 /**
  * Parse one buy-page `item` query value.
- * Format: "<kind>:<form>:<tier>" — e.g. "form:I-485:standard",
- * "bundle:BUNDLE:premium", "diy:I-765:", "review:BUNDLE:",
- * "rfe::", "human-review::", "quoted:I-601:". Form is a code,
- * "BUNDLE", or empty; tier is basic|standard|premium or empty.
- * Returns null for anything malformed — the buy page drops it
- * and says so, never trusts it.
+ * Format: "<kind>:<form>" — e.g. "form:I-485", "bundle:BUNDLE",
+ * "diy:I-765", "rfe:". Form is a code, "BUNDLE", or empty.
+ * LEGACY: old cart links carry a third segment (the retired tier
+ * pick, "<kind>:<form>:<tier>") — it is accepted and IGNORED,
+ * never priced from. Returns null for anything malformed — the
+ * buy page drops it and says so, never trusts it.
  */
 export function parseBuyItem(raw: unknown): BuyItem | null {
   if (typeof raw !== "string") return null;
   const parts = raw.split(":");
-  if (parts.length !== 3) return null;
-  const [kindRaw, formRaw, tierRaw] = parts.map((p) => p.trim());
+  if (parts.length !== 2 && parts.length !== 3) return null;
+  const [kindRaw, formRaw] = parts.map((p) => p.trim());
   if (!isBuyItemKind(kindRaw)) return null;
   const form = formRaw ? formRaw.toUpperCase() : null;
-  const tier = tierRaw ? tierRaw.toLowerCase() : null;
-  if (tier !== null && !isTierId(tier)) return null;
   if (kindRaw === "form" || kindRaw === "bundle") {
-    if (!form || !tier) return null;
+    if (!form) return null;
   }
-  return { kind: kindRaw, form, tier: tier as TierId | null };
+  return { kind: kindRaw, form };
 }
 
-/** Encode one BuyItem back to its query value (round-trip). */
+/** Encode one BuyItem back to its query value (round-trip). The
+ *  trailing empty segment keeps the legacy 3-part shape old
+ *  links and parsers expect. */
 export function encodeBuyItem(item: BuyItem): string {
-  return `${item.kind}:${item.form ?? ""}:${item.tier ?? ""}`;
+  return `${item.kind}:${item.form ?? ""}:`;
 }
 
 /**
- * Locked prep price in DOLLARS for a service item, from the
- * locked tables — never from the URL, never from the browser.
+ * Flat prep price in DOLLARS for a service item, from the locked
+ * flat model — never from the URL, never from the browser.
  * Returns null for anything without a locked price (DIY /
  * Review / RFE / quoted / unpriced forms).
  */
 export function buyItemPrepPriceDollars(item: BuyItem): number | null {
   if (item.kind === "bundle") {
-    if (!item.tier) return null;
-    return FAMILY_ADJUSTMENT_BUNDLE.price[item.tier];
+    return FAMILY_ADJUSTMENT_BUNDLE.priceCents / 100;
   }
-  if (item.kind === "form" && item.form && item.tier) {
-    const prices = SINGLE_FORM_TIER_PRICES[item.form];
-    return prices ? prices[item.tier] : null;
+  if (item.kind === "form" && item.form) {
+    const mapping = FEE_CALCULATOR_GOAL_FOR_FORM[item.form];
+    if (!mapping) return null;
+    // One flat $250 per prep item in the goal (TPS has two:
+    // I-821 + its I-765 companion).
+    return mapping.companionForm ? FLAT_FORM_PRICE_DOLLARS * 2 : FLAT_FORM_PRICE_DOLLARS;
   }
   return null;
 }
@@ -183,31 +176,29 @@ export function buyItemPrepPriceDollars(item: BuyItem): number | null {
 /** True when the item can be bought through the intake engine. */
 export function isBuyableServiceItem(item: BuyItem): boolean {
   if (item.kind !== "form" && item.kind !== "bundle") return false;
-  if (!item.form || !item.tier) return false;
+  if (!item.form) return false;
   return item.form in FEE_CALCULATOR_GOAL_FOR_FORM;
 }
 
 export interface BuyOrderMapping {
   goal: IntakeGoal;
   beneficiaryLocation: BeneficiaryLocation | null;
-  tierSelections: TierSelection[];
+  /** Family-bundle subset passthrough (buy page, Dec 4, 2026):
+   *  the forms the client picked from the cheatsheet, or null
+   *  for the whole bundle. validateIntakeOrder prices a subset
+   *  form-by-form at the flat $250 per billable form. */
+  bundleSelectedForms: string[] | null;
 }
 
 /**
  * Map one picked service to the intake order it becomes.
  * Throws a plain Error (no creation, no charge) when the form
  * has no online purchase — the message is the honest next step.
- *
- * Bundle subset (Dec 4, 2026): when `bundleSelectedForms` names
- * fewer than all 7 family-bundle forms, the tierSelections become
- * one per selected form (all at the same tier) so the order is
- * priced form-by-form; all 7 (or no selection) keeps the single
- * bundle key at the locked bundle price.
+ * No tiers: the order's prices are derived server-side from the
+ * goal's determination by validateIntakeOrder.
  */
 export function resolveBuyItemOrder(args: {
   form: string;
-  tier: TierId;
-  companionTier?: TierId | null;
   bundleSelectedForms?: string[] | null;
 }): BuyOrderMapping {
   const form = args.form.toUpperCase();
@@ -218,34 +209,12 @@ export function resolveBuyItemOrder(args: {
         `Form ${form} cannot be bought online yet — text or call the office at (772) 971-6129 and we will arrange it for you.`
     );
   }
-  if (form === "BUNDLE" && Array.isArray(args.bundleSelectedForms) && args.bundleSelectedForms.length > 0) {
-    const wanted = args.bundleSelectedForms.map((c) => c.toUpperCase());
-    const selected = FAMILY_ADJUSTMENT_BUNDLE.forms.filter((c) => wanted.includes(c));
-    if (selected.length > 0 && selected.length < FAMILY_ADJUSTMENT_BUNDLE.forms.length) {
-      return {
-        goal: mapping.goal,
-        beneficiaryLocation: mapping.goal === "family" ? "inside_us" : null,
-        tierSelections: selected.map((code) => ({ key: code, tier: args.tier })),
-      };
-    }
-  }
-  const tierSelections: TierSelection[] = [
-    {
-      key: form === "BUNDLE" ? "family-adjustment-bundle" : form,
-      tier: args.tier,
-    },
-  ];
-  if (mapping.companionForm) {
-    if (!args.companionTier) {
-      throw new Error(
-        `TPS includes a work permit (Form I-765) — choose its tier too before paying. Nothing was created and nothing was charged.`
-      );
-    }
-    tierSelections.push({ key: mapping.companionForm, tier: args.companionTier });
-  }
   return {
     goal: mapping.goal,
     beneficiaryLocation: mapping.goal === "family" ? "inside_us" : null,
-    tierSelections,
+    bundleSelectedForms:
+      form === "BUNDLE" && Array.isArray(args.bundleSelectedForms) && args.bundleSelectedForms.length > 0
+        ? args.bundleSelectedForms
+        : null,
   };
 }

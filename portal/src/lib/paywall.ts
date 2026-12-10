@@ -50,7 +50,7 @@
 //     their payment was NOT provable from the database and
 //     decidePaidAccess() denied them.
 //   * KNOWN GAP (pre-fix, now closed by the webhook + 0037) — Member
-//     ($9.80/mo) subscriptions: the webhook only recorded an invoice
+//     ($10/mo) subscriptions: the webhook only recorded an invoice
 //     when the session carried a case_id. A member checkout with no
 //     case recorded nothing, so a paying member could be denied.
 //     Both gaps are closed ONLY once migration 0037 has run live —
@@ -178,10 +178,10 @@ export function unlockForRole(role: PaywallRole): {
 } | null {
   switch (role) {
     case "client":
-      // The monthly fee: Member $9.80/mo. A paid bundle invoice also
+      // The monthly fee: Member $10/mo. A paid bundle invoice also
       // unlocks (see decidePaidAccess) — the member price is the
       // cheapest pay-first route shown to an unpaid client.
-      return { priceKey: "member_monthly", label: "Member — $9.80/mo" };
+      return { priceKey: "member_monthly", label: "Member — $10/mo" };
     case "preparer":
       return { priceKey: "subscription_preparer", label: "Document Preparer — $49/mo" };
     case "attorney":
@@ -197,7 +197,7 @@ export function unlockForRole(role: PaywallRole): {
     case "founder":
       return null; // Support access (admin/founder) — no subscription.
     default:
-      return { priceKey: "member_monthly", label: "Member — $9.80/mo" };
+      return { priceKey: "member_monthly", label: "Member — $10/mo" };
   }
 }
 
@@ -397,7 +397,7 @@ export async function getPaidAccessForAccount(
       reason:
         "Payment records are not connected yet (Supabase is not configured), so access cannot be verified. Nothing is unlocked until the payment records are connected and your payment is confirmed.",
       unlockPriceKey: "member_monthly",
-      unlockLabel: "Member — $9.80/mo",
+      unlockLabel: "Member — $10/mo",
       role: "client",
     };
   }
@@ -414,7 +414,7 @@ export async function getPaidAccessForAccount(
       allowed: false,
       reason: "No Immigration account was found for this login. Sign in again.",
       unlockPriceKey: "member_monthly",
-      unlockLabel: "Member — $9.80/mo",
+      unlockLabel: "Member — $10/mo",
       role: "client",
     };
   }

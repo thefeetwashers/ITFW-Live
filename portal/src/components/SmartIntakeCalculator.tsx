@@ -20,7 +20,6 @@ import {
   type BeneficiaryLocation,
   type FilingMethod,
   type SpeedId,
-  type TierId,
   type PaymentPlanType,
 } from "@/lib/intakeCalculator";
 import { FOUNDER_PREPARER_NAME, FOUNDER_PROFILE_PATH, FOUNDER_SLUG } from "@/lib/founder";
@@ -31,10 +30,11 @@ import { NON_REFUNDABLE_NOTICE } from "@/lib/bundleSelectionEmail";
 // ---------------------------------------------------------------------------
 // Smart Guided Intake & Instant Fee Calculator.
 // 4 plain-English questions -> exact forms, exact gov fees (LOCKED or
-// TO BE CONFIRMED), prep tiers with side-by-side totals, locked payment
-// plans, and USCIS payment compliance. NOTHING is pre-selected: the
-// client must tap a goal, a filing method, a speed, a tier for every
-// prep item, and a payment plan before "Confirm Forms & Start
+// TO BE CONFIRMED), the one flat prep price per item (FLAT MODEL,
+// Dec 10, 2026 — We File It $250/form, Family Bundle $999), locked
+// payment plans, and USCIS payment compliance. NOTHING is
+// pre-selected: the client must tap a goal, a filing method, a
+// speed, and a payment plan before "Confirm Forms & Start
 // Application" enables. Prep and government fees are shown on separate
 // lines first; a combined budgeting total appears only after both
 // subtotals. Language selector covers all 7 languages — it sets the
@@ -46,12 +46,6 @@ import { NON_REFUNDABLE_NOTICE } from "@/lib/bundleSelectionEmail";
 // that route returns 501 / "not configured" and this component says so
 // honestly — it never claims an order, case or invoice was created.
 // ---------------------------------------------------------------------------
-
-const TIER_LABELS: { id: TierId; label: string }[] = [
-  { id: "basic", label: "Basic" },
-  { id: "standard", label: "Standard" },
-  { id: "premium", label: "Premium" },
-];
 
 const inputCls = "mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm";
 const pickBtn = (active: boolean) =>
@@ -84,7 +78,6 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
   const [location, setLocation] = useState<BeneficiaryLocation | null>(null);
   const [filingMethod, setFilingMethod] = useState<FilingMethod | null>(null);
   const [speed, setSpeed] = useState<SpeedId | null>(null);
-  const [tierSelections, setTierSelections] = useState<Record<string, TierId>>({});
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlanType | null>(null);
   const [premiumProcessing, setPremiumProcessing] = useState(false);
   const [language, setLanguage] = useState<LanguageCode>("en");
@@ -100,8 +93,8 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
     [goal, location, filingMethod]
   );
   const prep = useMemo(
-    () => (determination && speed ? computePrepTotal(determination, Object.entries(tierSelections).map(([key, tier]) => ({ key, tier })), speed) : null),
-    [determination, tierSelections, speed]
+    () => (determination && speed ? computePrepTotal(determination, speed) : null),
+    [determination, speed]
   );
   const lockedGovCents = determination ? lockedGovSubtotalCents(determination.govFees) : 0;
   const installments = useMemo(
@@ -134,11 +127,6 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
   if (!clientName.trim()) missingSteps.push("Enter your full name.");
   if (!emailValid) missingSteps.push("Enter a valid email.");
 
-  const pickTier = (key: string, tier: TierId) => {
-    setTierSelections((prev) => ({ ...prev, [key]: tier }));
-    setError(null);
-  };
-
   const confirm = async () => {
     setError(null);
     setResult(null);
@@ -154,7 +142,6 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
           beneficiaryLocation: goal === "family" ? location : null,
           filingMethod,
           speed,
-          tierSelections: Object.entries(tierSelections).map(([key, tier]) => ({ key, tier })),
           paymentPlan,
           premiumProcessing: determination?.premiumProcessingEligible ? premiumProcessing : false,
           clientName: clientName.trim(),
@@ -299,13 +286,13 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
           {SPEED_OPTIONS.map((s) => (
             <button key={s.id} type="button" aria-pressed={speed === s.id} onClick={() => setSpeed(s.id)} className={pickBtn(speed === s.id)}>
               {s.label} — {s.dayRange}
-              <span className="mt-0.5 block text-xs font-normal text-slate-600">{s.feeCents === 0 ? "Included in the tier price ($0 extra)" : `+${formatDollars(s.feeCents)}`}. {s.note}</span>
+              <span className="mt-0.5 block text-xs font-normal text-slate-600">{s.feeCents === 0 ? "Included in the flat price ($0 extra)" : `+${formatDollars(s.feeCents)}`}. {s.note}</span>
             </button>
           ))}
         </div>
       </fieldset>
 
-      {/* Forms + tiers + totals — only once Q1–Q4 are answered */}
+      {/* Forms + flat prices + totals — only once Q1–Q4 are answered */}
       {determination && speed && (
         <div className="mt-5 space-y-4 border-t border-slate-200 pt-4">
           <div>
@@ -320,20 +307,15 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
             ))}
           </div>
 
-          {/* Tier pickers — one per prep item, nothing pre-selected */}
+          {/* Flat price — one price per prep item, nothing to pick */}
           {determination.prepItems.map((item) => (
             <div key={item.key} className="rounded border border-slate-200 p-3">
               <p className="text-sm font-bold">{item.label}</p>
               <p className="mt-0.5 text-xs text-slate-600">{item.note}</p>
-              {item.tierPrices ? (
-                <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                  {TIER_LABELS.map((t) => (
-                    <button key={t.id} type="button" aria-pressed={tierSelections[item.key] === t.id} onClick={() => pickTier(item.key, t.id)} className={pickBtn(tierSelections[item.key] === t.id)}>
-                      {t.label} — ${item.tierPrices ? item.tierPrices[t.id].toLocaleString("en-US") : ""}
-                      <span className="mt-0.5 block text-xs font-normal text-slate-600">Preparation fee for this form{determination.prepItems.length > 1 ? " (each form is priced separately)" : ""}.</span>
-                    </button>
-                  ))}
-                </div>
+              {item.flatPriceUsd !== null ? (
+                <p className="mt-2 text-sm font-semibold">
+                  {formatDollars(item.flatPriceUsd * 100)} flat — We File It, one price for this item. No tiers, no upsell.
+                </p>
               ) : (
                 <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
                   Price TO BE CONFIRMED — this part has no locked price yet, so it is not in the total below. Your professional confirms it before you pay anything.
@@ -355,22 +337,19 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
           <div className="rounded border border-slate-300 p-3">
             <h3 className="text-sm font-bold">Your fee breakdown — preparation and government fees are always separate</h3>
             <dl className="mt-2 space-y-1 text-sm">
-              {determination.prepItems.map((item) => {
-                const tier = tierSelections[item.key];
-                return (
-                  <div key={item.key} className="flex flex-wrap justify-between gap-2">
-                    <dt>Prep fee — {item.label}</dt>
-                    <dd className="font-semibold">{item.tierPrices ? (tier ? `${formatDollars(item.tierPrices[tier] * 100)} (${TIER_LABELS.find((t) => t.id === tier)?.label})` : "Choose a tier above") : "TO BE CONFIRMED"}</dd>
-                  </div>
-                );
-              })}
+              {determination.prepItems.map((item) => (
+                <div key={item.key} className="flex flex-wrap justify-between gap-2">
+                  <dt>Prep fee — {item.label}</dt>
+                  <dd className="font-semibold">{item.flatPriceUsd !== null ? formatDollars(item.flatPriceUsd * 100) : "TO BE CONFIRMED"}</dd>
+                </div>
+              ))}
               <div className="flex flex-wrap justify-between gap-2">
                 <dt>Preparation speed — {SPEED_OPTIONS.find((s) => s.id === speed)?.label} ({SPEED_OPTIONS.find((s) => s.id === speed)?.dayRange})</dt>
                 <dd className="font-semibold">{SPEED_OPTIONS.find((s) => s.id === speed)?.feeCents === 0 ? "$0.00 (included)" : `+${formatDollars(SPEED_OPTIONS.find((s) => s.id === speed)?.feeCents ?? 0)}`}</dd>
               </div>
               <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-1">
                 <dt className="font-bold">Preparation subtotal (what you pay us)</dt>
-                <dd className="font-bold">{prep && prep.prepFeeCents !== null ? formatDollars(prep.prepFeeCents) : "Choose a tier for every item above"}</dd>
+                <dd className="font-bold">{prep && prep.prepFeeCents !== null ? formatDollars(prep.prepFeeCents) : "Price TO BE CONFIRMED above"}</dd>
               </div>
             </dl>
 
@@ -421,7 +400,7 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
           <fieldset>
             <legend className="text-sm font-bold">How do you want to pay the preparation fee?</legend>
             <p className="mt-1 text-xs text-slate-500">Government fees are paid separately, directly to USCIS / the Department of State — they are never on a payment plan here.</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-4">
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {/* Founder rule (Dec 4, 2026): Pay in Full or Pay in 3 ONLY.
                   Monthly 6/12 Stripe prices stay in code, unused — never
                   delete or archive a Stripe price. */}

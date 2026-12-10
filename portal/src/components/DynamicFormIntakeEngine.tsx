@@ -44,7 +44,7 @@
 //
 // Attorney option: on EVERY form page, in BOTH modes, all FOUR options
 // are shown every time — DIY $25, Preparer, Attorney, DOJ — plus
-// Review $75 / Human Review $199, Find Attorney / Find DOJ buttons,
+// Review $150, Find Attorney / Find DOJ buttons,
 // and a stronger warning (not a lock) on red-flag forms.
 // ============================================================================
 
@@ -1766,7 +1766,7 @@ export default function DynamicFormIntakeEngine({
 /**
  * The four help options, shown on EVERY form page in BOTH modes —
  * never buried in a menu, never hidden in DIY or preparer mode.
- * DIY $25, Review $75 and Human Review $199 are the prices recorded in
+ * DIY $25 and Review $150 are the prices recorded in
  * src/lib/serviceTiers.ts (brief-given, not repo-locked). The attorney
  * / DOJ directory is opt-in only, bar / DOJ verified, no per-lead or
  * percentage fees. A red-flag warning is a warning, NOT a lock.
@@ -1825,9 +1825,9 @@ function AttorneyOptionsBar({
         <GetAnAttorneyButtons reason={redFlag ? "a red-flag case" : undefined} />
       </div>
       <p className="mt-2 text-sm text-slate-700">
-        Extra help if you want it: <strong>Review — $75</strong> (one provider document-review
-        pass) or <strong>Human Review — $199</strong> (a preparer reviews your work and
-        messages you). Neither is legal advice and neither files your case.
+        Extra help if you want it: <strong>Review — $150</strong> (one provider document-review
+        pass — a human always checks it). This is not legal advice and does
+        not file your case.
       </p>
       <p className="mt-1 text-xs text-slate-600">
         Attorneys and DOJ representatives in the directory are opt-in only and bar / DOJ

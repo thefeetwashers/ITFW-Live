@@ -2,7 +2,8 @@
 // (Dec 3, 2026).
 //
 // Server component. The public Fee Calculator and the cart hand a
-// selection here as `?item=<kind>:<form>:<tier>` values
+// selection here as `?item=<kind>:<form>` values (a legacy
+// third segment from old cart links is accepted and ignored)
 // (repeatable), plus the cart's `speed` and `plan` when the client
 // already chose them. EVERYTHING is re-derived server-side from
 // the locked tables — the URL carries picks only, never prices:
@@ -82,7 +83,6 @@ export interface BuyPageItem {
   key: string;
   kind: BuyItemKind;
   form: string | null;
-  tier: string | null;
   title: string;
   prepPriceDollars: number | null;
   buyable: boolean;
@@ -97,7 +97,7 @@ export interface BuyPageItem {
 }
 
 function itemTitle(item: BuyItem): string {
-  if (item.kind === "bundle") return `Family Adjustment Bundle — ${item.tier ?? ""}`;
+  if (item.kind === "bundle") return "Family Adjustment Bundle — We File It";
   if (item.kind === "diy") {
     return item.form === "BUNDLE"
       ? "DIY Bundle — all 6 Adjustment forms"
@@ -109,14 +109,14 @@ function itemTitle(item: BuyItem): string {
       : `Review — ${item.form ?? ""}`;
   }
   if (item.kind === "rfe") return "RFE response";
-  if (item.kind === "human-review") return "Review + Human Review";
+  if (item.kind === "human-review") return "Review";
   if (item.kind === "quoted") return `${item.form ?? "Form"} — quoted individually`;
-  return item.form ? `${item.form} — ${item.tier ?? ""}` : "Service";
+  return item.form ? `${item.form} — We File It` : "Service";
 }
 
 function itemNote(item: BuyItem): string | null {
   if (item.kind === "diy" || item.kind === "review" || item.kind === "human-review") {
-    return "Paid from your case page after your case is created — it is not part of this checkout. DIY ($25) unlocks the form's checklists; Review ($75) and Review + Human Review ($199) are the pre-mailing checks.";
+    return "Paid from your case page after your case is created — it is not part of this checkout. DIY ($25) unlocks the form's checklists; Review ($150) is the human pre-mailing check.";
   }
   if (item.kind === "rfe") {
     return "An RFE response is priced after your preparer reads the notice — text or call the office and we will price it for you.";
@@ -223,7 +223,6 @@ export default async function BuyPage({
       key: `${encodeBuyItem(item)}#${i}`,
       kind: item.kind,
       form: item.form,
-      tier: item.tier,
       title: itemTitle(item),
       prepPriceDollars: buyItemPrepPriceDollars(item),
       buyable,
@@ -260,7 +259,7 @@ export default async function BuyPage({
       <main className="mx-auto max-w-2xl px-4 py-8">
         <h1 className="text-2xl font-bold text-slate-900">No service was selected</h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-700">
-          Pick a form and a tier on the Fee Calculator first, then tap “Buy this service” — or add a
+          Pick a form on the Fee Calculator first, then tap “Buy this service” — or add a
           form or the bundle to your cart and check out from there.
           {dropped > 0
             ? ` ${dropped} item${dropped > 1 ? "s" : ""} in the link could not be read, so ${dropped > 1 ? "they were" : "it was"} dropped.`

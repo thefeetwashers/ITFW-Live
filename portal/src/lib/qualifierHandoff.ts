@@ -36,9 +36,9 @@
 //     A-Number, SSN or passport number.
 //
 // PRICES (locked Stripe Prices, src/lib/stripePrices.ts — never
-// changed here): Review $75 (review_form), Human Review $199
-// (review_human). Both are one-time, per-form reviews bought through
-// the existing /api/checkout via CheckoutButton.
+// changed here): Review $150 (review_form) — one-time, per-form,
+// human-checked (the old $199 Human Review is folded into Review).
+// Bought through the existing /api/checkout via CheckoutButton.
 
 import { getLockedPriceByKey } from "./stripePrices";
 import {
@@ -143,23 +143,23 @@ export function resolveHandoffTargets(args: {
 
 /** Review options, from the LOCKED Stripe prices only. */
 export function handoffReviewOptions(): Array<{
-  key: "review_form" | "review_human";
+  key: "review_form";
   label: string;
   amountCents: number;
   priceId: string;
 }> {
   const out: Array<{
-    key: "review_form" | "review_human";
+    key: "review_form";
     label: string;
     amountCents: number;
     priceId: string;
   }> = [];
-  for (const key of ["review_form", "review_human"] as const) {
+  for (const key of ["review_form"] as const) {
     const price = getLockedPriceByKey(key);
     if (!price) continue;
     out.push({
       key,
-      label: key === "review_form" ? "Review — $75" : "Human Review — $199",
+      label: "Review — $150",
       amountCents: price.amountCents,
       priceId: price.priceId,
     });

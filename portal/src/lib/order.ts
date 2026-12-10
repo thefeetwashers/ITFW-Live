@@ -1,7 +1,12 @@
 // Order, Invoice & Process Roadmap (Founder's Order section)
-// LOCKED pricing: Bundle Basic $999 / Standard $1,799 / Premium $2,799.
-// LOCKED payment options: Pay in Full, Pay in 3 via Stripe.
-// There is NO locked 50/50 split plan for immigration bundles — 50/50 is
+// FLAT MODEL (Dec 10, 2026): We File It $250/form; the Family Bundle
+// is one price, $999. LOCKED payment options: Pay in Full, and
+// Pay in 3 for single forms. Bundles are PAY IN FULL ONLY.
+// Monthly 6 / 12 are RETIRED FROM SALE — the monthly_6 / monthly_12
+// plan values remain in the type ONLY so historical orders and the
+// webhook's legacy subscription handling keep working; no new order
+// may use them (Checkout and the intake calculator reject them).
+// There is NO locked 50/50 split plan for immigration — 50/50 is
 // the Florida Property Compliance OS default (a different business).
 // The wireframe's Invoice #INV-2049, $1,200 total, $600 paid / $600 due
 // is EXAMPLE data only, labelled as such in the UI.
@@ -12,8 +17,13 @@
 export type PaymentPlanType =
   | "full_upfront"
   | "installments_3"
+  /** LEGACY — retired from sale Dec 10, 2026. Historical orders only. */
   | "monthly_6"
+  /** LEGACY — retired from sale Dec 10, 2026. Historical orders only. */
   | "monthly_12";
+
+/** The only plans a NEW order may use. */
+export const SALE_PAYMENT_PLANS: PaymentPlanType[] = ["full_upfront", "installments_3"];
 
 export type UnlockStage =
   | "intake_and_docs"
@@ -106,19 +116,19 @@ export function formatCents(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-// EXAMPLE order only — uses the LOCKED Standard bundle price $1,799
-// (Pay in 3: $599.67 / $599.67 / $599.66, matching the live site v33).
-// The wireframe's $1,200 / $600-paid / $600-due was example only and
-// is NOT used as a price anywhere in this build.
+// EXAMPLE order only — a single We File It form ($250) on Pay in 3
+// ($83.34 / $83.33 / $83.33). EXAMPLE data, labelled as such in the
+// UI; it is not a real client's order. (Bundles are Pay in Full
+// only, so the example uses a single form.)
 export const EXAMPLE_ORDER: ServiceOrder = {
-  packageTitle: "Family Adjustment Bundle (Form I-130 & Form I-485)",
-  orderedForms: ["I-130", "I-485"],
+  packageTitle: "We File It — Form I-130 (EXAMPLE)",
+  orderedForms: ["I-130"],
   paymentPlanType: "installments_3",
-  totalServiceFeeCents: 179900, // Standard bundle $1,799 — locked price
-  estimatedUscisGovFeeCents: 144000, // I-485 Paper $1,440 locked; shown separately, never added to the service total
+  totalServiceFeeCents: 25000, // We File It flat $250 — locked price
+  estimatedUscisGovFeeCents: 144000, // I-485 Paper $1,440 locked example gov fee; shown separately, never added to the service total
   invoices: [
-    { invoiceNumber: "INV-2049-1", milestoneStep: 1, milestoneLabel: "Installment 1 of 3", amountCents: 59967, status: "paid", unlocksStage: "intake_and_docs", paidAt: "2026-11-10" },
-    { invoiceNumber: "INV-2049-2", milestoneStep: 2, milestoneLabel: "Installment 2 of 3", amountCents: 59967, status: "paid", unlocksStage: "drafting", paidAt: "2026-11-17" },
-    { invoiceNumber: "INV-2049-3", milestoneStep: 3, milestoneLabel: "Installment 3 of 3 — final balance", amountCents: 59966, status: "unpaid", unlocksStage: "esign_and_download", paidAt: null },
+    { invoiceNumber: "INV-2049-1", milestoneStep: 1, milestoneLabel: "Installment 1 of 3", amountCents: 8334, status: "paid", unlocksStage: "intake_and_docs", paidAt: "2026-11-10" },
+    { invoiceNumber: "INV-2049-2", milestoneStep: 2, milestoneLabel: "Installment 2 of 3", amountCents: 8333, status: "paid", unlocksStage: "drafting", paidAt: "2026-11-17" },
+    { invoiceNumber: "INV-2049-3", milestoneStep: 3, milestoneLabel: "Installment 3 of 3 — final balance", amountCents: 8333, status: "unpaid", unlocksStage: "esign_and_download", paidAt: null },
   ],
 };

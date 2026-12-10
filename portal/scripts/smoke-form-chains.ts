@@ -95,10 +95,8 @@ async function main() {
       FAMILY_ADJUSTMENT_BUNDLE.forms.every((f) => chainCodes.includes(f))
   );
   ok(
-    "bundle prices locked ($999 / $1,799 / $2,799)",
-    FAMILY_ADJUSTMENT_BUNDLE.price.basic === 999 &&
-      FAMILY_ADJUSTMENT_BUNDLE.price.standard === 1799 &&
-      FAMILY_ADJUSTMENT_BUNDLE.price.premium === 2799
+    "bundle price locked ($999 — one price)",
+    FAMILY_ADJUSTMENT_BUNDLE.priceCents === 99900
   );
   ok(
     "chain source names bundles.ts",

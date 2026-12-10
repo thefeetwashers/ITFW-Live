@@ -42,7 +42,7 @@
 //      both render ClientInviteCard + ReferralCard (checked by
 //      reading the source files — no second invite system).
 //   8. Share links carry no tracking parameters.
-//   9. Locked Stripe prices are unchanged (132) — this addition
+//   9. Locked Stripe prices are the flat-model 58 — this addition
 //      touches no price.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -433,12 +433,12 @@ ok(
 
 // --- 9. Locked prices unchanged -------------------------------------------
 ok(
-  "locked Stripe price count is still 132",
-  LOCKED_STRIPE_PRICE_COUNT === 132
+  "locked Stripe price count is 58 (flat model)",
+  LOCKED_STRIPE_PRICE_COUNT === 58
 );
 ok(
   "a locked bundle price still resolves",
-  getLockedPriceByKey("bundle_standard") !== undefined
+  getLockedPriceByKey("bundle_family") !== undefined
 );
 
 console.log(`\nAll ${passed} checks passed.`);

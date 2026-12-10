@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import "./globals.css";
+import FloridaNotice from "@/components/FloridaNotice";
 
 // Site default metadata = the SEO pack's Home entry
 // (seo-pack/meta-map.md §1). metadataBase is the site root;
@@ -69,6 +70,13 @@ export default function RootLayout({
           </div>
         </header>
         {children}
+        {/* Fla. Stat. § 501.1391 — the statutory not-an-attorney /
+            not-accredited notice must appear on the main website in
+            every language offered (EN / ES / Kreyòl). Site-wide
+            footer, every page. */}
+        <footer className="mx-auto max-w-3xl px-4 pb-8 pt-2">
+          <FloridaNotice />
+        </footer>
       </body>
     </html>
   );

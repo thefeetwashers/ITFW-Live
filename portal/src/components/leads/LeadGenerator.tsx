@@ -33,9 +33,9 @@ const SERVICE_OPTIONS = (
 ).map((id) => ({ id, label: SERVICE_REQUESTED_LABELS[id] }));
 
 const TIERS: { id: ServiceTier; label: string }[] = [
-  { id: "basic", label: "Basic" },
-  { id: "standard", label: "Standard" },
-  { id: "premium", label: "Premium" },
+  { id: "diy", label: "DIY — $25/form" },
+  { id: "review", label: "Review — $150/form" },
+  { id: "we_file_it", label: "We File It — $250/form" },
 ];
 
 function formatCents(cents: number): string {
@@ -61,7 +61,7 @@ export default function LeadGenerator({
   const [email, setEmail] = useState("");
   const [language, setLanguage] = useState<LanguageCode>("en");
   const [service, setService] = useState<ServiceRequested>("family_bundle");
-  const [tier, setTier] = useState<ServiceTier>("standard");
+  const [tier, setTier] = useState<ServiceTier>("we_file_it");
   const [location, setLocation] = useState<BeneficiaryLocation | "">("");
   const [documentsReady, setDocumentsReady] = useState(false);
   const [interviewDate, setInterviewDate] = useState("");

@@ -175,13 +175,13 @@ async function main() {
   console.log("review upsell (optional)");
   ok("print works without any review", canPrintWithoutReview().allowed === true);
   const reviewOptions = diyReviewOptions();
-  ok("Review $75/form is a locked option", reviewOptions.some((o) => o.key === "review_form" && o.amountCents === 7500));
-  ok("Review + Human Review $199 is a locked option", reviewOptions.some((o) => o.key === "review_human" && o.amountCents === 19900));
-  ok("Review Bundle $398.90 is a locked option", reviewOptions.some((o) => o.key === "review_bundle" && o.amountCents === 39890));
+  ok("Review $150/form is a locked option", reviewOptions.some((o) => o.key === "review_form" && o.amountCents === 15000));
+  ok("Human Review is NOT a separate option (folded into Review)", !reviewOptions.some((o) => o.key === "review_human"));
+  ok("Review Bundle $499 is a locked option", reviewOptions.some((o) => o.key === "review_bundle" && o.amountCents === 49900));
   ok("every review option is marked optional", reviewOptions.every((o) => o.optional === true));
   ok(
     "review add-on total sums only selected options",
-    reviewAddOnTotalCents(["review_form", "review_human"]) === 9900 + 19900
+    reviewAddOnTotalCents(["review_form", "review_bundle"]) === 15000 + 49900
   );
   // A Review purchase has NO unlock path: decideDiyUnlock takes no
   // review input at all, so no review payment can unlock printing.
