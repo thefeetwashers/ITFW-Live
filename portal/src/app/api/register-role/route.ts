@@ -9,9 +9,11 @@
 //     — that variable does not exist) + SUPABASE_SERVICE_ROLE_KEY (server-only).
 //   * Writes to public.accounts (NOT a `users` table — none exists) and to
 //     public.professional_profiles (NOT `provider_profiles` — none exists)
-//     for roles 2/3/4, public.student_profiles for role 5, and
-//     public.teacher_profiles for role 6 (Teacher / Clinic Director —
-//     free, no fee, pending founder approval before confirming students).
+//     for roles 2/3/4, and public.student_profiles for role 5.
+//     (Dec 9, 2026: the Teacher / Clinic Director register role was
+//     removed from Immigration with NIPTEI — a student's supervisor is
+//     their verified attorney or DOJ representative, confirmed through
+//     the supervisor flow, not a separate Teacher account.)
 //   * email_confirm is NEVER set to true, and admin.createUser()
 //     does NOT send a confirmation email on its own (Nov 30, 2026
 //     fix — three registrations left email_confirmed_at NULL with no
@@ -68,12 +70,12 @@ type RegisterRole =
   | "attorney"
   | "nonprofit"
   | "student"
-  | "teacher";
+
 
 // Locked plans (migration 0001 subscription_plan enum + 0003 law_student_35).
 // Teacher has NO plan (free, no fee) — excluded from both maps.
 const SUBSCRIPTION_PLAN: Record<
-  Exclude<RegisterRole, "client" | "teacher">,
+  Exclude<RegisterRole, "client">,
   string
 > = {
   preparer: "preparer_pro_49",
@@ -83,7 +85,7 @@ const SUBSCRIPTION_PLAN: Record<
 };
 
 const PRICE_KEY: Record<
-  Exclude<RegisterRole, "client" | "teacher">,
+  Exclude<RegisterRole, "client">,
   string
 > = {
   preparer: "subscription_preparer",
@@ -158,10 +160,10 @@ export async function POST(req: Request) {
   }
 
   const role = asString(body.role) as RegisterRole;
-  const roles: RegisterRole[] = ["client", "preparer", "attorney", "nonprofit", "student", "teacher"];
+  const roles: RegisterRole[] = ["client", "preparer", "attorney", "nonprofit", "student"];
   if (!roles.includes(role)) {
     return NextResponse.json(
-      { error: "role is required and must be one of: client, preparer, attorney, nonprofit, student, teacher." },
+      { error: "role is required and must be one of: client, preparer, attorney, nonprofit, student." },
       { status: 400 }
     );
   }
@@ -204,9 +206,6 @@ export async function POST(req: Request) {
   const supervisingAttorneyBarNumber = asString(body.supervisingAttorneyBarNumber);
   const teacherName = asString(body.teacherName) || supervisorName;
   const teacherEmail = asString(body.teacherEmail) || supervisorEmail;
-  // Teacher / Clinic Director profile fields (role "teacher" only).
-  const schoolName = asString(body.schoolName);
-  const teacherTitle = asString(body.title);
 
   if (role === "preparer" || role === "attorney" || role === "nonprofit") {
     if (!slug || !SLUG_RE.test(slug))
@@ -241,10 +240,6 @@ export async function POST(req: Request) {
       errors.push("A valid supervisor / clinic director email is required.");
     if (body.studentRulesAgreed !== true)
       errors.push("The supervised-only student rules must be agreed to.");
-  }
-  if (role === "teacher") {
-    if (!schoolName) errors.push("School / clinic is required.");
-    if (!teacherTitle) errors.push("Title is required (e.g. Clinical Professor, Clinic Director).");
   }
   if (errors.length > 0) {
     return NextResponse.json({ error: "Validation failed.", errors }, { status: 400 });
@@ -392,32 +387,6 @@ export async function POST(req: Request) {
     }
   }
 
-  if (role === "teacher") {
-    // Teacher profile (migration 0004). No fee, no Stripe. The account
-    // stays pending_verification until a founder approves it — a teacher
-    // must never confirm students without admin approval.
-    const { error: teacherError } = await admin.from("teacher_profiles").insert({
-      account_id: accountId,
-      school_name: schoolName,
-      clinic_name: null,
-      title: teacherTitle,
-    });
-    if (teacherError) {
-      // D1-1: roll back cleanly — no half-built account is kept.
-      const rolledBack = await rollbackRegistration(admin, accountId, authUserId);
-      return NextResponse.json(
-        {
-          error: `Teacher profile could not be written: ${teacherError.message}. ${
-            rolledBack
-              ? "Registration failed and was rolled back — no account was kept. Please try registering again."
-              : `Registration failed and the partial account could not be fully removed (account ${accountId}). Contact nipteiapp@gmail.com and an admin will remove it — do not re-register with the same email until then.`
-          }`,
-        },
-        { status: 500 }
-      );
-    }
-  }
-
   // D1-1 (Dec 3, 2026): the confirmation email is sent AFTER
   // the profile rows below, so a failed profile insert can roll
   // the registration back cleanly (accounts row + Auth user
@@ -510,27 +479,6 @@ export async function POST(req: Request) {
           note: confirmationEmail.sent
             ? "Free — $0. A confirmation email was sent — click the link in it to confirm, then go to the Client Portal."
             : `Free — $0. ${confirmationEmail.detail}`,
-        },
-      },
-      { status: 201 }
-    );
-  }
-
-  if (role === "teacher") {
-    // No fee, no Stripe. Pending founder approval before confirming students.
-    return NextResponse.json(
-      {
-        ok: true,
-        accountId,
-        role,
-        onboardingStatus,
-        verificationStatus,
-        isVerified: false,
-        isListed: false,
-        confirmationEmail,
-        next: {
-          type: "pending_verification",
-          note: "Teacher account created — pending founder approval. You cannot confirm students until a founder approves your account. Free — no fee.",
         },
       },
       { status: 201 }

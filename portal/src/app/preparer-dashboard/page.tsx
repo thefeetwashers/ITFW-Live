@@ -5,6 +5,7 @@ import BundlesCheatsheet from "@/components/cheatsheets/BundlesCheatsheet";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import StripeConnectSettings from "@/components/comms/StripeConnectSettings";
 import FounderExemptionBanner from "@/components/FounderExemptionBanner";
+import ProfessionalDashboardShell from "@/components/dashboard/ProfessionalDashboardShell";
 import { getSupabase } from "@/lib/supabase";
 
 export const metadata: Metadata = {
@@ -20,22 +21,25 @@ export default function PreparerDashboardPage() {
   const live = getSupabase() !== null;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8">
-      <header>
-        <h1 className="text-2xl font-bold">
-          Document Preparer Command Center
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
+    <ProfessionalDashboardShell
+      title="Document Preparer Command Center"
+      cheatsheetRole="preparer"
+      showTop={false}
+      showCheatsheet={false}
+      maxWidth="max-w-5xl"
+      notice={
+        <>
           Immigration with NIPTEI — preparer role only. Clerical /
           educational help only; not a law firm, not affiliated with
           USCIS, no approval guarantee. Only a licensed attorney or
           DOJ-Accredited Representative gives legal advice or represents
           a client (8 CFR 292.1).
-        </p>
-        <p className="mt-1 text-sm text-slate-600">
-          Immigration with NIPTEI · nipteiapp@gmail.com · (772) 971-6129
-        </p>
-      </header>
+        </>
+      }
+    >
+      <p className="mt-1 text-sm text-slate-600">
+        Immigration with NIPTEI · nipteiapp@gmail.com · (772) 971-6129
+      </p>
 
       {!live && (
         <p
@@ -96,11 +100,6 @@ export default function PreparerDashboardPage() {
         <PreparerDashboard />
       </div>
 
-      <footer className="mt-8 text-xs text-slate-500">
-        <a href="https://immigration.niptei.com" className="text-blue-700 underline">
-          Back to Immigration with NIPTEI
-        </a>
-      </footer>
-    </main>
+    </ProfessionalDashboardShell>
   );
 }

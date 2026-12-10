@@ -19,7 +19,7 @@
 //   2. Every public landing page has a meta title + description
 //      (metaForPublicPath returns both for every sitemap path;
 //      private paths return null).
-//   3. The free-tools hub lists all five tools, each with a
+//   3. The free-tools hub lists all seven tools, each with a
 //      one-line description and a CTA, and each reuses existing
 //      code (no rebuilt tool).
 //   4. A tool use OFFERS lead capture (not forced): with a referral
@@ -143,7 +143,7 @@ for (const t of TOPIC_PAGES) {
 for (const l of LANGUAGE_PAGES) {
   ok(`sitemap covers language /lang/${l.code}`, paths.includes(`/lang/${l.code}`));
 }
-for (const role of ["client", "preparer", "attorney", "doj", "law_student", "teacher"]) {
+for (const role of ["client", "preparer", "attorney", "doj", "law_student"]) {
   ok(`sitemap covers cheatsheet /cheatsheets/${role}`, paths.includes(`/cheatsheets/${role}`));
 }
 ok(
@@ -188,12 +188,12 @@ ok(
   topicLanding("no-such-topic") === null
 );
 
-// --- 3. Free-tools hub: all five tools, one line + CTA each -------------
-ok("hub lists exactly five tools", FREE_TOOLS.length === 5);
+// --- 3. Free-tools hub: all seven tools, one line + CTA each -------------
+ok("hub lists exactly seven tools", FREE_TOOLS.length === 7);
 ok(
-  "hub lists the five expected tools",
+  "hub lists the seven expected tools",
   FREE_TOOLS.map((t) => t.id).join(",") ===
-    "packet_health_check,fee_calculator,interview_question,sponsor_income,visa_bulletin"
+    "packet_health_check,fee_calculator,interview_question,sponsor_income,visa_bulletin,filing_guide,changes_2026_check"
 );
 ok(
   "every tool has a one-line description, an entry link, and a CTA",
@@ -401,7 +401,11 @@ ok(
   "attorney home renders the tell-a-friend card (ReferralCard) — added Nov 28, was missing",
   attorneyHome.includes("ReferralCard")
 );
-const clientHome = readFileSync("src/app/client-dashboard/page.tsx", "utf8");
+// ONE client home (Dec 9, 2026): /client-dashboard redirects to
+// /portal, and the sections that lived only there (tell-a-friend,
+// Journey Map) moved into /portal — so the assertions read the
+// single client home.
+const clientHome = readFileSync("src/app/portal/page.tsx", "utf8");
 ok(
   "client dashboard renders the tell-a-friend card (ReferralCard)",
   clientHome.includes("ReferralCard")
@@ -414,8 +418,8 @@ ok(
 // --- 8. Share links carry no tracking parameters --------------------------
 const links = shareLinks("/free-tools", "Free immigration tools — Immigration with NIPTEI");
 ok(
-  "share URL is the plain public URL",
-  links.url === "https://immigration.niptei.com/free-tools"
+  "share URL is the plain public URL under /app (portal basePath — audit fix C1, Dec 4, 2026)",
+  links.url === "https://immigration.niptei.com/app/free-tools"
 );
 ok(
   "share links carry no utm_ or tracking parameters",

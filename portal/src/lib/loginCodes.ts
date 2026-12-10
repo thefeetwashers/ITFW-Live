@@ -126,9 +126,9 @@ export function pickLatestUnusedCode(
   return { row: latest };
 }
 
-/** Where a role lands after login. Teacher has its own dashboard
- *  (/teacher-dashboard — confirm students); Founder/Admin land on the
- *  verification queue. */
+/** Where a role lands after login. Founder/Admin land on the
+ *  verification queue. (Dec 9, 2026: the Teacher role was removed
+ *  from Immigration with NIPTEI — there is no teacher dashboard.) */
 export function redirectAfterLogin(role: string): string {
   switch (role) {
     case "client":
@@ -139,8 +139,6 @@ export function redirectAfterLogin(role: string): string {
     case "nonprofit":
     case "law_student":
       return withBase("/legal-back-office");
-    case "teacher":
-      return withBase("/teacher-dashboard");
     case "founder":
     case "admin":
       return withBase("/admin/verifications");

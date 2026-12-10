@@ -142,8 +142,11 @@ async function main() {
   );
   ok("law student with paid invoices allowed", paidInvoiceStudent.allowed === true);
 
+  // Teacher role REMOVED (Dec 9, 2026): teachers belong to the
+  // staffing / J-1 platform, not Immigration with NIPTEI — an
+  // unknown role must fail closed, never get free access.
   const teacherFree = decidePaidAccess(evidence({ role: "teacher" }), "interview_prep");
-  ok("teacher allowed without payment (free role)", teacherFree.allowed === true);
+  ok("teacher is no longer a role — no free access (fail closed)", teacherFree.allowed === false);
 
   // 3) Server routes fail closed — no data leaks to unpaid callers -----
   console.log("routes — fail closed, no data for unpaid callers");

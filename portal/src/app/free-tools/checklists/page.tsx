@@ -11,6 +11,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import StickyContactButton from "@/components/free-tools/StickyContactButton";
 import { CHECKLIST_PACKET, loc } from "@/lib/sponsorQualifier";
+import { SEO_DISCLAIMER } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Sponsor qualifier, intake & checklists — Immigration with NIPTEI",
@@ -144,6 +145,8 @@ export default function ChecklistsIndexPage() {
           })}
         </ul>
       </section>
+
+      <p className="mt-6 text-xs text-slate-600">{SEO_DISCLAIMER}</p>
 
       <p className="mt-6 text-xs text-slate-500">
         <Link href="/free-tools" className="text-blue-600 underline">

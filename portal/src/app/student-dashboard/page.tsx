@@ -17,6 +17,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import ProfessionalDashboardShell from "@/components/dashboard/ProfessionalDashboardShell";
 import { getSupabase } from "@/lib/supabase";
 import AccessStatus from "@/components/paywall/AccessStatus";
 import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
@@ -26,8 +27,6 @@ import {
   InterviewQuestionSection,
   TodayRemindersBanner,
 } from "@/components/dashboard/DashboardEmbeds";
-import DashboardTop from "@/components/nextstep/DashboardTop";
-import BundlesCheatsheet from "@/components/cheatsheets/BundlesCheatsheet";
 import { apiUrl } from "@/lib/apiPath";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
 
@@ -114,35 +113,18 @@ export default function StudentDashboardPage() {
   }, []);
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
-      <header>
-        <h1 className="text-2xl font-bold">Law Student Dashboard</h1>
-        <p className="mt-1 text-sm text-slate-600">
+    <ProfessionalDashboardShell
+      title="Law Student Dashboard"
+      cheatsheetRole="law_student"
+      notice={
+        <>
           Supervised Law Student — Role 5 ($35/mo). Supervised only: you
           work under a licensed attorney or DOJ-accredited representative,
           and you see a case only when they assign it to you. You never
           file, sign, or advise alone.
-        </p>
-      </header>
-
-      {/* Final sweep (Nov 28, 2026): next step first, then checklist,
-          one-click actions, deadline countdown, notification inbox. A
-          student sees a case only when assigned, so with nothing
-          assigned yet the next step honestly says the route is not set
-          and the checklist shows its empty state. */}
-      <div className="mt-6">
-        <DashboardTop
-          nextStepInput={{ route: null, uscisStage: null, blockingItems: [], language: "en" }}
-        />
-      </div>
-
-      {/* Bundles Cheatsheet (Dec 3, 2026): all 10 filing bundles, every
-          form, every stage — reference only, changes no prices, creates
-          no cases. Law-student view marks the locked forms (G-28, I-601,
-          I-601A, I-212, I-589, complex RFE/NOID) "Get an attorney". */}
-      <div className="mt-6">
-        <BundlesCheatsheet role="law_student" compact />
-      </div>
+        </>
+      }
+    >
 
       <section aria-label="Subscription" className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">Your subscription — $35/mo</h2>
@@ -308,9 +290,6 @@ export default function StudentDashboardPage() {
         </ul>
       </section>
 
-      <footer className="mt-8 text-xs text-slate-500">
-        <Link href="/" className="text-blue-600 underline">← Back to home</Link>
-      </footer>
-    </main>
+    </ProfessionalDashboardShell>
   );
 }

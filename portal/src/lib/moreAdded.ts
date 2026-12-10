@@ -608,7 +608,7 @@ export function translationEstimate(items: TranslationItem[]): TranslationEstima
 // ---------------------------------------------------------------------------
 // 6. Payment plan dashboard — from REAL payment_plans rows (0002) +
 //    the locked splitter (lib/stripe.ts splitInvoices). Pay in 3 /
-//    Monthly 6 / Monthly 12 are the locked plans (LOCKED_PAYMENT_PLANS).
+//    Pay in Full / Pay in 3 are the locked plans (LOCKED_PAYMENT_PLANS).
 //    The 50% missed-payment rule is a FOUNDER rule, manual handling
 //    only — there is NO Stripe setting for it, so the dashboard shows
 //    the math and says so.
@@ -711,9 +711,7 @@ export function paymentPlanDashboard(
       ? "Pay in Full"
       : plan === "installments_3"
         ? "Pay in 3"
-        : plan === "monthly_6"
-          ? "Monthly — 6 months"
-          : "Monthly — 12 months";
+        : "Plan on file (closed plan — no longer offered)";
   return {
     plan,
     planLabel,

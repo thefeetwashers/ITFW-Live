@@ -247,8 +247,10 @@ check("every new control is labelled and keyboard-navigable", () => {
 });
 
 // --- 8. Wiring -----------------------------------------------------------
-check("client dashboard home renders the emergency help section", () => {
-  const dash = read("src/app/client-dashboard/page.tsx");
+check("client home (/portal) renders the emergency help section", () => {
+  // ONE client home (Dec 9, 2026): /client-dashboard redirects to
+  // /portal; the emergency help section moved into /portal with it.
+  const dash = read("src/app/portal/page.tsx");
   assert.ok(dash.includes("EmergencyHelpSection"));
   assert.ok(dash.includes("<EmergencyHelpSection />"));
 });

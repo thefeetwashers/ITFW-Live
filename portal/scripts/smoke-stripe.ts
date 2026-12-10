@@ -87,8 +87,10 @@ console.log("checkout — fake key, locked Price");
   ok("locked Price with fake key returns 502 (Stripe call attempted, rejected)", res.status === 502);
 }
 
-// 5) Checkout with a FAKE key: Pay in 3 + bundle monthly pass validation (502, not 400).
-console.log("checkout — Pay in 3 and bundle monthly plans");
+// 5) Checkout with a FAKE key: Pay in 3 passes validation (502, not 400);
+// bundle monthly is refused fail-closed (400 — founder correction Dec 4,
+// 2026: Pay in Full or Pay in 3 ONLY; Monthly Prices stay in the catalog).
+console.log("checkout — Pay in 3 passes, bundle monthly refused");
 {
   const res = await checkoutPost(
     new Request("http://localhost/api/checkout", {
@@ -105,7 +107,7 @@ console.log("checkout — Pay in 3 and bundle monthly plans");
       body: JSON.stringify({ priceId: "price_1UfSJfPfd9SRUcvhrjImjfrS", plan: "monthly_6" }),
     })
   );
-  ok("bundle monthly 6 passes validation (502 with fake key)", res2.status === 502);
+  ok("bundle monthly 6 is refused fail-closed (400, no longer offered)", res2.status === 400);
   const res3 = await checkoutPost(
     new Request("http://localhost/api/checkout", {
       method: "POST",

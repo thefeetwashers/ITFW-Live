@@ -191,7 +191,7 @@ export async function GET(req: Request) {
       .maybeSingle();
     const rawRole = (accountRow as { role?: string } | null)?.role ?? "client";
     if (
-      ["client", "preparer", "attorney", "nonprofit", "admin", "founder", "teacher", "law_student"].includes(rawRole)
+      ["client", "preparer", "attorney", "nonprofit", "admin", "founder", "law_student"].includes(rawRole)
     ) {
       role = rawRole as DiyUnlockRole;
     }

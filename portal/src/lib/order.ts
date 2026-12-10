@@ -1,6 +1,6 @@
 // Order, Invoice & Process Roadmap (Founder's Order section)
 // LOCKED pricing: Bundle Basic $999 / Standard $1,799 / Premium $2,799.
-// LOCKED payment options: Pay in Full, Pay in 3, Monthly 6 / 12 via Stripe.
+// LOCKED payment options: Pay in Full, Pay in 3 via Stripe.
 // There is NO locked 50/50 split plan for immigration bundles — 50/50 is
 // the Florida Property Compliance OS default (a different business).
 // The wireframe's Invoice #INV-2049, $1,200 total, $600 paid / $600 due
@@ -65,9 +65,7 @@ export function roadmapStages(order: ServiceOrder): {
       ? "Paid in Full"
       : order.paymentPlanType === "installments_3"
         ? "Pay in 3"
-        : order.paymentPlanType === "monthly_6"
-          ? "Monthly — 6 months"
-          : "Monthly — 12 months";
+        : "Plan on file (closed plan — no longer offered)";
   return [
     {
       step: 1,

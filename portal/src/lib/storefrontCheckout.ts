@@ -22,15 +22,21 @@
 //     An order that is never paid stays a lead in the Lead Sheet —
 //     no case is created for an unpaid order.
 //
-// BILLING MODEL (founder, Dec 4, 2026 ~4:48 AM — reported, not
-// assumed): Pay in Full = done at checkout. Pay in 3 =
-// Instalment 1 is charged at checkout; instalments 2–3 are DUE
-// ON THEIR CONTRACT DATES, invoiced, and NOT auto-charged by
-// Stripe. That is still the behavior after this build — the
-// founder has NOT decided to auto-charge Pay in 3, so this lib
-// does not change it. The checkout + success page say so plainly
-// (instalments 2–3 "are due before filing and are not
-// auto-charged").
+// BILLING MODEL (founder, Dec 4, 2026 ~5:43 AM + Dec 9, 2026
+// ~9:58 PM — AUTO-CHARGE WINS EVERYWHERE): Pay in Full = done at
+// checkout. Pay in 3 = Instalment 1 is charged at checkout and
+// instalments 2–3 are CHARGED AUTOMATICALLY on their contract
+// dates to the card the client paid with. The storefront uses
+// the SAME mechanism as /buy: the shared createCheckoutSession
+// saves the card (setup_future_usage "off_session") and the
+// webhook creates a Stripe Subscription Schedule per case
+// (lib/payIn3Schedule.ts maybeSchedulePayIn3, called for every
+// storefront Pay-in-3 case in the webhook's storefront branch).
+// FALLBACK (unchanged): when no card can be saved for automatic
+// charging, the webhook emails Stripe Payment Links instead and
+// THAT fallback message — never the Pay in 3 offer itself — says
+// the client pays each instalment by its due date. The checkout
+// + success page say the auto-charge truth plainly.
 //
 // PAYMENT PLANS (founder, Dec 4, 2026 ~4:55 AM — OVERRIDES the
 // earlier plan list): clients get ONLY Pay in Full or Pay in 3.
@@ -706,7 +712,7 @@ export async function sendStorefrontPaidEmail(args: {
     const amount = formatDollars(c.paidCents);
     const planLabel =
       c.plan === "installments_3"
-        ? `Pay in 3 — Instalment 1 of 3 (${amount} paid now of ${formatDollars(c.totalCents)}; instalments 2–3 are due on their contract dates and are not auto-charged)`
+        ? `Pay in 3 — Instalment 1 of 3 (${amount} paid now of ${formatDollars(c.totalCents)}; instalments 2–3 will be charged automatically on their contract dates to the card you paid with)`
         : `Paid in full — ${amount}`;
     lines.push(
       `• ${c.packageTitle} (${c.form} — ${c.tier}): ${planLabel}. Dashboard: ${PORTAL_PUBLIC_URL}/portal?caseId=${c.caseId}`
@@ -1109,7 +1115,7 @@ export async function fulfillStorefrontCheckout(args: {
         resolved.checkoutPlan === "installments_3"
           ? `Instalment 1 of 3 (${formatDollars(
               splitInvoices(resolved.prepTotalCents, "installments_3")[0].amountCents
-            )} paid now; instalments 2–3 are due on their contract dates and are not auto-charged)`
+            )} paid now; instalments 2–3 will be charged automatically on their contract dates to the card you paid with)`
           : null;
       cases.push({
         index: i,

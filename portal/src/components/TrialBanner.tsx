@@ -146,7 +146,7 @@ export default function TrialBanner() {
 
   if (!status) return null;
   if (status.founderExempt) return null;
-  if (status.role === "client" || status.role === "teacher" || status.role === "admin") {
+  if (status.role === "client" || status.role === "admin") {
     return null;
   }
   const subscriptionStatus = status.subscriptionStatus ?? "none";

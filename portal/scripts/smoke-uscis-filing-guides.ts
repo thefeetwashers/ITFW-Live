@@ -334,7 +334,7 @@ async function main() {
     "filing guide tool links to the index",
     tool!.href === "/free-tools/filing-guide"
   );
-  check("six free tools listed", FREE_TOOLS.length === 6);
+  check("seven free tools listed (2026 Changes Check added Dec 9, 2026)", FREE_TOOLS.length === 7);
 
   // New files exist.
   for (const path of [

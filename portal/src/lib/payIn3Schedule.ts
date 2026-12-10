@@ -3,8 +3,10 @@
 // Founder decision (Dec 4, 2026 ~5:43 AM): the client pays
 // Instalment 1 at checkout and picks the day for instalments 2
 // and 3; those two are COLLECTED on the chosen days — not left as
-// invoices nobody chases. This replaces the old model (invoiced,
-// not auto-charged — see the note in lib/checkoutSession.ts).
+// invoices nobody chases. This replaces the old invoiced model
+// (see the note in lib/checkoutSession.ts). Founder, Dec 9, 2026:
+// this auto-charge model wins EVERYWHERE — /buy and the
+// storefront alike; no Pay in 3 offer may claim otherwise.
 //
 // MECHANISM — Stripe Subscription Schedule (the same pattern the
 // monthly 6/12 stop uses in lib/stripeClient.ts applyMonthlyStop):

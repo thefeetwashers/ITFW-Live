@@ -646,10 +646,11 @@ check("cheatsheet mounted in all four professional dashboards", () => {
       path.join(__dirname, "..", "src", "app", dir, "page.tsx"),
       "utf-8"
     );
-    assert.ok(page.includes("BundlesCheatsheet"), `${dir} must mount BundlesCheatsheet`);
+    assert.ok(page.includes("ProfessionalDashboardShell"), `${dir} must use the one dashboard system (ProfessionalDashboardShell)`);
+    assert.ok(page.includes("BundlesCheatsheet") || page.includes("cheatsheetRole"), `${dir} must mount BundlesCheatsheet (directly or via the shell)`);
     assert.ok(
-      page.includes(`role="${role}"`),
-      `${dir} must pass role="${role}"`
+      page.includes(`cheatsheetRole="${role}"`) || page.includes(`role="${role}"`),
+      `${dir} must pass its cheatsheet role ("${role}")`
     );
   }
 });

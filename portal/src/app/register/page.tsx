@@ -10,7 +10,7 @@ import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
 import ByoMessagingSettings from "@/components/comms/ByoMessagingSettings";
 import type { OnboardingStatus } from "@/components/onboarding/OnboardingProgress";
 
-// Step 1 Register — exactly 6 locked roles. No role is pre-selected and
+// Step 1 Register — exactly 5 locked roles (Dec 9, 2026: the Teacher role was removed from Immigration with NIPTEI — teachers belong to the staffing / J-1 platform, not this one). No role is pre-selected and
 // the form cannot continue until one is chosen. Founder / Admin is NOT a
 // register role here: admin accounts are created by the founder (no
 // self-registration) — founders log in at /login.
@@ -43,11 +43,6 @@ const ROLES: {
     id: "student",
     title: "Law Student — Supervised Only",
     blurb: "Free to register · 30-day free trial, then $35/mo. No % / case / lead fees. Law school, year, supervisor name + email, student rules agreed.",
-  },
-  {
-    id: "teacher",
-    title: "Teacher / Clinic Director",
-    blurb: "Free — no fee. Confirm your law students once a founder approves your account.",
   },
 ];
 

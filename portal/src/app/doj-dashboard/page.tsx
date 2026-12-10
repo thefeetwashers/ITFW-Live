@@ -21,6 +21,7 @@
 "use client";
 
 import Link from "next/link";
+import ProfessionalDashboardShell from "@/components/dashboard/ProfessionalDashboardShell";
 import EoirRosterLinks from "@/components/EoirRosterLinks";
 import AccessStatus from "@/components/paywall/AccessStatus";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
@@ -33,8 +34,6 @@ import {
   LeadsPipelineSummary,
   TodayRemindersBanner,
 } from "@/components/dashboard/DashboardEmbeds";
-import DashboardTop from "@/components/nextstep/DashboardTop";
-import BundlesCheatsheet from "@/components/cheatsheets/BundlesCheatsheet";
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
@@ -46,35 +45,18 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 export default function DojDashboardPage() {
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
-      <header>
-        <h1 className="text-2xl font-bold">DOJ Nonprofit Dashboard</h1>
-        <p className="mt-1 text-sm text-slate-600">
+    <ProfessionalDashboardShell
+      title="DOJ Nonprofit Dashboard"
+      cheatsheetRole="doj"
+      notice={
+        <>
           DOJ-Accredited Nonprofit — Role 4 (Standard $24.50/mo / Full
           $49.50/mo). Accredited representatives act only within their
           accreditation: Partial covers DHS/USCIS &amp; NVC only; Full
           covers USCIS and Court.
-        </p>
-      </header>
-
-      {/* Final sweep (Nov 28, 2026): next step first, then checklist,
-          one-click actions, deadline countdown, notification inbox. No
-          case is assigned on this front-door page, so the next step
-          honestly says the route is not set yet. */}
-      <div className="mt-6">
-        <DashboardTop
-          nextStepInput={{ route: null, uscisStage: null, blockingItems: [], language: "en" }}
-        />
-      </div>
-
-      {/* Bundles Cheatsheet (Dec 3, 2026): all 10 filing bundles, every
-          form, every stage — reference only, changes no prices, creates
-          no cases. DOJ view shows all forms as fileable (within the
-          accreditation: Partial = DHS/USCIS & NVC only; Full = USCIS
-          and Court). */}
-      <div className="mt-6">
-        <BundlesCheatsheet role="doj" compact />
-      </div>
+        </>
+      }
+    >
 
       <section aria-label="Subscription" className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">Your subscription — Standard $24.50/mo / Full $49.50/mo</h2>
@@ -218,9 +200,6 @@ export default function DojDashboardPage() {
         </ul>
       </section>
 
-      <footer className="mt-8 text-xs text-slate-500">
-        <Link href="/" className="text-blue-600 underline">← Back to home</Link>
-      </footer>
-    </main>
+    </ProfessionalDashboardShell>
   );
 }

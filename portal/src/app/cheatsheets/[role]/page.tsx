@@ -1,6 +1,6 @@
 // /cheatsheets/[role] — standalone "Start here" guide per role.
 // One page per role: client, preparer, attorney, doj, law_student,
-// teacher. Each page renders the full (non-compact) cheatsheet and
+// Each page renders the full (non-compact) cheatsheet and
 // links to the other five guides and to that role's dashboard.
 // Unknown role → 404 (notFound).
 import type { Metadata } from "next";

@@ -531,6 +531,20 @@ export async function createCheckoutSession(
       error: `Bundle monthly Price ${single.priceId} is a ${single.cycles}-payment plan — use plan "monthly_${single.cycles}", not "${effectivePlan}".`,
     };
   }
+  // Founder correction (Dec 4, 2026): Pay in Full or Pay in 3 ONLY.
+  // Monthly 6/12 are no longer offered, so fail closed here too — the
+  // same rejection /api/popup-onboarding and the storefront checkout
+  // already apply. The Monthly Stripe Prices stay in the catalog
+  // (never deleted or archived) and the webhook still applies the
+  // stop to any legacy monthly subscription; no NEW monthly checkout
+  // can be created from this route.
+  if ((["monthly_6", "monthly_12"] as string[]).includes(effectivePlan)) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Monthly plans are no longer offered. Pay in Full or Pay in 3.",
+    };
+  }
 
   const isSubscription =
     (single && single.kind !== "one_time") || effectivePlan === "monthly_6" || effectivePlan === "monthly_12";

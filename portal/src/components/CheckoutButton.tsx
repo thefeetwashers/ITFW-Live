@@ -25,7 +25,7 @@ export default function CheckoutButton({
 }: {
   priceId?: string;
   items?: { priceId: string; quantity?: number }[];
-  plan?: "full" | "installments_3" | "monthly_6" | "monthly_12";
+  plan?: "full" | "installments_3";
   email?: string;
   accountId?: string;
   caseId?: string;

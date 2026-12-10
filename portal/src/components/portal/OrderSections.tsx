@@ -13,8 +13,6 @@ import { EXAMPLE_SMART_FORMS, EXAMPLE_CHECKLIST } from "@/lib/example-data";
 const PLAN_LABEL: Record<string, string> = {
   full_upfront: "Pay in Full",
   installments_3: "Pay in 3",
-  monthly_6: "Monthly — 6 months",
-  monthly_12: "Monthly — 12 months",
 };
 
 export function OrderSummary() {
@@ -52,7 +50,7 @@ export function OrderSummary() {
           ? "all stages unlocked."
           : order.paymentPlanType === "installments_3"
             ? "3 installments; drafting proceeds, E-Sign / final download unlock when the balance is paid."
-            : "monthly auto-draft; the final packet needs the balance current."}
+            : "scheduled payments; the final packet needs the balance current."}
       </p>
 
       <div className="mt-3 rounded border border-slate-200 p-3">

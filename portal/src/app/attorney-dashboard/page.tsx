@@ -16,6 +16,7 @@
 "use client";
 
 import Link from "next/link";
+import ProfessionalDashboardShell from "@/components/dashboard/ProfessionalDashboardShell";
 import AccessStatus from "@/components/paywall/AccessStatus";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
@@ -29,8 +30,6 @@ import {
   LeadsPipelineSummary,
   TodayRemindersBanner,
 } from "@/components/dashboard/DashboardEmbeds";
-import DashboardTop from "@/components/nextstep/DashboardTop";
-import BundlesCheatsheet from "@/components/cheatsheets/BundlesCheatsheet";
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
@@ -42,32 +41,17 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 export default function AttorneyDashboardPage() {
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
-      <header>
-        <h1 className="text-2xl font-bold">Attorney Dashboard</h1>
-        <p className="mt-1 text-sm text-slate-600">
+    <ProfessionalDashboardShell
+      title="Attorney Dashboard"
+      cheatsheetRole="attorney"
+      notice={
+        <>
           Licensed Immigration Attorney — Role 3 ($99/mo). Only a licensed
           attorney gives legal advice or files a G-28. Immigration with
           NIPTEI is not a law firm and is not affiliated with USCIS.
-        </p>
-      </header>
-
-      {/* Final sweep (Nov 28, 2026): next step first, then checklist,
-          one-click actions, deadline countdown, notification inbox. No
-          case is assigned on this front-door page, so the next step
-          honestly says the route is not set yet. */}
-      <div className="mt-6">
-        <DashboardTop
-          nextStepInput={{ route: null, uscisStage: null, blockingItems: [], language: "en" }}
-        />
-      </div>
-
-      {/* Bundles Cheatsheet (Dec 3, 2026): all 10 filing bundles, every
-          form, every stage — reference only, changes no prices, creates
-          no cases. Attorney view shows all forms as fileable. */}
-      <div className="mt-6">
-        <BundlesCheatsheet role="attorney" compact />
-      </div>
+        </>
+      }
+    >
 
       <section aria-label="Subscription" className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">Your subscription — $99/mo</h2>
@@ -219,9 +203,6 @@ export default function AttorneyDashboardPage() {
         </ul>
       </section>
 
-      <footer className="mt-8 text-xs text-slate-500">
-        <Link href="/" className="text-blue-600 underline">← Back to home</Link>
-      </footer>
-    </main>
+    </ProfessionalDashboardShell>
   );
 }

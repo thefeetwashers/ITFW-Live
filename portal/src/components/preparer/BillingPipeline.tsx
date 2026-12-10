@@ -1,5 +1,5 @@
 // Billing & Payment Arrangement Pipeline — preparer view.
-// Locked plans only: Pay in Full / Pay in 3 / Monthly 6 / 12.
+// Locked plans only: Pay in Full / Pay in 3.
 // Example order is the locked $1,799 Standard Family Adjustment Bundle
 // (Pay in 3) from lib/order.ts. The clerical prep fee is ALWAYS shown
 // separately from USCIS / NVC government fees.
@@ -127,7 +127,7 @@ export default function BillingPipeline() {
       <p className="mt-1 text-sm text-slate-600">
         {order.packageTitle} — {FAMILY_ADJUSTMENT_BUNDLE.name} (Standard,{" "}
         {formatCents(FAMILY_ADJUSTMENT_BUNDLE.price.standard * 100)} locked).
-        Locked plans only: Pay in Full / Pay in 3 / Monthly 6 / 12. No
+        Locked plans only: Pay in Full / Pay in 3. No
         other split plan exists for immigration bundles.
       </p>
 

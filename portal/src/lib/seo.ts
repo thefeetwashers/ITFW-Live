@@ -37,6 +37,12 @@ import { leadLoopSteps } from "./leadLoop";
 export const SITE_URL = "https://immigration.niptei.com";
 export const SITE_NAME = "Immigration with NIPTEI";
 
+/** Service area (Dec 9, 2026 redesign): the service is remote and
+ *  serves the whole United States — NOT Florida-only. Used as
+ *  `areaServed` in JSON-LD. No street address is ever published in
+ *  structured data — city/state only if already present without one. */
+export const LOCAL_BUSINESS_AREA_SERVED = "United States";
+
 /** Shown wherever SEO is mentioned in the product. Never soften it. */
 export const SEO_NO_RANKING_NOTE =
   "Search engines list this platform so people can find it. That does not guarantee a ranking, a number-one spot, or any position on Google, Yahoo, Bing, or any other search engine — no one can promise that. What we promise is honest, findable pages about the help we actually offer.";
@@ -236,6 +242,7 @@ export const PUBLIC_SITEMAP_PATHS: string[] = [
   "/free-tools/checklists/i-485",
   "/free-tools/checklists/beneficiary-assets",
   "/free-tools/visa-bulletin",
+  "/free-tools/2026-changes",
   "/scanner",
   "/case-status",
   "/professionals",
@@ -272,7 +279,6 @@ export const PRIVATE_PATH_PREFIXES: string[] = [
   "/attorney-dashboard",
   "/doj-dashboard",
   "/student-dashboard",
-  "/teacher-dashboard",
   "/back-office",
   "/legal-back-office",
   "/company-back-office",
@@ -385,6 +391,7 @@ export function buildOrganizationJsonLd(): Record<string, unknown> {
     "@type": "Organization",
     name: SITE_NAME,
     url: SITE_URL,
+    areaServed: LOCAL_BUSINESS_AREA_SERVED,
     description:
       "Immigration with NIPTEI is a document-preparation service, not a law firm, and is not affiliated with USCIS or the Department of State. Clerical and educational help with immigration forms, in 7 languages.",
     contactPoint: {
@@ -505,7 +512,7 @@ export const PUBLIC_PAGE_META: Record<string, PublicPageMeta> = {
   "/free-tools": {
     title: "Free immigration tools — packet check, fee calculator, Visa Bulletin | Immigration with NIPTEI",
     description:
-      "Five free tools: Packet Health Check, fee calculator, interview question of the day, sponsor qualifier, and Visa Bulletin date checker. Free to use — nothing is filed and no fee is due to try them.",
+      "Seven free tools: Packet Health Check, fee calculator, interview question of the day, sponsor qualifier, Visa Bulletin date checker, USCIS filing guides, and the 2026 Changes Check. Free to use — nothing is filed and no fee is due to try them.",
   },
   "/free-tools/sponsor-income": {
     title: "Free sponsor qualifier (Form I-864) — income, assets & fee waiver | Immigration with NIPTEI",
@@ -561,6 +568,11 @@ export const PUBLIC_PAGE_META: Record<string, PublicPageMeta> = {
     title: "Free Visa Bulletin date checker | Immigration with NIPTEI",
     description:
       "Check a priority date against a cutoff from the official Visa Bulletin. No cutoff dates are stored here — you enter the cutoff from travel.state.gov and the matcher checks it.",
+  },
+  "/free-tools/2026-changes": {
+    title: "2026 changed the rules. Your 2025 packet will be rejected. | Immigration with NIPTEI",
+    description:
+      "Check your form's edition and fee against the locked 2026 data — PA-2026-05, new I-131 / I-485 / I-864 editions, H.R. 1 fees — with the 3-step system and six scenario examples. Educational information, not legal advice.",
   },
   "/scanner": {
     title: "Free USCIS Eligibility & Savings Scanner | Immigration with NIPTEI",

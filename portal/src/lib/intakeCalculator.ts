@@ -32,8 +32,8 @@
 //    A combined "total to budget" is shown ONLY after both subtotals,
 //    and is labelled as a budgeting total, not a single charge: gov fees
 //    are paid directly to USCIS / the Department of State, never to us.
-//  * Payment plans are LOCKED only: Pay in Full / Pay in 3 / Monthly 6 /
-//    Monthly 12. There is NO split_50_50 plan for immigration (50/50 is
+//  * Payment plans are LOCKED only: Pay in Full / Pay in 3.
+//    There is NO split_50_50 plan for immigration (50/50 is
 //    the Florida Property Compliance OS default, a different business).
 //  * Premium Processing (Form I-907, $1,780 TO BE CONFIRMED) is offered
 //    ONLY for OPT / STEM EAD (standalone I-765) — NEVER for I-130 / I-485.
@@ -744,6 +744,13 @@ export function computePrepTotal(
 export const LOCKED_PAYMENT_PLANS: { id: PaymentPlanType; label: string }[] = [
   { id: "full_upfront", label: "Pay in Full" },
   { id: "installments_3", label: "Pay in 3" },
+  // Monthly entries stay in the DATA list only (founder rule, Dec 4,
+  // 2026: Monthly prices stay in code, unused, never deleted) so
+  // isLockedPaymentPlan still recognises legacy Monthly values. No
+  // surface offers them: the only UI consumer (SmartIntakeCalculator)
+  // filters this list to full_upfront + installments_3, and every
+  // other picker list (lib/leads, lib/nextStepEngine) no longer
+  // carries them at all (Dec 9, 2026 removal).
   { id: "monthly_6", label: "Monthly — 6 months" },
   { id: "monthly_12", label: "Monthly — 12 months" },
 ];
@@ -898,7 +905,7 @@ export function validateIntakeOrder(input: IntakeOrderInput): ValidatedIntakeOrd
   }
   if (!SPEED_OPTIONS.some((s) => s.id === input.speed)) errors.push(`Unknown preparation speed: ${String(input.speed)}.`);
   if (!isLockedPaymentPlan(input.paymentPlan)) {
-    errors.push("Payment plan is required and must be one of the locked plans: Pay in Full / Pay in 3 / Monthly 6 / Monthly 12. There is no split_50_50 plan for immigration.");
+    errors.push("Payment plan is required and must be one of the locked plans: Pay in Full / Pay in 3. There is no split_50_50 plan for immigration.");
   }
   if (!input.clientName || !input.clientName.trim()) errors.push("Client full name is required.");
   if (!input.clientEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.clientEmail)) {

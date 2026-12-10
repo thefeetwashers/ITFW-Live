@@ -5,6 +5,7 @@
 // promise, and never legal advice.
 import type { Metadata } from "next";
 import Link from "next/link";
+import BundleCta from "@/components/free-tools/BundleCta";
 import ShareButtons from "@/components/free-tools/ShareButtons";
 import Scanner from "@/components/scanner/Scanner";
 import { PUBLIC_PAGE_META, SEO_DISCLAIMER, SEO_NO_RANKING_NOTE } from "@/lib/seo";
@@ -39,6 +40,7 @@ export default function ScannerPage() {
       <div className="mt-6">
         <Scanner />
       </div>
+      <BundleCta />
       <ShareButtons
         path="/scanner"
         title="Free USCIS Eligibility & Savings Scanner — Immigration with NIPTEI"

@@ -50,7 +50,7 @@ const PRO_GUIDE: string[] = [
   "1. Open Daily Command: today's deadlines, overdue items, new messages, new uploads. Clear the red items first.",
   "2. Read the Next Step card: it tells you the one thing this client needs next, by when, and what happens after. If the route is wrong, switch it with a reason — it is logged.",
   "3. Review the colour checklist: blue uploads need your review, red items need a retake or a nudge, amber items are waiting on you or the client. Packet readiness % comes from these colours.",
-  "4. Check the Payment Centre: any overdue invoice gets a 48h past-due nudge (queued — Twilio / Resend not connected). Offer only Pay in Full / Pay in 3 / Monthly 6 / 12 — never 50/50. Show the 50% missed-payment math before a client misses a payment, not after.",
+  "4. Check the Payment Centre: any overdue invoice gets a 48h past-due nudge (queued — Twilio / Resend not connected). Offer only Pay in Full / Pay in 3 — never 50/50. Show the 50% missed-payment math before a client misses a payment, not after.",
   "5. Reply in the unified thread (portal chat, SMS, WhatsApp, email) — original + English side by side. Never claim a message was sent until your own Twilio / Resend account is connected and the status says sent.",
 ];
 

@@ -365,7 +365,7 @@ export default function TodayHome({
       </Section>
 
       <footer className="mt-8 text-xs text-slate-500">
-        <Link href="/client-dashboard" className="text-blue-600 underline">← My Cases</Link>
+        <Link href="/portal" className="text-blue-600 underline">← My Cases</Link>
         {" · "}
         <Link href="/portal" className="text-blue-600 underline">Client Portal</Link>
         {" · "}

@@ -476,7 +476,7 @@ export default function BundleSelector() {
             USCIS government fees are separate and never combined with our
             fee. Pay them by Form G-1450 (card) or Form G-1650 (ACH) —
             one payment per form, no paper checks. Payment plans: Pay in
-            Full, Pay in 3, Monthly 6, or Monthly 12. {MISSED_PAYMENT_RULE}
+            Full or Pay in 3. {MISSED_PAYMENT_RULE}
           </p>
         </div>
       ) : null}

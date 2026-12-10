@@ -324,7 +324,7 @@ export function validateLeadCapture(body: unknown): LeadCaptureInput {
             throw new Error(`Urgency "${urgencyRaw}" is not recognised.`);
           })();
   // Free-tool follow-up (Nov 28, 2026): optional, validated, never
-  // invented. A tool id outside the five free tools is rejected.
+  // invented. A tool id outside the seven free tools is rejected.
   const toolUsedRaw = asString(row.toolUsed);
   const toolUsed: string | null =
     toolUsedRaw === ""

@@ -8,7 +8,7 @@
 //   lib/bundles.ts): Family Adjustment Bundle $999 / $1,799 / $2,799 and
 //   locked single-form service fees. Anything else is TO BE CONFIRMED.
 // - Payment plans are the locked plans only (lib/order.ts, lib/stripe.ts):
-//   Pay in Full / Pay in 3 / Monthly 6 / Monthly 12. No 50/50 Split.
+//   Pay in Full / Pay in 3. No 50/50 Split.
 // - Service fees and USCIS / NVC government fees are always separate.
 // - Local state / EXAMPLE data only. Shared Supabase state — to be wired.
 //   Nothing here sends an invoice, charges a card, or syncs live.
@@ -41,11 +41,12 @@ import { formatCents, type PaymentPlanType } from "@/lib/order";
 import { splitInvoices } from "@/lib/stripe";
 import { USCIS_FEE_SCHEDULE_URL } from "@/lib/fees";
 
-const PLAN_LABELS: Record<PaymentPlanType, string> = {
+// Only the two offered plans carry labels (Dec 9, 2026: the
+// monthly plans were removed everywhere they were offered). A legacy plan value without a label falls
+// back to the raw value at render — it is never offered as a choice.
+const PLAN_LABELS: Partial<Record<PaymentPlanType, string>> = {
   full_upfront: "Pay in Full",
   installments_3: "Pay in 3",
-  monthly_6: "Monthly — 6 months",
-  monthly_12: "Monthly — 12 months",
 };
 
 const SERVICE_OPTIONS = Object.keys(SERVICE_REQUESTED_LABELS) as ServiceRequested[];
@@ -651,7 +652,7 @@ export default function LeadLifecycle() {
           </div>
           <p className="mt-1 text-xs text-slate-500">
             No 50/50 Split plan exists for immigration bundles. Locked plans
-            only: Pay in Full / Pay in 3 / Monthly 6 / Monthly 12.
+            only: Pay in Full / Pay in 3.
           </p>
           {selected.lostReason !== null && (
             <p className="mt-3 rounded border border-red-300 bg-red-50 p-3 text-sm font-semibold text-red-800">
@@ -717,7 +718,7 @@ export default function LeadLifecycle() {
                   <dd>
                     {convertedForSelected.invoiceNumber} —{" "}
                     {formatCents(convertedForSelected.totalServiceFeeCents)}{" "}
-                    service fee ({PLAN_LABELS[convertedForSelected.plan]})
+                    service fee ({PLAN_LABELS[convertedForSelected.plan] ?? convertedForSelected.plan})
                   </dd>
                 </div>
                 <div className="flex gap-2">

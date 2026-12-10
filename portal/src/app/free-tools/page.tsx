@@ -1,6 +1,6 @@
 // /free-tools — the public free-tools hub (Nov 28, 2026).
 //
-// One page gathering all six free lead magnets, each with a
+// One page gathering all seven free lead magnets, each with a
 // one-line description and a call-to-action, reusing the existing
 // tools (src/lib/freeTools.ts FREE_TOOLS). No tool is rebuilt here.
 // ?ref= / ?provider= are preserved into every tool link, so a
@@ -12,6 +12,7 @@
 // lead-finding boundary are shown on the page, not buried.
 import type { Metadata } from "next";
 import Link from "next/link";
+import BundleCta from "@/components/free-tools/BundleCta";
 import ShareButtons from "@/components/free-tools/ShareButtons";
 import { FREE_TOOLS } from "@/lib/freeTools";
 import { LEAD_BOUNDARY_NOTE } from "@/lib/leadLoop";
@@ -51,7 +52,7 @@ export default function FreeToolsPage({
       <p className="text-sm font-semibold text-niptei-blue">Immigration with NIPTEI</p>
       <h1 className="mt-2 text-3xl font-bold text-niptei-navy">Free tools — check first, pay nothing to try</h1>
       <p className="mt-3 text-slate-700">
-        Six free tools. Each one answers a real question before you spend
+        Seven free tools. Each one answers a real question before you spend
         anything — and each one ends with the same offer: tell us what you
         need, and we will contact you once about it. No tool here decides
         eligibility or promises an approval. Immigration with NIPTEI is a
@@ -92,6 +93,8 @@ export default function FreeToolsPage({
           find a verified professional →
         </Link>
       </p>
+
+      <BundleCta />
 
       <ShareButtons path="/free-tools" title="Free immigration tools — Immigration with NIPTEI" />
 

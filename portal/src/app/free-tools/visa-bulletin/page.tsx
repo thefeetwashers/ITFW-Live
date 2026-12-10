@@ -6,6 +6,7 @@
 // bulletin, and the result always says to verify it there.
 import type { Metadata } from "next";
 import Link from "next/link";
+import BundleCta from "@/components/free-tools/BundleCta";
 import ShareButtons from "@/components/free-tools/ShareButtons";
 import VisaBulletinChecker from "@/components/free-tools/VisaBulletinChecker";
 import { PUBLIC_PAGE_META, SEO_DISCLAIMER, SEO_NO_RANKING_NOTE } from "@/lib/seo";
@@ -32,6 +33,7 @@ export default function VisaBulletinPage() {
       <div className="mt-6">
         <VisaBulletinChecker />
       </div>
+      <BundleCta />
       <ShareButtons
         path="/free-tools/visa-bulletin"
         title="Free Visa Bulletin date checker — Immigration with NIPTEI"

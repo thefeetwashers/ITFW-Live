@@ -19,7 +19,6 @@ export type IsolationRole =
   | "doj_standard"
   | "doj_full"
   | "law_student"
-  | "teacher"
   | "family"
   | "founder_admin";
 
@@ -46,7 +45,6 @@ export interface Viewer {
 export function canViewCase(viewer: Viewer, c: CaseRef): boolean {
   // §7a decided Dec 3, 2026: Founder/Admin see ALL cases.
   if (viewer.role === "founder_admin") return true;
-  if (viewer.role === "teacher") return false; // teaching only — no cases
   if (viewer.role === "client") return c.clientId === viewer.accountId;
   if (viewer.role === "family") {
     return viewer.familyCaseId != null && c.id === viewer.familyCaseId;

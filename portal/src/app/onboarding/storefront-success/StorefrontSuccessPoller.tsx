@@ -149,8 +149,8 @@ export default function StorefrontSuccessPoller({
                 <p className="text-sm text-slate-700">{planLabel(c)}</p>
                 {c.plan === "installments_3" && c.totalCents !== c.paidCents && (
                   <p className="text-sm text-slate-700">
-                    Total service fee: {formatDollars(c.totalCents)}. Instalments 2–3 are due on
-                    their contract dates and are not auto-charged.
+                    Total service fee: {formatDollars(c.totalCents)}. Instalments 2–3 will be
+                    charged automatically on their contract dates to the card you paid with.
                   </p>
                 )}
                 <p className="mt-2 text-sm">

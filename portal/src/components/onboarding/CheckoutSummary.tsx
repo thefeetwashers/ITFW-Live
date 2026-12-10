@@ -62,11 +62,6 @@ const PLANS: Record<RoleId, { lines: PlanLine[]; dueToday: string; note: string 
     dueToday: "$0 today — 30-day free trial",
     note: `30-day free trial, then $35/mo. ${TRIAL_CARD_NOTICE} One trial per professional account, ever. Supervised-only workspace: no solo cases, no legal advice, no G-28 signature, no representation. No per-lead or percentage fees.`,
   },
-  teacher: {
-    lines: [{ label: "Teacher / Clinic Director", amount: "No fee listed" }],
-    dueToday: "—",
-    note: "No subscription for this role in this build. Teachers confirm their law students.",
-  },
   admin: {
     lines: [{ label: "Founder / Admin", amount: "Login only" }],
     dueToday: "—",

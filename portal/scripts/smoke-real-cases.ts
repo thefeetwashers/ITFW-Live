@@ -194,7 +194,6 @@ async function main() {
   check("attorney form posts phone", roleForms.includes("phone: attyPhone"));
   check("nonprofit form posts phone", roleForms.includes("phone: npPhone"));
   for (const p of [
-    "../src/app/back-office/page.tsx",
     "../src/app/company-back-office/page.tsx",
     "../src/app/legal-back-office/page.tsx",
   ]) {
@@ -203,10 +202,14 @@ async function main() {
     check(`${p} no longer passes accountId={null} to ByoMessagingSettings`, !page.includes("accountId={null}"));
     check(`${p} keeps ByoSettings labelled example (local-state demo)`, page.includes("your own accounts (BYO). Example profile only."));
   }
-  const backOffice = file("../src/app/back-office/page.tsx");
-  check("back-office Stripe Connect label drops 'Example profile only'", backOffice.includes("your own Stripe account (BYO).`}"));
-  check("back-office messaging panel drops 'Example profile only'", backOffice.includes("your own messaging accounts (BYO).`}"));
-  check("back-office ByoSettings keeps its example label (local-state demo)", backOffice.includes("your own accounts (BYO). Example profile only.`}"));
+  // /back-office demo duplicate REMOVED (Dec 9, 2026): the route now
+  // redirects to the one client/professional home at /portal.
+  const backOfficeShell = file("../src/app/back-office/page.tsx");
+  check("back-office redirects to /portal (demo duplicate removed)", backOfficeShell.includes('redirect("/portal")'));
+  const backOffice = file("../src/app/legal-back-office/page.tsx");
+  check("legal-back-office Stripe Connect label drops 'Example profile only'", backOffice.includes("your own Stripe account (BYO).`}"));
+  check("legal-back-office messaging panel drops 'Example profile only'", backOffice.includes("your own messaging accounts (BYO).`}"));
+  check("legal-back-office ByoSettings keeps its example label (local-state demo)", backOffice.includes("your own accounts (BYO). Example profile only.`}"));
   const myCasesRoute = file("../src/app/api/my-cases/route.ts");
   check("my-cases route records the §7a decision (admin sees all cases)", myCasesRoute.includes("§7a DECIDED Dec 3, 2026"));
   const casesSelect = myCasesRoute.match(/\.select\("([^"]+)"\)/);
@@ -252,15 +255,20 @@ async function main() {
     "/doj-dashboard no longer says no nonprofit case-list API exists",
     !dojDash.includes("no nonprofit case-list API yet")
   );
+  // ONE client home (Dec 9, 2026): /client-dashboard redirects to
+  // /portal, which renders the client's real cases itself.
   const clientDash = file("../src/app/client-dashboard/page.tsx");
-  check("/client-dashboard mounts AssignedCasesSection", clientDash.includes("<AssignedCasesSection"));
   check(
-    "/client-dashboard passes title='Your cases'",
-    clientDash.includes('title="Your cases"')
+    "/client-dashboard redirects to the one client home (/portal)",
+    clientDash.includes('redirect("/portal")')
   );
   check(
-    "/client-dashboard no longer says no case-list API exists yet",
-    !clientDash.includes("no case-list API exists yet")
+    "/portal renders the client's real cases (RealCasesSection)",
+    portalPage.includes("RealCasesSection")
+  );
+  check(
+    "/portal no longer says no case-list API exists yet",
+    !portalPage.includes("no case-list API exists yet")
   );
   const studentDash = file("../src/app/student-dashboard/page.tsx");
   check(
@@ -272,7 +280,6 @@ async function main() {
     !studentDash.includes("<AssignedCasesSection")
   );
   for (const p of [
-    "../src/app/back-office/page.tsx",
     "../src/app/company-back-office/page.tsx",
     "../src/app/legal-back-office/page.tsx",
   ]) {

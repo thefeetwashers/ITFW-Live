@@ -8,6 +8,7 @@
 // covers calculator inputs.
 import type { Metadata } from "next";
 import Link from "next/link";
+import BundleCta from "@/components/free-tools/BundleCta";
 import ShareButtons from "@/components/free-tools/ShareButtons";
 import SponsorQualifier from "@/components/free-tools/SponsorQualifier";
 import StickyContactButton from "@/components/free-tools/StickyContactButton";
@@ -38,6 +39,7 @@ export default function SponsorIncomePage() {
       <div className="mt-6">
         <SponsorQualifier />
       </div>
+      <BundleCta />
       <ShareButtons
         path="/free-tools/sponsor-income"
         title="Free sponsor qualifier (Form I-864) — Immigration with NIPTEI"

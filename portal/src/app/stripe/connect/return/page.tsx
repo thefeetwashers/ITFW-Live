@@ -31,7 +31,7 @@ type StatusBody = {
 
 function backOfficeForRole(role: string | null): string {
   if (role === "attorney" || role === "nonprofit") return "/legal-back-office";
-  if (role === "preparer") return "/back-office";
+  if (role === "preparer") return "/preparer-dashboard";
   return "/portal";
 }
 

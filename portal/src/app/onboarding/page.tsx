@@ -40,11 +40,6 @@ const ROLES: {
     blurb: "Supervised-only workspace. $35/mo.",
   },
   {
-    id: "teacher",
-    title: "Teacher / Clinic Director",
-    blurb: "Confirm your law students.",
-  },
-  {
     id: "admin",
     title: "Founder / Admin",
     blurb: "Login only — no self-registration.",

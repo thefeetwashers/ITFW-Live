@@ -828,8 +828,9 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   const coPayableTotal = cartPayable.reduce((s, it) => s + (cartItemPrepCents(it) ?? 0), 0);
   const coTotal = coPayableTotal + coAddonsTotal;
   // Instalment 1 for Pay in 3 — the only amount charged at checkout
-  // on a Pay in 3 order. Instalments 2–3 are due on their contract
-  // dates and are not auto-charged.
+  // on a Pay in 3 order. Instalments 2–3 are charged automatically
+  // on their contract dates to the card the client pays with
+  // (founder, Dec 9, 2026 — auto-charge wins everywhere).
   const coChargedNow =
     coPlan === "installments_3"
       ? (splitInvoices(coPayableTotal, "installments_3")[0]?.amountCents ?? coPayableTotal)
@@ -2444,7 +2445,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                           <span className="text-slate-500">
                             {" "}
                             — {o.id === "installments_3"
-                              ? `Instalment 1 ${formatCents(split[0]?.amountCents ?? 0)} now; instalments 2–3 are due on their contract dates and are not auto-charged`
+                              ? `Instalment 1 ${formatCents(split[0]?.amountCents ?? 0)} now; instalments 2–3 will be charged automatically on their contract dates to the card you pay with`
                               : `${formatCents(coPayableTotal)} now`}
                           </span>
                         )}
@@ -2738,7 +2739,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     <p>
                       <strong>Payment schedule (Pay in 3):</strong>{" "}
                       {splitInvoices(coPayableTotal, "installments_3").map((s) => `${s.label} ${formatCents(s.amountCents)} (due ${s.dueDate})`).join(" · ")}
-                      {" "}— instalments 2–3 are due on their contract dates and are not auto-charged.
+                      {" "}— instalments 2–3 will be charged automatically on their contract dates to the card you pay with.
                     </p>
                   )}
                   <p className="rounded border border-slate-300 bg-slate-50 px-3 py-2">

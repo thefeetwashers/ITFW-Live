@@ -11,7 +11,7 @@
 //
 // What was paid is stated from the VERIFIED session metadata:
 // Pay in Full = the full amount; Pay in 3 = Instalment 1 of 3
-// (with what remains); Monthly = the first monthly payment
+// (with what remains)
 // (with how many payments remain). Government fees are separate
 // and are never part of this payment.
 //
@@ -219,9 +219,7 @@ export default async function PopupSuccessPage({
   const paidLabel =
     plan === "installments_3"
       ? "Instalment 1 of 3"
-      : plan === "monthly_6" || plan === "monthly_12"
-        ? `Monthly payment 1 of ${cycles ?? (plan === "monthly_6" ? 6 : 12)}`
-        : "Paid in full";
+      : "Paid in full";
   const remainingCents =
     plan === "installments_3" && totalCents !== null && chargedNowCents !== null
       ? totalCents - chargedNowCents
@@ -291,13 +289,6 @@ export default async function PopupSuccessPage({
                     </p>
                   )}
                 </div>
-              ) : null}
-              {plan === "monthly_6" || plan === "monthly_12" ? (
-                <p>
-                  <span className="font-medium">Monthly plan: </span>
-                  {cycles ?? (plan === "monthly_6" ? 6 : 12)} payments in total —
-                  the remaining payments are billed monthly.
-                </p>
               ) : null}
               {totalCents !== null && plan !== "full" ? (
                 <p>

@@ -21,16 +21,15 @@
 //
 // Pages linked below — all verified to exist in src/app:
 //   /portal, /portal/questionnaire, /portal/packet-audit,
-//   /preparer-dashboard, /legal-back-office, /teacher-dashboard,
+//   /preparer-dashboard, /legal-back-office,
 //   /admin/verifications, /register, /onboarding, /login,
-//   /reviews/new, /back-office, /cheatsheets/<role> (this feature).
+//   /reviews/new, /cheatsheets/<role> (this feature).
 export type CheatsheetRole =
   | "client"
   | "preparer"
   | "attorney"
   | "doj"
-  | "law_student"
-  | "teacher";
+  | "law_student";
 
 export interface CheatsheetStep {
   title: string;
@@ -57,7 +56,6 @@ export const CHEATSHEET_ROLES: { role: CheatsheetRole; label: string }[] = [
   { role: "attorney", label: "Licensed Attorney" },
   { role: "doj", label: "DOJ-Accredited Nonprofit" },
   { role: "law_student", label: "Law Student (supervised only)" },
-  { role: "teacher", label: "Teacher / Clinic Director" },
 ];
 
 export const CHEATSHEETS: Record<CheatsheetRole, Cheatsheet> = {
@@ -260,9 +258,9 @@ export const CHEATSHEETS: Record<CheatsheetRole, Cheatsheet> = {
       {
         title: "Confirm your supervisor — get confirmed first",
         detail:
-          "Your teacher / clinic director confirms you in the Teacher Dashboard, and an admin verifies your account. Until then, directory listing and live client assignments stay locked. You cannot confirm yourself.",
-        href: "/teacher-dashboard",
-        linkLabel: "How confirmation works — Teacher Dashboard",
+          "Your supervising attorney or DOJ-accredited representative confirms you, and an admin verifies your account. Until then, live client assignments stay locked. You cannot confirm yourself.",
+        href: "/student-dashboard",
+        linkLabel: "How confirmation works — your dashboard",
       },
       {
         title: "Open ONLY your assigned cases — Assigned Cases (Student Queue)",
@@ -295,53 +293,6 @@ export const CHEATSHEETS: Record<CheatsheetRole, Cheatsheet> = {
     ],
     footer:
       "A law student works supervised only. Student drafts need supervisor review + approval before they unlock for client E-Sign / G-28 filing.",
-  },
-  teacher: {
-    role: "teacher",
-    title: "Start here — Teacher / Clinic Director",
-    intro:
-      "You confirm the law students who named you at registration. Confirming a student records only that you confirmed them — it does not activate their account. Do these 5 things in order.",
-    dashboardHref: "/teacher-dashboard",
-    dashboardLabel: "Teacher Dashboard",
-    steps: [
-      {
-        title: "Wait for founder approval of your teacher account",
-        detail:
-          "You can SEE your students before approval, but Confirm / Reject stay disabled until a founder approves your teacher account. No example students are shown — the list is empty until real students name you.",
-        href: "/teacher-dashboard",
-        linkLabel: "Check your approval status",
-      },
-      {
-        title: "Check the students waiting for your confirmation",
-        detail:
-          "A student appears here once they register as a law student and name you (by your email) as their teacher. Pending students are listed first.",
-        href: "/teacher-dashboard",
-        linkLabel: "Open students waiting for confirmation",
-      },
-      {
-        title: "Confirm or reject each student",
-        detail:
-          "Confirm records only your confirmation (with the date and who confirmed). Reject records a rejection a founder can review. Either way, the student's account still flips to active only when an admin verifies them.",
-        href: "/teacher-dashboard",
-        linkLabel: "Open your student list",
-      },
-      {
-        title: "Know what confirming does NOT do",
-        detail:
-          "Confirming a student does NOT flip their onboarding status and does NOT give them cases. Admin verification (bar / EOIR roster / supervisor confirmation) is a separate step in the admin verification queue.",
-        href: "/admin/verifications",
-        linkLabel: "Admin verification queue (admins only)",
-      },
-      {
-        title: "Know how your students get cases",
-        detail:
-          "Your confirmed students see a case only when the case's verified attorney or DOJ provider assigns it to them. You confirm STUDENTS, never cases — if a student asks you for a case, send them to their supervising attorney.",
-        href: "/legal-back-office",
-        linkLabel: "Legal Back Office — where assigned cases live",
-      },
-    ],
-    footer:
-      "Immigration with NIPTEI is not a law firm and is not affiliated with USCIS. Only a licensed attorney or a DOJ-accredited representative can give legal advice or represent a client (8 CFR 292.1).",
   },
 };
 

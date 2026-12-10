@@ -1,6 +1,7 @@
-// Free tools hub — the six free lead magnets (Nov 28, 2026).
+// Free tools hub — the seven free lead magnets (Nov 28, 2026;
+// 2026 Changes Check added Dec 4, 2026).
 //
-// WHAT THIS IS: one registry of the six free tools that bring people
+// WHAT THIS IS: one registry of the seven free tools that bring people
 // in daily. Each tool already exists — this file only gathers them
 // into one public hub (/free-tools) with a one-line description and a
 // call-to-action each. No tool is rebuilt here.
@@ -32,6 +33,13 @@
 //      visitor enters the cutoff from the official bulletin
 //      (travel.state.gov) because NO cutoff dates are stored on the
 //      platform — none is ever invented.
+//   6. USCIS filing guides — the questions from the official USCIS
+//      instructions for every form in the catalog (src/lib/
+//      uscisFilingGuides.ts, verified against uscis.gov Dec 4, 2026).
+//      Entry: /free-tools/filing-guide.
+//   7. 2026 Changes Check — PA-2026-05, new editions, H.R. 1 fees
+//      (src/lib/changes2026.ts, locked 2026 data only). Entry:
+//      /free-tools/2026-changes. Runs in the browser, stores nothing.
 //
 // FOLLOW-UP NUDGES — after a tool is used, the visitor is OFFERED
 // (never forced) a lead capture: name, phone, email + service
@@ -56,10 +64,10 @@
 //   * No DOB, A-Number, SSN, or passport number is asked for by any
 //     tool here, stored, logged, or put in an email subject.
 import { SITE_URL } from "./seo";
-import { withBase } from "./apiPath";
 import { FOUNDER_SLUG } from "./founder";
+import { withBase } from "./apiPath";
 
-/** The six free tools. `arrivalChannel` is the value stored on the
+/** The seven free tools. `arrivalChannel` is the value stored on the
  *  lead (migration 0028 check values): the two tools with their own
  *  channel keep it; the three newer tools record "other" for the
  *  channel and their precise tool id in `tool_used` (migration 0033). */
@@ -147,13 +155,24 @@ export const FREE_TOOLS: FreeTool[] = [
     limit: "A preparation checklist, not legal advice. Full guides were verified Dec 4, 2026; partial and pending guides say so plainly — always confirm the edition and filing address on uscis.gov before filing.",
     arrivalChannel: "other",
   },
+  {
+    id: "changes_2026_check",
+    title: "2026 Changes Check — is your 2025 packet already out of date?",
+    oneLine:
+      "2026 changed the rules. Check your form's edition and fee against the locked 2026 data — PA-2026-05, new editions, H.R. 1 fees — plus the 3-step system and six scenario examples.",
+    href: "/free-tools/2026-changes",
+    cta: "Check my 2025 packet →",
+    reuses: "src/lib/changes2026.ts (locked 2026 editions + H.R. 1 fees) + src/lib/bundleSelector.ts EDITION_ALERTS + src/lib/bundleCheatsheet.ts (PA-2026-05, lockbox) + src/lib/formChecklists.ts SPONSOR_125_2026 — runs in your browser, stores nothing",
+    limit: "A checklist check, not legal advice. Fees and editions change — confirm the current fee at uscis.gov/fees and the current edition at uscis.gov before you file.",
+    arrivalChannel: "other",
+  },
 ];
 
 export function freeToolById(id: string): FreeTool | null {
   return FREE_TOOLS.find((t) => t.id === id) ?? null;
 }
 
-/** The tool ids /api/leads accepts as `toolUsed`. The five hub tools
+/** The tool ids /api/leads accepts as `toolUsed`. The seven hub tools
  *  above, PLUS the public scanner (/scanner) — the scanner posts
  *  leads with toolUsed "scanner" (Dec 3, 2026). The scanner is NOT
  *  a free-tools hub card, so its id lives in EXTRA_TOOL_USED_IDS,

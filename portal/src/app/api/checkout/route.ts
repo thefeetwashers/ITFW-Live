@@ -23,8 +23,13 @@
 //     one-time amount (price_data — the locked Price is NOT charged in
 //     full). Instalments 2–3 are recorded in public.payment_plans
 //     (migration 0002, widened by 0003) when caseId + accountId are
-//     supplied, and must be collected before filing — they are NOT
-//     auto-charged. The response says this in plain text.
+//     supplied, and are charged automatically on the days the client
+//     picked through a Stripe Subscription Schedule the webhook
+//     creates (lib/payIn3Schedule.ts; the card is saved at checkout
+//     via setup_future_usage "off_session"). When no card can be
+//     saved, payment links are emailed instead. The response says
+//     this in plain text. (Founder, Dec 9, 2026 — auto-charge wins
+//     everywhere, /buy and storefront alike.)
 //   * "monthly_6" / "monthly_12" (bundle monthly Prices only): Checkout
 //     in subscription mode with the locked monthly Price. The 6/12
 //     payment STOP is not a property of the Price — the webhook

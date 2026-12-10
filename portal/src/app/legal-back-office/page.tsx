@@ -150,9 +150,9 @@ export default function LegalBackOfficePage() {
       if (!legalRole) {
         if (body.role === "preparer") {
           setRoleNotice(
-            "The Legal Back Office is for attorneys, DOJ-accredited representatives and supervised law students only. Document Preparers use /back-office and never see G-28."
+            "The Legal Back Office is for attorneys, DOJ-accredited representatives and supervised law students only. Document Preparers use the Preparer Command Center and never see G-28."
           );
-          router.replace("/back-office");
+          router.replace("/preparer-dashboard");
         } else {
           setRoleNotice(
             "The Legal Back Office is for attorneys, DOJ-accredited representatives and supervised law students only."
@@ -191,8 +191,8 @@ export default function LegalBackOfficePage() {
           {gate.message}
         </p>
         <p className="mt-4 text-sm">
-          <Link href="/back-office" className="font-semibold text-blue-700 underline">
-            Go to your back office →
+          <Link href="/preparer-dashboard" className="font-semibold text-blue-700 underline">
+            Go to the Preparer Command Center →
           </Link>
         </p>
         <p className="mt-2 text-sm">
@@ -290,8 +290,8 @@ export default function LegalBackOfficePage() {
           <h1 className="text-2xl font-bold">Legal Back Office — Immigration with NIPTEI</h1>
           <p className="mt-1 text-sm text-slate-600">
             Roles 3, 4 and 5 only. Document Preparers use{" "}
-            <Link href="/back-office" className="font-semibold text-blue-700 underline">
-              /back-office
+            <Link href="/preparer-dashboard" className="font-semibold text-blue-700 underline">
+              the Preparer Command Center
             </Link>{" "}
             and never see G-28. Clerical / legal help only — not a law firm, no approval guarantee.
           </p>

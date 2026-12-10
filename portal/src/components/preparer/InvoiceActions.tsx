@@ -28,7 +28,7 @@ export default function InvoiceActions() {
         <strong>{formatCents(EXAMPLE_ORDER.totalServiceFeeCents)}</strong>.
         USCIS / NVC government fees are shown separately and never added to
         the prep-fee total. Locked plans only: Pay in Full / Pay in 3 /
-        Monthly 6 / 12. No 50/50 split.
+        No 50/50 split.
       </p>
 
       <h3 className="mt-4 text-sm font-semibold">Receipt (example)</h3>

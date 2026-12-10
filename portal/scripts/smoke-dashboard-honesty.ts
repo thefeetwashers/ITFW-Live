@@ -199,8 +199,8 @@ async function main() {
     registerRoute.match(/rollbackRegistration\(admin, accountId, authUserId\)/g) ?? []
   ).length;
   check(
-    "Fix4: all three profile inserts call the rollback helper",
-    rollbackCalls === 3
+    "Fix4: both profile inserts call the rollback helper (Dec 9, 2026: teacher insert removed with the Teacher role)",
+    rollbackCalls === 2
   );
   check(
     "Fix4: rollback deletes the accounts row, then the Auth user",

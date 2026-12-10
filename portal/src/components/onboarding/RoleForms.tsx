@@ -13,7 +13,6 @@ export type RoleId =
   | "attorney"
   | "nonprofit"
   | "student"
-  | "teacher"
   | "admin";
 
 const inputCls =
@@ -209,10 +208,6 @@ export default function RoleForms({
   const [stuPending, setStuPending] = useState(false);
 
   // ---- Teacher / Clinic Director ----
-  const [teachName, setTeachName] = useState("");
-  const [teachEmail, setTeachEmail] = useState("");
-  const [schoolClinic, setSchoolClinic] = useState("");
-  const [teachTitle, setTeachTitle] = useState("");
 
   // ---- Founder / Admin login (no self-registration — see /login) ----
   // (No email/password state here: the admin card below links to /login.)
@@ -368,7 +363,7 @@ export default function RoleForms({
   // professional can serve clients in (multi-select, not one).
   // Same checkbox pattern as the storefront owner edit
   // (/p/[slug] "Languages you speak"). Shown once per professional
-  // role — never for client / student / teacher.
+  // role — never for client / student.
   const serviceLanguagesFieldset = (
     <fieldset>
       <legend className={labelCls}>Languages you can serve clients in</legend>
@@ -842,13 +837,13 @@ export default function RoleForms({
       return (
         <div className="space-y-3">
           <p className="text-sm font-medium text-amber-800">
-            Status: Pending teacher confirmation
+            Status: Pending supervisor confirmation
           </p>
           <p className="text-sm text-slate-700">
             Your account was created and the supervisor confirmation is queued
-            for {teacherName || "your teacher"} ({teacherEmail || "teacher email"})
+            for {teacherName || "your supervisor"} ({teacherEmail || "supervisor email"})
             — no confirmation email was actually sent yet, because email
-            sending is not connected. Your status stays “Pending teacher
+            sending is not connected. Your status stays “Pending supervisor
             confirmation” until your supervisor / clinic director confirms via
             the 1-click link (once email is connected) or /admin/verifications.
           </p>
@@ -858,14 +853,14 @@ export default function RoleForms({
             attorney or DOJ representative.
           </p>
           <p className="text-sm text-slate-700">
-            Your teacher confirms you in their Teacher Dashboard once their
+            Your supervisor confirms you once their
             own account is approved — or a founder confirms you in{" "}
             <Link href="/admin/verifications" className="text-blue-600 underline">
               /admin/verifications
             </Link>
             . Nothing on this page can mark you confirmed: the button that
             used to simulate a confirmation was removed — a confirmation
-            is only real when your teacher or a founder records it.
+            is only real when your supervisor or a founder records it.
           </p>
         </div>
       );
@@ -956,9 +951,9 @@ export default function RoleForms({
           />
         </Field>
         <p className="text-xs text-slate-500">
-          A confirmation link is sent to your teacher / clinic director once
+          A confirmation link is sent to your supervisor once
           email sending is connected. Until then the confirmation is queued
-          and your status stays “Pending teacher confirmation” — no email is
+          and your status stays “Pending supervisor confirmation” — no email is
           actually sent in this build.
         </p>
         <label className="flex items-start gap-2 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
@@ -984,75 +979,7 @@ export default function RoleForms({
           </p>
         )}
         <button type="submit" className={btnCls} disabled={!stuRulesAgreed || submitting || !passwordValid}>
-          {submitting ? "Submitting…" : "Submit for teacher confirmation"}
-        </button>
-      </form>
-    );
-  }
-
-  if (role === "teacher") {
-    return (
-      <form
-        className="space-y-4"
-        onSubmit={submit(() => {
-          // Both flows post for real: Google posts to /api/google-profile
-          // (profile rows only, verified by the Google session token)
-          // and email posts to /api/register-role (Auth user + password
-          // + teacher_profiles). Either way the account stays
-          // pending_verification until a founder approves it — a teacher
-          // is NEVER told they are active with no account row.
-          void (async () => {
-            const result = await postRegister({
-              role: "teacher",
-              fullName: teachName,
-              email: teachEmail,
-              password,
-              schoolName: schoolClinic,
-              title: teachTitle,
-            });
-            if (result.ok) onComplete("pending_verification", result.message, result.accountId, teachEmail);
-          })();
-        })}
-      >
-        <p className={priceCls}>
-          Teacher / Clinic Director — confirms students. No fee listed for
-          this role in this build.
-        </p>
-        {apiError && <p className={noteCls}>{apiError}</p>}
-        <Field label="Full name" required>
-          <input className={inputCls} required value={teachName} onChange={(e) => setTeachName(e.target.value)} />
-        </Field>
-        <Field label="Email" required>
-          <input className={inputCls} type="email" required value={teachEmail} onChange={(e) => setTeachEmail(e.target.value)} />
-        </Field>
-        {/* Google users set no portal password — Google verified them. */}
-        {googleMode !== true && (
-          <PasswordFields
-            password={password}
-            setPassword={setPassword}
-            confirmPassword={confirmPassword}
-            setConfirmPassword={setConfirmPassword}
-          />
-        )}
-        <Field label="School / clinic" required>
-          <input className={inputCls} required value={schoolClinic} onChange={(e) => setSchoolClinic(e.target.value)} />
-        </Field>
-        <Field label="Title" required>
-          <input
-            className={inputCls}
-            required
-            placeholder="e.g. Clinical Professor, Clinic Director"
-            value={teachTitle}
-            onChange={(e) => setTeachTitle(e.target.value)}
-          />
-        </Field>
-        <p className="text-xs text-slate-500">
-          Teachers and clinic directors confirm their law students. Your
-          account stays pending verification until an admin approves it —
-          you cannot confirm students before approval.
-        </p>
-        <button type="submit" className={btnCls} disabled={submitting || !passwordValid}>
-          {submitting ? "Submitting…" : "Submit for admin approval"}
+          {submitting ? "Submitting…" : "Submit for supervisor confirmation"}
         </button>
       </form>
     );

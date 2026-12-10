@@ -105,7 +105,7 @@ export const INTAKE_STEPS: IntakeStep[] = [
     id: "register",
     title: "4. Register — create your account",
     detail:
-      "Register with your role (client, preparer, attorney, nonprofit, law student, teacher). Registration itself is free; nothing is charged here.",
+      "Register with your role (client, preparer, attorney, nonprofit, law student). Registration itself is free; nothing is charged here.",
     cost: "free",
     href: "/register",
     hrefLabel: "Register",

@@ -214,6 +214,6 @@ export async function POST(
     priceSummary: summary,
     editionAlerts: editionAlertsForForms(validated.formCodes),
     paymentNote:
-      "No payment was taken. Your preparer sends the payment link (Pay in Full, Pay in 3, Monthly 6, or Monthly 12) — USCIS government fees are paid separately via Form G-1450 (card) or Form G-1650 (ACH).",
+      "No payment was taken. Your preparer sends the payment link (Pay in Full or Pay in 3) — USCIS government fees are paid separately via Form G-1450 (card) or Form G-1650 (ACH).",
   });
 }

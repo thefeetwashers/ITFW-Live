@@ -6,7 +6,7 @@ import { CHEATSHEET_ROLES, getCheatsheet } from "@/lib/cheatsheets";
 export const metadata: Metadata = {
   title: "Start here cheatsheets — Immigration with NIPTEI",
   description:
-    "Short, task-ordered Start here guides for every role on Immigration with NIPTEI: client, document preparer, attorney, DOJ-accredited nonprofit, law student, and teacher.",
+    "Short, task-ordered Start here guides for every role on Immigration with NIPTEI: client, document preparer, attorney, DOJ-accredited nonprofit, and law student.",
 };
 
 export default function CheatsheetsIndexPage() {

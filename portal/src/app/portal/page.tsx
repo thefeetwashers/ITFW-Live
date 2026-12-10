@@ -56,6 +56,49 @@ import RoleNotice, { setRoleNotice } from "@/components/RoleNotice";
 import { getSupabase } from "@/lib/supabase";
 import RealCasesSection from "@/components/portal/RealCasesSection";
 import PreferredLanguagePicker from "@/components/portal/PreferredLanguagePicker";
+import AccessStatus from "@/components/paywall/AccessStatus";
+import EmergencyHelpSection from "@/components/safety/EmergencyHelpSection";
+import JourneyMap from "@/components/journey/JourneyMap";
+import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
+import HelperManagerSection from "@/components/family/HelperManagerSection";
+import {
+  CaseTrackerSummarySection,
+  DiyProgressSummary,
+  FamilyCaseSummarySection,
+  InterviewQuestionSection,
+  NewsAlertsSection,
+  PacketRescueSummarySection,
+  TodayRemindersBanner,
+} from "@/components/dashboard/DashboardEmbeds";
+
+// Client home extras (Dec 9, 2026 — ONE client home): the sections
+// that used to live only on the duplicate /client-dashboard page now
+// live here, on the single client home. /client-dashboard redirects
+// to /portal. Every section shows its honest empty state when the
+// client has no real data — nothing is invented.
+function ClientHomeExtras() {
+  return (
+    <>
+      <EmergencyHelpSection />
+      <JourneyMap map={null} />
+      <RenewalRadarSection renewals={[]} audience="client" />
+      <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="text-base font-semibold">Your paid tools</h2>
+        <div className="mt-2">
+          <AccessStatus surface="interview_prep" />
+        </div>
+      </div>
+      <HelperManagerSection />
+      <TodayRemindersBanner />
+      <DiyProgressSummary />
+      <InterviewQuestionSection />
+      <NewsAlertsSection />
+      <FamilyCaseSummarySection />
+      <PacketRescueSummarySection />
+      <CaseTrackerSummarySection />
+    </>
+  );
+}
 import type { MyCaseSummary } from "@/lib/caseReadiness";
 
 import {apiUrl, appPath} from "@/lib/apiPath";
@@ -296,6 +339,7 @@ export default function PortalPage() {
               the invoice / paid / booking emails follow the client's
               preferred language where a translation exists. */}
           <PreferredLanguagePicker />
+          <ClientHomeExtras />
         </div>
       ) : isClient && !hasRealCases && !showExample ? (
         <div className="space-y-4">
@@ -315,6 +359,7 @@ export default function PortalPage() {
           </p>
           {/* Preferred language (Dec 4, 2026, part F). */}
           <PreferredLanguagePicker />
+          <ClientHomeExtras />
           <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="text-base font-semibold">Want to see what a case looks like?</h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -769,15 +814,14 @@ export default function PortalPage() {
                 never sees this section.
               </p>
               <Link
-                href="/back-office"
+                href="/legal-back-office"
                 className="mt-2 inline-block rounded bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
               >
                 G-28 Workspace →
               </Link>
               <p className="mt-2 text-xs text-slate-500">
-                Example link only — the G-28 workspace lives in the back
-                office (attorney / nonprofit roles) and is local example
-                state in this build.
+                The G-28 workspace lives in the Legal Back Office
+                (attorney / nonprofit roles).
               </p>
             </section>
           )}

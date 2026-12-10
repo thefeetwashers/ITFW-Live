@@ -32,7 +32,7 @@
 // - Blank optional fields stay blank (null) — data is never invented.
 // - Quoted fee is stored as integer cents (quoted_fee_cents).
 // - Payment plan offered is limited to the locked immigration plans
-//   (full_upfront / installments_3 / monthly_6 / monthly_12). There is
+//   (full_upfront / installments_3). There is
 //   NO 50/50 Split plan for immigration bundles — 50/50 is the Florida
 //   Property Compliance OS default, a different business (see lib/order.ts).
 import type { PaymentPlanType } from "./order";
@@ -47,8 +47,6 @@ export const LEAD_PAYMENT_PLANS: {
 }[] = [
   { id: "full_upfront", label: "Pay in Full" },
   { id: "installments_3", label: "Pay in 3" },
-  { id: "monthly_6", label: "Monthly — 6 months" },
-  { id: "monthly_12", label: "Monthly — 12 months" },
 ];
 // NOTE: no "50/50 Split" — it is not a locked immigration payment plan.
 

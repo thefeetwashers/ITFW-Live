@@ -57,8 +57,8 @@
 //     until then the reader treats a missing subscriptions table
 //     as "no rows" and the old denial behaviour stands. Do NOT
 //     "fix" it here by trusting a client-side claim.
-//   * Teachers are FREE (no fee, register-role route) — a teacher
-//     account is allowed without payment.
+//   * (Dec 9, 2026: the Teacher role was removed from this
+//     platform — no teacher accounts are created here.)
 //   * Admin / founder accounts are allowed (support access), decided
 //     server-side from accounts.role — never from a client claim.
 //   * FOUNDER EXEMPTION (Dec 3, 2026): the founder's own preparer
@@ -126,7 +126,6 @@ export type PaywallRole =
   | "attorney"
   | "nonprofit"
   | "law_student"
-  | "teacher"
   | "admin"
   | "founder";
 
@@ -164,7 +163,7 @@ export interface PaidAccessDecision {
   /** Plain-English reason, shown to the user. */
   reason: string;
   /** Locked Stripe price key that unlocks access, or null when no
-   *  payment is needed (teacher / admin / founder) or the role has
+   *  payment is needed (admin / founder) or the role has
    *  no unlock price. */
   unlockPriceKey: string | null;
   unlockLabel: string | null;
@@ -194,10 +193,9 @@ export function unlockForRole(role: PaywallRole): {
       };
     case "law_student":
       return { priceKey: "subscription_law_student", label: "Law Student — $35/mo" };
-    case "teacher":
     case "admin":
     case "founder":
-      return null; // Free role (teacher) or support access (admin/founder).
+      return null; // Support access (admin/founder) — no subscription.
     default:
       return { priceKey: "member_monthly", label: "Member — $9.80/mo" };
   }
@@ -233,17 +231,6 @@ export function decidePaidAccess(
   _surface: PaywallSurface
 ): PaidAccessDecision {
   const { role } = evidence;
-
-  // Teachers are free — no fee, no payment needed.
-  if (role === "teacher") {
-    return {
-      allowed: true,
-      reason: "Teacher accounts are free — no subscription is required.",
-      unlockPriceKey: null,
-      unlockLabel: null,
-      role,
-    };
-  }
 
   // Admin / founder: support access, decided server-side from
   // accounts.role. Never granted from a client-side claim.

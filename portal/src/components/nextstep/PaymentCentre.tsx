@@ -10,7 +10,7 @@
 //   - Missed-payment 50% rule with the EXACT math for this client's plan.
 //   - Past-due nudges at 48h, in the client's language, via the notification
 //     engine — queued only until Twilio / Resend are connected.
-//   - Payment arrangement editor: Pay in Full / Pay in 3 / Monthly 6 / 12
+//   - Payment arrangement editor: Pay in Full / Pay in 3
 //     ONLY. There is NO 50/50 plan for immigration bundles.
 // Prep fee and government fees are ALWAYS shown separately, never combined.
 "use client";
@@ -201,8 +201,8 @@ export default function PaymentCentre(props: {
         <>
           <h3 className="mt-4 text-sm font-semibold">Payment arrangement</h3>
           <p className="mt-1 text-xs text-slate-500">
-            Locked plans only — Pay in Full / Pay in 3 / Monthly 6 / Monthly
-            12. There is NO 50/50 plan for immigration bundles.
+            Locked plans only — Pay in Full / Pay in 3.
+            There is NO 50/50 plan for immigration bundles.
           </p>
           <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Payment arrangement">
             {PAYMENT_PLANS.map((p) => (

@@ -19,7 +19,7 @@ import { validateReturnAccount } from "@/lib/stripeConnectDefs";
 import { apiUrl } from "@/lib/apiPath";
 function backOfficeForRole(role: string | null): string {
   if (role === "attorney" || role === "nonprofit") return "/legal-back-office";
-  if (role === "preparer") return "/back-office";
+  if (role === "preparer") return "/preparer-dashboard";
   return "/portal";
 }
 

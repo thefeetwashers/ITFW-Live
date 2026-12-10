@@ -25,7 +25,7 @@
 //    CONFIRMED" flag is resolved; this file uses the formChecklists
 //    locked list and says so.
 //  * Payment plans (locked, order.ts): Pay in Full / Pay in 3 /
-//    Monthly 6 / Monthly 12. No 50/50 split for immigration.
+//    No 50/50 split for immigration.
 //  * USCIS government fees are ALWAYS separate, never added to the
 //    service total. Locked gov fees only: I-485 paper $1,440 · I-821
 //    TPS $520 · I-589 $100 + $105/year · NVC AOS $120 + IV $325 (CEAC)
@@ -82,7 +82,7 @@ export const ALL_FEATURES: TierFeature[] = [
   { id: "assigned_professional", label: "Assigned professional for your case" },
   { id: "interview_prep", label: "Interview preparation checklist" },
   { id: "esign", label: "E-Sign your packet (after the balance is paid in full)" },
-  { id: "payment_plan", label: "Payment plan (Pay in Full / Pay in 3 / Monthly 6 / 12)" },
+  { id: "payment_plan", label: "Payment plan (Pay in Full / Pay in 3)" },
   { id: "family_invites", label: "Family member / co-sponsor invites (scoped slots only)" },
   { id: "renewal_reminders", label: "Renewal reminders (EAD / Green Card / N-400 eligibility date)" },
 ];

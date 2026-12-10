@@ -22,12 +22,10 @@
 //     (listing flips only via the Stripe webhook + admin approval,
 //     same as /api/register-role). onboarding_status follows the
 //     same ladder: client → active; preparer → profile_completed;
-//     attorney / nonprofit / student / teacher → pending_verification.
-//     Teacher writes public.teacher_profiles (migration 0004) and
-//     stays pending until an admin approves them — a teacher must
-//     never be able to confirm students without admin approval, or
-//     anyone could self-confirm as a "teacher" and approve their
-//     own student account.
+//     attorney / nonprofit / student → pending_verification.
+//     (Dec 9, 2026: the Teacher register role was removed from
+//     Immigration with NIPTEI; a student's supervisor is their
+//     verified attorney or DOJ representative.)
 //   * No password is accepted or stored here.
 //
 // SKELETON / NOT LIVE until env vars are set — returns 501 then and
@@ -44,10 +42,10 @@ type GoogleRole =
   | "attorney"
   | "nonprofit"
   | "student"
-  | "teacher";
+
 
 const SUBSCRIPTION_PLAN: Record<
-  Exclude<GoogleRole, "client" | "teacher">,
+  Exclude<GoogleRole, "client">,
   string
 > = {
   preparer: "preparer_pro_49",
@@ -118,11 +116,10 @@ export async function POST(req: Request) {
     "attorney",
     "nonprofit",
     "student",
-    "teacher",
   ];
   if (!roles.includes(role)) {
     return NextResponse.json(
-      { error: "role is required and must be one of: client, preparer, attorney, nonprofit, student, teacher." },
+      { error: "role is required and must be one of: client, preparer, attorney, nonprofit, student." },
       { status: 400 }
     );
   }
@@ -165,9 +162,6 @@ export async function POST(req: Request) {
   const supervisingAttorneyBarNumber = asString(body.supervisingAttorneyBarNumber);
   const teacherName = asString(body.teacherName) || supervisorName;
   const teacherEmail = asString(body.teacherEmail) || supervisorEmail;
-  // Teacher / Clinic Director profile fields (role "teacher" only).
-  const schoolName = asString(body.schoolName);
-  const teacherTitle = asString(body.title);
 
   if (role === "preparer" || role === "attorney" || role === "nonprofit") {
     if (!slug || !SLUG_RE.test(slug))
@@ -202,10 +196,6 @@ export async function POST(req: Request) {
       errors.push("A valid supervisor / clinic director email is required.");
     if (body.studentRulesAgreed !== true)
       errors.push("The supervised-only student rules must be agreed to.");
-  }
-  if (role === "teacher") {
-    if (!schoolName) errors.push("School / clinic is required.");
-    if (!teacherTitle) errors.push("Title is required (e.g. Clinical Professor, Clinic Director).");
   }
   if (errors.length > 0) {
     return NextResponse.json({ error: "Validation failed.", errors }, { status: 400 });
@@ -325,30 +315,9 @@ export async function POST(req: Request) {
     }
   }
 
-  if (role === "teacher") {
-    // Teacher profiles (migration 0004). The account stays
-    // pending_verification until a founder approves it — a teacher must
-    // never be able to confirm students without admin approval.
-    const { error: teacherError } = await admin.from("teacher_profiles").insert({
-      account_id: accountId,
-      school_name: schoolName,
-      clinic_name: null,
-      title: teacherTitle,
-    });
-    if (teacherError) {
-      return NextResponse.json(
-        {
-          error: `Teacher profile could not be written to public.teacher_profiles: ${teacherError.message}. Your account exists (id ${accountId}) — ask the admin to finish the profile; do not re-register with the same email.`,
-          accountId,
-        },
-        { status: 500 }
-      );
-    }
-  }
-
   // Google already verified this email, so there is no email-confirmation
   // step here. Professionals still wait for admin verification; law
-  // students still wait for teacher/supervisor confirmation.
+  // students still wait for supervisor confirmation.
   return NextResponse.json(
     {
       ok: true,
@@ -370,9 +339,7 @@ export async function POST(req: Request) {
               note:
                 role === "student"
                   ? "Account created — onboarding: pending verification. Your supervisor / clinic director must still confirm you; confirmation stays pending until then. No listing, no G-28, no assignments until verification."
-                  : role === "teacher"
-                    ? "Account created — onboarding: pending verification. An admin must approve your teacher account before you can confirm students. No student confirmations until approval."
-                    : "Account created — onboarding: pending verification. Nothing is listed and nothing is verified until an admin approves you.",
+                  : "Account created — onboarding: pending verification. Nothing is listed and nothing is verified until an admin approves you.",
             },
     },
     { status: 201 }

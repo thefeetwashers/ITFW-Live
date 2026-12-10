@@ -42,7 +42,7 @@ import CaseCommandPanel from "@/components/nextstep/CaseCommandPanel";
 //     DRAFT for review, never auto-filed. No OCR library is loaded.
 //   * E-Sign: the audit certificate logs IP + timestamp + document version,
 //     but the E-Sign provider is NOT connected — labelled on the page.
-//   * Billing: Pay in Full / Pay in 3 / Monthly 6 / 12 ONLY. There is NO
+//   * Billing: Pay in Full / Pay in 3 ONLY. There is NO
 //     "50/50 Milestone Split" for immigration — do not offer it.
 //   * Fee separation: prep fee is always separate from USCIS / NVC gov fees.
 //     I-485 $1,440 locked; I-130 $675 TO BE CONFIRMED; $120 AOS + $325 IV;
@@ -171,8 +171,6 @@ export default function CompanyBackOfficePage() {
   const planOptions: { id: PaymentPlanType; label: string }[] = [
     { id: "full_upfront", label: "Pay in Full" },
     { id: "installments_3", label: "Pay in 3" },
-    { id: "monthly_6", label: "Monthly — 6 months" },
-    { id: "monthly_12", label: "Monthly — 12 months" },
   ];
   // NOTE: no "50/50 Milestone Split" — it is not a locked immigration plan.
   const [billingPlan, setBillingPlan] = useState<PaymentPlanType>("installments_3");
@@ -426,7 +424,7 @@ export default function CompanyBackOfficePage() {
                 separately and never added to the service total.
               </p>
               <p className="mt-2 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold">
-                Payment plans — Pay in Full / Pay in 3 / Monthly 6 / 12 ONLY. There is NO 50/50
+                Payment plans — Pay in Full / Pay in 3 ONLY. There is NO 50/50
                 Milestone Split for immigration.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">

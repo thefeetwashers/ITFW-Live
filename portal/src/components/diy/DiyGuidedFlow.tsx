@@ -505,7 +505,7 @@ export default function DiyGuidedFlow({
     try {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       await saveDraftNow(latestFlatAnswersRef.current);
-      router.push("/client-dashboard");
+      router.push("/portal");
     } finally {
       saveAndExitBusyRef.current = false;
     }

@@ -96,7 +96,7 @@ export const LIFECYCLE_STAGES: LifecycleStageDef[] = [
       "If you accept, we move to Stage 3 and send you an invoice and a payment arrangement. If you need time, tell us your follow-up date and we will check back then.",
     ],
     clientAction:
-      "Compare the quote with what you can afford, and ask about the payment plans (Pay in Full, Pay in 3, or Monthly 6 / 12 months). Do not send money to USCIS yet — the government fee is only paid when the forms are ready to file.",
+      "Compare the quote with what you can afford, and ask about the payment plans (Pay in Full or Pay in 3). Do not send money to USCIS yet — the government fee is only paid when the forms are ready to file.",
   },
   {
     id: "payment_arrangement",
@@ -104,12 +104,12 @@ export const LIFECYCLE_STAGES: LifecycleStageDef[] = [
     title: "Payment Arrangement / Invoice Sent",
     shortLabel: "Payment Arrangement",
     preparerNote:
-      "Invoice sent with a locked plan only: Pay in Full / Pay in 3 / Monthly 6 / Monthly 12 (lib/order.ts, lib/stripe.ts). No 50/50 Split plan exists for immigration bundles. Intake and document work unlock when the first payment is made; E-Sign unlocks only when the balance is paid in full.",
+      "Invoice sent with a locked plan only: Pay in Full / Pay in 3 (lib/order.ts, lib/stripe.ts). No 50/50 Split plan exists for immigration bundles. Intake and document work unlock when the first payment is made; E-Sign unlocks only when the balance is paid in full.",
     clientHeading: "Where Your Application Is Right Now & What Happens Next — Stage 3: Invoice & Payment Arrangement Sent",
     clientWhere:
       "You accepted the quote and we sent you an invoice with a payment arrangement. Your forms are not filed yet. Work on your documents starts once your first payment is made.",
     clientNext: [
-      "Your payment plan is one of the locked plans only: Pay in Full (one payment), Pay in 3 (three payments), or Monthly — 6 months or Monthly — 12 months.",
+      "Your payment plan is one of the locked plans only: Pay in Full (one payment) or Pay in 3 (three payments).",
       "Your invoice lists each payment, its amount, and its due date. The first payment unlocks your intake forms and document checklist.",
       "The final balance must be paid before you can e-sign the finished packet. That is the rule for every plan, and it is shown on your invoice.",
       "If you miss a payment, the rule on your order is: 50% is added to the total amount. If you think you will miss a payment, tell us before the due date so we can talk about it.",

@@ -279,12 +279,14 @@ const EMBEDDED = [
   "TotalCostEstimatorSection",
   "VaultExpirySection",
 ];
-const clientPage = pageSource("src/app/client-dashboard/page.tsx");
+// Dec 9, 2026: ONE client home — the embedded sections moved from
+// the removed duplicate /client-dashboard into /portal.
+const clientPage = pageSource("src/app/portal/page.tsx");
 for (const section of EMBEDDED) {
   assert.ok(
     clientPage.includes(`from "@/components/dashboard/${section}"`) &&
       clientPage.includes(`<${section}`),
-    `client dashboard must import and render ${section}`
+    `client home (/portal) must import and render ${section}`
   );
 }
 const preparer = pageSource("src/components/preparer/PreparerDashboard.tsx");
@@ -307,7 +309,7 @@ assert.ok(
     clientPage.includes("<FamilyCaseSummarySection") &&
     clientPage.includes("<PacketRescueSummarySection") &&
     clientPage.includes("<CaseTrackerSummarySection"),
-  "client dashboard must render the retrofit embeds (Today, DIY, interview QOTD, news, family, Packet Rescue, case tracker)"
+  "client home (/portal) must render the retrofit embeds (Today, DIY, interview QOTD, news, family, Packet Rescue, case tracker)"
 );
 const attorneyPage = pageSource("src/app/attorney-dashboard/page.tsx");
 assert.ok(

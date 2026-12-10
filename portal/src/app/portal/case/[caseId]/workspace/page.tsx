@@ -22,6 +22,10 @@
 //   7. Case status — the inline checker on this case
 //      (CaseStatusInlineChecker: the client checks, the assigned
 //      professional / admin can also save).
+//   8. Messages — the unified thread on THIS real case
+//      (UnifiedThread with initialMessages []: the thread starts
+//      empty — no example messages are ever shown as a real
+//      client's words; same mount pattern as PreparerDashboard).
 //
 // Role gate: the page only ever shows a case GET /api/my-cases
 // returns for THIS caller — the assigned provider, the owning
@@ -49,6 +53,8 @@ import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
 import DashboardEmailComposer from "@/components/comms/DashboardEmailComposer";
 import CaseStatusInlineChecker from "@/components/case-status/CaseStatusInlineChecker";
 import ServiceAgreementCountersign from "@/components/preparer/ServiceAgreementCountersign";
+import UnifiedThread from "@/components/comms/UnifiedThread";
+import type { IsolationRole } from "@/lib/isolation";
 
 function fmt(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US", {
@@ -244,6 +250,43 @@ export default function CaseWorkspacePage({
           caseLabel={caseLabel}
         />
       )}
+
+      {/* Messages on this real case (audit fix, Dec 9, 2026): the
+          unified thread, mounted exactly as in PreparerDashboard —
+          initialMessages [] so a real case never shows example
+          messages as a client's words. Law students are supervised:
+          they can read the thread, but sending stays with the
+          supervising attorney / DOJ representative. */}
+      <section className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+        <h2 className="text-lg font-semibold">Messages on this case</h2>
+        <div className="mt-3">
+          <UnifiedThread
+            caseId={summary.id}
+            caseLabel={caseLabel}
+            viewerRole={
+              (isClient
+                ? "client"
+                : role === "preparer"
+                  ? "preparer"
+                  : role === "attorney"
+                    ? "attorney"
+                    : role === "nonprofit"
+                      ? "doj_standard"
+                      : role === "law_student"
+                        ? "law_student"
+                        : "founder_admin") as IsolationRole
+            }
+            viewerName={isClient ? "You (Client)" : isProvider ? "You (Professional)" : "You"}
+            initialMessages={[]}
+            canSend={role !== "law_student"}
+            sendDisabledReason={
+              role === "law_student"
+                ? "You work under supervision — your supervising attorney or DOJ representative sends messages on this case."
+                : undefined
+            }
+          />
+        </div>
+      </section>
 
       <section className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
         <h2 className="text-lg font-semibold">Deadlines &amp; key dates</h2>

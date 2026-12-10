@@ -8,7 +8,7 @@
 //     1. No "Preview As Role" switcher remains on the page.
 //     2. The page fetches GET /api/me and renders NOTHING legal
 //        until the gate allows it ("Checking your role…" only).
-//     3. A preparer is redirected to /back-office, other non-legal
+//     3. A preparer is redirected to /preparer-dashboard, other non-legal
 //        roles to /portal, signed-out visitors to /login.
 //     4. GET /api/me exists, verifies a Bearer token server-side
 //        and reads accounts.role + verification_status.
@@ -59,7 +59,7 @@ async function main() {
   check("legal page has no Preview As Role switcher UI", !legal.includes('aria-label="Preview as role"') && !legal.includes("setRole("));
   check("legal page fetches /api/me", (legal.includes('fetch(apiUrl("/api/me")') || legal.includes('fetch("/api/me"')));
   check("legal page shows only a checking message until the gate allows", legal.includes("Checking your role"));
-  check("legal page redirects preparers to /back-office", legal.includes('router.replace("/back-office")'));
+  check("legal page redirects preparers to the Preparer Command Center (Dec 9, 2026: /back-office duplicate removed)", legal.includes('router.replace("/preparer-dashboard")'));
   check("legal page redirects other non-legal roles to /portal", legal.includes('router.replace("/portal")'));
   check("legal page redirects signed-out visitors to /login", legal.includes('router.replace("/login")'));
   check("legal page reads verification from the server, never hardcoded false", legal.includes('verificationStatus === "verified"'));
@@ -69,7 +69,7 @@ async function main() {
   check("/api/me fails closed without Supabase", me.includes("501"));
   const notice = src("src/components/RoleNotice.tsx");
   check("RoleNotice reads the one-shot sessionStorage notice", notice.includes("itfw-role-notice"));
-  for (const page of ["src/app/back-office/page.tsx", "src/app/portal/page.tsx", "src/app/login/page.tsx"]) {
+  for (const page of ["src/app/portal/page.tsx", "src/app/login/page.tsx"]) {
     check(`${page} renders RoleNotice`, src(page).includes("<RoleNotice"));
   }
 

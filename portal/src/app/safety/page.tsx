@@ -155,7 +155,7 @@ export default function SafetyHubPage() {
       </section>
 
       <footer className="mt-8 text-xs text-slate-500">
-        <Link href="/client-dashboard" className="text-blue-600 underline">
+        <Link href="/portal" className="text-blue-600 underline">
           ← Back to My Cases
         </Link>{" "}
         ·{" "}

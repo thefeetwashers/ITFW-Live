@@ -339,7 +339,7 @@ export default function MoreAddedPage() {
 
       <Section title="6. Payment plan dashboard">
         <p>
-          Pay in 3 / Monthly 6 / Monthly 12, from the real payment_plans record: installments, next
+          Pay in 3, from the real payment_plans record: installments, next
           payment, and the exact missed-payment math.
         </p>
         <EmptyState text="No payment plan stored for this case yet. When a plan exists, its installments, next payment date, and missed-payment math appear here from the stored record — never from a front-end flag." />
@@ -353,7 +353,7 @@ export default function MoreAddedPage() {
         </p>
         <p className="text-xs text-slate-500">
           <Link href="/backbone" className="underline">Backbone</Link> ·{" "}
-          <Link href="/client-dashboard" className="underline">Client dashboard</Link>
+          <Link href="/portal" className="underline">Client home</Link>
         </p>
       </Section>
     </main>

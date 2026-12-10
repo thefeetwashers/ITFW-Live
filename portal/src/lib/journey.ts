@@ -100,7 +100,7 @@ export const JOURNEY_STEPS: JourneyStep[] = [
     position: 3,
     title: "Invoice and payment arrangement",
     detail:
-      "You accept the quote and we send an invoice on a locked plan only: Pay in Full, Pay in 3, or Monthly 6 / 12 months. Work starts once your first payment is made.",
+      "You accept the quote and we send an invoice on a locked plan only: Pay in Full or Pay in 3. Work starts once your first payment is made.",
     source: SRC_STAGE("3 — Payment Arrangement / Invoice Sent"),
     dateBasis: "no_date_promised",
     lockedRange: null,

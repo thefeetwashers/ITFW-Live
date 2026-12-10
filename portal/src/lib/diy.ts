@@ -40,9 +40,6 @@
 //     src/lib/paywall.ts). No other role shortcut exists: an active
 //     professional subscription does NOT unlock DIY print/save/email
 //     — DIY is a per-form paid product, not a subscription surface.
-//     Teachers are NOT auto-unlocked here either (unlike Smart
-//     Forms, where teachers are free because that surface is a
-//     teaching tool).
 //
 // WHAT THIS MODULE DOES NOT DO:
 //   * It does not decide eligibility, relief, evidence strength or
@@ -119,7 +116,7 @@ export const DIY_PAY_FIRST_TEXT =
 // Unlock decision (pure — unit-tested, no Supabase, no secrets)
 // ---------------------------------------------------------------------------
 
-export type DiyUnlockRole = "client" | "preparer" | "attorney" | "nonprofit" | "admin" | "founder" | "teacher" | "law_student";
+export type DiyUnlockRole = "client" | "preparer" | "attorney" | "nonprofit" | "admin" | "founder" | "law_student";
 
 /** Evidence read from the database — never from the client. */
 export interface DiyUnlockEvidence {

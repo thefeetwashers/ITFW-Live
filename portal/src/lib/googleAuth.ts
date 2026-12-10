@@ -63,8 +63,7 @@ export type GoogleRole =
   | "preparer"
   | "attorney"
   | "nonprofit"
-  | "law_student"
-  | "teacher";
+  | "law_student";
 
 // Where an existing account lands after sign-in, by role.
 export function roleDestination(role: string): string {
@@ -79,13 +78,6 @@ export function roleDestination(role: string): string {
       return withBase("/legal-back-office");
     case "law_student":
       return withBase("/legal-back-office");
-    case "teacher":
-      // Same destination as email login (redirectAfterLogin in
-      // src/lib/loginCodes.ts): the teacher dashboard, where teachers
-      // confirm students. NOT /admin/verifications — that is the
-      // Founder/Admin queue. The page exists now
-      // (src/app/teacher-dashboard/page.tsx, built Nov 19–20, 2026).
-      return withBase("/teacher-dashboard");
     default:
       return withBase("/portal");
   }

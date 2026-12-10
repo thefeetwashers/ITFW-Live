@@ -4,7 +4,6 @@ export type Role =
   | "attorney"
   | "nonprofit"
   | "law_student"
-  | "teacher"
   | "founder";
 
 export type OnboardingStatus =
