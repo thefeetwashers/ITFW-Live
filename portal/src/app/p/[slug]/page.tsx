@@ -18,7 +18,7 @@ import {
   type TierKey,
 } from "@/lib/tierDescriptions";
 import { splitInvoices } from "@/lib/stripe";
-import { formTierPriceKey, getLockedPriceByKey } from "@/lib/stripePrices";
+import { formTierPriceKey, getLockedPriceByKey, LOCKED_STRIPE_PRICES } from "@/lib/stripePrices";
 import { isFounderAccountId } from "@/lib/founder";
 import { FREE_LISTING_NOTICE } from "@/lib/trial";
 import type { PaymentPlanType } from "@/lib/order";
@@ -296,8 +296,8 @@ function isQuotedForm(formCode: string): boolean {
 
 const LEVEL_LABEL: Record<ServiceLevel, string> = {
   diy: "DIY — $25 per form",
-  review: "Review — $75 per form",
-  human_review: "Human Review — $199",
+  review: "Review — $150 per form",
+  human_review: "Human Review — retired Dec 10, 2026 (included in Review)",
   // Bare tier names on purpose: this checkout prices PER FORM (the
   // form's own locked tier price, shown next to the label). The bundle
   // prices ($999 / $1,799 / $2,799) do NOT apply here — printing them
@@ -308,7 +308,10 @@ const LEVEL_LABEL: Record<ServiceLevel, string> = {
   premium: "Premium",
 };
 
-const LEVELS: ServiceLevel[] = ["diy", "review", "human_review", "basic", "standard", "premium"];
+// Human Review was retired Dec 10, 2026 (folded into Review $150) —
+// it is NOT offered as a level here anymore. The "human_review"
+// branches below stay only so a saved cart naming it still renders.
+const LEVELS: ServiceLevel[] = ["diy", "review", "basic", "standard", "premium"];
 
 const inputCls = "mt-1 w-full rounded border border-slate-300 px-2 py-1 text-sm";
 
@@ -367,6 +370,13 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   const [eSupervisor, setESupervisor] = useState("");
   const [editSections, setEditSections] = useState<SectionRow[]>([]);
   const [editAddons, setEditAddons] = useState<AddonRow[]>([]);
+  // Per-form fee editor (Dec 10, 2026): one row per priced form.
+  // fee is the dollar amount as typed; existed marks a row already
+  // in professional_form_fees (rows are upserted, never deleted —
+  // there is no DELETE policy; un-offering is the off switch).
+  const [editFormFees, setEditFormFees] = useState<
+    { form_code: string; fee: string; is_offered: boolean; existed: boolean }[]
+  >([]);
   const [newSectionType, setNewSectionType] = useState<SectionType>("how_i_work");
   const [newSectionTitle, setNewSectionTitle] = useState("");
   const [newSectionBody, setNewSectionBody] = useState("");
@@ -704,6 +714,42 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             setIsOwner(true);
             setEditSections((sec as unknown as SectionRow[]) ?? []);
             setEditAddons((ad as unknown as AddonRow[]) ?? []);
+            // Form-fee editor init: ALL of this profile's rows
+            // (the public load above only fetched offered ones;
+            // the owner's RLS policy lets them read every row),
+            // merged over the priced-form list from the locked
+            // Stripe price map, plus any existing row whose form
+            // is no longer in that list.
+            try {
+              const { data: allFees } = await supabase
+                .from("professional_form_fees")
+                .select("form_code, custom_fee_cents, is_offered")
+                .eq("profile_id", row.id);
+              const feeRows = (allFees as unknown as FormFeeRow[]) ?? [];
+              const byCode = new Map(feeRows.map((f) => [f.form_code, f]));
+              const codes = Array.from(
+                new Set([
+                  ...LOCKED_STRIPE_PRICES.map((p) => p.formCode).filter(
+                    (c): c is string => typeof c === "string" && c !== ""
+                  ),
+                  ...feeRows.map((f) => f.form_code),
+                ])
+              ).sort();
+              setEditFormFees(
+                codes.map((code) => {
+                  const r = byCode.get(code);
+                  return {
+                    form_code: code,
+                    fee: r ? String(r.custom_fee_cents / 100) : "",
+                    is_offered: r ? r.is_offered : false,
+                    existed: !!r,
+                  };
+                })
+              );
+            } catch {
+              // Editor stays empty; the owner can still use the
+              // rest of the panel. Never invent a fee row.
+            }
             setEDisplayName(sfRow?.display_name ?? "");
             setECompany(row.company_name ?? "");
             setEBio(row.bio ?? "");
@@ -1419,6 +1465,55 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
     setEditMsg("Add-ons saved. Locked prices cannot be changed — only the professional's own custom add-ons carry a price they set.");
   };
 
+  // Form-fee editor save (Dec 10, 2026). Writes ONLY this profile's
+  // rows (profile_id = the signed-in owner's own profile; RLS
+  // insert/update policies from migration 0003 enforce the same
+  // server-side). Upsert on the (profile_id, form_code) unique
+  // constraint — rows are never deleted; is_offered = false is how
+  // a form comes off the storefront. A fee of 0 is the "request a
+  // quote" placeholder and is never displayed as a price.
+  const saveFormFees = async () => {
+    setEditMsg(null);
+    const supabase = getSupabase();
+    if (!supabase || !profile) return;
+    const rows = editFormFees
+      .filter((e) => e.existed || e.fee.trim() !== "")
+      .map((e) => ({
+        profile_id: profile.id,
+        form_code: e.form_code,
+        custom_fee_cents: Math.max(0, Math.round((parseFloat(e.fee) || 0) * 100)),
+        is_offered: e.is_offered,
+      }));
+    if (rows.length === 0) {
+      setEditMsg("No form fees to save yet — type a fee for at least one form first.");
+      return;
+    }
+    setEditSaving(true);
+    const { error } = await supabase
+      .from("professional_form_fees")
+      .upsert(rows, { onConflict: "profile_id,form_code" });
+    setEditSaving(false);
+    if (error) {
+      setEditMsg(`Form fees could NOT be saved: ${error.message}`);
+      return;
+    }
+    setEditFormFees(
+      editFormFees.map((e) =>
+        rows.some((r) => r.form_code === e.form_code) ? { ...e, existed: true } : e
+      )
+    );
+    setFormFees(
+      rows
+        .filter((r) => r.is_offered)
+        .map((r) => ({
+          form_code: r.form_code,
+          custom_fee_cents: r.custom_fee_cents,
+          is_offered: true,
+        }))
+    );
+    setEditMsg("Form fees saved. Offered forms now show on your storefront with the fee you set; unticked forms stay hidden.");
+  };
+
   const setPublished = async (publish: boolean) => {
     setEditMsg(null);
     const supabase = getSupabase();
@@ -1527,7 +1622,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             </p>
             <p className="mt-2 text-sm">Languages: English, Se habla español (example).</p>
             <p className="mt-1 text-sm">Services / forms: I-130, I-485 (example).</p>
-            <p className="mt-1 text-sm">Prep fees: DIY $25/form · Review $75/form · Human Review $199 · Basic $999 · Standard $1,799 · Premium $2,799 (locked).</p>
+            <p className="mt-1 text-sm">Prep fees: DIY $25/form · Review $150/form · Basic $999 · Standard $1,799 · Premium $2,799 (locked).</p>
             <p className="mt-2 text-sm text-slate-600">
               USCIS / NVC government fees are always on a SEPARATE line, never combined with the
               prep fee (I-485 $1,440 locked; I-130 $675 TO BE CONFIRMED; $120 AOS + $325 IV; $235
@@ -1851,6 +1946,76 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                 </button>
               </div>
 
+              {/* Form-fee editor (Dec 10, 2026) — the owner sets
+                  which forms they offer and their own prep fee per
+                  form. This writes professional_form_fees for THIS
+                  profile only. Government (USCIS/NVC) fees are NOT
+                  editable anywhere — they stay on their own line,
+                  system-filled. */}
+              <div>
+                <h3 className="font-bold text-niptei-navy">Your services &amp; form fees</h3>
+                <p className="text-sm text-slate-600">
+                  Tick the forms you offer and set your prep fee for each one. Your fee is
+                  shown on your service card. Leave the fee at 0 for a form clients must
+                  request a quote for. USCIS / NVC government fees are never editable —
+                  they are shown separately, filled in by the system.
+                </p>
+                <div className="mt-2 space-y-2">
+                  {editFormFees.map((e) => {
+                    const tpl = BUNDLE_TEMPLATES.find((b) => b.formCode === e.form_code);
+                    return (
+                      <div key={e.form_code} className="flex flex-wrap items-center gap-2 rounded border border-slate-300 p-3 text-sm">
+                        <span className="min-w-40 font-medium">
+                          {e.form_code}
+                          {tpl ? ` — ${tpl.name}` : ""}
+                        </span>
+                        <label className="text-sm">
+                          <input
+                            type="checkbox"
+                            checked={e.is_offered}
+                            onChange={(ev) =>
+                              setEditFormFees(
+                                editFormFees.map((x) =>
+                                  x.form_code === e.form_code ? { ...x, is_offered: ev.target.checked } : x
+                                )
+                              )
+                            }
+                            className="mr-1"
+                          />
+                          Offered on my storefront
+                        </label>
+                        <label className="text-sm">
+                          My prep fee (USD){" "}
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={e.fee}
+                            onChange={(ev) =>
+                              setEditFormFees(
+                                editFormFees.map((x) =>
+                                  x.form_code === e.form_code ? { ...x, fee: ev.target.value } : x
+                                )
+                              )
+                            }
+                            className="w-28 rounded border border-slate-300 px-2 py-1 text-sm"
+                          />
+                        </label>
+                      </div>
+                    );
+                  })}
+                  {editFormFees.length === 0 && (
+                    <p className="text-sm text-slate-500">
+                      The form list could not be loaded — reload the page to try again. No
+                      fees were changed.
+                    </p>
+                  )}
+                </div>
+                <button type="button" disabled={editSaving} onClick={() => void saveFormFees()} className="mt-2 rounded bg-niptei-blue px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                  {editSaving ? "Saving…" : "Save form fees"}
+                </button>
+              </div>
+
               {/* Add-ons editor */}
               <div>
                 <h3 className="font-bold text-niptei-navy">Additional services / add-ons</h3>
@@ -2123,8 +2288,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                 — we handle everything, including an RFE.
               </li>
               <li>
-                <strong>Review — $75 per form · Review Bundle $398.90 · Human Review — $199</strong>{" "}
-                — a check of your finished packet before you mail it.
+                <strong>Review — $150 per form · Review Bundle $499</strong>{" "}
+                — a human check of your finished packet before you mail it.
               </li>
               <li>
                 <strong>Attorney / DOJ</strong> — a licensed attorney or DOJ-accredited
@@ -2241,7 +2406,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                       // prices as the charge. Otherwise the locked
                       // tier prices stand, as before.
                       const own = ownPriceCents(f.form_code);
-                      const diyLine = `DIY ${formatCents(DIY_PER_FORM_CENTS)}/form · Review ${formatCents(REVIEW_PER_FORM_CENTS)}/form · Human Review ${formatCents(HUMAN_REVIEW_CENTS)}`;
+                      const diyLine = `DIY ${formatCents(DIY_PER_FORM_CENTS)}/form · Review ${formatCents(REVIEW_PER_FORM_CENTS)}/form`;
                       if (own !== null) {
                         return (
                           <p className="mt-1 text-sm">
@@ -2433,7 +2598,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                     );
                   })}
                   <p className="text-xs text-slate-500">
-                    DIY $25/form, Review $75/form, and Human Review $199 are paid from your case
+                    DIY $25/form and Review $150/form are paid from your case
                     page after a case exists — they are recorded here as a request, never charged
                     at checkout. Basic / Standard / Premium use{" "}
                     {cartHasOwnPrice
@@ -2800,8 +2965,8 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   )}
                   <p className="text-slate-700">
                     Prefer a lawyer — or want a second check? A licensed attorney or
-                    DOJ-accredited nonprofit can take your case instead. Review ($75 per form) and
-                    Review + Human Review ($199) are available on every form — add them from your
+                    DOJ-accredited nonprofit can take your case instead. Review ($150 per form)
+                    is available on every form — add it from your
                     case page after your case is created. You can always file your own forms — DIY
                     is $25 per form. A preparer gives clerical help only and never chooses your
                     form or writes the legal argument. Form G-28 is for an attorney or

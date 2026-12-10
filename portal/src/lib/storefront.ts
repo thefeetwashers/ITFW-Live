@@ -6,16 +6,21 @@
 import type { LanguageCode } from "./i18n";
 
 // ---------------------------------------------------------------------------
-// Locked service levels (live site v33, price updated Nov 14, 2026).
-// DIY $25/form, DIY Bundle $99 (all 6), Review $75/form,
-// Review Bundle $398.90 (all 6), Human Review $199.
+// Locked service levels. Dec 10, 2026 re-base (founder locks):
+// DIY $25/form, DIY Bundle $99 (all 6), Review $150/form,
+// Review Bundle $499 (all 6). Human Review $199 is RETIRED —
+// folded into Review $150 (one human check, one price); it is no
+// longer offered as a separate level on the storefront.
 // Bundles Basic $999 / Standard $1,799 / Premium $2,799 (locked).
 // ---------------------------------------------------------------------------
 export const BUNDLE_TIER_CENTS = { basic: 99900, standard: 179900, premium: 279900 } as const;
 export const DIY_PER_FORM_CENTS = 2500;
 export const DIY_BUNDLE_CENTS = 9900;
-export const REVIEW_PER_FORM_CENTS = 9900;
-export const REVIEW_BUNDLE_CENTS = 39900;
+export const REVIEW_PER_FORM_CENTS = 15000;
+export const REVIEW_BUNDLE_CENTS = 49900;
+/** @deprecated Retired Dec 10, 2026 — folded into Review $150.
+ *  Kept only so older imports (askNiptei) still compile; the
+ *  storefront no longer offers this level. */
 export const HUMAN_REVIEW_CENTS = 19900;
 export const FREE_CALL_MINUTES = 15;
 export const CONSULTATION_30MIN_CENTS = 9900;
@@ -30,19 +35,22 @@ export type ServiceLevel =
 
 export const SERVICE_LEVEL_LABEL: Record<ServiceLevel, string> = {
   diy: "DIY — $25 per form",
-  review: "Review — $75 per form",
-  human_review: "Human Review — $199",
+  review: "Review — $150 per form",
+  human_review: "Human Review — retired Dec 10, 2026 (included in Review)",
   basic: "Basic — $999",
   standard: "Standard — $1,799",
   premium: "Premium — $2,799",
 };
 
 // ---------------------------------------------------------------------------
-// Locked add-on prices (task-locked list). professional_addons rows with
-// is_locked_price = true MUST use exactly one of these name/price pairs —
-// migration 0014 enforces it with a CHECK. Anything else is a custom
-// add-on (is_locked_price = false) and is labelled "their own service".
-// Translation is $45 PER PAGE.
+// Locked add-on prices (founder-locked list, re-based Dec 10, 2026).
+// professional_addons rows with is_locked_price = true MUST use
+// exactly one of these name/price pairs — the CHECK constraint
+// (migration 0015, updated by migration 0060) enforces it. Anything
+// else is a custom add-on (is_locked_price = false) and is labelled
+// "their own service". Translation is $60 PER PAGE (Dec 10, 2026 —
+// supersedes $45). RFE Response follows the Dec 10 ladder:
+// $50 simple / $150 mid / $250 complex (supersedes $399/$799/$1,499).
 // ---------------------------------------------------------------------------
 export interface LockedAddon {
   name: string;
@@ -51,12 +59,12 @@ export interface LockedAddon {
 }
 
 export const LOCKED_ADDONS: LockedAddon[] = [
-  { name: "Certified Translation (per page)", priceCents: 4500, blurb: "Locked price — $45 per page." },
+  { name: "Certified Translation (per page)", priceCents: 6000, blurb: "Locked price — $60 per page." },
   { name: "Packet Rescue", priceCents: 19900, blurb: "Locked price — $199." },
   { name: "Consultation — 30 min", priceCents: 9900, blurb: "Locked price — $99 for 30 minutes. Not legal advice unless from a licensed attorney." },
-  { name: "RFE Response — Basic", priceCents: 39900, blurb: "Locked price — $399." },
-  { name: "RFE Response — Standard", priceCents: 79900, blurb: "Locked price — $799." },
-  { name: "RFE Response — Premium", priceCents: 149900, blurb: "Locked price — $1,499." },
+  { name: "RFE Response — Simple", priceCents: 5000, blurb: "Locked price — $50." },
+  { name: "RFE Response — Mid", priceCents: 15000, blurb: "Locked price — $150." },
+  { name: "RFE Response — Complex", priceCents: 25000, blurb: "Locked price — $250." },
   { name: "FBI Background Check Prep", priceCents: 14900, blurb: "Locked price — $149." },
   { name: "FOIA Request Prep", priceCents: 14900, blurb: "Locked price — $149." },
   { name: "Mock Interview", priceCents: 19900, blurb: "Locked price — $199." },
