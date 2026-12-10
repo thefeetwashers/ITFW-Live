@@ -254,6 +254,7 @@ export const PUBLIC_SITEMAP_PATHS: string[] = [
   ...CHEATSHEET_ROLES.map((r) => `/cheatsheets/${r.role}`),
   "/fee-waiver",
   "/packet-rescue",
+  "/pricing",
   "/intake",
   "/onboarding",
   "/diy",
@@ -617,6 +618,11 @@ export const PUBLIC_PAGE_META: Record<string, PublicPageMeta> = {
     title: "Packet Rescue — free check of a packet prepared elsewhere | Immigration with NIPTEI",
     description:
       "Upload a packet prepared elsewhere. We audit it free and show exactly what is missing or wrong before you file. A checklist calculation, not a legal determination.",
+  },
+  "/pricing": {
+    title: "Pricing — every price on one page | Immigration with NIPTEI",
+    description:
+      "All Immigration with NIPTEI service fees on one page, locked December 10, 2026: DIY $25 a form, Review $150 a form ($499 bundle), We File It $250 a form, bundles from $250 to the $999 Family Bundle, membership $10/month, professional rent $49/$99 a month. USCIS government fees are always separate. Not a law firm, not affiliated with USCIS.",
   },
   "/intake": {
     title: "Intake — start your immigration case | Immigration with NIPTEI",

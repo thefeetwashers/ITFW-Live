@@ -1,0 +1,418 @@
+// /pricing — the complete public pricing sheet (founder request,
+// Dec 10, 2026: "Create a page for it in the Web app").
+//
+// Every figure on this page is transcribed from the locked pricing
+// sheet (pricing-sheet-all.md, all prices locked December 10, 2026).
+// Nothing here is computed from Stripe or the catalog at runtime —
+// the page is the sheet, rendered. If a price ever changes, the
+// sheet and this page change together, in the same commit.
+//
+// Guided DIY is listed with its honest note and is NOT linked to any
+// purchase: it opens when the teaching videos are ready (it is not
+// purchasable at launch). The Florida § 501.1391 notice is NOT
+// duplicated here — the root layout renders it in the site footer on
+// every page, including this one.
+import type { Metadata } from "next";
+import Link from "next/link";
+import { publicMetadata, PUBLIC_PAGE_META } from "@/lib/seo";
+
+export const metadata: Metadata = publicMetadata("/pricing") ?? {
+  title: PUBLIC_PAGE_META["/pricing"].title,
+  description: PUBLIC_PAGE_META["/pricing"].description,
+};
+
+const LEVELS: { service: string; price: string; what: string }[] = [
+  {
+    service: "DIY",
+    price: "$25 / form ($99 DIY bundle)",
+    what: "The client fills and files their own forms with our checklists and tools",
+  },
+  {
+    service: "Guided DIY",
+    price: "$75 / form",
+    what: "Section-by-section teaching + filing walkthrough — opens when the teaching videos are ready. Not available to buy yet.",
+  },
+  {
+    service: "Document Review",
+    price: "$150 / form",
+    what: "A human checks the client's completed packet before they file",
+  },
+  {
+    service: "Review Bundle",
+    price: "$499",
+    what: "Review of the entire case, all forms — one price",
+  },
+  {
+    service: "We File It",
+    price: "$250 / form",
+    what: "We prepare and file it — online, or paper gathered and mailed together at no extra cost",
+  },
+  {
+    service: "AR-11 Change of Address",
+    price: "$19.70",
+    what: "The one exception to the $250 flat price (USCIS fee: $0)",
+  },
+];
+
+const BUNDLES: {
+  bundle: string;
+  forms: string;
+  oneByOne: string;
+  price: string;
+  save: string;
+}[] = [
+  { bundle: "Family Adjustment", forms: "5 (I-130, I-485, I-864, I-765, I-131)", oneByOne: "$1,250", price: "$999", save: "$251" },
+  { bundle: "K-1 Fiancé", forms: "6", oneByOne: "$1,500", price: "$1,500", save: "—" },
+  { bundle: "Employment-Based", forms: "4 (I-907 counts $0)", oneByOne: "$1,000", price: "$1,000", save: "—" },
+  { bundle: "TPS", forms: "3", oneByOne: "$750", price: "$750", save: "—" },
+  { bundle: "Cuban Adjustment", forms: "3", oneByOne: "$750", price: "$750", save: "—" },
+  { bundle: "Humanitarian — VAWA", forms: "3", oneByOne: "$750", price: "$750", save: "—" },
+  { bundle: "Consular Family", forms: "2", oneByOne: "$500", price: "$500", save: "—" },
+  { bundle: "DACA Renewal", forms: "2", oneByOne: "$500", price: "$500", save: "—" },
+  { bundle: "Humanitarian Parole", forms: "2", oneByOne: "$500", price: "$500", save: "—" },
+  { bundle: "Remove Conditions (I-751)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Citizenship (N-400)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Green Card Renewal (I-90)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Humanitarian — Asylum (I-589)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Humanitarian — U Visa (I-918)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "T Visa (I-914)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Extend / Change Status (I-539)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Inadmissibility Waivers (I-601A)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Universal Supporting", forms: "0", oneByOne: "—", price: "Included", save: "—" },
+];
+
+const SPEED: { addon: string; price: string }[] = [
+  { addon: "Rush Processing", price: "+$199 / case" },
+  {
+    addon: "24-Hour Express",
+    price: "+$499 / case (our preparation time — never a promise about USCIS speed)",
+  },
+];
+
+const AFTER_FILING: { service: string; price: string }[] = [
+  { service: "RFE / NOID Response — Simple", price: "$50" },
+  { service: "RFE / NOID Response — Mid", price: "$150" },
+  { service: "RFE / NOID Response — Complex", price: "$250" },
+  {
+    service: "RFE Decoder (plain-language explanation; credited in full toward response help)",
+    price: "$39",
+  },
+  { service: "Expedite Package", price: "$150" },
+  { service: "Stuck-Case Package", price: "$99" },
+  { service: "Packet Rescue", price: "$199" },
+  { service: "Letter to USCIS", price: "$120 / letter" },
+  { service: "Notice Explainer (human-checked)", price: "$39 / notice" },
+  {
+    service: "Consultation (30 min — credited in full toward an order within 7 days)",
+    price: "$99",
+  },
+];
+
+const DOCUMENTS: { service: string; price: string }[] = [
+  { service: "Certified Translation", price: "$60 / page" },
+  { service: "Sponsor Handling — “Do It For Me” (I-864 case)", price: "$75 / case" },
+  {
+    service: "Post-Filing Upload Handling (in the client's own USCIS/CEAC account, guided)",
+    price: "$49 / submission",
+  },
+  { service: "Extra Printed Packet Copy", price: "$35 + actual postage" },
+  { service: "Sponsor Qualifier + document list", price: "FREE" },
+  { service: "Sponsor's own uploads via secure link", price: "FREE" },
+];
+
+const RENT: { who: string; monthly: string; yearly: string }[] = [
+  { who: "Document Preparer", monthly: "$49", yearly: "$490" },
+  { who: "Attorney", monthly: "$99", yearly: "$990" },
+  {
+    who: "DOJ accredited representative (nonprofit)",
+    monthly: "half — $49.50 / $24.50",
+    yearly: "$495 / $245",
+  },
+];
+
+const HUMAN: { what: string; price: string }[] = [
+  { what: "15-minute call to help you choose", price: "FREE — never a gate" },
+  { what: "Check-ins on an active case", price: "FREE" },
+  { what: "Members: one 30-minute human call per quarter", price: "FREE" },
+  {
+    what: "Full consultation",
+    price: "$99 (see §4 — credited toward an order within 7 days)",
+  },
+];
+
+function PriceTable({
+  head,
+  rows,
+  boldCols,
+}: {
+  head?: string[];
+  rows: string[][];
+  /** Column indexes rendered semibold (default: every column but the first). */
+  boldCols?: number[];
+}) {
+  const bold = (i: number) =>
+    boldCols ? boldCols.includes(i) : i > 0;
+  return (
+    <div className="mt-3 overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        {head ? (
+          <thead>
+            <tr className="border-b border-slate-200">
+              {head.map((h) => (
+                <th key={h} className="py-1 pr-2 font-semibold">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        ) : null}
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.join("|")} className="border-b border-slate-100">
+              {r.map((c, i) => (
+                <td
+                  key={i}
+                  className={
+                    bold(i) ? "py-1 pr-2 font-semibold" : "py-1 pr-2"
+                  }
+                >
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+    >
+      <h2 id={id} className="text-base font-semibold text-niptei-navy">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+export default function PricingPage() {
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-10">
+      <p className="text-sm font-semibold text-niptei-blue">
+        Immigration with NIPTEI
+      </p>
+      <h1 className="mt-2 text-3xl font-bold text-niptei-navy">
+        Pricing — every price, on one page
+      </h1>
+      <p className="mt-3 text-slate-700">
+        <strong>
+          DIY $25 · Review $150 a form ($499 bundle) · We File It $250 a form
+        </strong>{" "}
+        — USCIS government fees are always separate.
+      </p>
+      <p className="mt-3 text-slate-700">
+        All prices locked December 10, 2026. These are our service fees
+        only — USCIS government fees are always separate and always shown
+        side by side, never combined. Nothing is ever pre-selected for
+        you: you choose every item, and you are charged exactly what you
+        chose.
+      </p>
+      <ul className="mt-6 space-y-3">
+        <li>
+          <Link
+            href="/intake"
+            className="block rounded border border-slate-300 bg-white px-4 py-3 font-semibold hover:border-niptei-blue"
+          >
+            Start intake — tell us what you need →
+          </Link>
+        </li>
+        <li>
+          <Link
+            href="/book"
+            className="block rounded border border-slate-300 bg-white px-4 py-3 font-semibold hover:border-niptei-blue"
+          >
+            Book the free 15-minute call — help choosing, never a gate →
+          </Link>
+        </li>
+      </ul>
+
+      <Section id="levels" title="1. Client service levels (per form)">
+        <PriceTable
+          head={["Service", "Price", "What it is"]}
+          rows={LEVELS.map((l) => [l.service, l.price, l.what])}
+        />
+      </Section>
+
+      <Section
+        id="bundles"
+        title="2. Bundles — one price, Pay in Full only (no Pay in 3 on bundles)"
+      >
+        <p className="mt-2 text-sm text-slate-700">
+          Price = billable forms × $250, minus an approved saving. Only
+          the Family Bundle has an approved saving so far: Family
+          Adjustment is $1,250 one-by-one → $999 as a bundle, save $251.
+        </p>
+        <PriceTable
+          head={["Bundle", "Forms counted", "One-by-one", "Bundle price", "You save"]}
+          boldCols={[3, 4]}
+          rows={BUNDLES.map((b) => [
+            b.bundle,
+            b.forms,
+            b.oneByOne,
+            b.price,
+            b.save,
+          ])}
+        />
+        <p className="mt-3 text-sm text-slate-600">
+          Counting rules: I-130A is free with I-130 · I-693 is prepared
+          with the packet, not counted · I-907 counts $0.
+        </p>
+      </Section>
+
+      <Section id="speed" title="3. Speed">
+        <PriceTable
+          head={["Add-on", "Price"]}
+          rows={SPEED.map((s) => [s.addon, s.price])}
+        />
+      </Section>
+
+      <Section id="after-filing" title="4. Help after filing & problem cases">
+        <PriceTable
+          head={["Service", "Price"]}
+          rows={AFTER_FILING.map((s) => [s.service, s.price])}
+        />
+      </Section>
+
+      <Section id="documents" title="5. Documents & handling">
+        <PriceTable
+          head={["Service", "Price"]}
+          rows={DOCUMENTS.map((s) => [s.service, s.price])}
+        />
+        <p className="mt-3 text-sm text-slate-700">
+          Anti-double-charge rule: RFE work is priced only on the RFE
+          ladder · expedite letters only inside the Expedite Package ·
+          stuck-case inquiries only inside the Stuck-Case Package ·
+          re-uploading a document we rejected in review is never a new
+          charge · decoder fee is credited toward response help.
+        </p>
+      </Section>
+
+      <Section id="membership" title="6. Membership">
+        <PriceTable
+          head={["Plan", "Price"]}
+          rows={[
+            ["Monthly", "$10 / month"],
+            ["Yearly", "$100 / year (2 months free)"],
+          ]}
+        />
+        <p className="mt-3 text-sm text-slate-700">
+          Includes: Muse unlimited · full checklists for all forms ·
+          Case Watch (tracker, deadline reminders, Fee &amp; Edition
+          Watch) · Citizenship School practice · Keep-Your-Copy Vault ·
+          Notice Explainer + RFE Decoder included · family add-on free ·{" "}
+          <strong>
+            $10 monthly service credit, accumulating to a $60 cap
+          </strong>
+          . Never includes USCIS fees, preparation, or legal advice.
+        </p>
+      </Section>
+
+      <Section
+        id="professionals"
+        title="7. Professionals — flat monthly rent (never a percentage, never per client)"
+      >
+        <PriceTable
+          head={["Who", "Monthly", "Yearly"]}
+          rows={RENT.map((r) => [r.who, r.monthly, r.yearly])}
+        />
+        <p className="mt-3 text-sm text-slate-700">
+          Free to register · 30-day professional trial · storefront +
+          directory + Back Office included · professionals charge their
+          own clients through their own Stripe — the platform never
+          holds their client money and never takes a share of what they
+          earn.
+        </p>
+      </Section>
+
+      <Section id="filing-desk" title="8. Attorney Filing Desk">
+        <PriceTable
+          head={["Service", "Price"]}
+          rows={[
+            [
+              "Preparation + filing package, per form",
+              "$250 flat — a fixed price for our work, never a share of the attorney's fee",
+            ],
+          ]}
+        />
+      </Section>
+
+      <Section id="human" title="9. Talking to a human">
+        <PriceTable rows={HUMAN.map((h) => [h.what, h.price])} />
+      </Section>
+
+      <Section id="payment-rules" title="10. Payment rules">
+        <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-700">
+          <li>
+            Single forms: <strong>Pay in Full or Pay in 3</strong>{" "}
+            (first payment now; the other two on days the client
+            chooses)
+          </li>
+          <li>
+            Bundles: <strong>Pay in Full only</strong>
+          </li>
+          <li>
+            Our fee and the USCIS fee are always shown on separate
+            lines — the total before paying is always the full total
+          </li>
+          <li>
+            Nothing is ever pre-selected for the client; the client
+            chooses every item, and is charged exactly what they chose
+          </li>
+        </ul>
+      </Section>
+
+      <ul className="mt-6 space-y-3">
+        <li>
+          <Link
+            href="/intake"
+            className="block rounded border border-slate-300 bg-white px-4 py-3 font-semibold hover:border-niptei-blue"
+          >
+            Start intake — tell us what you need →
+          </Link>
+        </li>
+        <li>
+          <Link
+            href="/book"
+            className="block rounded border border-slate-300 bg-white px-4 py-3 font-semibold hover:border-niptei-blue"
+          >
+            Book the free 15-minute call — help choosing, never a gate →
+          </Link>
+        </li>
+      </ul>
+
+      <p className="mt-6 text-sm text-slate-600">
+        Contact: nipteiapp@gmail.com · (772) 971-6129
+      </p>
+      <p className="mt-4 text-sm text-slate-600">
+        Immigration with NIPTEI — The Feet Washers, Inc. dba NIPTEI ·
+        immigration.niptei.com · We are not USCIS and are not affiliated
+        with any government agency. Document preparers provide clerical
+        help only and do not give legal advice.
+      </p>
+    </main>
+  );
+}

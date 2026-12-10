@@ -208,6 +208,7 @@ export default function HomePage() {
           <li><Link href="/onboarding" className="text-blue-700 underline">Step 1 — Choose your role →</Link></li>
           <li><Link href="/leads" className="text-blue-700 underline">Get immigration help — tell us what you need →</Link></li>
           <li><Link href="/journey" className="text-blue-700 underline">Your Journey — first question to green card in hand →</Link></li>
+          <li><Link href="/pricing" className="text-blue-700 underline">Pricing — every price, on one page →</Link></li>
           <li><Link href="/admin/verifications" className="text-blue-700 underline">Admin — Verification queue (Founder / Admin only) →</Link></li>
         </ul>
       </nav>
