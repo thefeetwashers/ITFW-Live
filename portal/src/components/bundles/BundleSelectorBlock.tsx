@@ -40,9 +40,19 @@ export default function BundleSelectorBlock({
     const isFullSet =
       selectedBillable.length === model.billableCodes.length;
     const familyPriceApplies = model.isFamily && isFullSet;
+    // The fee is the sum of the selected entries' own prices —
+    // $250 a form everywhere, except the Asylum core, whose entry
+    // carries the $850 all-in Stage 1 base. The Family full-set
+    // price ($999) is the one override.
+    const selectedEntries = model.entries.filter(
+      (e) => e.kind !== "included" && selectedSet.has(e.code)
+    );
     const ourFeeCents = familyPriceApplies
       ? (model.fixedPriceCents ?? selectedBillable.length * model.perFormCents)
-      : selectedBillable.length * model.perFormCents;
+      : selectedEntries.reduce((sum, e) => sum + e.priceCents, 0);
+    const stage2Ticks = selectedEntries.filter(
+      (e) => e.priceCents === model.perFormCents
+    ).length;
     const shownEntries = model.entries.filter(
       (e) => e.kind === "included" || selectedSet.has(e.code)
     );
@@ -77,6 +87,7 @@ export default function BundleSelectorBlock({
       isFullSet,
       familyPriceApplies,
       ourFeeCents,
+      stage2Ticks,
       govLines,
       govKnownCents,
       govComplete,
@@ -95,7 +106,9 @@ export default function BundleSelectorBlock({
       className="mt-4 rounded border border-slate-200 bg-white p-4 shadow-sm"
     >
       <h2 className="text-base font-semibold">
-        Build your bundle — {formatDollars(model.perFormCents)} per form
+        {model.basePriceCents > 0
+          ? `Stage 1 is set — ${formatDollars(model.basePriceCents)} all-in. Add Stage 2 forms only if you need them`
+          : `Build your bundle — ${formatDollars(model.perFormCents)} per form`}
       </h2>
       <p className="mt-2 text-sm font-medium text-slate-800">
         Add only the forms your case needs.
@@ -155,7 +168,9 @@ export default function BundleSelectorBlock({
             <span className="block font-normal text-slate-600">
               {derived.familyPriceApplies
                 ? `The full set of ${model.billableCodes.length} forms at the Family price`
-                : `${derived.selectedBillable.length} form${derived.selectedBillable.length === 1 ? "" : "s"} × ${formatDollars(model.perFormCents)} · Live session · your hands, our voice · Pay in Full only`}
+                : model.basePriceCents > 0
+                  ? `Stage 1: ${formatDollars(model.basePriceCents)} all-in (petition + personal statement)${derived.stage2Ticks > 0 ? ` + ${derived.stage2Ticks} Stage 2 form${derived.stage2Ticks === 1 ? "" : "s"} × ${formatDollars(model.perFormCents)}` : ""} · Live session · your hands, our voice · Pay in Full only`
+                  : `${derived.selectedBillable.length} form${derived.selectedBillable.length === 1 ? "" : "s"} × ${formatDollars(model.perFormCents)} · Live session · your hands, our voice · Pay in Full only`}
             </span>
           </span>
           <span className="font-semibold">

@@ -352,23 +352,27 @@ export async function createCheckoutSession(
   let prices: LockedStripePrice[] = [];
   if (bundleSel) {
     // The selection was already validated + priced above: charge
-    // the bundle's own locked Price at the full default selection,
-    // or Prepared With You per-form lines (quantity = the number
-    // of billable forms ticked) for a smaller selection.
-    const locked = getLockedPriceById(bundleSel.priceId);
-    if (!locked) {
-      return {
-        ok: false,
-        status: 400,
-        error:
-          "The Price for this bundle selection is not one of the locked Stripe Prices. No checkout session was created.",
-      };
+    // exactly the lines the validator computed — the bundle's own
+    // locked Price at the full default selection, Prepared With
+    // You per-form lines (quantity = the number of billable forms
+    // ticked) for a smaller selection, or a humanitarian track's
+    // Stage 1 base line + Stage 2 per-form lines.
+    prices = [];
+    for (const line of bundleSel.lines) {
+      const locked = getLockedPriceById(line.priceId);
+      if (!locked) {
+        return {
+          ok: false,
+          status: 400,
+          error:
+            "The Price for this bundle selection is not one of the locked Stripe Prices. No checkout session was created.",
+        };
+      }
+      prices.push({
+        ...locked,
+        quantity: line.quantity,
+      } as LockedStripePrice & { quantity: number });
     }
-    prices = [
-      { ...locked, quantity: bundleSel.quantity } as LockedStripePrice & {
-        quantity: number;
-      },
-    ];
   } else if (Array.isArray(input.items)) {
     if (input.items.length === 0) {
       // No locked Prices — allowed ONLY with custom items (a cart

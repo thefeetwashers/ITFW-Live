@@ -62,7 +62,9 @@ function bundlePriceNote(b: BundlePriceDef): string {
 }
 
 function pathPriceNote(pathId: string, billableCount: number, priceCents: number | null): string {
-  if (pathId === "asylum") return "$850 all-in — fixed package (petition + personal statement)";
+  if (pathId === "asylum") return "$850 all-in for Stage 1 (petition + personal statement); Stage 2 forms $250 each";
+  if (pathId === "vawa") return "$250 per form — I-360 core $250; Stage 2 forms $250 each (no flat bundle price)";
+  if (pathId === "u-visa") return "$250 core (I-918); Stage 2 forms $250 each";
   if (billableCount <= 1) return priceCents !== null ? `${fmtCents(priceCents)} — one billable form` : "";
   return `$250 per form — build your bundle (full set ${priceCents !== null ? fmtCents(priceCents) : "—"})`;
 }

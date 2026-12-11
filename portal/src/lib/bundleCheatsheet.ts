@@ -538,6 +538,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
           { code: "I-360", label: "VAWA self-petition (confidential by statute)", requirement: "required", note: "Filed on your own, without the abuser's knowledge, participation, or consent.", uscisFee: "$0 VAWA / SIJS, $515 other — confirm at uscis.gov/fees" },
           { code: "I-485", label: "Adjustment of Status — when eligible", requirement: "required", note: "Immediate relative (abuser is a U.S. citizen): adjust right away. Abuser is a lawful permanent resident: may wait for a visa number.", uscisFee: "$1,440 — paper only", filing: "Paper only" },
           { code: "I-864 exemption", label: "Affidavit of Support exemption — requested directly ON Form I-485 (Form I-864W is discontinued; do not file it)", requirement: "required" },
+          { code: "I-192", label: "Waiver of inadmissibility", requirement: "conditional", condition: "only if a ground of inadmissibility applies — attorney decides" },
           { code: "I-765", label: "Work permit, category (c)(31) after I-360 approval, or (c)(9) once I-485 is pending", requirement: "conditional", condition: "after I-360 approval or once I-485 is pending" },
           { code: "I-131", label: "Travel document / Advance Parole", requirement: "optional" },
         ],
@@ -556,7 +557,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "VAWA (I-360) — Proof of qualifying relationship to the abuser (U.S. citizen or lawful permanent resident); evidence of battery / extreme cruelty (police, medical, court records, witness letters); Form I-485 when eligible; Affidavit of Support exemption requested ON Form I-485.",
     ],
     priceNote:
-      "Priced per path: Asylum (I-589) $850 all-in (form preparation + personal statement report) · U Visa (I-918) $250 · VAWA (I-360 + I-485 + I-131) $750. Attorney / DOJ recommended on every path — preparer help is clerical only.",
+      "Priced per path, by selection (Dec 11, 2026): Asylum Stage 1 (I-589) $850 all-in (form preparation + personal statement report), Stage 2 forms $250 each · U Visa core (I-918) $250, Stage 2 forms $250 each · VAWA core (I-360) $250, Stage 2 forms $250 each — no flat VAWA bundle price. Attorney / DOJ recommended on every path — preparer help is clerical only.",
     proofToGather:
       "Asylum: arrival date + persecution evidence. U visa: Supplement B + evidence of substantial harm. VAWA: proof of qualifying relationship + evidence of battery / extreme cruelty.",
   },

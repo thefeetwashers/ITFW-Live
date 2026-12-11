@@ -227,9 +227,13 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
       answer: isSupporting
         ? "This bundle is included at $0 with any case — its forms carry no preparation fee and no USCIS fee."
         : selectionModel
-          ? selectionModel.isFamily
-            ? `$999 for the full set of all ${selectionModel.billableCodes.length} billable forms — the one approved saving, $251 less than the $1,250 one-by-one total. A smaller selection is $250 per form, with no saving. Pay in Full only. Bundles are Prepared With You — a live session where you fill in the forms in your own account while we teach you.`
-            : `$250 per form — you build the bundle: required forms are locked in, and you tick the optional forms your case needs. The full set of ${selectionModel.billableCodes.length} billable form${selectionModel.billableCodes.length === 1 ? "" : "s"} is ${formatDollars(selectionModel.fixedPriceCents ?? selectionModel.billableCodes.length * selectionModel.perFormCents)}. Pay in Full only. Bundles are Prepared With You — a live session where you fill in the forms in your own account while we teach you.`
+          ? selectionModel.basePriceCents > 0
+            ? `${formatDollars(selectionModel.basePriceCents)} all-in for Stage 1 — the I-589 preparation plus your personal statement report, together. Stage 2 forms (the I-765 work permit, when its time comes) are $250 each, only if your case needs them. Pay in Full only. Bundles are Prepared With You — a live session where you fill in the forms in your own account while we teach you.`
+            : selectionModel.isFamily
+              ? `$999 for the full set of all ${selectionModel.billableCodes.length} billable forms — the one approved saving, $251 less than the $1,250 one-by-one total. A smaller selection is $250 per form, with no saving. Pay in Full only. Bundles are Prepared With You — a live session where you fill in the forms in your own account while we teach you.`
+              : selectionModel.isTrack
+                ? `$250 per form — the core form is locked in, and Stage 2 forms are $250 each, only if your case needs them. There is no flat bundle price. Pay in Full only. Bundles are Prepared With You — a live session where you fill in the forms in your own account while we teach you.`
+                : `$250 per form — you build the bundle: required forms are locked in, and you tick the optional forms your case needs. The full set of ${selectionModel.billableCodes.length} billable form${selectionModel.billableCodes.length === 1 ? "" : "s"} is ${formatDollars(selectionModel.fixedPriceCents ?? selectionModel.billableCodes.length * selectionModel.perFormCents)}. Pay in Full only. Bundles are Prepared With You — a live session where you fill in the forms in your own account while we teach you.`
           : `${formatDollars(page.priceCents)}, Pay in Full only. Bundles are Prepared With You — a live session where you fill in the forms in your own account while we teach you.`,
       source: "This page's own data (bundlePages.ts) — locked bundle prices",
     },
@@ -269,16 +273,20 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
     offers: [
       {
         name: selectionModel
-          ? selectionModel.isFamily
-            ? `${def.title} — Prepared With You (full set of ${selectionModel.billableCodes.length} forms)`
-            : `${def.title} — Prepared With You ($250 per form — build your bundle)`
+          ? selectionModel.basePriceCents > 0
+            ? `${def.title} — Prepared With You (Stage 1 all-in)`
+            : selectionModel.isFamily
+              ? `${def.title} — Prepared With You (full set of ${selectionModel.billableCodes.length} forms)`
+              : `${def.title} — Prepared With You ($250 per form — build your bundle)`
           : `${def.title} — Prepared With You`,
         priceCents: isSupporting
           ? 0
           : selectionModel
-            ? selectionModel.isFamily
-              ? (selectionModel.fixedPriceCents ?? page.priceCents)
-              : selectionModel.perFormCents
+            ? selectionModel.basePriceCents > 0
+              ? selectionModel.basePriceCents
+              : selectionModel.isFamily
+                ? (selectionModel.fixedPriceCents ?? page.priceCents)
+                : selectionModel.perFormCents
             : page.priceCents,
       },
     ],
@@ -311,7 +319,17 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
             One price: <strong>$0 — included with any case</strong>.
           </>
         ) : selectionModel ? (
-          selectionModel.isFamily ? (
+          selectionModel.basePriceCents > 0 ? (
+            <>
+              Stage 1:{" "}
+              <strong>
+                {formatDollars(selectionModel.basePriceCents)} all-in
+              </strong>{" "}
+              — the petition and your personal statement, together.
+              Add Stage 2 forms at $250 each only if your case needs
+              them. Pay in Full only.
+            </>
+          ) : selectionModel.isFamily ? (
             <>
               The full set of {selectionModel.billableCodes.length}{" "}
               forms is{" "}

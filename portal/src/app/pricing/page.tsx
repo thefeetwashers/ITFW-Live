@@ -78,7 +78,7 @@ const BUNDLES: {
   { bundle: "Employment-Based", slug: "employment-based", forms: "4 (I-907 counts $0)", formCodes: ["I-140", "I-485", "I-765", "I-131"], oneByOne: "$1,000", price: "$250 per form — build your bundle (full set $1,000)", save: "—" },
   { bundle: "TPS", slug: "tps", forms: "3", formCodes: ["I-821", "I-765", "I-131"], oneByOne: "$750", price: "$250 per form — build your bundle (full set $750)", save: "—" },
   { bundle: "Cuban Adjustment", slug: "cuban-adjustment", forms: "3", formCodes: ["I-485", "I-693", "I-765", "I-131"], oneByOne: "$750", price: "$250 per form — build your bundle (full set $750)", save: "—" },
-  { bundle: "Humanitarian — VAWA", slug: "humanitarian-vawa", forms: "3", formCodes: ["I-360", "I-485", "I-131"], oneByOne: "$750", price: "$250 per form — build your bundle (full set $750)", save: "—" },
+  { bundle: "Humanitarian — VAWA", slug: "humanitarian-vawa", forms: "1 core + Stage 2", formCodes: ["I-360", "I-485", "I-131"], oneByOne: "$250 a form", price: "$250 per form — I-360 core $250; Stage 2 forms $250 each", save: "—" },
   { bundle: "Consular Family", slug: "consular-family", forms: "2", formCodes: ["I-130", "I-130A", "I-864"], oneByOne: "$500", price: "$250 per form — build your bundle (full set $500)", save: "—" },
   { bundle: "DACA Renewal", slug: "daca-renewal", forms: "2", formCodes: ["I-821D", "I-765"], oneByOne: "$500", price: "$250 per form — build your bundle (full set $500)", save: "—" },
   { bundle: "Humanitarian Parole", slug: "humanitarian-parole", forms: "2", formCodes: ["I-131", "I-134", "I-765"], oneByOne: "$500", price: "$250 per form — build your bundle (full set $500)", save: "—" },

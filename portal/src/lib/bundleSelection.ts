@@ -27,9 +27,22 @@
 //     selection the bundle's own locked Stripe Price is charged
 //     (its amount equals billable x $250 — verified in the smoke);
 //     a smaller selection charges per-form Prepared With You lines.
-//   * ASYLUM EXCEPTION: the $850 all-in asylum offer (I-589 +
-//     personal statement) is a fixed package — no selector, and a
-//     selection checkout for it is rejected here.
+//   * HUMANITARIAN TRACKS (founder correction, Dec 11, 2026
+//     ~4:12 PM EST — "you missed this bundle"): Bundle 8 is NOT
+//     left out. Each humanitarian page carries the selector in
+//     track shape: the page's own Stage 1 form is the
+//     required/locked core, and the Stage 2 forms are optional
+//     ticks at $250 each, starting unticked. Track bases: Asylum
+//     Stage 1 stays the $850 all-in package (I-589 + personal
+//     statement — the founder's lock; Stage 2 ticks add $250 each
+//     ON TOP, and the $850 base is priced here server-side, never
+//     client-supplied); U Visa core (I-918) is $250; VAWA core
+//     (I-360) is $250 and prices purely by selection — there is
+//     NO flat $750 VAWA price anymore (the old $750 was I-360 +
+//     I-485 + I-765 ticked). One track per case. The protected
+//     lane is senior to the selector: safety information stays
+//     free and ungated, preparer help is clerical only, and the
+//     attorney / DOJ door stays prominent on all three pages.
 //   * BUNDLE 11 OVERRIDE (founder, Dec 11, 2026): in Extend /
 //     Change Status ONLY, I-539A counts at $250 like any other
 //     form, superseding the supplements-not-counted rule for this
@@ -71,6 +84,24 @@ export const BUNDLE_11_SELECTABLE_CODES = [
   "I-765",
 ] as const;
 
+/** Humanitarian track shape (founder correction, Dec 11, 2026):
+ *  the Stage 1 core form per path — required and locked. */
+export const HUMANITARIAN_CORE_CODES: Record<string, string[]> = {
+  asylum: ["I-589"],
+  "u-visa": ["I-918"],
+  vawa: ["I-360"],
+};
+
+/** The Stage 2 forms per humanitarian path — optional ticks at
+ *  $250 each, starting unticked (founder correction, Dec 11,
+ *  2026). Only forms in the page's own stages can be ticked; the
+ *  VAWA stage carries I-192 as a conditional form for this. */
+export const HUMANITARIAN_STAGE2_CODES: Record<string, string[]> = {
+  asylum: ["I-765"],
+  "u-visa": ["I-192", "I-765"],
+  vawa: ["I-765", "I-192", "I-485", "I-131"],
+};
+
 export type BundleSelectionEntryKind = "required" | "optional" | "included";
 
 export interface BundleSelectionEntry {
@@ -111,6 +142,14 @@ export interface BundleSelectionModel {
    *  default selection. Null for Bundle 11 (per-form lines always). */
   fixedPriceId: string | null;
   fixedPriceCents: number | null;
+  /** Humanitarian track page (Bundle 8): the core is the track
+   *  base and Stage 2 forms are per-form ticks — no full-set
+   *  fixed Price is ever charged through the selector. */
+  isTrack: boolean;
+  /** The fixed Stage 1 base (Asylum only: $850 all-in, charged
+   *  via basePriceId). 0 on every other page. */
+  basePriceCents: number;
+  basePriceId: string | null;
   /** True only for the Family bundle (the one approved saving). */
   isFamily: boolean;
   /** The approved saving at the full Family selection ($251). */
@@ -125,7 +164,6 @@ function baseCode(displayCode: string): string {
 }
 
 function isSelectableDef(def: BundlePageDef): boolean {
-  if (def.pathId === "asylum") return false; // fixed $850 package
   if (def.bundleId === "universal-supporting") return false; // $0
   return true;
 }
@@ -141,19 +179,35 @@ export function buildBundleSelectionModel(
   if (!price) return null;
   const resolved = resolveBundlePage(def);
 
-  // The billable set: the path's own billable forms for a
-  // Humanitarian path page, the founder override for Bundle 11,
-  // else the bundle's locked billable forms.
+  // The billable set: core + Stage 2 ticks for a Humanitarian
+  // track page, the founder override for Bundle 11, else the
+  // bundle's locked billable forms.
   let billable: string[];
   let fixedPriceId: string | null;
+  let isTrack = false;
+  let basePriceId: string | null = null;
+  let basePriceCents = 0;
+  let coreSet = new Set<string>();
   if (def.slug === "extend-change-status") {
     billable = [...BUNDLE_11_SELECTABLE_CODES];
     fixedPriceId = null; // per-form lines for every selection
   } else if (def.pathId) {
     const path = price.paths?.find((p) => p.pathId === def.pathId);
     if (!path) return null;
-    billable = [...path.billableForms];
-    fixedPriceId = path.priceId;
+    isTrack = true;
+    const coreCodes = HUMANITARIAN_CORE_CODES[def.pathId] ?? [];
+    coreSet = new Set(coreCodes);
+    billable = [
+      ...coreCodes,
+      ...(HUMANITARIAN_STAGE2_CODES[def.pathId] ?? []),
+    ];
+    fixedPriceId = null; // tracks never charge a full-set Price
+    if (def.pathId === "asylum") {
+      // The $850 all-in Stage 1 base rides its own locked Price;
+      // Stage 2 ticks add per-form lines on top.
+      basePriceId = path.priceId;
+      basePriceCents = getLockedPriceById(path.priceId)?.amountCents ?? 0;
+    }
   } else {
     billable = [...price.billableForms];
     fixedPriceId = price.priceId ?? null;
@@ -178,21 +232,35 @@ export function buildBundleSelectionModel(
       seen.add(code);
       const fee = feeByCode.get(code);
       const isBillable = billableSet.has(code);
+      // Track pages (Bundle 8): the Stage 1 core is locked, the
+      // Stage 2 forms are ticks — the sheet's own required /
+      // conditional flags do not decide on a track page (the
+      // VAWA I-485 is a Stage 2 tick, not a locked form).
       // Bundle 11 exception (founder, Dec 11, 2026): all four of
       // its forms are genuinely as-needed, so NONE is locked —
       // not even the I-539 the cheatsheet marks "required".
       const kind: BundleSelectionEntryKind = !isBillable
         ? "included"
-        : def.slug !== "extend-change-status" &&
-            (form.requirement === "required" || form.locked)
-          ? "required"
-          : "optional";
+        : isTrack
+          ? coreSet.has(code)
+            ? "required"
+            : "optional"
+          : def.slug !== "extend-change-status" &&
+              (form.requirement === "required" || form.locked)
+            ? "required"
+            : "optional";
       entries.push({
         code,
         displayCode: form.code,
         label: form.label,
         kind,
-        priceCents: isBillable ? WE_FILE_IT_FEE_CENTS : 0,
+        // The Asylum core carries the $850 all-in Stage 1 base;
+        // every other billable form is the $250 per-form price.
+        priceCents: !isBillable
+          ? 0
+          : basePriceCents > 0 && coreSet.has(code)
+            ? basePriceCents
+            : WE_FILE_IT_FEE_CENTS,
         requirementLabel: fee?.requirementLabel ?? "Required",
         condition: form.condition ?? fee?.condition,
         feeText: fee?.feeText ?? "Confirmed before you pay",
@@ -244,6 +312,9 @@ export function buildBundleSelectionModel(
     defaultSelectedCodes,
     fixedPriceId,
     fixedPriceCents,
+    isTrack,
+    basePriceCents,
+    basePriceId,
     isFamily,
     familySavingCents: isFamily ? price.savingCents : 0,
     perFormCents: WE_FILE_IT_FEE_CENTS,
@@ -259,10 +330,12 @@ export type BundleSelectionValidation =
       totalCents: number;
       /** "fixed" charges the bundle's own locked Price (full
        *  default selection); "per_form" charges Prepared With You
-       *  per-form lines. */
-      mode: "fixed" | "per_form";
-      priceId: string;
-      quantity: number;
+       *  per-form lines; "track" charges a humanitarian track —
+       *  the Stage 1 base line (Asylum) plus per-form Stage 2
+       *  lines. The charge itself is `lines`, never this label. */
+      mode: "fixed" | "per_form" | "track";
+      /** The exact locked Prices to charge, in order. */
+      lines: { priceId: string; quantity: number }[];
       isFullSet: boolean;
       /** > 0 only for the Family bundle at its full selection. */
       savingCents: number;
@@ -280,13 +353,6 @@ export function validateBundleSelection(
   const def = bundlePageDef(typeof slug === "string" ? slug.trim() : "");
   if (!def) {
     return { ok: false, error: `Unknown bundle "${slug}". Nothing was charged.` };
-  }
-  if (def.pathId === "asylum") {
-    return {
-      ok: false,
-      error:
-        "The Asylum bundle is a fixed $850 package — I-589 preparation plus the personal statement — and is not sold per form. Nothing was charged.",
-    };
   }
   if (def.bundleId === "universal-supporting") {
     return {
@@ -335,6 +401,45 @@ export function validateBundleSelection(
     billableCodes.length === model.billableCodes.length &&
     model.billableCodes.every((c) => submitted.has(c));
 
+  const perForm = getLockedPriceByKey("we_file_it_form");
+  if (!perForm) {
+    return { ok: false, error: "The per-form Price is not configured. Nothing was charged." };
+  }
+
+  // Humanitarian tracks: the charge is the Stage 1 base line
+  // (Asylum's $850 all-in Price — priced HERE from the locked
+  // map, never client-supplied) plus one per-form line per
+  // ticked Stage 2 form. U Visa / VAWA cores are ordinary $250
+  // per-form lines. No track ever charges a full-set Price and
+  // no track claims a saving.
+  if (model.isTrack) {
+    const lines: { priceId: string; quantity: number }[] = [];
+    let totalCents = 0;
+    let perFormCount = 0;
+    for (const entry of model.entries) {
+      if (!submitted.has(entry.code) || entry.kind === "included") continue;
+      totalCents += entry.priceCents;
+      if (model.basePriceId && entry.priceCents === model.basePriceCents) {
+        lines.push({ priceId: model.basePriceId, quantity: 1 });
+      } else {
+        perFormCount += 1;
+      }
+    }
+    if (perFormCount > 0) {
+      lines.push({ priceId: perForm.priceId, quantity: perFormCount });
+    }
+    return {
+      ok: true,
+      slug: def.slug,
+      billableCodes,
+      totalCents,
+      mode: "track",
+      lines,
+      isFullSet,
+      savingCents: 0,
+    };
+  }
+
   // Full default selection → the bundle's own locked Price, but
   // ONLY when that Price's amount is exactly what the selection
   // math says (billable x $250, or the Family $999). If the locked
@@ -350,26 +455,20 @@ export function validateBundleSelection(
         billableCodes,
         totalCents: model.fixedPriceCents,
         mode: "fixed",
-        priceId: model.fixedPriceId,
-        quantity: 1,
+        lines: [{ priceId: model.fixedPriceId, quantity: 1 }],
         isFullSet,
         savingCents: model.isFamily ? model.familySavingCents : 0,
       };
     }
   }
 
-  const perForm = getLockedPriceByKey("we_file_it_form");
-  if (!perForm) {
-    return { ok: false, error: "The per-form Price is not configured. Nothing was charged." };
-  }
   return {
     ok: true,
     slug: def.slug,
     billableCodes,
     totalCents: billableCodes.length * model.perFormCents,
     mode: "per_form",
-    priceId: perForm.priceId,
-    quantity: billableCodes.length,
+    lines: [{ priceId: perForm.priceId, quantity: billableCodes.length }],
     isFullSet,
     savingCents: 0,
   };

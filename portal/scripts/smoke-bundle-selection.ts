@@ -51,15 +51,15 @@ async function main() {
   const models = new Map<string, NonNullable<ReturnType<typeof buildBundleSelectionModel>>>();
   for (const def of BUNDLE_PAGES) {
     const model = buildBundleSelectionModel(def);
-    if (def.slug === "humanitarian-asylum" || def.slug === "universal-supporting") {
+    if (def.slug === "universal-supporting") {
       assert.strictEqual(model, null, `${def.slug} must carry no selector`);
     } else {
       assert.ok(model, `${def.slug} must carry a selection model`);
       models.set(def.slug, model);
     }
   }
-  check("selector on every bundle page except Asylum (fixed) + Supporting ($0)", () => {});
-  assert.strictEqual(models.size, 16);
+  check("selector on every bundle page except Supporting ($0) — humanitarian tracks included", () => {});
+  assert.strictEqual(models.size, 17);
 
   for (const [slug, model] of models) {
     check(`${slug}: required ⊆ billable, defaults sane, $0 lines priced $0`, () => {
@@ -68,7 +68,9 @@ async function main() {
       }
       for (const entry of model.entries) {
         if (entry.kind === "included") assert.strictEqual(entry.priceCents, 0);
-        else assert.strictEqual(entry.priceCents, 25000);
+        else if (slug === "humanitarian-asylum" && entry.code === "I-589") {
+          assert.strictEqual(entry.priceCents, 85000, "the asylum core carries the $850 Stage 1 base");
+        } else assert.strictEqual(entry.priceCents, 25000);
         // Founder amendment (Dec 11, 2026 ~4:08 PM EST): ONLY the
         // required forms start ticked — every optional form starts
         // UNSELECTED in every bundle, Bundle 11 included.
@@ -96,7 +98,14 @@ async function main() {
       }
       const v = validateBundleSelection(slug, model.defaultSelectedCodes);
       assert.ok(v.ok, `${slug} opening selection must validate`);
-      if (model.requiredCodes.length === model.billableCodes.length) {
+      if (model.isTrack) {
+        assert.strictEqual(v.mode, "track");
+        const expected = model.entries
+          .filter((e) => e.defaultSelected)
+          .reduce((sum, e) => sum + e.priceCents, 0);
+        assert.strictEqual(v.totalCents, expected, `${slug} opens at its track core`);
+        assert.strictEqual(v.savingCents, 0);
+      } else if (model.requiredCodes.length === model.billableCodes.length) {
         assert.strictEqual(v.mode, "fixed");
         assert.strictEqual(v.totalCents, model.fixedPriceCents);
       } else {
@@ -131,12 +140,21 @@ async function main() {
   for (const def of BUNDLE_PAGES) {
     const model = models.get(def.slug);
     if (!model) continue;
-    check(`${def.slug}: full selection = the bundle's locked price`, () => {
+    check(`${def.slug}: full selection prices exactly as specified`, () => {
       const v = validateBundleSelection(def.slug, model.billableCodes);
       assert.ok(v.ok, `${def.slug} full selection must validate`);
       if (def.slug === "extend-change-status") {
         assert.strictEqual(v.mode, "per_form");
         assert.strictEqual(v.totalCents, 100000);
+      } else if (model.isTrack) {
+        // Tracks price by selection — the full Stage-2 selection
+        // is the core plus every tick, never a flat bundle price.
+        assert.strictEqual(v.mode, "track");
+        const expected = model.entries
+          .filter((e) => e.kind !== "included")
+          .reduce((sum, e) => sum + e.priceCents, 0);
+        assert.strictEqual(v.totalCents, expected, `${def.slug}: full track selection`);
+        assert.strictEqual(v.savingCents, 0);
       } else {
         const pagePrice = resolveBundlePage(def).priceCents;
         assert.strictEqual(v.totalCents, pagePrice, `${def.slug}: full set must equal the locked page price`);
@@ -145,6 +163,82 @@ async function main() {
       }
     });
   }
+
+  // --- 2b. Humanitarian track math (founder correction, Dec 11) ------------
+  check("asylum: core = $850 base line only; +1 Stage 2 tick = $1,100", () => {
+    const core = validateBundleSelection("humanitarian-asylum", ["I-589"]);
+    assert.ok(core.ok);
+    assert.strictEqual(core.mode, "track");
+    assert.strictEqual(core.totalCents, 85000);
+    assert.deepStrictEqual(core.lines, [
+      { priceId: "price_1UlXmQPfd9SRUcvhv061SIxR", quantity: 1 },
+    ]);
+    const plus = validateBundleSelection("humanitarian-asylum", ["I-589", "I-765"]);
+    assert.ok(plus.ok);
+    assert.strictEqual(plus.totalCents, 110000);
+    assert.strictEqual(plus.lines.length, 2);
+    assert.strictEqual(plus.lines[1].quantity, 1);
+    assert.ok(!validateBundleSelection("humanitarian-asylum", ["I-765"]).ok, "the I-589 core cannot be left out");
+  });
+  check("u-visa: core $250; + I-192 + I-765 = $750; Supplement B never charged", () => {
+    const core = validateBundleSelection("humanitarian-u-visa", ["I-918"]);
+    assert.ok(core.ok);
+    assert.strictEqual(core.totalCents, 25000);
+    const full = validateBundleSelection("humanitarian-u-visa", ["I-918", "I-192", "I-765"]);
+    assert.ok(full.ok);
+    assert.strictEqual(full.totalCents, 75000);
+    const withSuppB = validateBundleSelection("humanitarian-u-visa", ["I-918", "I-918 Supplement B"]);
+    assert.ok(withSuppB.ok);
+    assert.strictEqual(withSuppB.totalCents, 25000);
+  });
+  check("vawa: core $250; I-360 + I-485 + I-765 = $750 by selection (no flat price, no saving); full Stage 2 = $1,250", () => {
+    const core = validateBundleSelection("humanitarian-vawa", ["I-360"]);
+    assert.ok(core.ok);
+    assert.strictEqual(core.totalCents, 25000);
+    assert.strictEqual(core.mode, "track");
+    const old750 = validateBundleSelection("humanitarian-vawa", ["I-360", "I-485", "I-765"]);
+    assert.ok(old750.ok);
+    assert.strictEqual(old750.totalCents, 75000);
+    assert.strictEqual(old750.mode, "track", "the $750 is a selection total, never the flat path Price");
+    assert.strictEqual(old750.savingCents, 0);
+    const full = validateBundleSelection("humanitarian-vawa", ["I-360", "I-485", "I-192", "I-765", "I-131"]);
+    assert.ok(full.ok);
+    assert.strictEqual(full.totalCents, 125000);
+    assert.strictEqual(full.savingCents, 0);
+  });
+  check("I-864W (the I-864 exemption line) is a $0 included line and is never charged", () => {
+    const vawa = models.get("humanitarian-vawa")!;
+    const entry = vawa.entries.find((e) => e.code === "I-864 exemption");
+    assert.ok(entry, "the VAWA page must carry the I-864 exemption line");
+    assert.strictEqual(entry.kind, "included");
+    assert.strictEqual(entry.priceCents, 0);
+    const v = validateBundleSelection("humanitarian-vawa", ["I-360", "I-864 exemption"]);
+    assert.ok(v.ok);
+    assert.strictEqual(v.totalCents, 25000);
+  });
+  check("protected lane intact: safety copy + clerical boundary + attorney door on the track pages", () => {
+    const defs = Object.fromEntries(BUNDLE_PAGES.map((d) => [d.slug, d]));
+    assert.ok(defs["humanitarian-vawa"].why.includes("confidential by law"));
+    assert.ok(defs["humanitarian-asylum"].why.includes("we never invent them"));
+    assert.ok(defs["humanitarian-u-visa"].why.includes("Supplement B is not optional"));
+    const page = readFileSync(join(root, "src/app/bundles/[slug]/page.tsx"), "utf8");
+    assert.ok(page.includes("CLERICAL_BOUNDARY"));
+    assert.ok(page.includes("ATTORNEY_RECOMMENDED_LABEL"));
+    assert.ok(page.includes("ASYLUM_ONE_YEAR_WARNING"));
+    assert.ok(page.includes("PageLeadCapture"), "the ungated lead/safety capture stays on every bundle page");
+  });
+  check("no surface states a flat $750 for VAWA", () => {
+    const pricing = readFileSync(join(root, "src/app/pricing/page.tsx"), "utf8");
+    const vawaRow = pricing.split("\n").find((l) => l.includes("humanitarian-vawa")) ?? "";
+    assert.ok(vawaRow.includes("Stage 2 forms $250 each"));
+    assert.ok(!vawaRow.includes("$750"), "the pricing row must not state $750 for VAWA");
+    const meta = BUNDLE_PAGES.find((d) => d.slug === "humanitarian-vawa")!.metaDescription;
+    assert.ok(!meta.includes("$750"));
+    const home = readFileSync(join(root, "../static-site/index.html"), "utf8");
+    assert.ok(home.includes("VAWA $250 per form (I-360 core $250; Stage 2 forms $250 each)"));
+    assert.ok(!home.includes("VAWA $750"));
+    assert.ok(!home.includes("VAWA <b>$750</b>"));
+  });
 
   // --- 3. Selector math -----------------------------------------------------
   check("family: full set $999 fixed with the $251 saving", () => {
@@ -215,10 +309,9 @@ async function main() {
       assert.ok(!v.ok, "validator must reject a missing required form");
     });
   }
-  check("unknown form / unknown bundle / asylum selection are rejected", () => {
+  check("unknown form / unknown bundle / supporting selections are rejected", () => {
     assert.ok(!validateBundleSelection("tps", ["I-999"]).ok);
     assert.ok(!validateBundleSelection("no-such-bundle", ["I-821"]).ok);
-    assert.ok(!validateBundleSelection("humanitarian-asylum", ["I-589"]).ok);
     assert.ok(!validateBundleSelection("universal-supporting", ["G-1145"]).ok);
     assert.ok(!validateBundleSelection("tps", []).ok);
   });

@@ -166,7 +166,7 @@ export const BUNDLE_PRICES: BundlePriceDef[] = [
       { pathId: "u-visa", title: "U Visa (I-918)", billableForms: ["I-918"], priceId: "price_1UlAxePfd9SRUcvhBpDu3WXD" },
       { pathId: "vawa", title: "VAWA Self-Petition (I-360 + I-485)", billableForms: ["I-360", "I-485", "I-131"], priceId: "price_1UlAy2Pfd9SRUcvh4mUYd2Tl" },
     ],
-    note: "Per-path pricing: Asylum $850 all-in (I-589 form preparation + personal statement report), U Visa $250 (1 form), VAWA $750 (3 forms). I-765 is conditional on every path — not counted. Attorney / DOJ recommended on all three paths; preparer help is clerical only.",
+    note: "Per-path, by selection (Dec 11, 2026): Asylum Stage 1 $850 all-in (I-589 form preparation + personal statement report) with Stage 2 forms at $250 each; U Visa core (I-918) $250 with Stage 2 forms at $250 each; VAWA core (I-360) $250 with Stage 2 forms at $250 each — no flat VAWA price (the old $750 path Price stays in the locked map but the selector charges per selection). Attorney / DOJ recommended on all three paths; preparer help is clerical only.",
   },
   def(
     "daca-renewal", 9, "DACA Renewal",

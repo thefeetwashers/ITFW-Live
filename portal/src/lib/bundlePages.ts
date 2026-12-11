@@ -159,7 +159,7 @@ export const BUNDLE_PAGES: BundlePageDef[] = [
     pathId: "vawa",
     title: "Humanitarian — VAWA Self-Petition (I-360)",
     metaDescription:
-      "The VAWA bundle: the I-360 self-petition and the I-485 — $250 per form, build your bundle (the full set is $750), Pay in Full only, confidential by law. Why you need no one's permission to start, the price breakdown, and your checklist.",
+      "The VAWA bundle: the I-360 self-petition first, then Stage 2 forms only if your case needs them — $250 per form (the I-360 core is $250), Pay in Full only, confidential by law. Why you need no one's permission to start, the price breakdown, and your checklist.",
     why: "VAWA lets you petition for yourself — the I-360 — without your abuser's signature, knowledge, or permission. That independence is the entire point of the law. Your declaration and evidence tell what happened; later the I-485 turns an approved self-petition into a green card, and the I-765 can bring work authorization on the way. Everything you share for a VAWA case is confidential by law, and this platform never charges for the safety information itself. You do not need anyone's permission to start.",
   },
   {
