@@ -15,7 +15,11 @@
 //     their own account; they answer questions. Our hands, start to
 //     finish. First hour included; overage +$75 per additional half
 //     hour (display copy only for now — charged manually, never
-//     automated here).
+//     automated here). Dec 11, 2026 ~3:24 PM founder decision: the
+//     $450 INCLUDES the Guided DIY video course for that form as an
+//     entitlement (delivered at no extra charge the day that form's
+//     course opens; no course exists yet) — no price change, no
+//     separate Prepared With You session stacked on top.
 //   * AR-11 — $19.70 (the one per-form exception).
 //   * DIY $25/form · Review $150/form, Review Bundle $499 ·
 //     Membership $10/mo or $100/yr · Rush +$199 · 24-Hour Express

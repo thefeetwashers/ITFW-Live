@@ -297,6 +297,16 @@ export async function POST(req: Request) {
       // notes too, so the arrival is recorded even before migration
       // 0033 (tool_used column) has run. Never a guessed tool.
       input.toolUsed ? `Arrived via free tool: ${input.toolUsed}.` : null,
+      // Page capture (Dec 11, 2026, "Nothing Missing" pass): the
+      // source page, the visitor's own need, and the nurture
+      // opt-in live in the notes — preparer_leads has no columns
+      // for them yet, and a lead record must carry source +
+      // language + need (language is its own column).
+      input.sourcePage ? `Source page: ${input.sourcePage}.` : null,
+      input.needSummary ? `Need (their words): ${input.needSummary}` : null,
+      input.nurtureOptIn
+        ? "Nurture emails: OPTED IN (drafts only — sending stays behind approval)."
+        : "Nurture emails: not opted in.",
       // Founder default (Dec 3, 2026): mark the lead so the
       // founder's pipeline shows it arrived with no provider link.
       routedToFounder ? FOUNDER_ROUTED_NOTE : null,

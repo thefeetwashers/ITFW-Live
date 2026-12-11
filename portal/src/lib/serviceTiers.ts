@@ -17,7 +17,11 @@
 //   Prepared For You $450 FLAT per form (Dec 11, 2026 — WE fill
 //   the form for the client on Zoom inside their own account;
 //   first hour included, overage +$75 per additional half hour,
-//   charged manually — no meter automation) · Member $10/mo or
+//   charged manually — no meter automation; Dec 11, 2026 ~3:24 PM
+//   founder decision: INCLUDES the Guided DIY video course for
+//   that form as an entitlement, delivered at no extra charge the
+//   day that form's course opens — no course exists yet, and it
+//   does NOT stack a separate Prepared With You session) · Member $10/mo or
 //   $100/yr.
 //   AR-11 is the one per-form exception: $19.70.
 //   Bundles: ONE price = billable forms x $250 minus an approved
@@ -121,6 +125,7 @@ export const ALL_FEATURES: TierFeature[] = [
   { id: "provider_messaging", label: "Message your professional in the unified thread" },
   { id: "assigned_professional", label: "Assigned professional for your case" },
   { id: "interview_prep", label: "Interview preparation checklist" },
+  { id: "guided_diy_course_entitlement", label: "Guided DIY video course for this form, included — yours the day it opens, at no extra charge" },
   { id: "esign", label: "E-Sign your packet (after the balance is paid in full)" },
   { id: "payment_plan", label: "Payment plan (Pay in Full / Pay in 3 — bundles are Pay in Full only)" },
   { id: "family_invites", label: "Family member / co-sponsor invites (scoped slots only)" },
@@ -215,12 +220,13 @@ export const SERVICE_LEVELS: ServiceLevelDef[] = [
   },
   {
     id: "for_you", label: "Prepared For You — $450", priceUsd: 450,
-    priceNote: "Locked Stripe price (stripePrices.ts — prepared_for_you_form, one shared Price for every form, created Dec 11, 2026). $450 flat for EVERY form; first hour included; overage +$75 per additional half hour is charged manually — no meter automation.",
+    priceNote: "Locked Stripe price (stripePrices.ts — prepared_for_you_form, one shared Price for every form, created Dec 11, 2026). $450 flat for EVERY form; first hour included; overage +$75 per additional half hour is charged manually — no meter automation. Includes the Guided DIY video course for this form as an entitlement — delivered at no extra charge the day that form's course opens; no course exists yet for any form. It does NOT add a separate Prepared With You session.",
     kind: "single_form",
-    features: ["self_serve_forms", "document_checklist", "packet_audit", "provider_document_review", "human_review", "provider_messaging", "assigned_professional", "interview_prep", "esign", "payment_plan", "family_invites", "renewal_reminders"],
+    features: ["self_serve_forms", "document_checklist", "packet_audit", "provider_document_review", "human_review", "provider_messaging", "assigned_professional", "interview_prep", "esign", "payment_plan", "family_invites", "renewal_reminders", "guided_diy_course_entitlement"],
     notIncluded: [
       "USCIS government fees are separate — never included in the $450.",
       "Time past the first hour is not included: each extra half hour is $75, the same for every form — we tell you at 45 minutes where we stand.",
+      "A separate Prepared With You session is not stacked on top — the For You session is itself the live session.",
     ],
     meaning: LEVEL_MEANING.for_you,
     offered: true,

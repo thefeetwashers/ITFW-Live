@@ -18,18 +18,25 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  buildBreadcrumbJsonLd,
   buildFaqJsonLd,
+  buildServiceJsonLd,
   SEO_DISCLAIMER,
   SEO_NO_RANKING_NOTE,
 } from "@/lib/seo";
 import {
   allFormPageCodes,
   formatCents,
+  formPageFaqs,
   formRotation,
   resolveFormPage,
 } from "@/lib/formPages";
 import { UNLOCK_G28 } from "@/lib/uscisFilingGuides";
+import { BUILT_IN_NEWS } from "@/lib/immigrationNews";
+import type { ServiceRequested } from "@/lib/lifecycle";
 import FormBuyBox from "@/components/forms/FormBuyBox";
+import PageLeadCapture from "@/components/leads/PageLeadCapture";
+import AskNipteiChat from "@/components/copilot/AskNipteiChat";
 
 import {
   LEVEL_MEANING,
@@ -58,13 +65,18 @@ export async function generateMetadata({
   const page = resolveFormPage(params.code);
   if (!page) return { title: "Form not found — Immigration with NIPTEI" };
   if (page.landing) {
-    return { title: page.landing.title, description: page.landing.description };
+    return {
+      title: page.landing.title,
+      description: page.landing.description,
+      alternates: { canonical: `https://immigration.niptei.com/app/forms/${page.code}` },
+    };
   }
   return {
-    title: `Form ${page.code} — ${page.name} | Immigration with NIPTEI`,
+    title: `Form ${page.code} — ${page.name}: documents needed, fees & help | Immigration with NIPTEI`,
     description:
-      `Immigration with NIPTEI prepares Form ${page.code} (${page.name}) as a document-preparation service — not a law firm, not affiliated with USCIS. ` +
-      `The documents you need for this form, the method ladder, and both fees shown separately. ${SEO_DISCLAIMER}`,
+      `Documents needed for Form ${page.code} (${page.name}), the government fee on its own line, and the preparation methods with real locked prices. ` +
+      `Document-preparation help only — not a law firm, not affiliated with USCIS. ${SEO_DISCLAIMER}`,
+    alternates: { canonical: `https://immigration.niptei.com/app/forms/${page.code}` },
   };
 }
 
@@ -76,7 +88,42 @@ export default function FormLandingPage({ params }: { params: { code: string } }
   if (!page) notFound();
   const landing = page.landing;
   const guide = page.guide;
-  const faqJsonLd = buildFaqJsonLd();
+  // Page-specific structured data (Dec 11, 2026, "Nothing Missing"
+  // pass): the FAQ JSON-LD is built from THIS page's FAQs (rendered
+  // visibly below), the breadcrumb is the page's real hierarchy,
+  // and the Service offers are the page's real locked prices only.
+  // No AggregateRating is ever emitted — no verified review
+  // aggregate exists to publish.
+  const pageFaqs = formPageFaqs(page);
+  const faqJsonLd = buildFaqJsonLd(pageFaqs);
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: "All forms", path: "/forms" },
+    { name: `Form ${page.code} — ${page.name}`, path: `/forms/${page.code}` },
+  ]);
+  const serviceOffers =
+    page.buyKind === "ladder"
+      ? page.methods
+          .filter((m) => m.offered)
+          .map((m) => ({ name: `${m.label} — Form ${page.code}`, priceCents: m.cents }))
+      : page.buyPriceCents !== null
+        ? [{ name: `Form ${page.code} preparation`, priceCents: page.buyPriceCents }]
+        : [];
+  const serviceJsonLd =
+    serviceOffers.length > 0
+      ? buildServiceJsonLd({
+          name: `Form ${page.code} — ${page.name} preparation help`,
+          description: `Document-preparation help for Form ${page.code} (${page.name}). Our fee and the USCIS fee are always on separate lines. Not a law firm, not affiliated with USCIS.`,
+          path: `/forms/${page.code}`,
+          offers: serviceOffers,
+        })
+      : null;
+  const relatedNews = BUILT_IN_NEWS.filter((n) => n.forms.includes(page.code));
+  const leadService: ServiceRequested = (
+    ["I-130", "I-485", "N-400", "I-589", "I-821"] as string[]
+  ).includes(page.code)
+    ? (page.code as ServiceRequested)
+    : "other";
   // Rotation (Dec 11, 2026, Part 5): walk the catalog one form at a
   // time, in catalog order, wrapping at the ends — add each form to
   // the cart as you go and file several together without a bundle.
@@ -123,6 +170,16 @@ export default function FormLandingPage({ params }: { params: { code: string } }
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      {serviceJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceJsonLd) }}
+        />
+      )}
       <p className="text-sm font-semibold text-niptei-blue">
         Immigration with NIPTEI
       </p>
@@ -413,7 +470,11 @@ export default function FormLandingPage({ params }: { params: { code: string } }
               you on Zoom inside your own account; the first hour is
               included, and if we go past it together, each extra half
               hour is $75, the same for every form, and we tell you at
-              45 minutes where we stand. DIY ($25) and Review ($150)
+              45 minutes where we stand. Prepared For You also includes
+              the Guided DIY video course for this form — yours the day
+              it opens, at no extra charge; no course exists for any
+              form yet. Prepared With You ($250) does not include the
+              course — a client may buy both. DIY ($25) and Review ($150)
               stay as choices on every form — the method is yours to
               pick, never forced. Guided DIY ($75) — the video course
               alone, no live human — is not available yet: it opens for
@@ -499,6 +560,73 @@ export default function FormLandingPage({ params }: { params: { code: string } }
         </section>
       )}
 
+      {/* Page FAQs — the same Q&A the FAQPage JSON-LD carries, so
+          the structured data never claims content the page does
+          not show. Answers come from this page's own data only. */}
+      <section aria-label="Questions about this form" className={cardClass}>
+        <h2 className="text-base font-semibold">
+          Questions about Form {page.code}
+        </h2>
+        <div className="mt-2 space-y-3">
+          {pageFaqs.map((f) => (
+            <div key={f.question}>
+              <h3 className="text-sm font-semibold">{f.question}</h3>
+              <p className="mt-0.5 text-sm text-slate-700">{f.answer}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Internal links — the free tool and the news that actually
+          relate to THIS form, never a generic link farm. */}
+      <section aria-label="Keep learning" className={cardClass}>
+        <h2 className="text-base font-semibold">Keep learning</h2>
+        <ul className="mt-2 space-y-1 text-sm">
+          {guide && (
+            <li>
+              <Link
+                href={`/free-tools/filing-guide/${page.code}`}
+                className="font-semibold text-blue-700 underline"
+              >
+                Free filing guide for Form {page.code} — the questions USCIS asks →
+              </Link>
+            </li>
+          )}
+          {page.code === "I-864" && (
+            <li>
+              <Link
+                href="/free-tools/sponsor-income"
+                className="font-semibold text-blue-700 underline"
+              >
+                Free Sponsor Qualifier — check the sponsor&apos;s income and assets →
+              </Link>
+            </li>
+          )}
+          {page.code === "I-912" && (
+            <li>
+              <Link
+                href="/fee-waiver"
+                className="font-semibold text-blue-700 underline"
+              >
+                Fee waiver (Form I-912) — the checklist, not a decision →
+              </Link>
+            </li>
+          )}
+          {relatedNews.map((n) => (
+            <li key={n.id}>
+              <Link href="/news" className="font-semibold text-blue-700 underline">
+                News that may affect Form {page.code}: {n.title} ({n.date}) →
+              </Link>
+            </li>
+          ))}
+          <li>
+            <Link href="/book" className="font-semibold text-blue-700 underline">
+              Book the free 15-minute call — help choosing, never a gate →
+            </Link>
+          </li>
+        </ul>
+      </section>
+
       <p className="mt-6">
         <Link
           href="/leads"
@@ -513,6 +641,17 @@ export default function FormLandingPage({ params }: { params: { code: string } }
           Find a verified professional →
         </Link>
       </p>
+
+      <PageLeadCapture
+        sourcePage={`/forms/${page.code}`}
+        sourceLabel={`Form ${page.code} page`}
+        defaultService={leadService}
+        defaultNeed={`Help with Form ${page.code} — ${page.name}`}
+      />
+
+      <div className="mt-6">
+        <AskNipteiChat context="storefront" />
+      </div>
 
       {rotationNav}
 

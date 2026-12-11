@@ -124,6 +124,7 @@ export interface CopilotSource {
 }
 
 export type CopilotIntent =
+  | "secret_warning"
   | "escalation_legal"
   | "unknown_time_status_outcome"
   | "rfe_decoder"
@@ -382,6 +383,37 @@ export function answerCopilot(
         "I answer from the platform's locked guides and " +
         "uscis.gov / travel.state.gov / justice.gov/eoir only, and I never give " +
         "legal advice. I am Ask NIPTEI, the platform's helper — not USCIS, not a government officer, not an attorney.",
+      sources: [SOURCES.uscis, SOURCES.platformPrices],
+      escalated: false,
+      escalationReason: null,
+    };
+  }
+
+  // 0. Secret warning FIRST (Dec 11, 2026, "Nothing Missing"
+  // pass — spec rule A2.8): if the question carries or mentions a
+  // password, an SSN, or a card number, warn and do not use it.
+  // The platform NEVER asks for a client's USCIS password, full
+  // SSN, or card numbers, in chat or anywhere else.
+  if (
+    /\b\d{3}-\d{2}-\d{4}\b/.test(question) ||
+    includesAny(q, [
+      "password",
+      "ssn",
+      "social security number",
+      "card number",
+      "contraseña",
+      "modpas",
+      "mot de passe",
+    ])
+  ) {
+    return {
+      ...base,
+      intent: "secret_warning",
+      answer:
+        "Please do not type a password, Social Security number, or card number here. " +
+        "We never ask for your USCIS password — your USCIS account is yours alone, and no one at this platform will ever ask you to share it. " +
+        "Nothing you type in this chat is a safe place for those numbers: enter them only on the official form or in your own USCIS account, never in a chat. " +
+        "If someone asked you for your USCIS password, do not give it — book the free 15-minute call at (772) 971-6129 and tell a human.",
       sources: [SOURCES.uscis, SOURCES.platformPrices],
       escalated: false,
       escalationReason: null,
@@ -846,6 +878,12 @@ export function answerCopilot(
         answer:
           `You need ${template.formsIncluded.join(" + ")} — here is the checklist:\n\n` +
           checklistSummary(template) +
+          (code
+            ? `\n\nOpen the Form ${code} page for the documents-needed list, the fees on separate lines, and the ways to work: https://immigration.niptei.com/app/forms/${code}` +
+              (code === "I-864"
+                ? `\nFor the sponsor's income and assets, use the free Sponsor Qualifier: https://immigration.niptei.com/app/free-tools/sponsor-income`
+                : "")
+            : "") +
           `\n\nFull document list (${template.checklist.length} items):\n${fullList}` +
           "\n\nNext step: gather the items above, then open the Smart Forms / questionnaire to complete them. " +
           "If you are not sure this is the right form for your situation, ask a human — only a licensed attorney or DOJ-accredited representative decides which form fits your case.",
@@ -864,7 +902,8 @@ export function answerCopilot(
         "“adjust status inside the U.S.” (I-485), “become a U.S. citizen” (N-400), “work permit” (I-765), " +
         "“TPS” (I-821), “asylum” (I-589 — clerical prep only), or “replace my green card” (I-90) — and I will " +
         "show you the form and its checklist. I can show you which form matches a task and what documents it needs; " +
-        "I cannot decide which form is right for your situation — that needs your preparer or a licensed attorney / DOJ-accredited representative.",
+        "I cannot decide which form is right for your situation — that needs your preparer or a licensed attorney / DOJ-accredited representative. " +
+        "Talking to a human is free: book the free 15-minute call at https://immigration.niptei.com/app/book or call (772) 971-6129.",
       sources: [SOURCES.uscisForms, SOURCES.platformPrices],
       escalated: false,
       escalationReason: null,

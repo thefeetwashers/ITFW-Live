@@ -21,6 +21,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { SERVICE_REQUESTED_LABELS, type ServiceRequested } from "@/lib/lifecycle";
+import { LANGUAGES, type LanguageCode } from "@/lib/i18n";
 import {
   TOOL_LEAD_CAPTURE_NOTE,
   freeToolById,
@@ -50,6 +51,10 @@ export default function ToolLeadCapture({ toolId }: { toolId: string }) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [service, setService] = useState<ServiceRequested>("family_bundle");
+  // Language is the visitor's choice (Dec 11, 2026) — it was
+  // hard-coded to "en", so a Spanish or Kreyòl speaker's lead was
+  // recorded as English. The record now carries their real choice.
+  const [language, setLanguage] = useState<LanguageCode>("en");
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -75,7 +80,7 @@ export default function ToolLeadCapture({ toolId }: { toolId: string }) {
           fullName,
           phone,
           email,
-          preferredLanguage: "en",
+          preferredLanguage: language,
           serviceRequested: service,
           serviceTier: "standard",
           beneficiaryLocation: null,
@@ -98,7 +103,7 @@ export default function ToolLeadCapture({ toolId }: { toolId: string }) {
       }
       setSubmitted(true);
       setNotice(
-        "Thank you — your enquiry was saved. We will contact you once about it, in English unless you tell us otherwise. Nothing has been filed and no fee is due yet."
+        `Thank you — your enquiry was saved. We will contact you once about it, in ${LANGUAGES.find((l) => l.code === language)?.label ?? "your language"}. Nothing has been filed and no fee is due yet.`
       );
     } catch {
       setNotice("Could not reach the server. Nothing was submitted — please try again.");
@@ -187,6 +192,20 @@ export default function ToolLeadCapture({ toolId }: { toolId: string }) {
                   {SERVICE_OPTIONS.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm">
+                <span className="font-medium">Your language</span>
+                <select
+                  className="mt-1 w-full rounded border border-slate-300 p-2"
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+                >
+                  {LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.native} ({l.label})
                     </option>
                   ))}
                 </select>

@@ -53,7 +53,7 @@ const LEVELS: { service: string; price: string; what: string }[] = [
   {
     service: "Prepared For You",
     price: "$450 / form",
-    what: "We fill in the form for you, on Zoom, inside your own account — you just answer our questions and watch it get done. Our hands, start to finish. First hour included — if we go past it together, each extra half hour is $75, the same for every form, and we tell you at 45 minutes where we stand.",
+    what: "We fill in the form for you, on Zoom, inside your own account — you just answer our questions and watch it get done. Our hands, start to finish. First hour included — if we go past it together, each extra half hour is $75, the same for every form, and we tell you at 45 minutes where we stand. Includes the Guided DIY video course for this form — yours the day it opens, at no extra charge. No course exists for any form yet. A separate Prepared With You session is not stacked on top — the For You session is itself the live session.",
   },
   {
     service: "AR-11 Change of Address",

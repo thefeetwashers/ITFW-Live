@@ -37,6 +37,7 @@ import {
 } from "./formChecklists";
 import { diyTemplateIdForForm } from "./diyFees";
 import { LOCKED_PRICE_BY_KEY } from "./stripePrices";
+import { PREPARED_FOR_YOU_COURSE_LINE } from "./tierDescriptions";
 import { unpricedForm, type UnpricedForm } from "./quotedForms";
 import { BUNDLE_PRICES } from "./bundlePrices";
 import {
@@ -44,7 +45,7 @@ import {
   resolveBundlePage,
   FEE_FALLBACK_TEXT,
 } from "./bundlePages";
-import { formLanding, type FormLanding } from "./seo";
+import { formLanding, type FormLanding, type SeoFaq } from "./seo";
 
 export { FEE_FALLBACK_TEXT };
 
@@ -415,7 +416,9 @@ export interface FormMethodOption {
 }
 
 export const PREPARED_FOR_YOU_NOTE =
-  "First hour included, +$75 per extra half hour — we tell you at 45 minutes where we stand.";
+  "First hour included, +$75 per extra half hour — we tell you at 45 minutes where we stand. " +
+  PREPARED_FOR_YOU_COURSE_LINE +
+  " No course exists for any form yet.";
 
 export const GUIDED_DIY_NOT_OFFERED_NOTE =
   "Not yet available: the video course for this form is not ready yet";
@@ -634,6 +637,80 @@ export interface FormPageModel {
   uscisComplete: boolean;
   usuallyFiledWith: FormBundleRef[];
   deadlineChip: string | null;
+}
+
+/**
+ * Page-specific FAQs for one form page (Dec 11, 2026, "Nothing
+ * Missing" pass) — every answer is built ONLY from this page's own
+ * resolved model (real checklist items or the honest none-line,
+ * verbatim government fee lines, locked method prices, real bundle
+ * membership, real deadline chip). The page renders these visibly
+ * AND emits them as FAQPage JSON-LD, so the schema can never claim
+ * content the page does not show. No fee, item, or deadline is
+ * invented here — an absent fact produces an honest answer or no
+ * question at all.
+ */
+export function formPageFaqs(page: FormPageModel): SeoFaq[] {
+  const faqs: SeoFaq[] = [];
+  const source = "This page's own data (formPages.ts) — checklist templates / bundles catalog / locked prices";
+  faqs.push({
+    question: `What documents do I need for Form ${page.code}?`,
+    answer:
+      page.checklist.source === "none"
+        ? `The documents you need for Form ${page.code} open with your personal checklist when you start, built from the official USCIS instructions for Form ${page.code}. No checklist items are published for this form yet, and none are invented.`
+        : `The first documents on the Form ${page.code} checklist are: ${page.checklist.freeItems.join("; ")}.` +
+          (page.checklist.hiddenCount > 0
+            ? ` The full checklist has ${page.checklist.totalItems} items — it opens with membership, or free for the forms in your purchased case.`
+            : ""),
+    source,
+  });
+  faqs.push({
+    question: `What is the USCIS fee for Form ${page.code}?`,
+    answer:
+      page.govFeeLines.map((l) => `${l.label}: ${l.feeText}`).join(" ") +
+      (page.uscisComplete
+        ? ""
+        : " Where the fee data states more than one option, the exact amount is confirmed from the current USCIS fee schedule before you pay."),
+    source,
+  });
+  if (page.buyKind === "ladder") {
+    const offered = page.methods.filter((m) => m.offered);
+    faqs.push({
+      question: `How much does help preparing Form ${page.code} cost?`,
+      answer:
+        `You choose the method: ${offered.map((m) => `${m.label} ${formatCents(m.cents)}`).join(" · ")}. ` +
+        PREPARED_FOR_YOU_COURSE_LINE +
+        ` No course exists for any form yet. Our fee and the USCIS fee are always on separate lines.`,
+      source,
+    });
+  } else if (page.buyKind === "ar11" || page.buyKind === "flat") {
+    faqs.push({
+      question: `How much does help preparing Form ${page.code} cost?`,
+      answer: `Form ${page.code} carries its own locked flat preparation price: ${page.buyPriceCents !== null ? formatCents(page.buyPriceCents) : "TO BE CONFIRMED"}. Our fee and the USCIS fee are always on separate lines.`,
+      source,
+    });
+  } else if (page.buyKind === "included") {
+    faqs.push({
+      question: `How much does help preparing Form ${page.code} cost?`,
+      answer: `Form ${page.code} is a supporting form — it carries no preparation fee and no USCIS fee. It is included at $0 with any case, and the form itself is always free from USCIS.`,
+      source,
+    });
+  }
+  if (page.deadlineChip) {
+    faqs.push({
+      question: `Is there a deadline for Form ${page.code}?`,
+      answer: page.deadlineChip,
+      source,
+    });
+  }
+  if (page.usuallyFiledWith.length > 0) {
+    faqs.push({
+      question: `What is Form ${page.code} usually filed with?`,
+      answer: `Form ${page.code} is often filed in: ${page.usuallyFiledWith.map((b) => `${b.title} (${b.priceCents > 0 ? formatCents(b.priceCents) : "Included — $0"})`).join("; ")}. A bundle is a suggestion, never an automatic switch — you choose.`,
+      source,
+    });
+  }
+  return faqs;
 }
 
 export function resolveFormPage(code: string): FormPageModel | null {

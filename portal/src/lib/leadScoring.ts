@@ -208,6 +208,18 @@ export interface LeadCaptureInput {
   referralCode: string | null;
   /** Provider storefront slug, when the lead came from /p/[slug]. */
   providerSlug: string | null;
+  /** Public page the capture sat on (Dec 11, 2026, "Nothing
+   *  Missing" pass), e.g. "/forms/I-130" — recorded in the lead's
+   *  notes by /api/leads. A path only: must start with "/" and
+   *  carry no whitespace. Null when the capture did not say. */
+  sourcePage: string | null;
+  /** The visitor's own words for what they need (max 500 chars),
+   *  recorded in the lead's notes. Never invented to fill a blank. */
+  needSummary: string | null;
+  /** True ONLY when the visitor ticked the nurture opt-in box.
+   *  Nurture drafts (src/lib/leadNurture.ts) are built only for
+   *  opted-in leads — unticked or absent means false. */
+  nurtureOptIn: boolean;
   /** Free-tool id the lead came from (src/lib/freeTools.ts
    *  TOOL_USED_IDS), or null when the lead did not come from a tool.
    *  A made-up tool id is rejected by validateLeadCapture. */
@@ -344,6 +356,23 @@ export function validateLeadCapture(body: unknown): LeadCaptureInput {
         : (() => {
             throw new Error(`Tool "${toolUsedRaw}" is not recognised.`);
           })();
+  // Page-capture fields (Dec 11, 2026): optional, validated, never
+  // invented. sourcePage must look like a public path on this site.
+  const sourcePageRaw = asString(row.sourcePage);
+  const sourcePage: string | null =
+    sourcePageRaw === ""
+      ? null
+      : sourcePageRaw.startsWith("/") &&
+          !/\s/.test(sourcePageRaw) &&
+          sourcePageRaw.length <= 120
+        ? sourcePageRaw
+        : (() => {
+            throw new Error(`Source page "${sourcePageRaw}" is not a recognised page path.`);
+          })();
+  const needSummaryRaw = asString(row.needSummary);
+  const needSummary: string | null =
+    needSummaryRaw === "" ? null : needSummaryRaw.slice(0, 500);
+  const nurtureOptIn = row.nurtureOptIn === true;
   const arrivalChannelRaw = asString(row.arrivalChannel);
   const arrivalChannel: string | null =
     arrivalChannelRaw === ""
@@ -366,6 +395,9 @@ export function validateLeadCapture(body: unknown): LeadCaptureInput {
     urgency,
     referralCode: asString(row.referralCode) || null,
     providerSlug: asString(row.providerSlug) || null,
+    sourcePage,
+    needSummary,
+    nurtureOptIn,
     toolUsed,
     arrivalChannel,
   };

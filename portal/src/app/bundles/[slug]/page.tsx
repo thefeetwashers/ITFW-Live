@@ -44,9 +44,17 @@ import {
   CLERICAL_BOUNDARY,
   ASYLUM_ONE_YEAR_WARNING,
 } from "@/lib/bundleCheatsheet";
-import { SEO_DISCLAIMER } from "@/lib/seo";
+import {
+  SEO_DISCLAIMER,
+  buildBreadcrumbJsonLd,
+  buildFaqJsonLd,
+  buildServiceJsonLd,
+  type SeoFaq,
+} from "@/lib/seo";
 import { formPageExists } from "@/lib/formPages";
 import CheckoutButton from "@/components/CheckoutButton";
+import PageLeadCapture from "@/components/leads/PageLeadCapture";
+import AskNipteiChat from "@/components/copilot/AskNipteiChat";
 
 /** The form code a display code belongs to — display codes may
  *  carry suffixes ("I-693 (Part 1)"); the link uses the underlying
@@ -202,8 +210,73 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
   const page = resolveBundlePage(def);
   const isSupporting = def.bundleId === "universal-supporting";
 
+  // Page-specific structured data + visible FAQs (Dec 11, 2026,
+  // "Nothing Missing" pass) — built from this bundle's own resolved
+  // data only: its real price, its real form list, its real fee
+  // lines. No AggregateRating is ever emitted.
+  const bundleFaqs: SeoFaq[] = [
+    {
+      question: `How much is the ${def.title} bundle?`,
+      answer: isSupporting
+        ? "This bundle is included at $0 with any case — its forms carry no preparation fee and no USCIS fee."
+        : `${formatDollars(page.priceCents)}, Pay in Full only. Bundles are Prepared With You — a live session where you fill in the forms in your own account while we teach you.`,
+      source: "This page's own data (bundlePages.ts) — locked bundle prices",
+    },
+    {
+      question: `Which forms are in the ${def.title} bundle?`,
+      answer: page.stages
+        .flatMap((s) => s.forms.map((f) => `${f.code} — ${f.label}`))
+        .join("; ") + ".",
+      source: "This page's own data (bundlePages.ts) — bundle stages",
+    },
+    {
+      question: "Are government fees included in the bundle price?",
+      answer:
+        "No. Our preparation fee and the government fees are always on separate lines — the price block on this page lists one government-fee line per form, and government fees are paid to the government, never to us.",
+      source: "This page's own data (bundlePages.ts) — fee lines",
+    },
+    ...(isSupporting
+      ? []
+      : [
+          {
+            question: "Can I buy Prepared For You on a bundle?",
+            answer:
+              "No — Prepared For You is not sold on bundles. If you pick it, this bundle is Prepared With You, and we say so before you pay.",
+            source: "This page's own data (bundlePages.ts) — method note",
+          } as SeoFaq,
+        ]),
+  ];
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: "Pricing", path: "/pricing" },
+    { name: def.title, path: `/bundles/${def.slug}` },
+  ]);
+  const serviceJsonLd = buildServiceJsonLd({
+    name: `${def.title} bundle — Prepared With You`,
+    description: def.metaDescription,
+    path: `/bundles/${def.slug}`,
+    offers: [
+      {
+        name: `${def.title} — Prepared With You`,
+        priceCents: isSupporting ? 0 : page.priceCents,
+      },
+    ],
+  });
+
   return (
     <main className="mx-auto max-w-3xl px-4 py-10">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(buildFaqJsonLd(bundleFaqs)) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceJsonLd) }}
+      />
       <p className="text-sm font-semibold text-niptei-blue">
         Immigration with NIPTEI — Bundles
       </p>
@@ -401,6 +474,22 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
         )}
       </section>
 
+      {/* Bundle FAQs — the same Q&A the FAQPage JSON-LD carries. */}
+      <section
+        aria-label="Questions about this bundle"
+        className="mt-4 rounded border border-slate-200 bg-white p-4 shadow-sm"
+      >
+        <h2 className="text-base font-semibold">Questions about this bundle</h2>
+        <div className="mt-2 space-y-3">
+          {bundleFaqs.map((f) => (
+            <div key={f.question}>
+              <h3 className="text-sm font-semibold">{f.question}</h3>
+              <p className="mt-0.5 text-sm text-slate-700">{f.answer}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <p className="mt-6">
         <Link
           href={page.sheet.href}
@@ -415,6 +504,18 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
           See all prices →
         </Link>
       </p>
+
+      <PageLeadCapture
+        sourcePage={`/bundles/${def.slug}`}
+        sourceLabel={`${def.title} bundle page`}
+        defaultService={def.slug === "family-adjustment" ? "family_bundle" : "other"}
+        defaultNeed={`Help with the ${def.title} bundle`}
+      />
+
+      <div className="mt-6">
+        <AskNipteiChat context="storefront" />
+      </div>
+
       <p className="mt-4 text-xs text-slate-500">
         <Link href="/" className="text-blue-600 underline">
           ← Back to home

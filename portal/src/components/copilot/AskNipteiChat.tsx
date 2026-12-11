@@ -248,6 +248,10 @@ export default function AskNipteiChat(props: {
         U.S.?” · “What does my RFE letter mean?” · “What are the fees
         for I-485?” · “What is my next step?”
       </p>
+      <p className="mt-1 text-xs font-semibold text-slate-600">
+        Never type your USCIS password, SSN, or card number here — we
+        never ask for them, and your USCIS account is yours alone.
+      </p>
 
       <div className="mt-4 space-y-4">
         {messages.map((m) => (

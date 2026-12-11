@@ -34,6 +34,8 @@ import { LANGUAGES, type LanguageCode } from "./i18n";
 import { CHEATSHEET_ROLES, getCheatsheet } from "./cheatsheets";
 import { SPOKEN_LABEL } from "./storefront";
 import { leadLoopSteps } from "./leadLoop";
+import { CATALOG_FORM_CODES } from "./catalogAudit";
+import { allFilingGuideCodes, getFilingGuide } from "./uscisFilingGuides";
 
 export const SITE_URL = "https://immigration.niptei.com";
 export const SITE_NAME = "Immigration with NIPTEI";
@@ -227,11 +229,25 @@ export function languageLanding(code: string): SeoLanguagePage | null {
   return LANGUAGE_PAGES.find((l) => l.code === code) ?? null;
 }
 
+/** Every form code with a real /forms/<code> page: the 105 catalog
+ *  codes plus the BUNDLE_TEMPLATES codes (combo pages included),
+ *  deduplicated. Before Dec 11, 2026 the sitemap listed only the 25
+ *  template forms — the other form pages existed but were not in the
+ *  sitemap. */
+export const FORM_SITEMAP_CODES: string[] = Array.from(
+  new Set([...CATALOG_FORM_CODES, ...BUNDLE_TEMPLATES.map((t) => t.formCode)])
+);
+
 /** Static public paths (no login, no private case data). */
 export const PUBLIC_SITEMAP_PATHS: string[] = [
   "/",
   "/leads",
+  "/book",
+  "/news",
+  "/forms",
   "/free-tools",
+  "/free-tools/filing-guide",
+  ...allFilingGuideCodes().map((c) => `/free-tools/filing-guide/${c}`),
   "/free-tools/sponsor-income",
   "/free-tools/sponsor-intake",
   "/free-tools/checklists",
@@ -271,7 +287,7 @@ export const PUBLIC_SITEMAP_PATHS: string[] = [
   ...TOPIC_PAGES.map((t) => `/topics/${t.slug}`),
   ...BUNDLE_PAGES.map((p) => `/bundles/${p.slug}`),
   ...LANGUAGE_PAGES.map((l) => `/lang/${l.code}`),
-  ...BUNDLE_TEMPLATES.map((t) => `/forms/${t.formCode}`),
+  ...FORM_SITEMAP_CODES.map((c) => `/forms/${c}`),
 ];
 
 /** Path prefixes that are private and must NEVER appear in a sitemap,
@@ -362,10 +378,14 @@ export function formLanding(formCode: string): FormLanding | null {
   return {
     formCode: t.formCode,
     name: t.name,
-    title: `Form ${t.formCode} — ${t.name} | Immigration with NIPTEI`,
+    title: `Form ${t.formCode} — ${t.name}: documents needed, fees & help | Immigration with NIPTEI`,
     description:
-      `Immigration with NIPTEI prepares Form ${t.formCode} (${t.name}) as a document-preparation service — not a law firm, not affiliated with USCIS. ` +
-      `Preparation fee: ${fee.text}. ${t.uscisFeeNote} ${SEO_DISCLAIMER}`,
+      `Documents needed for Form ${t.formCode} (${t.name})` +
+      (t.checklist.length > 0
+        ? `: ${t.checklist.slice(0, 3).map((c) => c.label).join("; ")}${t.checklist.length > 3 ? `; and ${t.checklist.length - 3} more on the checklist` : ""}. `
+        : ". ") +
+      `Our preparation fee: ${fee.text}. Government fee on its own line: ${t.uscisFeeNote} ` +
+      `Document-preparation help only — not a law firm, not affiliated with USCIS. ${SEO_DISCLAIMER}`,
     serviceFeeText: fee.text,
     governmentFeeNote: t.uscisFeeNote,
     checklistCount: t.checklist.length,
@@ -460,6 +480,60 @@ export function buildFaqJsonLd(
   };
 }
 
+export interface BreadcrumbItem {
+  name: string;
+  /** Path under /app, e.g. "/forms/I-130". */
+  path: string;
+}
+
+/** BreadcrumbList JSON-LD from real page hierarchy only. */
+export function buildBreadcrumbJsonLd(
+  items: BreadcrumbItem[]
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: item.name,
+      item: `${SITE_URL}/app${item.path}`,
+    })),
+  };
+}
+
+export interface ServiceOffer {
+  name: string;
+  /** Real locked price in cents. */
+  priceCents: number;
+}
+
+/** Service JSON-LD with ONLY real locked prices. No AggregateRating
+ *  is ever emitted — the platform has no verified review aggregate
+ *  to publish, and inventing one would break the trust rule. */
+export function buildServiceJsonLd(input: {
+  name: string;
+  description: string;
+  path: string;
+  offers: ServiceOffer[];
+}): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    name: input.name,
+    description: input.description,
+    url: `${SITE_URL}/app${input.path}`,
+    provider: { "@type": "Organization", name: SITE_NAME, url: SITE_URL },
+    areaServed: LOCAL_BUSINESS_AREA_SERVED,
+    offers: input.offers.map((o) => ({
+      "@type": "Offer",
+      name: o.name,
+      price: (o.priceCents / 100).toFixed(2),
+      priceCurrency: "USD",
+    })),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // HowTo JSON-LD — only where the steps already exist honestly.
 // ---------------------------------------------------------------------------
@@ -502,6 +576,26 @@ export const PUBLIC_PAGE_META: Record<string, PublicPageMeta> = {
     title: "Immigration with NIPTEI — Document-preparation help with immigration forms",
     description:
       "Immigration with NIPTEI prepares immigration forms as a document-preparation service, in 7 languages. Not a law firm, not affiliated with USCIS. No approval is guaranteed.",
+  },
+  "/forms": {
+    title: "All immigration forms — documents needed, fees & preparation help | Immigration with NIPTEI",
+    description:
+      "Every immigration form Immigration with NIPTEI prepares, in catalog order. Open any form to see the documents you need, the USCIS fee on its own line, and the preparation methods with real locked prices.",
+  },
+  "/book": {
+    title: "Book a free 15-minute call — Immigration with NIPTEI",
+    description:
+      "Request a free 15-minute choosing call, or a 30-minute consultation for $99. The booking calendar is not connected — this form collects your request and the professional confirms the time with you directly.",
+  },
+  "/news": {
+    title: "Immigration news & deadlines — Immigration with NIPTEI",
+    description:
+      "Dated immigration news posts from official sources only. No live feed is connected yet — every item shows its date and its official source, and nothing is invented.",
+  },
+  "/free-tools/filing-guide": {
+    title: "USCIS filing guides — every form in plain English | Immigration with NIPTEI",
+    description:
+      "Free plain-English filing guides from the official USCIS instructions: what each form asks, where to file, and which edition to use. Full, partial and pending guides are labelled honestly.",
   },
   "/leads": {
     title: "Get immigration help — Immigration with NIPTEI",
@@ -720,9 +814,28 @@ export function metaForPublicPath(path: string): PublicPageMeta | null {
   const direct = PUBLIC_PAGE_META[path];
   if (direct) return direct;
   if (path.startsWith("/forms/")) {
-    const landing = formLanding(path.slice("/forms/".length));
-    if (!landing) return null;
-    return { title: landing.title, description: landing.description };
+    const code = path.slice("/forms/".length);
+    const landing = formLanding(code);
+    if (landing) return { title: landing.title, description: landing.description };
+    if (!FORM_SITEMAP_CODES.includes(code)) return null;
+    const guide = getFilingGuide(code);
+    const name = guide?.title ?? code;
+    return {
+      title: `Form ${code} — ${name}: documents needed, fees & help | Immigration with NIPTEI`,
+      description:
+        `Documents needed for Form ${code} (${name}), the government fee on its own line, and the preparation methods with real locked prices. ` +
+        `Document-preparation help only — not a law firm, not affiliated with USCIS. ${SEO_DISCLAIMER}`,
+    };
+  }
+  if (path.startsWith("/free-tools/filing-guide/")) {
+    const code = path.slice("/free-tools/filing-guide/".length);
+    const guide = getFilingGuide(code);
+    if (!guide) return null;
+    return {
+      title: `Form ${code} filing guide — documents, edition & where to file | Immigration with NIPTEI`,
+      description:
+        `Plain-English filing guide for Form ${code} (${guide.title}) from the official USCIS instructions — what USCIS asks, where to file, and the edition to use. Free.`,
+    };
   }
   if (path.startsWith("/topics/")) {
     const topic = topicLanding(path.slice("/topics/".length));
