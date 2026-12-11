@@ -11,6 +11,8 @@ import { appPath } from "@/lib/apiPath";
 import { agencyStatusSourceNote } from "@/lib/dailyHome";
 import { formatCents } from "@/lib/order";
 import BundleCompletionCheck from "@/components/portal/BundleCompletionCheck";
+import HumanCheckedStamp from "@/components/portal/HumanCheckedStamp";
+import { reviewerFirstName } from "@/lib/portalHome";
 import CaseStatusInlineChecker from "@/components/case-status/CaseStatusInlineChecker";
 import WhatsAppUpdatesOptIn from "@/components/client/WhatsAppUpdatesOptIn";
 import PayRemainingEarlyButton from "@/components/portal/PayRemainingEarlyButton";
@@ -43,7 +45,8 @@ export default function RealCasesSection({
         {cases.map((c) => (
           <li
             key={c.id}
-            className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+            id={`case-${c.id}`}
+            className="scroll-mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-base font-semibold">
@@ -193,6 +196,21 @@ export default function RealCasesSection({
                   {c.documents.uploaded} uploaded)
                   {c.missingDocuments > 0 &&
                     ` — ${c.missingDocuments} still missing`}
+                  {/* Checked-by-a-human stamp (Dec 11, 2026 —
+                      Frontend Phase 2): accepted documents passed a
+                      human review. The name is the case's assigned
+                      professional, from the case record itself;
+                      when the case carries no provider, the stamp
+                      renders without a name — never an invented
+                      one. */}
+                  {c.documents.accepted > 0 && (
+                    <>
+                      {" "}
+                      <HumanCheckedStamp
+                        reviewerName={reviewerFirstName(c.provider)}
+                      />
+                    </>
+                  )}
                 </dd>
               </div>
               <div className="flex gap-2">

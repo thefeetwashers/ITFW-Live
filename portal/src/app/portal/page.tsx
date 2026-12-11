@@ -60,6 +60,7 @@ import SmartIntakeCalculator from "@/components/SmartIntakeCalculator";
 import RoleNotice, { setRoleNotice } from "@/components/RoleNotice";
 import { getSupabase } from "@/lib/supabase";
 import RealCasesSection from "@/components/portal/RealCasesSection";
+import PortalHomeHeader from "@/components/portal/PortalHomeHeader";
 import PreferredLanguagePicker from "@/components/portal/PreferredLanguagePicker";
 import AccessStatus from "@/components/paywall/AccessStatus";
 import EmergencyHelpSection from "@/components/safety/EmergencyHelpSection";
@@ -335,6 +336,14 @@ export default function PortalPage() {
               listed in Your cases below.
             </p>
           )}
+          {/* Frontend Phase 2 (Dec 11, 2026): the client home now
+              LEADS with the rebuilt header — one status line, one
+              needs-you list, one primary upload button — derived
+              from the same real cases below. Clients only: the
+              professional landing keeps its assigned-cases view
+              unchanged. The detailed cards and ClientHomeExtras
+              stay below, reorganized under this hierarchy. */}
+          {isClient && <PortalHomeHeader cases={myCases?.cases ?? []} />}
           <RealCasesSection
             cases={myCases?.cases ?? []}
             role={myCases?.role ?? ""}
