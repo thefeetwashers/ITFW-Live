@@ -1326,6 +1326,235 @@ export const BENEFICIARY_CHECKLIST: readonly { title: LocalizedText; note: Local
 ];
 
 // ---------------------------------------------------------------------------
+// The client journey (Dec 11, 2026 restructure) — Step 0 exemption
+// door, the four gap doors, the joint-sponsor door, and the personal
+// document list the page hands back at the end. Every rule below is
+// a restatement of content already locked in this file (the I-864W
+// FAQ answer, BENEFICIARY_CALLOUT, the joint-sponsor FAQ answer, the
+// domicile FAQ answer, ASSET_PROOF_CHECKLIST, OFFICER_PACKET_ORDER);
+// no new legal claim is introduced here.
+// ---------------------------------------------------------------------------
+
+/** Named doors the qualifier does NOT decide: the categories are
+ *  named, no rule is stated for them beyond what the site already
+ *  teaches (Cuban Adjustment usually needs no I-864 — bundle page),
+ *  and the visitor is routed to the free 15-minute call / an
+ *  attorney or DOJ-accredited nonprofit. */
+export const EXEMPTION_NAMED_DOORS: LocalizedText = {
+  en: "Special Immigrant Juvenile (SIJS) cases, Cuban Adjustment cases, and refugees and asylees adjusting status do not use the sponsor math on this page. Cuban Adjustment usually does not need a Form I-864 at all. We do not guess at these rules here: if one of these may be your case, ask us on the free 15-minute call, or ask an attorney or DOJ-accredited nonprofit, before you file anything.",
+  es: "Los casos de Inmigrante Juvenil Especial (SIJS), los casos de Ajuste Cubano, y los refugiados y asilados que ajustan su estatus no usan el cálculo de patrocinador de esta página. El Ajuste Cubano por lo general no necesita un Formulario I-864. No adivinamos estas reglas aquí: si uno de estos puede ser su caso, pregúntenos en la llamada gratuita de 15 minutos, o pregunte a un abogado o a una organización sin fines de lucro acreditada por el DOJ, antes de presentar nada.",
+  ht: "Ka Imigran Jivenil Espesyal (SIJS), ka Ajisteman Kiben, ak refijye ak moun ki jwenn azil k ap ajiste estati yo pa itilize kalkil patwone ki nan paj sa a. Ajisteman Kiben anjeneral pa bezwen yon Fòm I-864 ditou. Nou pa devine règ sa yo isit la: si youn nan sa yo ka ka ou, mande nou nan apèl gratis 15 minit la, oswa mande yon avoka oswa yon òganizasyon san bi likratif DOJ akredite, anvan ou depoze anyen.",
+};
+
+export type GapDoorDocSource =
+  | "assetProof"
+  | "beneficiaryAssets"
+  | "beneficiaryIncome"
+  | "householdMember";
+
+export interface GapDoor {
+  id: "sponsorAssets" | "beneficiaryAssets" | "beneficiaryIncome" | "householdMember";
+  title: LocalizedText;
+  /** Who this door fits, in one line. */
+  fits: LocalizedText;
+  /** The rule, in one plain passage, traced to locked content. */
+  rule: LocalizedText;
+  /** Where the component finds this door's document list. */
+  docSource: GapDoorDocSource;
+}
+
+export const GAP_DOORS: readonly GapDoor[] = [
+  {
+    id: "sponsorAssets",
+    title: {
+      en: "Door 1 — The sponsor's own assets",
+      es: "Puerta 1 — Los activos del propio patrocinador",
+      ht: "Pòt 1 — Byen patwone a li menm",
+    },
+    fits: {
+      en: "The sponsor owns things that can turn into cash — savings, investments, property, a second vehicle.",
+      es: "El patrocinador posee cosas que pueden convertirse en efectivo — ahorros, inversiones, propiedades, un segundo vehículo.",
+      ht: "Patwone a posede bagay ki ka tounen lajan kach — epay, envestisman, pwopriyete, yon dezyèm machin.",
+    },
+    rule: {
+      en: "Your assets must be worth 3× the shortfall (spouse or child 18+ of a U.S. citizen) or 5× the shortfall (most other cases). Count net value only — what it is worth minus what you owe on it — and only assets that can become cash within 12 months. The home you live in is hard to count — it cannot be sold quickly without losing your home — so do not count on it.",
+      es: "Sus activos deben valer 3× el déficit (cónyuge o hijo de 18 años o más de un ciudadano estadounidense) o 5× el déficit (la mayoría de los otros casos). Cuente solo el valor neto — lo que vale menos lo que debe por él — y solo los activos que pueden convertirse en efectivo dentro de 12 meses. La casa donde vive es difícil de contar — no puede venderse rápidamente sin perder su hogar — así que no cuente con ella.",
+      ht: "Byen ou yo dwe vo 3× diferans lan (mari oswa pitit 18 an oswa plis yon sitwayen ameriken) oswa 5× diferans lan (pifò lòt ka). Konte sèlman valè nèt — sa li vo mwens sa ou dwe sou li — epi sèlman byen ki ka tounen lajan kach nan 12 mwa. Kay ou rete a difisil pou konte — ou pa ka vann li rapidman san ou pa pèdi kay ou — kidonk pa konte sou li.",
+    },
+    docSource: "assetProof",
+  },
+  {
+    id: "beneficiaryAssets",
+    title: {
+      en: "Door 2 — The beneficiary's own assets",
+      es: "Puerta 2 — Los activos del propio beneficiario",
+      ht: "Pòt 2 — Byen benefisyè a li menm",
+    },
+    fits: {
+      en: "The person you are sponsoring owns assets — in the U.S. or in their home country.",
+      es: "La persona que patrocina posee activos — en los EE. UU. o en su país de origen.",
+      ht: "Moun w ap patwone a posede byen — nan Etazini oswa nan peyi orijin li.",
+    },
+    rule: {
+      en: "Their assets are listed on your Form I-864, Part 7, Items 6–10, under the same rules as yours: net value, cash within 12 months, the same 3× / 5× multiplier. No Form I-864A is needed for their assets alone — even if they have accompanying dependents.",
+      es: "Sus activos se listan en su Formulario I-864, Parte 7, Puntos 6–10, bajo las mismas reglas que los suyos: valor neto, efectivo dentro de 12 meses, el mismo multiplicador 3× / 5×. No se necesita el Formulario I-864A solo por sus activos — ni siquiera si tienen dependientes acompañantes.",
+      ht: "Byen yo nan Fòm I-864 ou a, Pati 7, Atik 6–10, anba menm règ ak byen ou yo: valè nèt, lajan kach nan 12 mwa, menm miltiplikatè 3× / 5× la. Pa bezwen Fòm I-864A sèlman pou byen yo — menm si yo gen depandan k ap akonpaye.",
+    },
+    docSource: "beneficiaryAssets",
+  },
+  {
+    id: "beneficiaryIncome",
+    title: {
+      en: "Door 3 — The beneficiary's income that continues",
+      es: "Puerta 3 — El ingreso del beneficiario que continúa",
+      ht: "Pòt 3 — Revni benefisyè a ki kontinye",
+    },
+    fits: {
+      en: "The person you are sponsoring already works lawfully in the U.S. — and will keep that same job after the green card.",
+      es: "La persona que patrocina ya trabaja legalmente en los EE. UU. — y mantendrá ese mismo trabajo después de la tarjeta de residencia.",
+      ht: "Moun w ap patwone a deja travay legalman nan Etazini — epi li pral kenbe menm travay sa a apre kat rezidans lan.",
+    },
+    rule: {
+      en: "This is a narrow lane: their income counts only if they are your spouse OR live at your same principal residence, the income is from a lawful U.S. source, and it will continue from that same source. A job that has not started yet never counts. If their income is used AND they have accompanying dependents, they sign Form I-864A for the income part. The checker in Step 1 asks the four questions that decide this door.",
+      es: "Es un camino estrecho: su ingreso cuenta solo si es su cónyuge O vive en su misma residencia principal, el ingreso proviene de una fuente legal en los EE. UU., y continuará de esa misma fuente. Un trabajo que aún no ha comenzado nunca cuenta. Si se usa su ingreso Y tiene dependientes acompañantes, firma el Formulario I-864A por la parte del ingreso. La verificación del Paso 1 hace las cuatro preguntas que deciden esta puerta.",
+      ht: "Se yon chemen ki etwat: revni li konte sèlman si li se mari ou OSWA li rete nan menm rezidans prensipal avè ou, revni a soti nan yon sous legal nan Etazini, epi li pral kontinye soti nan menm sous sa a. Yon travay ki poko kòmanse pa janm konte. Si y ap itilize revni li EPI li gen depandan k ap akonpaye, li siyen Fòm I-864A pou pati revni a. Verifikasyon nan Etap 1 poze kat kesyon ki deside pòt sa a.",
+    },
+    docSource: "beneficiaryIncome",
+  },
+  {
+    id: "householdMember",
+    title: {
+      en: "Door 4 — A household member signs Form I-864A",
+      es: "Puerta 4 — Un miembro del hogar firma el Formulario I-864A",
+      ht: "Pòt 4 — Yon manm kay siyen Fòm I-864A",
+    },
+    fits: {
+      en: "Someone in your household, 18 or older, is willing to sign: your spouse, a relative who shares your principal residence, or a person claimed as a dependent on your tax return.",
+      es: "Alguien en su hogar, de 18 años o más, está dispuesto a firmar: su cónyuge, un familiar que comparte su residencia principal, o una persona reclamada como dependiente en su declaración de impuestos.",
+      ht: "Yon moun nan kay ou, 18 an oswa plis, dakò siyen: mari ou, yon fanmi ki rete nan menm rezidans prensipal avè ou, oswa yon moun ou reklame kòm depandan nan deklarasyon taks ou.",
+    },
+    rule: {
+      en: "Unlike a joint sponsor, a household member CAN combine their income and assets with yours — they sign Form I-864A (edition 08/24/26), one for each household member who combines.",
+      es: "A diferencia de un patrocinador conjunto, un miembro del hogar SÍ puede combinar sus ingresos y activos con los suyos — firma el Formulario I-864A (edición 08/24/26), uno por cada miembro del hogar que combina.",
+      ht: "Diferan ak yon patwone konjwen, yon manm kay KA konbine revni ak byen li avèk ou — li siyen Fòm I-864A (edisyon 08/24/26), youn pou chak manm kay ki konbine.",
+    },
+    docSource: "householdMember",
+  },
+];
+
+/** Door 4's own document lines (the I-864A itself — edition locked
+ *  in DEC_2026_UPDATES — plus how the member's asset proof joins
+ *  the personal list). */
+export const HOUSEHOLD_MEMBER_DOCS: readonly LocalizedText[] = [
+  {
+    en: "Signed Form I-864A (edition 08/24/26) — one for each household member who combines income or assets.",
+    es: "Formulario I-864A firmado (edición 08/24/26) — uno por cada miembro del hogar que combina ingresos o activos.",
+    ht: "Fòm I-864A siyen (edisyon 08/24/26) — youn pou chak manm kay ki konbine revni oswa byen.",
+  },
+  {
+    en: "In the calculator below, add the household member's assets with owner “household member” — each one's proof joins your document list at the end of this page.",
+    es: "En la calculadora de abajo, agregue los activos del miembro del hogar con propietario “miembro del hogar” — la prueba de cada uno se une a su lista de documentos al final de esta página.",
+    ht: "Nan kalkilatè anba a, ajoute byen manm kay la ak pwopriyetè “manm kay” — prèv chak youn antre nan lis dokiman ou nan fen paj sa a.",
+  },
+];
+
+/** Verbatim closing sentence of the locked domicile FAQ answer —
+ *  a joint sponsor cannot repair a petitioner's missing domicile. */
+export const JOINT_DOMICILE_LINE: LocalizedText = {
+  en: "A joint sponsor CANNOT fix a missing domicile: the petitioner must meet it first.",
+  es: "Un patrocinador conjunto NO puede corregir la falta de domicilio: el peticionario debe cumplirlo primero.",
+  ht: "Yon patwone konjwen PA KA repare yon domisil ki manke: petisyonè a dwe satisfè li anvan.",
+};
+
+/** Transfer proof for foreign assets — restates HOME_COUNTRY_CALLOUT
+ *  rule 2 and the realEstateForeign proof row. */
+export const FOREIGN_TRANSFER_DOC_LINE: LocalizedText = {
+  en: "Proof the money can legally reach the U.S. within 12 months — a bank letter or the central-bank rules, showing any yearly limit on money leaving your country.",
+  es: "Prueba de que el dinero puede llegar legalmente a los EE. UU. dentro de 12 meses — una carta del banco o las reglas del banco central, que muestren cualquier límite anual al dinero que sale de su país.",
+  ht: "Prèv lajan an ka rive legalman nan Etazini nan 12 mwa — yon lèt labank oswa règ bank santral la, ki montre nenpòt limit chak ane sou lajan k ap kite peyi ou.",
+};
+
+// ---------------------------------------------------------------------------
+// Your document list — assembled in the browser from what the
+// visitor actually used: the base packet (OFFICER_PACKET_ORDER, in
+// packet order, minus its asset-evidence pointer line and its
+// translations line — both are replaced by the assembled items
+// themselves), one proof row per confirmed asset (owner-aware), the
+// beneficiary-income proof when that door is open, foreign transfer
+// proof + the certified-translation row when anything is foreign.
+// Nothing is stored: this runs on the same in-browser state as the
+// rest of the qualifier.
+// ---------------------------------------------------------------------------
+
+export type PersonalDocItem =
+  | { kind: "line"; text: LocalizedText }
+  | { kind: "asset"; type: AssetTypeId; owner: AssetOwner; docs: LocalizedText };
+
+export interface PersonalDocList {
+  items: PersonalDocItem[];
+  /** How many confirmed-asset proof rows the list carries. */
+  assetCount: number;
+  /** True when a Form I-864A appears anywhere in this visitor's case. */
+  uses864A: boolean;
+}
+
+export function buildPersonalDocList(args: {
+  entries: readonly AssetEntry[];
+  foreignAccounts: boolean | null;
+  beneficiaryIncomeCounts: boolean;
+  beneficiaryIncome: number;
+}): PersonalDocList {
+  // OFFICER_PACKET_ORDER indices: 0 I-864 (+I-864A), 1 tax return,
+  // 2 W-2s/1099s, 3 pay stubs, 4 employment letter, 5 asset-evidence
+  // pointer, 6 translations, 7 cover letter. The assembled list
+  // opens with 0–1, carries the visitor's own items, then closes
+  // with 2–4 and the cover letter (7).
+  const items: PersonalDocItem[] = [
+    { kind: "line", text: OFFICER_PACKET_ORDER[0] },
+    { kind: "line", text: OFFICER_PACKET_ORDER[1] },
+  ];
+
+  const seen = new Set<string>();
+  let assetCount = 0;
+  for (const entry of args.entries) {
+    const key = `${entry.type}:${entry.owner}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const row = ASSET_PROOF_CHECKLIST.find((r) => r.asset === entry.type);
+    if (!row) continue;
+    assetCount += 1;
+    items.push({ kind: "asset", type: entry.type, owner: entry.owner, docs: row.docs });
+  }
+
+  const benIncomeUsed = args.beneficiaryIncomeCounts && args.beneficiaryIncome > 0;
+  if (benIncomeUsed) {
+    // Beneficiary-income proof: pay stubs, employer letter, the
+    // spouse / same-residence proof, and the conditional I-864A
+    // line — BENEFICIARY_CHECKLIST items 1–3 and 8.
+    for (const idx of [0, 1, 2, 7]) {
+      items.push({ kind: "line", text: BENEFICIARY_CHECKLIST[idx].title });
+    }
+  }
+
+  const anyForeignAsset = args.entries.some((e) => e.isForeign);
+  if (anyForeignAsset) items.push({ kind: "line", text: FOREIGN_TRANSFER_DOC_LINE });
+  if (anyForeignAsset || args.foreignAccounts === true) {
+    items.push({ kind: "line", text: PROOF_TRANSLATION_ROW });
+  }
+
+  for (const idx of [2, 3, 4, 7]) {
+    items.push({ kind: "line", text: OFFICER_PACKET_ORDER[idx] });
+  }
+
+  return {
+    items,
+    assetCount,
+    uses864A:
+      benIncomeUsed || args.entries.some((e) => e.owner === "householdMember"),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // UI strings for the qualifier page (EN/ES/HT). Numbers are never part
 // of these strings — computed figures are formatted identically in
 // every language.
@@ -1426,7 +1655,32 @@ export type QualifierStringKey =
   | "sourcesTitle"
   | "stickyWhatsapp"
   | "stickyText"
-  | "printButton";
+  | "printButton"
+  | "secExemption"
+  | "exemptionIntro"
+  | "exemptionNamedTitle"
+  | "crossCuban"
+  | "secGapDoors"
+  | "gapDoorsIntro"
+  | "doorFitsLabel"
+  | "doorRuleLabel"
+  | "doorDocsLabel"
+  | "secJoint"
+  | "jointIntro"
+  | "secYourList"
+  | "yourListIntro"
+  | "yourListEmpty"
+  | "yourListBaseTitle"
+  | "yourListAssetsTitle"
+  | "yourListMoreLabel"
+  | "yourListGateNote"
+  | "sponsorHandlingTitle"
+  | "sponsorHandlingBody"
+  | "crossTitle"
+  | "crossForm"
+  | "crossFamily"
+  | "crossConsular"
+  | "crossMoney";
 
 export const QUALIFIER_STRINGS: Record<QualifierStringKey, LocalizedText> = {
   pageKicker: {
@@ -1855,6 +2109,131 @@ export const QUALIFIER_STRINGS: Record<QualifierStringKey, LocalizedText> = {
     en: "Print / save as PDF",
     es: "Imprimir / guardar como PDF",
     ht: "Enprime / anrejistre kòm PDF",
+  },
+  secExemption: {
+    en: "Step 0 — Do you even need a sponsor?",
+    es: "Paso 0 — ¿Necesita siquiera un patrocinador?",
+    ht: "Etap 0 — Èske ou bezwen yon patwone menm?",
+  },
+  exemptionIntro: {
+    en: "Some people qualify with no sponsor at all. Check this door first — it is free.",
+    es: "Algunas personas califican sin ningún patrocinador. Revise esta puerta primero — es gratis.",
+    ht: "Kèk moun kalifye san okenn patwone. Tcheke pòt sa a anvan — li gratis.",
+  },
+  exemptionNamedTitle: {
+    en: "Other cases follow different rules — ask before you file",
+    es: "Otros casos siguen reglas diferentes — pregunte antes de presentar",
+    ht: "Lòt ka swiv règ diferan — mande anvan ou depoze",
+  },
+  crossCuban: {
+    en: "See the Cuban Adjustment bundle in full →",
+    es: "Vea el paquete de Ajuste Cubano completo →",
+    ht: "Gade pake Ajisteman Kiben an an antye →",
+  },
+  secGapDoors: {
+    en: "Income is short? Four ways to close the gap — without a joint sponsor",
+    es: "¿El ingreso no alcanza? Cuatro maneras de cerrar la brecha — sin un patrocinador conjunto",
+    ht: "Revni an pa sifi? Kat fason pou fèmen diferans lan — san yon patwone konjwen",
+  },
+  gapDoorsIntro: {
+    en: "Before you ask anyone else to sign for you, check these four doors. Each one uses income or assets already inside your own case. The questionnaire and calculator right below are the working tool for Doors 1, 2 and 4 — Door 3 is decided by the four questions in Step 1.",
+    es: "Antes de pedirle a otra persona que firme por usted, revise estas cuatro puertas. Cada una usa ingresos o activos que ya están dentro de su propio caso. El cuestionario y la calculadora justo debajo son la herramienta de trabajo para las Puertas 1, 2 y 4 — la Puerta 3 se decide con las cuatro preguntas del Paso 1.",
+    ht: "Anvan ou mande yon lòt moun siyen pou ou, tcheke kat pòt sa yo. Chak youn itilize revni oswa byen ki deja nan pwòp ka ou. Kesyonè a ak kalkilatè a jis anba a se zouti travay pou Pòt 1, 2 ak 4 — se kat kesyon nan Etap 1 yo ki deside Pòt 3.",
+  },
+  doorFitsLabel: {
+    en: "Who it fits",
+    es: "A quién le sirve",
+    ht: "Ki moun li mache pou yo",
+  },
+  doorRuleLabel: {
+    en: "The rule",
+    es: "La regla",
+    ht: "Règ la",
+  },
+  doorDocsLabel: {
+    en: "Documents for this door",
+    es: "Documentos para esta puerta",
+    ht: "Dokiman pou pòt sa a",
+  },
+  secJoint: {
+    en: "Still short? A joint sponsor",
+    es: "¿Aún no alcanza? Un patrocinador conjunto",
+    ht: "Ou poko rive? Yon patwone konjwen",
+  },
+  jointIntro: {
+    en: "A joint sponsor is a separate person who qualifies on their own and files their own Form I-864 for the immigrant. These are the full rules — they are strict, and incomes are never combined.",
+    es: "Un patrocinador conjunto es una persona separada que califica por su cuenta y presenta su propio Formulario I-864 para el inmigrante. Estas son las reglas completas — son estrictas, y los ingresos nunca se combinan.",
+    ht: "Yon patwone konjwen se yon moun apa ki kalifye pou kont li epi ki depoze pwòp Fòm I-864 li pou imigran an. Sa yo se règ konplè yo — yo strik, epi revni yo pa janm konbine.",
+  },
+  secYourList: {
+    en: "Your document list",
+    es: "Su lista de documentos",
+    ht: "Lis dokiman ou",
+  },
+  yourListIntro: {
+    en: "Built from the doors and assets you used on this page — only the proof for what you actually have. Nothing you typed here is stored or sent anywhere; the list lives in your browser, like everything else on this page.",
+    es: "Construida con las puertas y los activos que usó en esta página — solo la prueba de lo que realmente tiene. Nada de lo que escribió aquí se guarda ni se envía a ningún lado; la lista vive en su navegador, como todo lo demás en esta página.",
+    ht: "Li konstwi ak pòt ak byen ou te itilize nan paj sa a — sèlman prèv pou sa ou genyen reyèlman. Anyen ou te tape isit la pa sere epi li pa ale okenn kote; lis la rete nan navigatè ou, tankou tout lòt bagay nan paj sa a.",
+  },
+  yourListEmpty: {
+    en: "Your list starts with the base packet below. Answer the asset questions above and tick what you have — the proof for each asset joins this list automatically.",
+    es: "Su lista empieza con el paquete base de abajo. Responda las preguntas de activos de arriba y marque lo que tiene — la prueba de cada activo se une a esta lista automáticamente.",
+    ht: "Lis ou a kòmanse ak pake baz ki anba a. Reponn kesyon byen yo anwo epi make sa ou genyen — prèv chak byen antre nan lis sa a otomatikman.",
+  },
+  yourListBaseTitle: {
+    en: "The base packet — every sponsor",
+    es: "El paquete base — cada patrocinador",
+    ht: "Pake baz la — chak patwone",
+  },
+  yourListAssetsTitle: {
+    en: "Proof for the assets you ticked",
+    es: "Prueba de los activos que marcó",
+    ht: "Prèv pou byen ou te make yo",
+  },
+  yourListMoreLabel: {
+    en: "more items on your full list",
+    es: "artículos más en su lista completa",
+    ht: "atik an plis nan lis konplè ou a",
+  },
+  yourListGateNote: {
+    en: "The first items are free to read. The full list comes with membership or with any case — and before anything is filed, your assigned professional checks every document and tells you what is missing.",
+    es: "Los primeros artículos son gratis para leer. La lista completa viene con la membresía o con cualquier caso — y antes de presentar nada, su profesional asignado revisa cada documento y le dice qué falta.",
+    ht: "Premye atik yo gratis pou li. Lis konplè a vini ak manm oswa ak nenpòt ka — epi anvan yo depoze anyen, pwofesyonèl yo ba ou a verifye chak dokiman epi li di ou sa ki manke.",
+  },
+  sponsorHandlingTitle: {
+    en: "Want us to handle the sponsor packet for you?",
+    es: "¿Quiere que nos encarguemos del paquete del patrocinador por usted?",
+    ht: "Èske ou vle nou okipe pake patwone a pou ou?",
+  },
+  sponsorHandlingBody: {
+    en: "“Do It For Me” sponsor handling is $75 per case: we prepare the sponsor's packet with you and check every document before it is filed. The Sponsor Qualifier itself stays free — and uploading your own documents through your secure link is always free.",
+    es: "El manejo del patrocinador “Hágalo por mí” cuesta $75 por caso: preparamos el paquete del patrocinador con usted y revisamos cada documento antes de presentarlo. El Calificador de Patrocinador en sí sigue siendo gratis — y subir sus propios documentos por su enlace seguro siempre es gratis.",
+    ht: "Jesyon patwone “Fè li pou mwen” se $75 pou chak ka: nou prepare pake patwone a avèk ou epi nou verifye chak dokiman anvan yo depoze li. Kalifikatè Patwone a li menm rete gratis — epi voye pwòp dokiman ou yo atravè lyen sekirize ou a toujou gratis.",
+  },
+  crossTitle: {
+    en: "Keep going — the I-864 across the site",
+    es: "Siga adelante — el I-864 en todo el sitio",
+    ht: "Kontinye — I-864 la nan tout sit la",
+  },
+  crossForm: {
+    en: "See Form I-864 in full — its own page, checklist and prices",
+    es: "Vea el Formulario I-864 completo — su propia página, lista y precios",
+    ht: "Gade Fòm I-864 la an antye — pwòp paj li, lis li ak pri li yo",
+  },
+  crossFamily: {
+    en: "See the Family Adjustment bundle in full",
+    es: "Vea el paquete de Ajuste Familiar completo",
+    ht: "Gade pake Ajisteman Fanmi an an antye",
+  },
+  crossConsular: {
+    en: "See the Consular Family bundle in full",
+    es: "Vea el paquete de Familia Consular completo",
+    ht: "Gade pake Fanmi Konsila a an antye",
+  },
+  crossMoney: {
+    en: "What the I-864 really commits you to — the contract, in plain English",
+    es: "Lo que el I-864 realmente lo compromete — el contrato, en lenguaje sencillo",
+    ht: "Sa I-864 la reyèlman angaje ou — kontra a, nan lang senp",
   },
 };
 

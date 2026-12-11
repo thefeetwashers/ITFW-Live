@@ -7,7 +7,13 @@
 // reference: 2026 table + unified income + asset calculator with
 // auto-filled shortfall + proof checklist + home-country rules + four
 // worked examples + beneficiary section + officer section + Dec 2026
-// updates + "Before You Calculate" FAQ.
+// updates + "Before You Calculate" FAQ. Dec 11, 2026 restructure:
+// the page now walks the client journey — Step 0 exemption door
+// first, the four no-joint-sponsor gap doors around the questionnaire
+// + calculator, the joint-sponsor door, and a personal document list
+// assembled from the visitor's own answers as the page's output.
+// All journey copy lives in src/lib/sponsorQualifier.ts and restates
+// locked content only.
 //
 // PRIVACY: every figure stays in browser state by default. Nothing
 // is posted, stored, logged or emailed unless the visitor chooses
@@ -29,18 +35,24 @@ import {
   ASSET_TYPES,
   assetTypeDef,
   BENEFICIARY_CALLOUT,
+  BENEFICIARY_CHECKLIST,
   BEFORE_YOU_CALCULATE_FAQ,
   beneficiaryIncomeCounts,
+  buildPersonalDocList,
   CHECKLIST_PACKET,
   countableAssetValue,
   DEC_2026_UPDATES,
+  EXEMPTION_NAMED_DOORS,
   FOREIGN_ACCOUNTS_ANSWER,
   FOREIGN_ACCOUNTS_QUESTION,
+  GAP_DOORS,
   GAP_SWEEP,
   HOME_COUNTRY_CALLOUT,
   HOME_COUNTRY_TIP,
+  HOUSEHOLD_MEMBER_DOCS,
   HOUSEHOLD_SIZE_HELP,
   I864W_NOTE,
+  JOINT_DOMICILE_LINE,
   loc,
   netAssetValue,
   NEVER_COUNTED_LIST,
@@ -68,7 +80,9 @@ import {
   FEE_WAIVER_SCOPE_NOTE,
   checkFeeWaiver,
   type AssetEntry,
+  type AssetOwner,
   type AssetTypeId,
+  type GapDoor,
   type QualifierLang,
   type RelationshipCategory,
   type SponsorRegion,
@@ -203,6 +217,58 @@ export default function SponsorQualifier() {
   const currentQuestion = ASSET_TYPES[qIndex];
   const result = checked ? incomeCheck : null;
 
+  // --- The journey (Dec 11, 2026): the Step 0 exemption door, the
+  // joint-sponsor door, and the personal document list assembled
+  // from what the visitor actually used. All content comes from the
+  // locked lib — the two FAQ items below are rendered verbatim in
+  // their journey position as well as in the FAQ section.
+  const i864wFaq = BEFORE_YOU_CALCULATE_FAQ.find((f) => f.id === "i864w")!;
+  const jointFaq = BEFORE_YOU_CALCULATE_FAQ.find((f) => f.id === "joint-sponsor")!;
+  const docList = buildPersonalDocList({
+    entries,
+    foreignAccounts,
+    beneficiaryIncomeCounts: benCounts,
+    beneficiaryIncome: num(benIncome),
+  });
+  const FREE_DOC_ITEMS = 6;
+  const docVisible = docList.items.slice(0, FREE_DOC_ITEMS);
+  const docHiddenCount = docList.items.length - docVisible.length;
+
+  function ownerLabel(owner: AssetOwner): string {
+    return owner === "sponsor"
+      ? qs("ownerSponsor", lang)
+      : owner === "beneficiary"
+        ? qs("ownerBeneficiary", lang)
+        : qs("ownerHouseholdMember", lang);
+  }
+
+  function doorDocLines(door: GapDoor): string[] {
+    switch (door.docSource) {
+      case "assetProof":
+        return ASSET_PROOF_CHECKLIST.map(
+          (row) => `${loc(assetTypeDef(row.asset).label, lang)}: ${loc(row.docs, lang)}`
+        );
+      case "beneficiaryAssets":
+        return [3, 4, 5, 6].map((i) => loc(BENEFICIARY_CHECKLIST[i].title, lang));
+      case "beneficiaryIncome":
+        return [0, 1, 2, 7].map((i) => loc(BENEFICIARY_CHECKLIST[i].title, lang));
+      case "householdMember":
+        return HOUSEHOLD_MEMBER_DOCS.map((t) => loc(t, lang));
+    }
+  }
+
+  function faqSourceLine(faq: (typeof BEFORE_YOU_CALCULATE_FAQ)[number]) {
+    const source = QUALIFIER_SOURCES[faq.sourceKey] ?? QUALIFIER_SOURCES.i864;
+    return (
+      <p className="mt-2 text-xs text-slate-500">
+        {loc(faq.sourceLabel, lang)} —{" "}
+        <a href={source.url} target="_blank" rel="noreferrer" className="text-blue-700 underline">
+          {source.label}
+        </a>
+      </p>
+    );
+  }
+
   return (
     <div>
       {/* Language switcher — instant, one page, EN/ES/HT */}
@@ -233,6 +299,37 @@ export default function SponsorQualifier() {
       <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
         {qs("notLegalAdvice", lang)}
       </p>
+
+      {/* --------------------------------------- Step 0: exemption door */}
+      <section aria-labelledby="sq-exempt" className="mt-8">
+        <h2 id="sq-exempt" className="text-xl font-bold text-niptei-navy">
+          {qs("secExemption", lang)}
+        </h2>
+        <p className="mt-2 text-sm font-semibold text-slate-800">{qs("exemptionIntro", lang)}</p>
+        <div className="mt-3 rounded-lg border border-green-300 bg-green-50 p-4 shadow-sm">
+          <h3 className="text-base font-semibold">{loc(i864wFaq.question, lang)}</h3>
+          <p className="mt-1 text-sm text-slate-700">{loc(i864wFaq.answer, lang)}</p>
+          {faqSourceLine(i864wFaq)}
+        </div>
+        <div className="mt-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+          <h3 className="text-base font-semibold">{qs("exemptionNamedTitle", lang)}</h3>
+          <p className="mt-1 text-sm text-slate-700">{loc(EXEMPTION_NAMED_DOORS, lang)}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a
+              href="tel:+17729716129"
+              className="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white"
+            >
+              {qs("ctaCallButton", lang)}
+            </a>
+            <Link
+              href="/bundles/cuban-adjustment"
+              className="rounded bg-white px-4 py-2 text-sm font-semibold text-slate-800 ring-1 ring-slate-300"
+            >
+              {qs("crossCuban", lang)}
+            </Link>
+          </div>
+        </div>
+      </section>
 
       {/* ------------------------------------------------ Step 1: income */}
       <section aria-labelledby="sq-income" className="mt-8">
@@ -451,6 +548,35 @@ export default function SponsorQualifier() {
             <p className="mt-1 text-slate-700">{FEE_WAIVER_SCOPE_NOTE}</p>
           </details>
           <p className="mt-2 text-xs text-slate-500">{waiver.disclaimer}</p>
+        </div>
+      </section>
+
+      {/* ----------------------- Four ways to close the gap (no joint) */}
+      <section aria-labelledby="sq-doors" className="mt-8">
+        <h2 id="sq-doors" className="text-xl font-bold text-niptei-navy">
+          {qs("secGapDoors", lang)}
+        </h2>
+        <p className="mt-2 text-sm text-slate-700">{qs("gapDoorsIntro", lang)}</p>
+        <div className="mt-3 space-y-3">
+          {GAP_DOORS.map((door) => (
+            <article key={door.id} className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+              <h3 className="text-base font-semibold">{loc(door.title, lang)}</h3>
+              <p className="mt-2 text-sm">
+                <span className="font-semibold">{qs("doorFitsLabel", lang)}:</span>{" "}
+                {loc(door.fits, lang)}
+              </p>
+              <p className="mt-1 text-sm">
+                <span className="font-semibold">{qs("doorRuleLabel", lang)}:</span>{" "}
+                {loc(door.rule, lang)}
+              </p>
+              <h4 className="mt-3 text-sm font-semibold">{qs("doorDocsLabel", lang)}</h4>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
+                {doorDocLines(door).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </article>
+          ))}
         </div>
       </section>
 
@@ -785,6 +911,77 @@ export default function SponsorQualifier() {
         </div>
       </section>
 
+      {/* ------------------------------------------- Joint sponsor door */}
+      <section aria-labelledby="sq-joint" className="mt-8">
+        <h2 id="sq-joint" className="text-xl font-bold text-niptei-navy">
+          {qs("secJoint", lang)}
+        </h2>
+        <p className="mt-2 text-sm text-slate-700">{qs("jointIntro", lang)}</p>
+        <div className="mt-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+          <p className="text-sm text-slate-700">{loc(jointFaq.answer, lang)}</p>
+          <p className="mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+            {loc(JOINT_DOMICILE_LINE, lang)}
+          </p>
+          {faqSourceLine(jointFaq)}
+        </div>
+      </section>
+
+      {/* --------------------------------------------- Your document list */}
+      <section aria-labelledby="sq-yourlist" className="mt-8">
+        <h2 id="sq-yourlist" className="text-xl font-bold text-niptei-navy">
+          {qs("secYourList", lang)}
+        </h2>
+        <p className="mt-2 text-sm text-slate-700">{qs("yourListIntro", lang)}</p>
+        {docList.assetCount === 0 && !benCounts && (
+          <p className="mt-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+            {qs("yourListEmpty", lang)}
+          </p>
+        )}
+        <div className="mt-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+          <h3 className="text-sm font-semibold">{qs("yourListBaseTitle", lang)}</h3>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
+            {docVisible.map((item, i) =>
+              item.kind === "asset" ? (
+                <li key={`asset-${item.type}-${item.owner}-${i}`}>
+                  <strong>
+                    {ownerLabel(item.owner)} — {loc(assetTypeDef(item.type).label, lang)}:
+                  </strong>{" "}
+                  {loc(item.docs, lang)}
+                </li>
+              ) : (
+                <li key={`line-${i}`}>{loc(item.text, lang)}</li>
+              )
+            )}
+          </ul>
+          {docHiddenCount > 0 && (
+            <div className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-2">
+              <p className="text-sm font-semibold">
+                +{docHiddenCount} {qs("yourListMoreLabel", lang)}
+              </p>
+              <p className="mt-1 text-sm text-slate-600">{qs("yourListGateNote", lang)}</p>
+            </div>
+          )}
+        </div>
+        <div className="mt-3 rounded-lg border border-blue-300 bg-blue-50 p-4">
+          <h3 className="text-base font-semibold">{qs("sponsorHandlingTitle", lang)}</h3>
+          <p className="mt-1 text-sm text-slate-700">{qs("sponsorHandlingBody", lang)}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link
+              href="/free-tools/sponsor-intake"
+              className="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white"
+            >
+              {qs("ctaIntakeButton", lang)}
+            </Link>
+            <a
+              href="tel:+17729716129"
+              className="rounded bg-white px-4 py-2 text-sm font-semibold text-slate-800 ring-1 ring-slate-300"
+            >
+              {qs("ctaCallButton", lang)}
+            </a>
+          </div>
+        </div>
+      </section>
+
       {/* ----------------------------------------- Document proof checklist */}
       <section aria-labelledby="sq-proof" className="mt-8">
         <h2 id="sq-proof" className="text-xl font-bold text-niptei-navy">
@@ -922,6 +1119,38 @@ export default function SponsorQualifier() {
             </li>
           ))}
         </ul>
+      </section>
+
+      {/* ------------------------------------------------- Cross-links */}
+      <section aria-labelledby="sq-cross" className="mt-8">
+        <h2 id="sq-cross" className="text-xl font-bold text-niptei-navy">
+          {qs("crossTitle", lang)}
+        </h2>
+        <ul className="mt-3 space-y-2 text-sm">
+          <li>
+            <Link href="/forms/I-864" className="font-medium text-blue-700 underline">
+              {qs("crossForm", lang)}
+            </Link>
+          </li>
+          <li>
+            <Link href="/bundles/family-adjustment" className="font-medium text-blue-700 underline">
+              {qs("crossFamily", lang)}
+            </Link>
+          </li>
+          <li>
+            <Link href="/bundles/consular-family" className="font-medium text-blue-700 underline">
+              {qs("crossConsular", lang)}
+            </Link>
+          </li>
+          <li>
+            <a href="/#moneydebts" className="font-medium text-blue-700 underline">
+              {qs("crossMoney", lang)}
+            </a>
+          </li>
+        </ul>
+        <p className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+          {loc(OFFICER_BINDING_NOTE, lang)}
+        </p>
       </section>
 
       {/* ------------------------------------------------------------ Next step */}
