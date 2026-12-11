@@ -115,7 +115,10 @@ export default function FormLandingPage({ params }: { params: { code: string } }
             hour is $75, the same for every form, and we tell you at
             45 minutes where we stand. DIY ($25) and Review ($150)
             stay as choices on every form — the method is yours to
-            pick, never forced.
+            pick, never forced. Guided DIY ($75) — the video course
+            alone, no live human — is not available yet: it opens for
+            a form only when that form&apos;s teaching videos are
+            ready.
           </p>
         ) : (
           <p className="mt-2 text-sm">
