@@ -143,4 +143,4 @@ export const CATALOG_FORM_CODES: string[] = [
 ];
 
 export const CATALOG_COUNT_NOTE =
-  "105 forms listed — 2 more directory entries (I-485 Supplement A and I-485 Supplement J) are supplements filed with Form I-485, not standalone forms, so they are not counted in the 105. The static site's \"All 107 Forms\" label counts them; that label is not fixed in this portal build — see DEPLOY.md §13.";
+  "105 forms listed — 2 more directory entries (I-485 Supplement A and I-485 Supplement J) are supplements filed with Form I-485, not standalone forms, so they are not counted in the 105. The static site's \"All 112 Forms\" label counts the 112 form pages (105 catalog forms + 7 combo pages); see DEPLOY.md §13.";
