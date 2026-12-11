@@ -14,6 +14,15 @@
 // The non-attorney disclosure below is the page's existing wording,
 // kept verbatim. Signed-in access is preserved: My Portal (/portal),
 // onboarding and login links all stay on this page.
+//
+// FRONTEND PHASE 1 (Dec 11, 2026 — founder approved Muse's
+// frontend design, homepage first): a "find your form" situation
+// picker now sits directly under the hero, routing by situation to
+// pages that already exist (topic / form / free-tools routes — no
+// new routes invented), and the Founder's Promise page (/promise)
+// is linked from the hero area and the routes list. Everything
+// below the picker is unchanged: free checks first, the family
+// bundle, the choice of how to file, the free call.
 import Link from "next/link";
 import LanguagePicker from "@/components/LanguagePicker";
 import { FAMILY_ADJUSTMENT_BUNDLE } from "@/lib/bundles";
@@ -27,6 +36,48 @@ import {
 import FloridaNotice from "@/components/FloridaNotice";
 
 const FREE_CHECK_IDS = ["changes_2026_check", "sponsor_income", "packet_health_check"] as const;
+
+// Phase 1 situation picker — every href is a route that already
+// exists at HEAD: /topics/family (topic landing), /forms/<code>
+// (locked form catalog landings), /free-tools (the free-check hub).
+const SITUATIONS: { href: string; title: string; oneLine: string }[] = [
+  {
+    href: "/topics/family",
+    title: "Family or marriage",
+    oneLine:
+      "Petitions for a spouse or relative (Form I-130), adjusting status (Form I-485), and the sponsor's Affidavit of Support (Form I-864).",
+  },
+  {
+    href: "/forms/I-765",
+    title: "Work permit — Form I-765",
+    oneLine:
+      "Employment authorization — a first work permit or a renewal, with its checklist and both fees shown separately.",
+  },
+  {
+    href: "/forms/N-400",
+    title: "Citizenship — Form N-400",
+    oneLine:
+      "Naturalization: the form, the fees, and interview practice from the official civics questions.",
+  },
+  {
+    href: "/forms/I-589",
+    title: "Protection — asylum, VAWA, T or U",
+    oneLine:
+      "Asylum (Form I-589), VAWA self-petitions, and T / U visas. Safety information is always free — see below. A preparer gives clerical help only; an attorney or DOJ representative is recommended.",
+  },
+  {
+    href: "/forms/I-90",
+    title: "Renew or replace a green card — Form I-90",
+    oneLine:
+      "Replace a lost, stolen, damaged, or expiring green card, with the checklist for your situation.",
+  },
+  {
+    href: "/free-tools",
+    title: "Not sure? Start with the free checks",
+    oneLine:
+      "The free Packet Health Check and the Sponsor Qualifier — pay nothing to check where you stand.",
+  },
+];
 
 const cardClass =
   "block rounded-lg border border-slate-300 bg-white p-4 shadow-sm hover:border-niptei-blue";
@@ -88,6 +139,40 @@ export default function HomePage() {
           Log In
         </Link>
       </p>
+      <p className="mt-3 text-sm">
+        <Link href="/promise" className="font-semibold text-blue-700 underline">
+          Our Promise — one flat price, a human checks your documents, your file stays yours →
+        </Link>
+      </p>
+
+      {/* FIND YOUR FORM — Phase 1 situation picker */}
+      <section aria-labelledby="find-your-form" className="mt-10">
+        <h2 id="find-your-form" className="text-2xl font-bold text-niptei-navy">
+          What brings you here? Start with your situation
+        </h2>
+        <p className="mt-2 text-slate-700">
+          You do not need to know a form number. Pick the situation closest to
+          yours — each one opens the page for that case, with our fee and the
+          government fee shown separately.
+        </p>
+        <ul className="mt-4 space-y-3">
+          {SITUATIONS.map((s) => (
+            <li key={s.href}>
+              <Link href={s.href} className={cardClass}>
+                <span className="text-base font-semibold">{s.title} →</span>
+                <span className="mt-1 block text-sm text-slate-700">{s.oneLine}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-slate-800">
+          In danger, or unsafe at home? Safety information is always free — no
+          sign-in, no charge.{" "}
+          <Link href="/safety" className="font-semibold text-blue-700 underline">
+            Safety information →
+          </Link>
+        </p>
+      </section>
 
       {/* FREE CHECKS FIRST */}
       <section aria-labelledby="free-checks" className="mt-10">
@@ -209,6 +294,7 @@ export default function HomePage() {
           <li><Link href="/leads" className="text-blue-700 underline">Get immigration help — tell us what you need →</Link></li>
           <li><Link href="/journey" className="text-blue-700 underline">Your Journey — first question to green card in hand →</Link></li>
           <li><Link href="/pricing" className="text-blue-700 underline">Pricing — every price, on one page →</Link></li>
+          <li><Link href="/promise" className="text-blue-700 underline">Our Promise — how we work, in plain words →</Link></li>
           <li><Link href="/admin/verifications" className="text-blue-700 underline">Admin — Verification queue (Founder / Admin only) →</Link></li>
           <li><Link href="/admin/cheatsheet" className="text-blue-700 underline">Filing Bundles Cheatsheet — Owner (Founder / Admin only) →</Link></li>
         </ul>
