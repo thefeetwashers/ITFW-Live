@@ -34,9 +34,10 @@
 //     Change Status ONLY, I-539A counts at $250 like any other
 //     form, superseding the supplements-not-counted rule for this
 //     bundle alone. Its four forms are all genuinely as-needed, so
-//     none is locked; I-539 starts ticked. Its old flat $250 Stripe
-//     Price is never charged through the selector — every Bundle 11
-//     selection charges per-form lines.
+//     none is locked — and (founder amendment, ~4:08 PM EST) none
+//     starts ticked either, like every optional form everywhere.
+//     Its old flat $250 Stripe Price is never charged through the
+//     selector — every Bundle 11 selection charges per-form lines.
 //   * Universal Supporting is $0 and included with any case — no
 //     selector, nothing to charge.
 //   * Bundles stay PAY IN FULL ONLY (enforced in checkoutSession).
@@ -214,14 +215,16 @@ export function buildBundleSelectionModel(
     .filter((e) => e.kind === "required")
     .map((e) => e.code);
 
-  // Defaults: every billable form starts ticked (the page opens on
-  // the bundle's full default selection) — except Bundle 11, where
-  // each form is genuinely as-needed and only the anchor I-539
-  // starts ticked (founder, Dec 11, 2026).
-  const defaultSelectedCodes =
-    def.slug === "extend-change-status"
-      ? billableCodes.filter((c) => c === "I-539")
-      : [...billableCodes];
+  // Defaults (founder amendment, Dec 11, 2026 ~4:08 PM EST):
+  // ONLY the required forms start ticked — every optional form
+  // starts UNSELECTED in every bundle, Bundle 11 included (it has
+  // no required forms, so it opens with nothing ticked). The page
+  // opens at the required-core price and the total grows as the
+  // client ticks what their case needs. For the Family bundle
+  // that means it opens at $750 (I-130 + I-485 + I-864); ticking
+  // both optionals completes the full set and the $999 Family
+  // price + the $251 saving appear at that moment.
+  const defaultSelectedCodes = [...requiredCodes];
   const defaultSet = new Set(defaultSelectedCodes);
   for (const entry of entries) {
     entry.defaultSelected =

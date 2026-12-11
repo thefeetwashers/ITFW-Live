@@ -97,12 +97,15 @@ export default function BundleSelectorBlock({
       <h2 className="text-base font-semibold">
         Build your bundle — {formatDollars(model.perFormCents)} per form
       </h2>
+      <p className="mt-2 text-sm font-medium text-slate-800">
+        Add only the forms your case needs.
+      </p>
       <p className="mt-1 text-xs text-slate-500">
-        Tick the forms your case needs — the total updates as you
-        choose. Required forms are locked in, because the bundle
-        cannot work without them. Our fee and the government fees are
-        always on separate lines — the full total shows before you
-        pay.
+        Required forms start ticked and locked in, because the
+        bundle cannot work without them — every other form starts
+        unticked, and the total grows only as you add forms. Our
+        fee and the government fees are always on separate lines —
+        the full total shows before you pay.
       </p>
 
       <div className="mt-3 space-y-2 text-sm">

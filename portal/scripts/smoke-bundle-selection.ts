@@ -69,18 +69,52 @@ async function main() {
       for (const entry of model.entries) {
         if (entry.kind === "included") assert.strictEqual(entry.priceCents, 0);
         else assert.strictEqual(entry.priceCents, 25000);
+        // Founder amendment (Dec 11, 2026 ~4:08 PM EST): ONLY the
+        // required forms start ticked — every optional form starts
+        // UNSELECTED in every bundle, Bundle 11 included.
         if (entry.kind === "required") assert.strictEqual(entry.defaultSelected, true);
+        if (entry.kind === "optional") assert.strictEqual(entry.defaultSelected, false);
       }
+      assert.deepStrictEqual(model.defaultSelectedCodes, model.requiredCodes);
       if (slug === "extend-change-status") {
-        assert.deepStrictEqual(model.defaultSelectedCodes, ["I-539"]);
+        assert.deepStrictEqual(model.defaultSelectedCodes, []);
         assert.deepStrictEqual(model.billableCodes, ["I-539", "I-539A", "I-134", "I-765"]);
         assert.deepStrictEqual(model.requiredCodes, []);
         assert.strictEqual(model.fixedPriceId, null);
-      } else {
-        assert.deepStrictEqual(model.defaultSelectedCodes, model.billableCodes);
       }
     });
   }
+
+  // --- 1b. The page opens at the required-core price ----------------------
+  for (const [slug, model] of models) {
+    check(`${slug}: opening selection prices at the required core`, () => {
+      if (model.requiredCodes.length === 0) {
+        // Bundle 11 opens with nothing ticked — an empty selection
+        // is not a buyable checkout (the button stays disabled).
+        assert.ok(!validateBundleSelection(slug, model.defaultSelectedCodes).ok);
+        return;
+      }
+      const v = validateBundleSelection(slug, model.defaultSelectedCodes);
+      assert.ok(v.ok, `${slug} opening selection must validate`);
+      if (model.requiredCodes.length === model.billableCodes.length) {
+        assert.strictEqual(v.mode, "fixed");
+        assert.strictEqual(v.totalCents, model.fixedPriceCents);
+      } else {
+        assert.strictEqual(v.mode, "per_form");
+        assert.strictEqual(v.totalCents, model.requiredCodes.length * 25000);
+        assert.strictEqual(v.savingCents, 0);
+      }
+    });
+  }
+  check("family opens at its required core: I-130 + I-485 + I-864 = $750, no saving", () => {
+    const fam = models.get("family-adjustment")!;
+    assert.deepStrictEqual(fam.defaultSelectedCodes, ["I-130", "I-485", "I-864"]);
+    const v = validateBundleSelection("family-adjustment", fam.defaultSelectedCodes);
+    assert.ok(v.ok);
+    assert.strictEqual(v.totalCents, 75000);
+    assert.strictEqual(v.mode, "per_form");
+    assert.strictEqual(v.savingCents, 0);
+  });
 
   check("family: I-130A and I-693 are $0 included lines", () => {
     const fam = models.get("family-adjustment")!;
@@ -248,6 +282,7 @@ async function main() {
     assert.ok(selector.includes("Required — this bundle cannot work without it."));
     assert.ok(selector.includes("$0 — included"));
     assert.ok(selector.includes("expectedTotalCents"));
+    assert.ok(selector.includes("Add only the forms your case needs."));
   });
   check("static homepage: Bundle 11 + Family wording updated", () => {
     const home = readFileSync(join(root, "../static-site/index.html"), "utf8");
