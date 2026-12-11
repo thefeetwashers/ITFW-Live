@@ -52,7 +52,9 @@ import {
   type SeoFaq,
 } from "@/lib/seo";
 import { formPageExists } from "@/lib/formPages";
+import { buildBundleSelectionModel } from "@/lib/bundleSelection";
 import CheckoutButton from "@/components/CheckoutButton";
+import BundleSelectorBlock from "@/components/bundles/BundleSelectorBlock";
 import PageLeadCapture from "@/components/leads/PageLeadCapture";
 import AskNipteiChat from "@/components/copilot/AskNipteiChat";
 
@@ -209,6 +211,11 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
   if (!def) notFound();
   const page = resolveBundlePage(def);
   const isSupporting = def.bundleId === "universal-supporting";
+  // Select-your-forms model (Dec 11, 2026): every bundle except
+  // the Asylum fixed package and the $0 Supporting bundle carries
+  // the selector; its price is the client's selection, recomputed
+  // server-side at checkout.
+  const selectionModel = buildBundleSelectionModel(def);
 
   // Page-specific structured data + visible FAQs (Dec 11, 2026,
   // "Nothing Missing" pass) — built from this bundle's own resolved
@@ -219,7 +226,11 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
       question: `How much is the ${def.title} bundle?`,
       answer: isSupporting
         ? "This bundle is included at $0 with any case — its forms carry no preparation fee and no USCIS fee."
-        : `${formatDollars(page.priceCents)}, Pay in Full only. Bundles are Prepared With You — a live session where you fill in the forms in your own account while we teach you.`,
+        : selectionModel
+          ? selectionModel.isFamily
+            ? `$999 for the full set of all ${selectionModel.billableCodes.length} billable forms — the one approved saving, $251 less than the $1,250 one-by-one total. A smaller selection is $250 per form, with no saving. Pay in Full only. Bundles are Prepared With You — a live session where you fill in the forms in your own account while we teach you.`
+            : `$250 per form — you build the bundle: required forms are locked in, and you tick the optional forms your case needs. The full set of ${selectionModel.billableCodes.length} billable form${selectionModel.billableCodes.length === 1 ? "" : "s"} is ${formatDollars(selectionModel.fixedPriceCents ?? selectionModel.billableCodes.length * selectionModel.perFormCents)}. Pay in Full only. Bundles are Prepared With You — a live session where you fill in the forms in your own account while we teach you.`
+          : `${formatDollars(page.priceCents)}, Pay in Full only. Bundles are Prepared With You — a live session where you fill in the forms in your own account while we teach you.`,
       source: "This page's own data (bundlePages.ts) — locked bundle prices",
     },
     {
@@ -257,8 +268,18 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
     path: `/bundles/${def.slug}`,
     offers: [
       {
-        name: `${def.title} — Prepared With You`,
-        priceCents: isSupporting ? 0 : page.priceCents,
+        name: selectionModel
+          ? selectionModel.isFamily
+            ? `${def.title} — Prepared With You (full set of ${selectionModel.billableCodes.length} forms)`
+            : `${def.title} — Prepared With You ($250 per form — build your bundle)`
+          : `${def.title} — Prepared With You`,
+        priceCents: isSupporting
+          ? 0
+          : selectionModel
+            ? selectionModel.isFamily
+              ? (selectionModel.fixedPriceCents ?? page.priceCents)
+              : selectionModel.perFormCents
+            : page.priceCents,
       },
     ],
   });
@@ -289,6 +310,26 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
           <>
             One price: <strong>$0 — included with any case</strong>.
           </>
+        ) : selectionModel ? (
+          selectionModel.isFamily ? (
+            <>
+              The full set of {selectionModel.billableCodes.length}{" "}
+              forms is{" "}
+              <strong>
+                {formatDollars(selectionModel.fixedPriceCents ?? 99900)}{" "}
+                (save {formatDollars(selectionModel.familySavingCents)})
+              </strong>{" "}
+              — or build a smaller bundle at $250 per form. Pay in
+              Full only.
+            </>
+          ) : (
+            <>
+              Build your bundle:{" "}
+              <strong>$250 per form</strong> — required forms are
+              locked in, tick only what your case needs. Pay in Full
+              only.
+            </>
+          )
         ) : (
           <>
             One price: <strong>{formatDollars(page.priceCents)}</strong>{" "}
@@ -296,7 +337,7 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
           </>
         )}
       </p>
-      {page.savingCents > 0 && (
+      {page.savingCents > 0 && !selectionModel && (
         <p className="mt-1 text-slate-700">
           Buying these forms one by one would cost{" "}
           {formatDollars(page.formsTotalCents)} — the bundle saves you{" "}
@@ -389,7 +430,14 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
         </div>
       </section>
 
-      <PriceBlock page={page} />
+      {selectionModel ? (
+        <BundleSelectorBlock
+          model={selectionModel}
+          priceNote={page.priceNote}
+        />
+      ) : (
+        <PriceBlock page={page} />
+      )}
 
       <section
         aria-label="Your personal checklist"

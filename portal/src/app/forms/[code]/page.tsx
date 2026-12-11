@@ -413,9 +413,7 @@ export default function FormLandingPage({ params }: { params: { code: string } }
                     See this bundle in full
                   </Link>
                 </span>
-                <span className="font-semibold">
-                  {b.priceCents > 0 ? formatCents(b.priceCents) : "Included — $0"}
-                </span>
+                <span className="font-semibold">{b.priceText}</span>
               </li>
             ))}
           </ul>

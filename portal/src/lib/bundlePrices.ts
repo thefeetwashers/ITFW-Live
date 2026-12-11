@@ -16,6 +16,18 @@
 // src/lib/bundleCheatsheet.ts + src/lib/bundles.ts and verified
 // against them in the Dec 10, 2026 restructure.
 //
+// SELECT-YOUR-FORMS (Dec 11, 2026): every bundle is now sold by
+// selection (src/lib/bundleSelection.ts) — the client ticks the
+// forms they need; required forms are locked on; the price is
+// selected billable forms x $250, recomputed server-side at
+// checkout. A bundle's fixed Stripe Price below applies at its
+// full default selection (Family: the $999 full set only); a
+// smaller selection charges Prepared With You per-form lines.
+// Bundle 11's billable set (I-539 / I-539A / I-134 / I-765 — the
+// founder's I-539A override) lives in bundleSelection.ts; its def
+// below keeps the single-form $250 Price for the map's integrity
+// and is never charged through the selector.
+//
 // STRIPE WIRING STATUS: COMPLETE (Dec 10, 2026 fill-in). Every
 // priced bundle below carries its real live Stripe Price ID,
 // created Dec 10, 2026 on the immigration account
@@ -178,7 +190,7 @@ export const BUNDLE_PRICES: BundlePriceDef[] = [
     ["I-539"],
     "price_1UlAz0Pfd9SRUcvhlSJoCXzi",
     0,
-    "One billable form — $250, no saving approved. I-539A per co-applicant, I-134 and I-765 are conditional — not counted."
+    "SELECT-YOUR-FORMS (founder, Dec 11, 2026): I-539, I-539A, I-134 and I-765 each count $250 in this bundle — the client ticks the forms they need and pays selected x $250 ($250-$1,000). FOUNDER OVERRIDE: I-539A counts here, this bundle only. The $250 Price above is the single-form case and is never charged through the selector — selections charge per-form lines (see bundleSelection.ts)."
   ),
   def(
     "cuban-adjustment", 12, "Cuban Adjustment Act (CAA)",

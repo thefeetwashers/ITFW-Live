@@ -650,7 +650,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Passport photos (2x2).",
     ],
     priceNote:
-      "Bundle price: $250 — 1 billable form (I-539) x $250, no saving. Co-applicant I-539A forms are conditional.",
+      "Bundle price: $250 per form — select your forms. I-539, I-539A, I-134 and I-765 each count $250 in this bundle (founder decision, Dec 11, 2026; in this bundle only, I-539A counts like any other form). Tick the forms you need; the total is the forms you select x $250 ($250-$1,000), Pay in Full only.",
     proofToGather:
       "Passport, current I-94 (record + expiry date), evidence of current status (visa, prior approvals, school / employer letter), financial support evidence.",
   },

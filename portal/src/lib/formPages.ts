@@ -530,6 +530,10 @@ export interface FormBundleRef {
   /** The bundle's one price, cents — from the locked Stripe map
    *  via resolveBundlePage (0 = included with any case). */
   priceCents: number;
+  /** How the price is stated (Dec 11, 2026 — select-your-forms
+   *  bundles): a selectable bundle never shows a bare fixed price
+   *  a client's selection could contradict. */
+  priceText: string;
   bundleId: string;
 }
 
@@ -541,10 +545,20 @@ function resolveUsuallyFiledWith(code: string): FormBundleRef[] {
     for (const page of BUNDLE_PAGES) {
       if (page.bundleId !== def.id || seen.has(page.slug)) continue;
       seen.add(page.slug);
+      const priceCents = resolveBundlePage(page).priceCents;
+      const priceText =
+        def.id === "universal-supporting"
+          ? "Included — $0"
+          : page.pathId === "asylum"
+            ? "$850 all-in"
+            : def.id === "family-adjustment"
+              ? "$999 for the full set of 5 forms"
+              : "$250 per form — build your bundle";
       refs.push({
         slug: page.slug,
         title: page.title,
-        priceCents: resolveBundlePage(page).priceCents,
+        priceCents,
+        priceText,
         bundleId: def.id,
       });
     }
@@ -706,7 +720,7 @@ export function formPageFaqs(page: FormPageModel): SeoFaq[] {
   if (page.usuallyFiledWith.length > 0) {
     faqs.push({
       question: `What is Form ${page.code} usually filed with?`,
-      answer: `Form ${page.code} is often filed in: ${page.usuallyFiledWith.map((b) => `${b.title} (${b.priceCents > 0 ? formatCents(b.priceCents) : "Included — $0"})`).join("; ")}. A bundle is a suggestion, never an automatic switch — you choose.`,
+      answer: `Form ${page.code} is often filed in: ${page.usuallyFiledWith.map((b) => `${b.title} (${b.priceText})`).join("; ")}. A bundle is a suggestion, never an automatic switch — you choose.`,
       source,
     });
   }

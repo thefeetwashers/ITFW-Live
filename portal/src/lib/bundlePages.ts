@@ -81,7 +81,7 @@ export const BUNDLE_PAGES: BundlePageDef[] = [
     bundleId: "family-adjustment",
     title: "Family Adjustment (inside the U.S.)",
     metaDescription:
-      "The Family Adjustment bundle: I-130, I-485, I-864, I-765 and I-131 prepared together for $999 (Pay in Full only) — why these forms travel together, the price breakdown, and your personal checklist.",
+      "The Family Adjustment bundle: I-130, I-485, I-864, I-765 and I-131 prepared together — $999 for the full set of five forms (save $251), or $250 per form for a smaller selection, Pay in Full only — why these forms travel together, the price breakdown, and your personal checklist.",
     why: "A green card through family is not one form — it is a chain, and the case breaks at its weakest link. The I-130 proves the relationship is real. The I-485 is the green card application itself, and when the two are filed together, your loved one can stay in the United States while USCIS decides. The I-864 proves they will be supported — without it, the case can be denied even when everything else is perfect. The I-765 lets them work while they wait, and the I-131 lets them travel without abandoning the case. The I-693 is the sealed medical exam USCIS requires. File them apart and you buy months of delay and periods with no right to work or travel. Filed together, they protect the whole journey at once.",
   },
   {
@@ -89,7 +89,7 @@ export const BUNDLE_PAGES: BundlePageDef[] = [
     bundleId: "consular-family",
     title: "Consular Processing Family",
     metaDescription:
-      "The Consular Family bundle: I-130 first, then the DS-260 and I-864 at the National Visa Center — $500, Pay in Full only. Why the two stages must be filed in order, the price breakdown, and your checklist.",
+      "The Consular Family bundle: I-130 first, then the DS-260 and I-864 at the National Visa Center — build your bundle at $250 per form (the full set is $500), Pay in Full only. Why the two stages must be filed in order, the price breakdown, and your checklist.",
     why: "When your relative is abroad, two governments handle the case in turn — and the order is everything. First the I-130 proves the relationship to USCIS and holds your place in line. Only then does the State Department open the visa case: the DS-260 is their visa application, the I-864 proves support before the interview is scheduled, and the civil and police records prove who they are and that nothing bars them. Skip a stage or file out of order and the case sits untouched. This bundle walks both stages in the only order that works.",
     extraNotes: [FRP_ENDED_NOTE],
     priceNote:
@@ -100,7 +100,7 @@ export const BUNDLE_PAGES: BundlePageDef[] = [
     bundleId: "k1-fiance",
     title: "Fiancé(e) K-1 & Marriage",
     metaDescription:
-      "The K-1 Fiancé(e) bundle: I-129F, then the consulate stage, then adjustment after marriage — $1,500, Pay in Full only. Why the three stages are one story, the price breakdown, and your checklist.",
+      "The K-1 Fiancé(e) bundle: I-129F, then the consulate stage, then adjustment after marriage — $250 per form, build your bundle (the full set is $1,500), Pay in Full only. Why the three stages are one story, the price breakdown, and your checklist.",
     why: "The K-1 is a journey in three acts. The I-129F asks permission for your fiancé(e) to come. The DS-160 and I-134 carry them through the consulate interview abroad. Then the clock starts: marry within 90 days of arrival, and the I-485 with the I-864 turns the visit into a green card — with the I-765 and I-131 so they can work and travel while it is decided, and the I-693 medical on file. Couples lose cases by treating these as separate errands. They are one story, and this bundle keeps the whole story together from first petition to green card.",
   },
   {
@@ -108,7 +108,7 @@ export const BUNDLE_PAGES: BundlePageDef[] = [
     bundleId: "cuban-adjustment",
     title: "Cuban Adjustment Act (CAA)",
     metaDescription:
-      "The Cuban Adjustment bundle: I-485, I-765 and I-131 under the Cuban Adjustment Act — $750, Pay in Full only, usually no I-864. Why these forms travel together, the price breakdown, and your checklist.",
+      "The Cuban Adjustment bundle: I-485, I-765 and I-131 under the Cuban Adjustment Act — $250 per form, build your bundle (the full set is $750), Pay in Full only, usually no I-864. Why these forms travel together, the price breakdown, and your checklist.",
     why: "The Cuban Adjustment Act gives Cubans a path most immigrants do not have: after one year physically present in the United States, the I-485 can turn parole or entry into a green card. Unlike most family cases, this path usually needs no I-864 affidavit of support — which is why this bundle is built leaner. The I-765 keeps work lawful, the I-131 protects travel, and the I-693 medical completes the file. One law, one filing, done right the first time.",
   },
   {
@@ -159,7 +159,7 @@ export const BUNDLE_PAGES: BundlePageDef[] = [
     pathId: "vawa",
     title: "Humanitarian — VAWA Self-Petition (I-360)",
     metaDescription:
-      "The VAWA bundle: the I-360 self-petition and the I-485 — $750, Pay in Full only, confidential by law. Why you need no one's permission to start, the price breakdown, and your checklist.",
+      "The VAWA bundle: the I-360 self-petition and the I-485 — $250 per form, build your bundle (the full set is $750), Pay in Full only, confidential by law. Why you need no one's permission to start, the price breakdown, and your checklist.",
     why: "VAWA lets you petition for yourself — the I-360 — without your abuser's signature, knowledge, or permission. That independence is the entire point of the law. Your declaration and evidence tell what happened; later the I-485 turns an approved self-petition into a green card, and the I-765 can bring work authorization on the way. Everything you share for a VAWA case is confidential by law, and this platform never charges for the safety information itself. You do not need anyone's permission to start.",
   },
   {
@@ -167,7 +167,7 @@ export const BUNDLE_PAGES: BundlePageDef[] = [
     bundleId: "tps",
     title: "TPS Bundle",
     metaDescription:
-      "The TPS bundle: the I-821 registration with the I-765 work permit and the I-131 — $750, Pay in Full only, designated countries only. Why status and work permit file together, and your checklist.",
+      "The TPS bundle: the I-821 registration with the I-765 work permit and the I-131 — $250 per form, build your bundle (the full set is $750), Pay in Full only, designated countries only. Why status and work permit file together, and your checklist.",
     why: "Temporary Protected Status is a race against a designation window. The I-821 is the registration — but TPS alone does not let you work lawfully, so the I-765 travels with it: status and work permit, one filing. The I-131 matters for those whose travel qualifies them for more later. And it is only for countries USCIS has designated — today that list is short, and filing for a country that is not on it wastes money we will not take. If your country is designated, timing and the pair of forms are everything.",
     // Verified Dec 11, 2026: DHS terminated TPS for Lebanon (USCIS
     // release Dec 10, 2026; termination effective Feb 12, 2027, 60
@@ -188,7 +188,7 @@ export const BUNDLE_PAGES: BundlePageDef[] = [
     bundleId: "daca-renewal",
     title: "DACA Renewal",
     metaDescription:
-      "The DACA Renewal bundle: I-821D, I-765 and the I-765WS worksheet — all three, filed together — $500, Pay in Full only. Why a renewal missing any of the three is incomplete, and your checklist.",
+      "The DACA Renewal bundle: I-821D, I-765 and the I-765WS worksheet — all three, filed together — $250 per form, build your bundle (the full set is $500), Pay in Full only. Why a renewal missing any of the three is incomplete, and your checklist.",
     why: "DACA is renewed as a trio or not at all: the I-821D is the request, the I-765 is the work permit, and the I-765WS is the worksheet that must accompany it — USCIS treats a renewal missing any of the three as incomplete. File in the window USCIS recommends, 120 to 150 days before your current period expires, and your work authorization never has to lapse. This bundle is the three forms, filed together, on time.",
   },
   {
@@ -196,7 +196,7 @@ export const BUNDLE_PAGES: BundlePageDef[] = [
     bundleId: "humanitarian-parole",
     title: "Humanitarian Parole & Re-Parole",
     metaDescription:
-      "The Humanitarian Parole bundle: the I-131 request with the I-134 support declaration, and the I-765 once paroled — $500, Pay in Full only. Why no step is the whole, and your checklist.",
+      "The Humanitarian Parole bundle: the I-131 request with the I-134 support declaration, and the I-765 once paroled — $250 per form, build your bundle (the full set is $500), Pay in Full only. Why no step is the whole, and your checklist.",
     why: "Parole is permission to enter or stay for an urgent humanitarian reason — it is granted case by case, never by right. The I-131 makes the request, and the I-134 is your supporter's declaration that you will be cared for; a parole request without support evidence is a story without an ending. Parole alone does not authorize work — once paroled, the I-765 is the separate step that does, and re-parole means asking again with both. This bundle sequences all of it so no step is mistaken for the whole.",
     extraNotes: [FRP_ENDED_NOTE],
   },
@@ -221,7 +221,7 @@ export const BUNDLE_PAGES: BundlePageDef[] = [
     bundleId: "employment-based",
     title: "Employment-Based Green Card",
     metaDescription:
-      "The Employment-Based bundle: the I-140 petition, then the I-485 with Supplement J, I-765 and I-131 — $1,000, Pay in Full only; the I-907 counts $0 toward our price. Why the stages travel together, and your checklist.",
+      "The Employment-Based bundle: the I-140 petition, then the I-485 with Supplement J, I-765 and I-131 — $250 per form, build your bundle (the full set is $1,000), Pay in Full only; the I-907 counts $0 toward our price. Why the stages travel together, and your checklist.",
     why: "An employment green card stands on the job. Stage one, the I-140 or I-129, proves the position is real and the worker qualifies — the I-907 premium processing can speed that petition's decision (it is a USCIS option and counts $0 toward our bundle price). Stage two is the worker's own adjustment: the I-485, the Supplement J proving the job still stands, the I-693 medical, and the I-765 and I-131 so work and travel continue while USCIS decides. Petition without adjustment strands the case; adjustment without the petition is impossible. Together, in order, they are the whole road.",
   },
   {
@@ -229,7 +229,7 @@ export const BUNDLE_PAGES: BundlePageDef[] = [
     bundleId: "extend-change-status",
     title: "Extend / Change Nonimmigrant Status (I-539)",
     metaDescription:
-      "The Extend / Change Status bundle: the I-539 with an I-539A per co-applicant, the I-134 and the I-765 where they apply — $250, Pay in Full only. Why this case is a race against the calendar, and your checklist.",
+      "The Extend / Change Status bundle: the I-539 with an I-539A per co-applicant, the I-134 and the I-765 where they apply — $250 per form: select the forms you need, $250 to $1,000, Pay in Full only. Why this case is a race against the calendar, and your checklist.",
     why: "Staying longer — or changing to a different status — is a timing case. The I-539 must reach USCIS before your current status expires; a timely filing generally keeps you lawfully present while the decision pends. The I-539A covers each family member, the I-134 shows support, and the I-765 applies only in categories that allow work. File one day late and there is often nothing to fix. This bundle exists to beat the calendar.",
   },
   {

@@ -20,12 +20,20 @@ export default function CheckoutButton({
   caseId,
   formCode,
   trial,
+  bundleSelection,
+  expectedTotalCents,
   label,
   disabled,
 }: {
   priceId?: string;
   items?: { priceId: string; quantity?: number }[];
   plan?: "full" | "installments_3";
+  /** Bundle form selection (Dec 11, 2026): the bundle slug + the
+   *  billable form codes the client ticked. Sent INSTEAD of a
+   *  priceId — the server recomputes the total from the codes and
+   *  rejects the checkout if expectedTotalCents disagrees. */
+  bundleSelection?: { slug: string; forms: string[] };
+  expectedTotalCents?: number;
   email?: string;
   accountId?: string;
   caseId?: string;
@@ -51,7 +59,7 @@ export default function CheckoutButton({
       const res = await fetch(apiUrl("/api/checkout"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ priceId, items, plan, email, accountId, caseId, formCode, trial: trial === true }),
+        body: JSON.stringify({ priceId, items, plan, email, accountId, caseId, formCode, trial: trial === true, bundleSelection, expectedTotalCents }),
       });
       const data = (await res.json()) as { url?: string; error?: string; note?: string };
       if (!res.ok || !data.url) {

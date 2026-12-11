@@ -88,6 +88,29 @@ export async function POST(req: Request) {
       : undefined,
     plan: asString(body.plan),
     method: asString(body.method),
+    // Bundle form selection (Dec 11, 2026): slug + ticked form
+    // codes; the total is recomputed server-side and the client's
+    // displayed total is only compared against it.
+    bundleSelection:
+      body.bundleSelection &&
+      typeof body.bundleSelection === "object" &&
+      !Array.isArray(body.bundleSelection)
+        ? {
+            slug: asString(
+              (body.bundleSelection as Record<string, unknown>).slug
+            ),
+            forms: Array.isArray(
+              (body.bundleSelection as Record<string, unknown>).forms
+            )
+              ? ((body.bundleSelection as Record<string, unknown>)
+                  .forms as unknown[]).map((f) => asString(f))
+              : [],
+          }
+        : undefined,
+    expectedTotalCents:
+      typeof body.expectedTotalCents === "number"
+        ? Math.floor(body.expectedTotalCents)
+        : undefined,
     formCode: typeof body.formCode === "string" ? body.formCode : undefined,
     successPath: typeof body.successPath === "string" ? body.successPath : undefined,
     cancelPath: typeof body.cancelPath === "string" ? body.cancelPath : undefined,

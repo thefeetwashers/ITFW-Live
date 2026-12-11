@@ -32,6 +32,11 @@ import LeadFollowUp from "@/components/preparer/LeadFollowUp";
 import DailyCommand from "@/components/preparer/DailyCommand";
 import CaseTodoNotes from "@/components/preparer/CaseTodoNotes";
 import RfeTracker from "@/components/preparer/RfeTracker";
+import CommandCenterNav from "@/components/preparer/CommandCenterNav";
+import ServiceCatalogFull from "@/components/preparer/ServiceCatalogFull";
+import PathTo20kPanel from "@/components/preparer/PathTo20kPanel";
+import MarketingEnginePanel from "@/components/preparer/MarketingEnginePanel";
+import ShipmentCreateForm from "@/components/preparer/ShipmentCreateForm";
 import MissingItemsTracker from "@/components/preparer/MissingItemsTracker";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
 import MissingDocAutopilotPanel from "@/components/preparer/MissingDocAutopilotPanel";
@@ -79,14 +84,24 @@ import {
   TodayRemindersBanner,
 } from "@/components/dashboard/DashboardEmbeds";
 
-type TabId = "command" | "leads" | "visa" | "profile" | "communicate" | "escalate";
+type TabId =
+  | "command"
+  | "leads"
+  | "visa"
+  | "profile"
+  | "communicate"
+  | "escalate"
+  | "catalog"
+  | "revenue"
+  | "marketing";
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "command", label: "Command Center" },
-  { id: "leads", label: "Lead Sheet" },
+// Secondary destinations not in the Command Center bar (Dec 11,
+// 2026): the bar carries Pipeline / Cases / Catalog / Leads /
+// Messages / Revenue / Marketing; these three keep their tab
+// content and get a slim row under the bar.
+const SECONDARY_TABS: { id: TabId; label: string }[] = [
   { id: "visa", label: "Visa Bulletin & Templates" },
   { id: "profile", label: "My Public Profile" },
-  { id: "communicate", label: "Communication Hub" },
   { id: "escalate", label: "Escalation & Handoff" },
 ];
 
@@ -284,16 +299,16 @@ export default function PreparerDashboard() {
     <div className="space-y-6">
       <TrialBanner />
       <UplBadge />
-      <div role="tablist" aria-label="Preparer dashboard sections" className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
+      <CommandCenterNav active={tab} onSelect={(id) => setTab(id as TabId)} />
+      <div className="flex flex-wrap gap-2">
+        {SECONDARY_TABS.map((t) => (
           <button
             key={t.id}
             type="button"
-            role="tab"
-            aria-selected={tab === t.id}
+            aria-current={tab === t.id ? "page" : undefined}
             onClick={() => setTab(t.id)}
             className={
-              "rounded-lg border px-4 py-2 text-sm font-medium " +
+              "rounded-lg border px-3 py-1 text-xs font-medium " +
               (tab === t.id
                 ? "border-blue-600 bg-blue-600 text-white"
                 : "border-slate-300 bg-white text-slate-700 hover:border-blue-400")
@@ -371,6 +386,14 @@ export default function PreparerDashboard() {
               canSave
             />
           ) : null}
+          {/* Mailing records (Dec 11, 2026): record what was mailed
+              for the open case (POST /api/case-shipments) with the
+              verified USCIS lockbox suggestion. The form handles a
+              null caseId itself with an honest note. */}
+          <ShipmentCreateForm
+            caseId={openCaseId}
+            caseLabel={openCase ? caseLabel(openCase) : undefined}
+          />
           {/* Filing Companion (Dec 4, 2026): the per-case guided
               walkthrough for the open assigned case — the client
               files in their own myUSCIS account, or on paper, with
@@ -451,8 +474,14 @@ export default function PreparerDashboard() {
           )}
           <DailyCommand />
           <ClientIdentityCard />
-          <CaseTodoNotes />
-          <RfeTracker />
+          <CaseTodoNotes
+            caseId={openCaseId}
+            caseLabel={openCase ? caseLabel(openCase) : undefined}
+          />
+          <RfeTracker
+            caseId={openCaseId}
+            caseLabel={openCase ? caseLabel(openCase) : undefined}
+          />
           {/* Document review queue (Dec 3, 2026 — professional
               dashboards): the REAL review tool — accept / request a
               retake (with a trilingual note) / mark under review.
@@ -529,6 +558,12 @@ export default function PreparerDashboard() {
         </div>
       ) : tab === "profile" ? (
         <PreparerProfileCard />
+      ) : tab === "catalog" ? (
+        <ServiceCatalogFull />
+      ) : tab === "revenue" ? (
+        <PathTo20kPanel />
+      ) : tab === "marketing" ? (
+        <MarketingEnginePanel />
       ) : tab === "communicate" ? (
         <div className="space-y-6">
           <CommunicationHubPreparer />

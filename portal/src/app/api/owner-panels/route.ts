@@ -1,0 +1,270 @@
+// GET /api/owner-panels — the owner's money + marketing frame
+// (Dec 11, 2026): the Path to $20,000/mo panel and the lead/marketing
+// counts behind the Command Center owner view.
+//
+// Gate (the owner-cheatsheet precedent, /api/admin/cheatsheet): the
+// caller is resolved with resolveDiyCaller from @/lib/diy, and ONLY
+// role "admin" OR the founder's own account (isFounderAccountId —
+// both founder logins) may read this. Everyone else gets 403 with the
+// owner-frame error. A role in the request is never trusted.
+//
+// Real data only:
+//   - subscriptions (migration 0037): active rows only; the monthly
+//     equivalent of each row comes from LOCKED_STRIPE_PRICES
+//     (@/lib/stripePrices) by price_key — a yearly price counts as
+//     amount/12. A price_key not in the locked map contributes $0
+//     (never a guessed amount).
+//   - invoices (migration 0001): PAID rows only, service_fee_cents
+//     only. Government fees (uscis_fee_cents) are NEVER revenue and
+//     are not read into any total here.
+//   - preparer_leads aggregates are COUNTS ONLY — no names, emails or
+//     phones anywhere in this response.
+import { NextResponse } from "next/server";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { resolveDiyCaller } from "@/lib/diy";
+import { isFounderAccountId } from "@/lib/founder";
+import { LOCKED_PRICE_BY_KEY } from "@/lib/stripePrices";
+import { computePathTo20k, type PathTo20kActuals } from "@/lib/pathTo20k";
+import { sitemapEntries } from "@/lib/seo";
+
+export const runtime = "nodejs";
+
+const MEMBER_KEYS = ["member_monthly", "member_yearly"];
+const RENT_KEYS = [
+  "subscription_preparer",
+  "subscription_attorney",
+  "subscription_doj_standard",
+  "subscription_doj_full",
+  "subscription_law_student",
+  "subscription_employer",
+];
+
+// Same service-client pattern as /api/preparer-dashboard: env vars
+// unset → null, and the route fails closed with 501 instead of reading.
+function serviceClient(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+
+function fail(error: string, status: number) {
+  return NextResponse.json({ ok: false, error }, { status });
+}
+
+/** Monthly-equivalent cents for one active subscription row, from the
+ *  locked price map. Unknown keys contribute 0 — never guessed. */
+function monthlyEquivalentCents(priceKey: string): number {
+  const price = LOCKED_PRICE_BY_KEY[priceKey];
+  if (!price) return 0;
+  if (price.kind === "recurring_yearly") return Math.round(price.amountCents / 12);
+  return price.amountCents;
+}
+
+interface CountBucket {
+  key: string;
+  count: number;
+}
+
+function topBuckets(counts: Map<string, number>, limit: number): CountBucket[] {
+  return Array.from(counts.entries())
+    .map(([key, count]) => ({ key, count }))
+    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
+    .slice(0, limit);
+}
+
+export async function GET(request: Request) {
+  const caller = await resolveDiyCaller(request);
+  if (!caller.ok) {
+    return NextResponse.json(
+      { ok: false, error: caller.error },
+      { status: caller.status },
+    );
+  }
+  const accountId = caller.accountId;
+  const service = serviceClient();
+  if (!service) {
+    return fail(
+      "Supabase is not configured, so the owner panels cannot be read. Nothing is shown.",
+      501,
+    );
+  }
+
+  const { data: account, error: accountError } = await service
+    .from("accounts")
+    .select("id, role")
+    .eq("id", accountId)
+    .maybeSingle();
+  if (accountError || !account) {
+    return fail("No Immigration account exists for this login.", 403);
+  }
+  const role = typeof account.role === "string" ? account.role : "";
+  if (role !== "admin" && !isFounderAccountId(accountId)) {
+    return fail(
+      "Owner view — the platform's money and marketing numbers are the owner's frame only.",
+      403,
+    );
+  }
+
+  // --- Recurring: active subscriptions --------------------------------
+  const { data: subRows, error: subError } = await service
+    .from("subscriptions")
+    .select("price_key, status")
+    .eq("status", "active");
+  if (subError) return fail("Subscriptions could not be read.", 500);
+
+  let membersCount = 0;
+  let membersMonthlyCents = 0;
+  let rentPayerCount = 0;
+  let rentMonthlyCents = 0;
+  const rentByKey: Record<string, { count: number; monthlyCents: number }> = {};
+  for (const row of subRows ?? []) {
+    const key = row.price_key as string;
+    const monthly = monthlyEquivalentCents(key);
+    if (MEMBER_KEYS.includes(key)) {
+      membersCount += 1;
+      membersMonthlyCents += monthly;
+    } else if (RENT_KEYS.includes(key)) {
+      rentPayerCount += 1;
+      rentMonthlyCents += monthly;
+      const bucket = rentByKey[key] ?? { count: 0, monthlyCents: 0 };
+      bucket.count += 1;
+      bucket.monthlyCents += monthly;
+      rentByKey[key] = bucket;
+    }
+  }
+
+  // --- Services: paid invoices, service fee only -----------------------
+  // uscis_fee_cents is a government fee the platform passes through —
+  // it is NEVER revenue and is deliberately not selected here.
+  const { data: invoiceRows, error: invoiceError } = await service
+    .from("invoices")
+    .select("service_fee_cents, paid_at")
+    .eq("status", "paid")
+    .not("paid_at", "is", null);
+  if (invoiceError) return fail("Paid invoices could not be read.", 500);
+
+  const now = new Date();
+  const monthStartIso = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+  ).toISOString();
+  let ordersThisMonthCount = 0;
+  let ordersThisMonthServiceCents = 0;
+  let paidOrdersAllTimeCount = 0;
+  let paidOrdersAllTimeServiceCents = 0;
+  for (const row of invoiceRows ?? []) {
+    const cents = typeof row.service_fee_cents === "number" ? row.service_fee_cents : 0;
+    const paidAt = row.paid_at as string;
+    paidOrdersAllTimeCount += 1;
+    paidOrdersAllTimeServiceCents += cents;
+    if (paidAt >= monthStartIso) {
+      ordersThisMonthCount += 1;
+      ordersThisMonthServiceCents += cents;
+    }
+  }
+
+  const actuals: PathTo20kActuals = {
+    membersCount,
+    membersMonthlyCents,
+    rentPayerCount,
+    rentMonthlyCents,
+    ordersThisMonthCount,
+    ordersThisMonthServiceCents,
+    paidOrdersAllTimeCount,
+    paidOrdersAllTimeServiceCents,
+  };
+  const path = computePathTo20k(actuals);
+
+  // --- Marketing: lead counts only (no PII) ----------------------------
+  const { data: leadRows, error: leadError } = await service
+    .from("preparer_leads")
+    .select("preferred_language, lead_source, service_interested, notes, created_at")
+    .order("created_at", { ascending: false })
+    .limit(5000);
+  if (leadError) return fail("Leads could not be read.", 500);
+
+  const leads = leadRows ?? [];
+  const languageCounts = new Map<string, number>();
+  const leadSourceCounts = new Map<string, number>();
+  const sourcePageCounts = new Map<string, number>();
+  const serviceCounts = new Map<string, number>();
+  let leadsThisMonth = 0;
+  let noSourcePageCount = 0;
+  let nurtureOptIns = 0;
+  for (const row of leads) {
+    const createdAt = row.created_at as string;
+    if (createdAt >= monthStartIso) leadsThisMonth += 1;
+
+    const language =
+      typeof row.preferred_language === "string" && row.preferred_language
+        ? row.preferred_language
+        : "Not stated";
+    languageCounts.set(language, (languageCounts.get(language) ?? 0) + 1);
+
+    const leadSource =
+      typeof row.lead_source === "string" && row.lead_source.trim()
+        ? row.lead_source.trim()
+        : "Not stated";
+    leadSourceCounts.set(leadSource, (leadSourceCounts.get(leadSource) ?? 0) + 1);
+
+    const notes = typeof row.notes === "string" ? row.notes : "";
+    const sourceMatch = /Source page:\s*([^.]+)\./.exec(notes);
+    if (sourceMatch && sourceMatch[1].trim()) {
+      const page = sourceMatch[1].trim();
+      sourcePageCounts.set(page, (sourcePageCounts.get(page) ?? 0) + 1);
+    } else {
+      noSourcePageCount += 1;
+    }
+    if (notes.includes("Nurture emails: OPTED IN")) nurtureOptIns += 1;
+
+    const serviceInterested =
+      typeof row.service_interested === "string" && row.service_interested.trim()
+        ? row.service_interested.trim()
+        : "Not stated";
+    serviceCounts.set(serviceInterested, (serviceCounts.get(serviceInterested) ?? 0) + 1);
+  }
+
+  const bySourcePage = topBuckets(sourcePageCounts, 10);
+  if (noSourcePageCount > 0) {
+    bySourcePage.push({ key: "(no source page recorded)", count: noSourcePageCount });
+  }
+
+  return NextResponse.json({
+    ok: true,
+    revenue: {
+      ...path,
+      membersCount,
+      rentByKey,
+      ordersThisMonthCount,
+      ordersThisMonthServiceCents,
+      paidOrdersAllTimeCount,
+    },
+    marketing: {
+      indexablePages: sitemapEntries().length,
+      leads: {
+        total: leads.length,
+        thisMonth: leadsThisMonth,
+        byLanguage: topBuckets(languageCounts, languageCounts.size),
+        bySourcePage,
+        byLeadSource: topBuckets(leadSourceCounts, leadSourceCounts.size),
+        byService: topBuckets(serviceCounts, 10),
+      },
+      nurtureOptIns,
+      nurture: {
+        sequenceSteps: [
+          "Their form's checklist",
+          "News that affects their form — sent only when a news item actually matches it",
+          "The free 15-minute call",
+        ],
+        draftsReady: true,
+        sendingBlocked: true,
+        blocker:
+          "Sending is blocked: the platform has no working /unsubscribe page yet, and every draft promises one. The unsubscribe route must be built before any nurture email sends.",
+        honestyLine:
+          "Search engines compound — this grows with every checklist and news post published.",
+      },
+    },
+  });
+}

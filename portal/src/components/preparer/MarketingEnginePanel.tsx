@@ -1,0 +1,118 @@
+// Marketing Engine — owner-only panel (Command Center Marketing
+// tab). Real lead records only, from GET /api/owner-panels: where
+// leads found us, in what language, and which forms they ask about.
+// NO traffic or ranking numbers are shown anywhere — none are
+// measured, so none are claimed.
+"use client";
+
+import { useEffect, useState } from "react";
+import { fetchOwnerPanels, type OwnerPanelsState, type OwnerLeadGroup } from "@/components/preparer/ownerPanels";
+
+function GroupList({ title, groups }: { title: string; groups: OwnerLeadGroup[] }) {
+  return (
+    <div>
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {groups.length === 0 ? (
+        <p className="mt-1 text-sm text-slate-500">Nothing on file yet.</p>
+      ) : (
+        <ul className="mt-1 space-y-1 text-sm text-slate-700">
+          {groups.map((g) => (
+            <li key={g.key} className="flex flex-wrap justify-between gap-2 border-b border-slate-100 py-1 last:border-0">
+              <span>{g.key}</span>
+              <span className="font-semibold text-slate-900">{g.count}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export default function MarketingEnginePanel() {
+  const [state, setState] = useState<OwnerPanelsState>({ status: "loading" });
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setState({ status: "loading" });
+    void fetchOwnerPanels().then((s) => {
+      if (!cancelled) setState(s);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+
+  return (
+    <section
+      aria-labelledby="marketing-engine-heading"
+      className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm"
+    >
+      <h2 id="marketing-engine-heading" className="text-lg font-semibold">
+        Marketing Engine — clients who find you for free
+      </h2>
+
+      {state.status === "loading" ? (
+        <p role="status" className="mt-3 text-sm text-slate-600">
+          Reading the real lead records…
+        </p>
+      ) : state.status === "forbidden" ? (
+        <p role="status" className="mt-3 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+          This is the owner&apos;s view — the marketing engine is computed from real lead
+          records and is shown to the founder and admin only.
+        </p>
+      ) : state.status === "error" ? (
+        <div className="mt-3">
+          <p role="alert" className="rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+            {state.message}
+          </p>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="mt-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:border-blue-400"
+          >
+            Try again
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="mt-3 text-sm text-slate-700">
+            <span className="text-2xl font-bold text-slate-900">{state.data.marketing.indexablePages}</span>{" "}
+            indexable pages live — every one a door a client can find
+          </p>
+          <p className="mt-2 text-sm text-slate-700">
+            <span className="font-semibold text-slate-900">{state.data.marketing.leads.total}</span> leads on
+            file · <span className="font-semibold text-slate-900">{state.data.marketing.leads.thisMonth}</span>{" "}
+            this month ·{" "}
+            <span className="font-semibold text-slate-900">{state.data.marketing.leads.nurtureOptIns}</span>{" "}
+            leads opted in to follow-up messages
+          </p>
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <GroupList title="Where leads found us — by page" groups={state.data.marketing.leads.bySourcePage} />
+            <GroupList title="Leads by language" groups={state.data.marketing.leads.byLanguage} />
+            <GroupList title="Top forms & services leads ask about" groups={state.data.marketing.leads.byService} />
+            <GroupList title="Leads by source" groups={state.data.marketing.leads.byLeadSource} />
+          </div>
+
+          <div className="mt-4 rounded border border-slate-200 bg-slate-50 px-3 py-2">
+            <h3 className="text-sm font-semibold">Follow-up (nurture)</h3>
+            {state.data.marketing.nurture.draftsReady ? (
+              <p className="mt-1 text-sm text-slate-700">
+                Nurture drafts ready: {state.data.marketing.nurture.sequenceSteps.join(" → ")}
+              </p>
+            ) : (
+              <p className="mt-1 text-sm text-slate-700">No nurture drafts are ready yet.</p>
+            )}
+            {state.data.marketing.nurture.sendingBlocked ? (
+              <p role="alert" className="mt-2 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+                {state.data.marketing.nurture.blocker}
+              </p>
+            ) : null}
+            <p className="mt-2 text-sm italic text-slate-600">{state.data.marketing.nurture.honestyLine}</p>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

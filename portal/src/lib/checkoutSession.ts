@@ -85,6 +85,10 @@ import {
   isOfferedPrice,
   type LockedStripePrice,
 } from "./stripePrices";
+import {
+  validateBundleSelection,
+  type BundleSelectionValidation,
+} from "./bundleSelection";
 import { isOrderMethod } from "./serviceTiers";
 import { splitInvoices } from "./stripe";
 import {
@@ -160,6 +164,18 @@ export interface CreateCheckoutSessionInput {
   /** Skip the installments_3 payment_plans insert — the order
    *  step already recorded the plan row for this case. */
   skipPaymentPlanInsert?: boolean;
+  /** Bundle form selection (Dec 11, 2026 — select-your-forms
+   *  bundles): the bundle page slug + the form codes the client
+   *  ticked. The server recomputes the total from the codes via
+   *  lib/bundleSelection.ts — the client's own total is never
+   *  trusted, only compared (expectedTotalCents). Mutually
+   *  exclusive with priceId / priceKey / items / customItems. */
+  bundleSelection?: { slug: string; forms: string[] };
+  /** The total the client saw on the bundle page, in cents. When
+   *  supplied with bundleSelection it must equal the
+   *  server-computed total exactly, or the checkout is rejected —
+   *  a forged or stale total never becomes a charge. */
+  expectedTotalCents?: number;
   /** Server-computed Pay-in-3 base total (tier + speed), in cents. */
   installmentBaseCents?: number;
   /** Injected Supabase client for the plan insert (tests only). */
@@ -229,6 +245,60 @@ function getServiceClient(): SupabaseClient | null {
 export async function createCheckoutSession(
   input: CreateCheckoutSessionInput
 ): Promise<CreateCheckoutSessionResult> {
+  // --- BUNDLE FORM SELECTION (Dec 11, 2026) ---------------------------
+  // Select-your-forms bundles: validate and price the selection
+  // FIRST, before Stripe is even touched — the total is recomputed
+  // server-side from the ticked form codes (lib/bundleSelection.ts)
+  // and a client-supplied total is only ever compared against it.
+  // A selection never rides beside a Price, items or custom items:
+  // ambiguity is a 400, fail-closed.
+  let bundleSel: Extract<BundleSelectionValidation, { ok: true }> | null =
+    null;
+  if (input.bundleSelection !== undefined) {
+    if (
+      asString(input.priceId) ||
+      asString(input.priceKey) ||
+      (Array.isArray(input.items) && input.items.length > 0) ||
+      (Array.isArray(input.customItems) && input.customItems.length > 0)
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "A bundle form selection cannot be combined with a Price, items or professional prices in one checkout. No checkout session was created and nothing was charged.",
+      };
+    }
+    const planRaw = asString(input.plan);
+    if (planRaw && planRaw !== "full") {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "Bundles are Pay in Full only — no Pay in 3 on a bundle. No checkout session was created and nothing was charged.",
+      };
+    }
+    const validation = validateBundleSelection(
+      asString(input.bundleSelection.slug),
+      input.bundleSelection.forms
+    );
+    if (!validation.ok) {
+      return { ok: false, status: 400, error: validation.error };
+    }
+    if (
+      typeof input.expectedTotalCents === "number" &&
+      Number.isInteger(input.expectedTotalCents) &&
+      input.expectedTotalCents !== validation.totalCents
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "The total shown does not match the server-computed total for the forms selected — reload the bundle page and try again. No checkout session was created and nothing was charged.",
+      };
+    }
+    bundleSel = validation;
+  }
+
   // --- Validate the custom items FIRST (professional pricing) --------
   // A custom item is a server-computed own price: 1–10 items, each
   // $1–$10,000 (the same range the pricing lib enforces), with a
@@ -280,7 +350,26 @@ export async function createCheckoutSession(
 
   // --- Resolve the Price(s) against the locked map -----------------------
   let prices: LockedStripePrice[] = [];
-  if (Array.isArray(input.items)) {
+  if (bundleSel) {
+    // The selection was already validated + priced above: charge
+    // the bundle's own locked Price at the full default selection,
+    // or Prepared With You per-form lines (quantity = the number
+    // of billable forms ticked) for a smaller selection.
+    const locked = getLockedPriceById(bundleSel.priceId);
+    if (!locked) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "The Price for this bundle selection is not one of the locked Stripe Prices. No checkout session was created.",
+      };
+    }
+    prices = [
+      { ...locked, quantity: bundleSel.quantity } as LockedStripePrice & {
+        quantity: number;
+      },
+    ];
+  } else if (Array.isArray(input.items)) {
     if (input.items.length === 0) {
       // No locked Prices — allowed ONLY with custom items (a cart
       // charged entirely at the professional's own prices). An
@@ -667,6 +756,16 @@ export async function createCheckoutSession(
   }
   if (accountId) metadata.account_id = accountId;
   if (caseId) metadata.case_id = caseId;
+  // Bundle form selection (Dec 11, 2026): the webhook and the case
+  // record read WHICH forms were ticked from these keys — the
+  // billable forms the client chose, the bundle they belong to,
+  // and whether the charge was the bundle's full-set Price or
+  // per-form lines.
+  if (bundleSel) {
+    metadata.bundle_slug = bundleSel.slug;
+    metadata.bundle_forms = bundleSel.billableCodes.join(",");
+    metadata.bundle_selection_mode = bundleSel.mode;
+  }
   // The chosen METHOD rides in the metadata (Dec 11, 2026) so the
   // webhook / case record can show how this form is being prepared
   // ("I-765 — Prepared For You — $450").
