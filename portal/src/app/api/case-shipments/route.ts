@@ -238,6 +238,27 @@ export async function POST(request: Request) {
     action_deadline: actionDeadline,
   };
 
+  // No duplicates (founder rule, Dec 11, 2026): the same case +
+  // the same tracking / receipt number IS the same shipment — a
+  // double-tap or a retry returns the existing record instead of
+  // writing a second one. A tracking number is unique to a real
+  // mailing, so this is a fact, not a guess.
+  const { data: existingShipment } = await g.service
+    .from("case_shipments_and_notices")
+    .select("*")
+    .eq("case_id", caseId)
+    .eq("tracking_or_receipt_number", tracking)
+    .limit(1)
+    .maybeSingle();
+  if (existingShipment) {
+    return NextResponse.json({
+      ok: true,
+      shipment: shipmentShape(existingShipment as Record<string, unknown>),
+      contentsNoteSaved: true,
+      deduplicated: true,
+    });
+  }
+
   // First attempt includes contents_note when one was provided. If the
   // column is not migrated yet the insert errors mentioning it —
   // retry without it and say so honestly (the /api/leads pattern).

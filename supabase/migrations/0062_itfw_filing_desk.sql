@@ -34,6 +34,11 @@ create table if not exists public.filing_desk_cases (
   fee_status text not null default 'unpaid'
     check (fee_status in ('unpaid', 'paid')),
   assigned_to uuid references public.accounts(id) on delete set null,
+  -- No duplicates (founder rule, Dec 11, 2026): the sending form
+  -- generates one submission key per send; a double-tap or retry
+  -- carries the same key and the unique index below makes the
+  -- second write impossible — the API returns the first case.
+  submission_key text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -44,6 +49,9 @@ create index if not exists filing_desk_cases_queue_idx
   on public.filing_desk_cases (status, created_at);
 create index if not exists filing_desk_cases_assignee_idx
   on public.filing_desk_cases (assigned_to) where assigned_to is not null;
+create unique index if not exists filing_desk_cases_submission_key_idx
+  on public.filing_desk_cases (attorney_id, submission_key)
+  where submission_key is not null;
 
 alter table public.filing_desk_cases enable row level security;
 

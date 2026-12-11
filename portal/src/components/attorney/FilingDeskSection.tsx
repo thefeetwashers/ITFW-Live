@@ -10,7 +10,7 @@
 // nothing here names a client account, and the Desk fee is the
 // attorney's own — no client money passes through.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import {
   DESK_STATUS_LABELS,
@@ -52,6 +52,20 @@ export default function FilingDeskSection() {
   const [notes, setNotes] = useState("");
   const [sourceCaseId, setSourceCaseId] = useState("");
   const [sending, setSending] = useState(false);
+  // One submission key per send (no-duplicates rule, Dec 11,
+  // 2026): a double-tap or a retried request carries the same key,
+  // and the Desk API returns the case that already saved instead
+  // of creating a twin. The key rotates only after a send succeeds.
+  const submissionKeyRef = useRef<string | null>(null);
+  const submissionKey = () => {
+    if (!submissionKeyRef.current) {
+      submissionKeyRef.current =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `desk-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+    return submissionKeyRef.current;
+  };
 
   const load = useCallback(async () => {
     const t = await token();
@@ -112,6 +126,7 @@ export default function FilingDeskSection() {
           forms: cleanForms,
           notes: notes || undefined,
           sourceCaseId: sourceCaseId || undefined,
+          submissionKey: submissionKey(),
         }),
       });
       const json = (await res.json().catch(() => null)) as {
@@ -126,6 +141,7 @@ export default function FilingDeskSection() {
       setNotice(
         `Sent to the Filing Desk — fee ${money(json.deskCase?.feeCents ?? feePreview)} (${cleanForms.length} form${cleanForms.length === 1 ? "" : "s"} × ${money(FILING_DESK_FEE_PER_FORM_CENTS)}), payable by you under the Filing Desk agreement. Status: Received.`,
       );
+      submissionKeyRef.current = null;
       setReference("");
       setForms([""]);
       setNotes("");

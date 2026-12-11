@@ -192,6 +192,27 @@ export async function POST(request: Request) {
     const text = typeof body.body === "string" ? body.body.trim() : "";
     if (!text) return fail("A note needs text.", 400);
     if (text.length > 2000) return fail("A note can be at most 2000 characters.", 400);
+    // No duplicates (founder rule, Dec 11, 2026): the identical
+    // note from the same preparer on the same case inside 30
+    // seconds is a double-tap / retry — return the row that
+    // already saved instead of writing a twin.
+    const sinceNote = new Date(Date.now() - 30_000).toISOString();
+    const { data: dupNote } = await g.service
+      .from("preparer_case_notes")
+      .select("id, body, created_at")
+      .eq("preparer_id", g.accountId)
+      .eq("case_id", caseId)
+      .eq("body", text)
+      .gte("created_at", sinceNote)
+      .limit(1)
+      .maybeSingle();
+    if (dupNote) {
+      return NextResponse.json({
+        ok: true,
+        deduplicated: true,
+        note: { id: dupNote.id as string, body: dupNote.body as string, createdAt: dupNote.created_at as string },
+      });
+    }
     const { data, error } = await g.service
       .from("preparer_case_notes")
       .insert({ preparer_id: g.accountId, case_id: caseId, body: text })
@@ -212,6 +233,31 @@ export async function POST(request: Request) {
     if (body.dueDate !== undefined && body.dueDate !== null && body.dueDate !== "") {
       if (!isDateString(body.dueDate)) return fail("dueDate must be YYYY-MM-DD.", 400);
       dueDate = body.dueDate;
+    }
+    // Same no-duplicates rule for to-dos: identical label + due
+    // date from the same preparer on the same case inside 30
+    // seconds returns the existing to-do.
+    const sinceTodo = new Date(Date.now() - 30_000).toISOString();
+    const { data: dupTodo } = await g.service
+      .from("preparer_case_todos")
+      .select("id, label, due_date, is_done")
+      .eq("preparer_id", g.accountId)
+      .eq("case_id", caseId)
+      .eq("label", label)
+      .gte("created_at", sinceTodo)
+      .limit(1)
+      .maybeSingle();
+    if (dupTodo && ((dupTodo.due_date as string | null) ?? null) === dueDate) {
+      return NextResponse.json({
+        ok: true,
+        deduplicated: true,
+        todo: {
+          id: dupTodo.id as string,
+          label: dupTodo.label as string,
+          dueDate: (dupTodo.due_date as string | null) ?? null,
+          isDone: dupTodo.is_done === true,
+        },
+      });
     }
     const { data, error } = await g.service
       .from("preparer_case_todos")

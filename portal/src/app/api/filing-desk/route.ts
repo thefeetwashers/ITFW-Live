@@ -250,6 +250,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: formsCheck.error }, { status: 400 });
   }
   const notes = typeof body.notes === "string" ? body.notes.slice(0, 4000) : null;
+  // No duplicates (founder rule, Dec 11, 2026): the send form
+  // generates one submission key per send. A retry with the same
+  // key returns the case that already saved — never a twin (the
+  // unique index in migration 0062 is the backstop).
+  const submissionKey =
+    typeof body.submissionKey === "string" && body.submissionKey.trim()
+      ? body.submissionKey.trim().slice(0, 80)
+      : null;
+  if (submissionKey) {
+    const { data: existing } = await admin
+      .from("filing_desk_cases")
+      .select(SELECT)
+      .eq("attorney_id", me.accountId)
+      .eq("submission_key", submissionKey)
+      .maybeSingle();
+    if (existing) {
+      return NextResponse.json({ ok: true, deduplicated: true, deskCase: shape(existing as Row) });
+    }
+  }
 
   // Documents travel via the existing upload path only: a source
   // case the attorney is assigned to (its uploaded documents are
@@ -320,6 +339,7 @@ export async function POST(req: Request) {
       status: "received",
       fee_cents: deskFeeCents(formsCheck.forms),
       fee_status: "unpaid",
+      submission_key: submissionKey,
     })
     .select(SELECT)
     .single();

@@ -340,13 +340,35 @@ export async function POST(req: Request) {
     tool_used: input.toolUsed,
   };
 
-  let leadId: string | null = null;
+  // No duplicates (founder rule, Dec 11, 2026): the same person
+  // asking the same preparer for the same service inside 10
+  // minutes is one lead — a double-tap or a retried submit returns
+  // the existing lead instead of inserting a twin. A genuinely new
+  // enquiry (different service, or after the window) still saves.
+  let duplicateLeadId: string | null = null;
+  if (input.email) {
+    const since = new Date(Date.now() - 10 * 60_000).toISOString();
+    const { data: dupLead } = await admin
+      .from("preparer_leads")
+      .select("id")
+      .eq("preparer_id", resolved.preparerId)
+      .ilike("email", input.email)
+      .eq("service_interested", input.serviceRequested)
+      .gte("created_at", since)
+      .limit(1)
+      .maybeSingle();
+    if (dupLead) duplicateLeadId = (dupLead as { id: string }).id;
+  }
+
+  let leadId: string | null = duplicateLeadId;
   let migration0021Pending = false;
-  const { data: fullRow, error: fullError } = await admin
-    .from("preparer_leads")
-    .insert(fullInsert)
-    .select("id")
-    .single();
+  const { data: fullRow, error: fullError } = duplicateLeadId
+    ? { data: null, error: null }
+    : await admin
+        .from("preparer_leads")
+        .insert(fullInsert)
+        .select("id")
+        .single();
   if (fullError) {
     // Missing-column detection by Postgres error CODE (42P01/42703),
     // not by matching the message text — the message can name the
@@ -390,7 +412,7 @@ export async function POST(req: Request) {
 
   // Audit: a lead capture is a money-adjacent write (a quoted fee is
   // attached). Log ids/status only — no name, email, phone, or amount.
-  if (leadId) {
+  if (leadId && !duplicateLeadId) {
     await writeAuditLog(admin, {
       actorId: resolved.preparerId,
       action: "lead_saved",
@@ -404,6 +426,7 @@ export async function POST(req: Request) {
     {
       ok: true,
       leadId,
+      deduplicated: duplicateLeadId !== null,
       preparerId: resolved.preparerId,
       routedToFounder,
       pipelineStage: "new_lead",

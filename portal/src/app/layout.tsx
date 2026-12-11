@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import FloridaNotice from "@/components/FloridaNotice";
 import SiteNav from "@/components/SiteNav";
+import SiteFooter from "@/components/layout/SiteFooter";
 
 // Site default metadata = the SEO pack's Home entry
 // (seo-pack/meta-map.md §1). metadataBase is the site root;
@@ -42,12 +43,19 @@ export default function RootLayout({
       <body>
         <SiteNav />
         {children}
-        {/* Fla. Stat. § 501.1391 — the statutory not-an-attorney /
-            not-accredited notice must appear on the main website in
-            every language offered (EN / ES / Kreyòl). Site-wide
-            footer, every page. */}
-        <footer className="mx-auto max-w-3xl px-4 pb-8 pt-2">
-          <FloridaNotice />
+        {/* Site footer (Part 9, Dec 11, 2026): the powerful footer
+            — five link columns that take visitors everywhere, over
+            the legal anchor. Fla. Stat. § 501.1391 — the statutory
+            not-an-attorney / not-accredited notice must appear on
+            the main website in every language offered (EN / ES /
+            Kreyòl). The notice block renders EXACTLY as before, in
+            its own max-w-3xl measure; the columns link, they never
+            restate a price (no-duplicate rule). */}
+        <footer className="mx-auto max-w-6xl px-4 pb-8 pt-2">
+          <SiteFooter />
+          <div className="mx-auto max-w-3xl">
+            <FloridaNotice />
+          </div>
         </footer>
       </body>
     </html>
