@@ -22,6 +22,8 @@
 
 import Link from "next/link";
 import ProfessionalDashboardShell from "@/components/dashboard/ProfessionalDashboardShell";
+import VerificationBadge from "@/components/professional/VerificationBadge";
+import FilingDeskSection from "@/components/attorney/FilingDeskSection";
 import EoirRosterLinks from "@/components/EoirRosterLinks";
 import AccessStatus from "@/components/paywall/AccessStatus";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
@@ -57,6 +59,10 @@ export default function DojDashboardPage() {
         </>
       }
     >
+
+      <section aria-label="Your verified badge" className="mt-6">
+        <VerificationBadge />
+      </section>
 
       <section aria-label="Subscription" className="mt-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">Your subscription — Standard $24.50/mo / Full $49.50/mo</h2>
@@ -198,6 +204,14 @@ export default function DojDashboardPage() {
             — the 15-schema intake engine (paid access, checked server-side).
           </li>
         </ul>
+      </section>
+
+
+      <section aria-label="Filing Desk" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="text-base font-semibold">The Filing Desk — $250 a form, flat</h2>
+        <div className="mt-2">
+          <FilingDeskSection />
+        </div>
       </section>
 
     </ProfessionalDashboardShell>

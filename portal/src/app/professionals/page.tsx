@@ -30,6 +30,7 @@ import {
   type DirectoryProfile,
 } from "@/lib/verifiedDirectory";
 import { FREE_LISTING_NOTICE } from "@/lib/trial";
+import { isFounderAccountId, isFounderSlug } from "@/lib/founder";
 
 const LANG_CODES = LANGUAGES.map((l) => l.code);
 
@@ -183,6 +184,13 @@ export default async function ProfessionalsPage({
           (r) =>
             r.role === "preparer" || r.role === "attorney" || r.role === "nonprofit"
         )
+        // The founder is NOT a tenant (founder correction, Dec 11,
+        // 2026 ~4:30 PM EST): the platform itself is her selling
+        // surface, so she never appears in the professionals
+        // directory as a listed preparer. Her account stays the
+        // internal Main House assignment target — only this public
+        // listing excludes her.
+        .filter((r) => !isFounderAccountId(r.account_id) && !isFounderSlug(r.slug))
         .map((r) => ({
           id: r.id,
           slug: r.slug,

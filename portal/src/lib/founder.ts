@@ -11,12 +11,26 @@
 // The founder account is a PREPARER (she serves clients). The admin
 // account is nipteiapp@gmail.com — a separate account, never merged
 // with this one.
+//
+// FOUNDER HAS NO STOREFRONT (founder correction, Dec 11, 2026
+// ~4:30 PM EST): the founder is the OWNER — the platform itself
+// (homepage, form pages, bundle pages, pricing) is her selling
+// surface. /p/ernaj is RETIRED: the storefront page routes its
+// visitors to the platform's main door, and the professionals
+// directory never lists her as a tenant. This account remains
+// ONLY the internal Main House assignment target (below), and its
+// subscription-exempt status is untouched. The shop system —
+// storefronts, directory listings, rent — is for TENANTS.
 export const FOUNDER_ACCOUNT_ID = "925d6855-fcbd-4fff-b188-9df79e5c101f";
 export const FOUNDER_SLUG = "ernaj";
 export const FOUNDER_EMAIL = "thefeetwashers@gmail.com";
 export const FOUNDER_PREPARER_NAME = "Erna Julien";
 
-/** Public storefront path for the founder. */
+/** The founder's former storefront path. RETIRED Dec 11, 2026:
+ *  the page now routes visitors to the platform's main door (the
+ *  founder has no storefront — see the note above). Kept as a
+ *  constant because older links still point at it and land,
+ *  through the redirect, on the platform itself. */
 export const FOUNDER_PROFILE_PATH = `/p/${FOUNDER_SLUG}`;
 
 /** Note stored on a lead routed to the founder (no provider link). */

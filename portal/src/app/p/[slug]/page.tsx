@@ -17,7 +17,7 @@ import {
 import { splitInvoices } from "@/lib/stripe";
 import { getLockedPriceByKey, weFileItPriceKey } from "@/lib/stripePrices";
 import { isUnpricedForm } from "@/lib/quotedForms";
-import { isFounderAccountId } from "@/lib/founder";
+import { isFounderAccountId, isFounderSlug } from "@/lib/founder";
 import { FREE_LISTING_NOTICE } from "@/lib/trial";
 import type { PaymentPlanType } from "@/lib/order";
 import type { SpeedId } from "@/lib/intakeCalculator";
@@ -405,10 +405,20 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   const [bookingSending, setBookingSending] = useState(false);
   // Referral landing: /r/<code> redirects here with ?ref=<code>.
   const [referralCode, setReferralCode] = useState<string | null>(null);
+  // FOUNDER STOREFRONT RETIRED (founder correction, Dec 11, 2026
+  // ~4:30 PM EST): the founder is the OWNER — the platform itself
+  // is her selling surface, so /p/ernaj is not a tenant storefront.
+  // A direct visit routes straight to the platform's main door.
+  // Her founder-preparer ACCOUNT is untouched: it stays the Main
+  // House assignment target in the back office.
   useEffect(() => {
+    if (isFounderSlug(slug)) {
+      window.location.replace(appPath("/"));
+      return;
+    }
     const ref = new URLSearchParams(window.location.search).get("ref");
     if (ref) setReferralCode(ref);
-  }, []);
+  }, [slug]);
   // Resolve the code to the referrer's account so the lead row records
   // who referred them (referrer_account_id), not just the code. If the
   // lookup fails (Supabase not connected / 0017 not run), the lead is
@@ -475,6 +485,9 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   const [coPayError, setCoPayError] = useState<string | null>(null);
 
   useEffect(() => {
+    // Founder slug: the storefront never loads (retired above —
+    // the redirect effect sends the visitor to the main door).
+    if (isFounderSlug(slug)) return;
     const supabase = getSupabase();
     if (!supabase) {
       setStatus("not_configured");
@@ -1576,7 +1589,15 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
         </span>
       </div>
 
-      {status === "loading" && (
+      {isFounderSlug(slug) && (
+        <p className="mt-4 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
+          Erna Julien is the founder of Immigration with NIPTEI — the platform
+          itself is her office, so there is no separate founder storefront.
+          Taking you to the main door…
+        </p>
+      )}
+
+      {status === "loading" && !isFounderSlug(slug) && (
         <p className="mt-4 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
           Looking up this profile…
         </p>

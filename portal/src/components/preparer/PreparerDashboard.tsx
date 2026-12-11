@@ -33,6 +33,7 @@ import DailyCommand from "@/components/preparer/DailyCommand";
 import CaseTodoNotes from "@/components/preparer/CaseTodoNotes";
 import RfeTracker from "@/components/preparer/RfeTracker";
 import CommandCenterNav from "@/components/preparer/CommandCenterNav";
+import FilingDeskQueue from "@/components/preparer/FilingDeskQueue";
 import ServiceCatalogFull from "@/components/preparer/ServiceCatalogFull";
 import PathTo20kPanel from "@/components/preparer/PathTo20kPanel";
 import MarketingEnginePanel from "@/components/preparer/MarketingEnginePanel";
@@ -544,6 +545,11 @@ export default function PreparerDashboard() {
             storefrontSlug={storefrontSlug}
             error={referralsError}
           />
+          {/* Filing Desk queue (Part 7, Dec 11, 2026): incoming
+              Desk cases from attorneys / DOJ reps — distinct from
+              Main House cases; the API scopes visibility
+              (founder/admin all, a preparer only their assigned). */}
+          <FilingDeskQueue />
         </div>
       ) : tab === "leads" ? (
         <div className="space-y-6">
