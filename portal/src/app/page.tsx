@@ -214,7 +214,15 @@ export default function HomePage() {
         </h2>
         <p className="mt-2 text-slate-700">
           For a spouse or relative adjusting status inside the United States, the bundle covers these forms:{" "}
-          {FAMILY_ADJUSTMENT_BUNDLE.forms.map((f) => `Form ${f}`).join(", ")}.
+          {FAMILY_ADJUSTMENT_BUNDLE.forms.map((f, i) => (
+            <span key={f}>
+              {i > 0 ? ", " : ""}
+              <Link href={`/forms/${f}`} className="text-blue-700 underline">
+                Form {f}
+              </Link>
+            </span>
+          ))}
+          .
         </p>
         <div className="mt-4 space-y-3">
           <div className="rounded-lg border-2 border-niptei-blue bg-blue-50 p-4 shadow-sm">

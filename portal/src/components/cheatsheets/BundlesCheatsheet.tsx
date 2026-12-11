@@ -318,7 +318,8 @@ export default function BundlesCheatsheet(props: {
         })}
       </ol>
       <p className="mt-3 text-xs text-indigo-900">
-        TPS check: El Salvador, Lebanon, Sudan, Ukraine only — check
+        TPS check: El Salvador, Sudan, Ukraine — designated, decision
+        pending; Lebanon TPS terminated effective Feb 12, 2027 — check
         uscis.gov/TPS before filing; designations change and litigation is
         ongoing. H.R. 1 fees (Oct 16, 2026) are in addition to regular
         fees, paid separately, non-waivable. Form G-28 alone is

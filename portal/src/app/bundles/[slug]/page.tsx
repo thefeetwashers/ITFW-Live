@@ -45,7 +45,15 @@ import {
   ASYLUM_ONE_YEAR_WARNING,
 } from "@/lib/bundleCheatsheet";
 import { SEO_DISCLAIMER } from "@/lib/seo";
+import { formPageExists } from "@/lib/formPages";
 import CheckoutButton from "@/components/CheckoutButton";
+
+/** The form code a display code belongs to — display codes may
+ *  carry suffixes ("I-693 (Part 1)"); the link uses the underlying
+ *  form code, and only when that form has its own /forms page. */
+function baseFormCode(displayCode: string): string {
+  return displayCode.replace(/ \(Part 1\)$/, "");
+}
 
 export function generateStaticParams() {
   return BUNDLE_PAGES.map((p) => ({ slug: p.slug }));
@@ -278,8 +286,17 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
                 <ul className="mt-2 space-y-1 text-sm text-slate-700">
                   {stage.forms.map((f) => (
                     <li key={`${f.code}-${f.label}`}>
-                      <span className="font-semibold">{f.code}</span> —{" "}
-                      {f.label}
+                      {formPageExists(baseFormCode(f.code)) ? (
+                        <Link
+                          href={`/forms/${baseFormCode(f.code)}`}
+                          className="font-semibold text-blue-700 underline"
+                        >
+                          {f.code}
+                        </Link>
+                      ) : (
+                        <span className="font-semibold">{f.code}</span>
+                      )}{" "}
+                      — {f.label}
                       {f.requirement === "conditional" && f.condition
                         ? ` (${f.condition})`
                         : f.requirement === "optional"
@@ -321,7 +338,18 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
         {page.formChecklists.map((fc) => (
           <div key={fc.code} className="mt-4">
             <h3 className="text-sm font-semibold">
-              {fc.code} — {fc.label}{" "}
+              {formPageExists(baseFormCode(fc.code)) ? (
+                <Link
+                  href={`/forms/${baseFormCode(fc.code)}`}
+                  className="text-blue-700 underline"
+                >
+                  {fc.code} — {fc.label}
+                </Link>
+              ) : (
+                <>
+                  {fc.code} — {fc.label}
+                </>
+              )}{" "}
               <span className="font-normal text-slate-500">
                 ({fc.requirementLabel}
                 {fc.condition ? ` — ${fc.condition}` : ""})

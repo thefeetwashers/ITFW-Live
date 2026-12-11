@@ -8,6 +8,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   BUNDLE_TEMPLATES,
   FAMILY_ADJUSTMENT_BUNDLE,
@@ -25,6 +26,7 @@ import {
   type ServiceLevelKey,
 } from "@/lib/tierDescriptions";
 import { LOCKED_PRICE_BY_KEY } from "@/lib/stripePrices";
+import { formPageExists } from "@/lib/formPages";
 import RequestQuoteForm from "@/components/portal/RequestQuoteForm";
 
 const LEVEL_LABEL: Record<ServiceLevelKey, string> = {
@@ -60,8 +62,20 @@ export default function ServiceCatalog() {
         fee breakdown. Only locked prices / fees are shown as locked;
         everything else is TO BE CONFIRMED. Family Adjustment Bundle
         (locked): ${(FAMILY_ADJUSTMENT_BUNDLE.priceCents / 100).toLocaleString("en-US")} flat —{" "}
-        {FAMILY_ADJUSTMENT_BUNDLE.forms.join(", ")}. $1,200 / $600 / $300
-        figures in pastes are EXAMPLE, not locked prices.
+        {FAMILY_ADJUSTMENT_BUNDLE.forms.map((f, i) => (
+          <span key={f}>
+            {i > 0 ? ", " : ""}
+            {formPageExists(f) ? (
+              <Link href={`/forms/${f}`} className="text-blue-700 underline">
+                {f}
+              </Link>
+            ) : (
+              f
+            )}
+          </span>
+        ))}
+        . $1,200 / $600 / $300 figures in pastes are EXAMPLE, not
+        locked prices.
       </p>
       <p className="mt-1 text-sm text-slate-600">
         Full form directory (audited Nov 19, 2026):{" "}
@@ -120,8 +134,25 @@ export default function ServiceCatalog() {
 
       <div className="mt-4 rounded border border-slate-200 p-3">
         <h3 className="text-sm font-semibold">
-          {bundle.formCode} — {bundle.name}
+          {formPageExists(bundle.formCode) ? (
+            <Link
+              href={`/forms/${bundle.formCode}`}
+              className="text-blue-700 underline"
+            >
+              {bundle.formCode} — {bundle.name}
+            </Link>
+          ) : (
+            <>
+              {bundle.formCode} — {bundle.name}
+            </>
+          )}
         </h3>
+        {formPageExists(bundle.formCode) && (
+          <p className="mt-1 text-sm text-slate-600">
+            Open the Form {bundle.formCode} page for the documents you
+            need for this form and its full price.
+          </p>
+        )}
         <p className="mt-1 text-sm">
           <span className="font-semibold">Family slots: </span>
           {bundle.familySlots ?? "TO BE CONFIRMED"}

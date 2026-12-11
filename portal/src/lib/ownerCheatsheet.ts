@@ -240,7 +240,7 @@ const FRONT = {
     "I-90 is not for a 2-year card — that is I-751 (Bundle 4), inside its 90-day window.",
     "VAWA files I-864W, never an I-864.",
     "U cases die without the signed I-918 Supplement B.",
-    "TPS is active for 4 countries only — El Salvador, Lebanon, Sudan, Ukraine. Do not file TPS for a terminated country.",
+    "TPS: El Salvador, Sudan, Ukraine — designated, decision pending; Lebanon TPS terminated effective Feb 12, 2027. Do not file TPS for a terminated country.",
     "Never mix G-1450 + G-1650 in one envelope, and never combine two forms' fees in one payment.",
   ],
   deadlines: [
@@ -432,7 +432,7 @@ const BUNDLES: CheatsheetBundle[] = [
       { code: "I-601", name: "Waiver of Grounds of Inadmissibility", description: "Only if an inadmissibility ground applies and was not already waived.", requirement: "If it applies", optionsNote: true, govFee: CONFIRM, govFeeKind: "uscis" },
     ],
     notes: [
-      "TPS is active for only these 4 countries (per the sheet): El Salvador, Lebanon, Sudan, Ukraine. Only individuals who already hold TPS under one of these designations keep protection and work authorization while USCIS's determination is pending.",
+      "TPS is designated for only these 3 countries (per the sheet): El Salvador, Sudan, Ukraine — designated, decision pending. Only individuals who already hold TPS under one of these designations keep protection and work authorization while DHS's decision is pending. Lebanon TPS is terminated effective Feb 12, 2027.",
       "Not active — do not file TPS (terminated in 2025–2026 per the sheet): Haiti, Venezuela, Honduras, Nicaragua, Afghanistan, Cameroon, Nepal, Yemen, Syria, Burma/Myanmar, South Sudan, Somalia, and Ethiopia. Former holders need other pathways — family petition, asylum, or adjustment — reviewed with a qualified immigration attorney.",
       "Supporting documents — every TPS packet: identity & nationality (passport, birth certificate with photo ID, or national ID from the TPS country); date of entry (passport entry stamp, Form I-94, or other entry record); continuous residence (rent receipts, utility bills, school / medical records, pay stubs, bank statements covering the required period); certified English translations for every foreign-language document (8 CFR 103.2(b)(3)).",
     ],

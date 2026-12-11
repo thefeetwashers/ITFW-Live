@@ -1,0 +1,245 @@
+// Form buy box — the method ladder + calculation + checkout for
+// /forms/<code> (Dec 11, 2026, Part 1). Client component.
+//
+// The client picks a method (DIY $25 · Guided DIY $75 — NOT offered:
+// its teaching videos are not ready, so it renders disabled and can
+// never be selected · Review $150 · Prepared With You $250 ·
+// Prepared For You $450), sees the calculation with our fee and the
+// USCIS fee on SEPARATE lines, picks Pay in Full or Pay in 3
+// (single forms only), and checks out through /api/checkout with
+// the LOCKED price key — display = charge, because the amounts here
+// come from the same locked map the server charges from
+// (src/lib/formPages.ts resolves them from LOCKED_PRICE_BY_KEY).
+//
+// A "Total" with a government subtotal is shown ONLY when every
+// USCIS figure is one confirmed summable amount; otherwise the
+// USCIS lines show the verbatim fee text (or the honest fallback)
+// and the total line says the government fee is confirmed before
+// you pay. Nothing here invents a fee.
+"use client";
+
+import { useState } from "react";
+
+import { apiUrl } from "@/lib/apiPath";
+import type {
+  FormBuyKind,
+  FormGovFeeLine,
+  FormMethodKey,
+  FormMethodOption,
+} from "@/lib/formPages";
+
+function formatCents(cents: number): string {
+  return `$${(cents / 100).toLocaleString("en-US", {
+    minimumFractionDigits: Number.isInteger(cents / 100) ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export interface FormBuyBoxProps {
+  formCode: string;
+  buyKind: FormBuyKind;
+  methods: FormMethodOption[];
+  govFeeLines: FormGovFeeLine[];
+  uscisKnownCents: number;
+  uscisComplete: boolean;
+  /** For buyKind "ar11" / "flat": the locked price key + cents. */
+  buyPriceKey: string | null;
+  buyPriceCents: number | null;
+}
+
+export default function FormBuyBox({
+  formCode,
+  buyKind,
+  methods,
+  govFeeLines,
+  uscisKnownCents,
+  uscisComplete,
+  buyPriceKey,
+  buyPriceCents,
+}: FormBuyBoxProps) {
+  const isLadder = buyKind === "ladder";
+  const firstOffered =
+    methods.find((m) => m.offered)?.key ?? ("diy" as FormMethodKey);
+  const [selectedKey, setSelectedKey] = useState<FormMethodKey>(firstOffered);
+  const [plan, setPlan] = useState<"full" | "installments_3">("full");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!isLadder && buyKind !== "ar11" && buyKind !== "flat") return null;
+
+  const selected = methods.find((m) => m.key === selectedKey);
+  const ourCents = isLadder ? (selected?.cents ?? 0) : (buyPriceCents ?? 0);
+  const ourLabel = isLadder
+    ? `Form ${formCode} — ${selected?.label ?? ""}`
+    : buyKind === "ar11"
+      ? `Form ${formCode} — Change of Address`
+      : `Form ${formCode} — preparation (flat price)`;
+
+  const startCheckout = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const body: Record<string, unknown> = {
+      priceKey: isLadder ? selected?.priceKey : buyPriceKey,
+      formCode,
+      plan,
+    };
+    // AR-11 and the I-140G flat price send NO method field.
+    if (isLadder && selected?.method) body.method = selected.method;
+    try {
+      const res = await fetch(apiUrl("/api/checkout"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok || !data.url) {
+        setError(
+          data.error ??
+            `Checkout could not start (${res.status}). Nothing was charged.`
+        );
+        setBusy(false);
+        return;
+      }
+      window.location.assign(data.url);
+    } catch {
+      setError("Could not reach the checkout route (network error). Nothing was charged.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      {isLadder && (
+        <fieldset>
+          <legend className="text-sm font-semibold">
+            Choose how Form {formCode} is prepared
+          </legend>
+          <div className="mt-2 space-y-2">
+            {methods.map((m) => (
+              <label
+                key={m.key}
+                className={`flex items-baseline justify-between gap-4 rounded border px-3 py-2 text-sm ${
+                  m.offered
+                    ? "border-slate-200 bg-white"
+                    : "border-slate-200 bg-slate-50 text-slate-500"
+                }`}
+              >
+                <span>
+                  <input
+                    type="radio"
+                    name={`method-${formCode}`}
+                    className="mr-2"
+                    checked={selectedKey === m.key}
+                    disabled={!m.offered}
+                    onChange={() => setSelectedKey(m.key)}
+                  />
+                  <span className="font-semibold">{m.label}</span>
+                  {m.note && (
+                    <span className="block pl-6 text-xs text-slate-500">
+                      {m.note}
+                    </span>
+                  )}
+                </span>
+                <span className="font-semibold">{formatCents(m.cents)}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      <div
+        aria-label="Calculation"
+        className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-sm"
+      >
+        <div className="flex items-baseline justify-between gap-4">
+          <span className="font-semibold">{ourLabel}</span>
+          <span className="font-semibold">{formatCents(ourCents)}</span>
+        </div>
+
+        {govFeeLines.map((line) => (
+          <div
+            key={line.label}
+            className="flex items-baseline justify-between gap-4"
+          >
+            <span>
+              {line.label}
+              <span className="block text-xs text-slate-500">
+                Paid to USCIS, never to us
+                {line.note ? ` · ${line.note}` : ""}
+              </span>
+            </span>
+            <span className="text-right">{line.feeText}</span>
+          </div>
+        ))}
+
+        <div className="flex items-baseline justify-between gap-4 border-t border-slate-100 pt-2">
+          <span className="font-semibold">Our preparation fees</span>
+          <span className="font-semibold">{formatCents(ourCents)}</span>
+        </div>
+        <div className="flex items-baseline justify-between gap-4">
+          <span className="font-semibold">USCIS fees</span>
+          <span className="text-right font-semibold">
+            {uscisComplete
+              ? formatCents(uscisKnownCents)
+              : uscisKnownCents > 0
+                ? `${formatCents(uscisKnownCents)} for the priced lines, plus the confirmed amounts for the rest`
+                : "Confirmed before you pay"}
+          </span>
+        </div>
+        <div className="flex items-baseline justify-between gap-4 border-t-2 border-slate-200 pt-2">
+          <span className="font-bold">Total</span>
+          <span className="text-right font-bold">
+            {uscisComplete
+              ? formatCents(ourCents + uscisKnownCents)
+              : `${formatCents(ourCents)} (our fee) + USCIS fees — government fee confirmed before you pay`}
+          </span>
+        </div>
+      </div>
+
+      <fieldset className="mt-4">
+        <legend className="text-sm font-semibold">How you pay our fee</legend>
+        <div className="mt-2 flex flex-wrap gap-4 text-sm">
+          <label>
+            <input
+              type="radio"
+              name={`plan-${formCode}`}
+              className="mr-2"
+              checked={plan === "full"}
+              onChange={() => setPlan("full")}
+            />
+            Pay in Full
+          </label>
+          <label>
+            <input
+              type="radio"
+              name={`plan-${formCode}`}
+              className="mr-2"
+              checked={plan === "installments_3"}
+              onChange={() => setPlan("installments_3")}
+            />
+            Pay in 3 — no extra fee (single forms only)
+          </label>
+        </div>
+      </fieldset>
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void startCheckout()}
+        className="mt-4 w-full rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {busy ? "Starting secure checkout…" : "Add to cart — check out securely"}
+      </button>
+      {error && (
+        <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          {error}
+        </p>
+      )}
+      <p className="mt-2 text-xs text-slate-500">
+        Our preparation fee and the USCIS fee are always separate —
+        the USCIS fee is paid to USCIS, never to us.
+      </p>
+    </div>
+  );
+}

@@ -154,7 +154,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     name: "I-821 TPS + I-765 EAD (Employment Authorization)",
     // No locked combined service fee — TO BE CONFIRMED, never invented.
     uscisFeeNote: "USCIS fee — I-821 initial: $50 registration + $30 biometrics + $520 H.R. 1 statutory fee (non-waivable, separate payment); re-registration $0 + $30 biometrics. Initial TPS I-765 H.R. 1 fee $570 (statutory portion only — the regular I-765 fee is additional). Per the Form G-1055 desk sheet (Ed. 11/30/26) — confirm at uscis.gov/fees before paying.",
-    note: "Active TPS countries: El Salvador, Lebanon, Sudan, Ukraine ONLY — check uscis.gov/TPS before filing; designations change and litigation is ongoing. Form I-131 travel document is optional. Form I-601 waiver only if it applies to the case.",
+    note: "TPS countries: El Salvador, Sudan, Ukraine — designated, decision pending; Lebanon TPS terminated effective Feb 12, 2027 — check uscis.gov/TPS before filing; designations change and litigation is ongoing. Form I-131 travel document is optional. Form I-601 waiver only if it applies to the case.",
     checklist: [
       { label: "Passport / identity documents", status: "locked" },
       { label: "Proof of nationality + continuous residence (TPS)", status: "locked" },

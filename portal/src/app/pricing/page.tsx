@@ -17,6 +17,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { publicMetadata, PUBLIC_PAGE_META } from "@/lib/seo";
+import { formPageExists } from "@/lib/formPages";
 
 export const metadata: Metadata = publicMetadata("/pricing") ?? {
   title: PUBLIC_PAGE_META["/pricing"].title,
@@ -65,28 +66,31 @@ const BUNDLES: {
   bundle: string;
   slug: string;
   forms: string;
+  /** The bundle's individual forms (lib/bundlePrices.ts forms[]) —
+   *  each links to its own /forms page where one exists. */
+  formCodes: string[];
   oneByOne: string;
   price: string;
   save: string;
 }[] = [
-  { bundle: "Family Adjustment", slug: "family-adjustment", forms: "5 (I-130, I-485, I-864, I-765, I-131)", oneByOne: "$1,250", price: "$999", save: "$251" },
-  { bundle: "K-1 Fiancé", slug: "k1-fiance", forms: "6", oneByOne: "$1,500", price: "$1,500", save: "—" },
-  { bundle: "Employment-Based", slug: "employment-based", forms: "4 (I-907 counts $0)", oneByOne: "$1,000", price: "$1,000", save: "—" },
-  { bundle: "TPS", slug: "tps", forms: "3", oneByOne: "$750", price: "$750", save: "—" },
-  { bundle: "Cuban Adjustment", slug: "cuban-adjustment", forms: "3", oneByOne: "$750", price: "$750", save: "—" },
-  { bundle: "Humanitarian — VAWA", slug: "humanitarian-vawa", forms: "3", oneByOne: "$750", price: "$750", save: "—" },
-  { bundle: "Consular Family", slug: "consular-family", forms: "2", oneByOne: "$500", price: "$500", save: "—" },
-  { bundle: "DACA Renewal", slug: "daca-renewal", forms: "2", oneByOne: "$500", price: "$500", save: "—" },
-  { bundle: "Humanitarian Parole", slug: "humanitarian-parole", forms: "2", oneByOne: "$500", price: "$500", save: "—" },
-  { bundle: "Remove Conditions (I-751)", slug: "remove-conditions", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Citizenship (N-400)", slug: "citizenship", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Green Card Renewal (I-90)", slug: "green-card-renewal", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Humanitarian — Asylum (I-589)", slug: "humanitarian-asylum", forms: "1 + personal statement report", oneByOne: "$250", price: "$850", save: "—" },
-  { bundle: "Humanitarian — U Visa (I-918)", slug: "humanitarian-u-visa", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "T Visa (I-914)", slug: "t-visa", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Extend / Change Status (I-539)", slug: "extend-change-status", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Inadmissibility Waivers (I-601A)", slug: "inadmissibility-waivers", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Universal Supporting", slug: "universal-supporting", forms: "0", oneByOne: "—", price: "Included", save: "—" },
+  { bundle: "Family Adjustment", slug: "family-adjustment", forms: "5 (I-130, I-485, I-864, I-765, I-131)", formCodes: ["I-130", "I-485", "I-864", "I-765", "I-131"], oneByOne: "$1,250", price: "$999", save: "$251" },
+  { bundle: "K-1 Fiancé", slug: "k1-fiance", forms: "6", formCodes: ["I-129F", "I-134", "I-485", "I-864", "I-765", "I-131"], oneByOne: "$1,500", price: "$1,500", save: "—" },
+  { bundle: "Employment-Based", slug: "employment-based", forms: "4 (I-907 counts $0)", formCodes: ["I-140", "I-485", "I-765", "I-131"], oneByOne: "$1,000", price: "$1,000", save: "—" },
+  { bundle: "TPS", slug: "tps", forms: "3", formCodes: ["I-821", "I-765", "I-131"], oneByOne: "$750", price: "$750", save: "—" },
+  { bundle: "Cuban Adjustment", slug: "cuban-adjustment", forms: "3", formCodes: ["I-485", "I-693", "I-765", "I-131"], oneByOne: "$750", price: "$750", save: "—" },
+  { bundle: "Humanitarian — VAWA", slug: "humanitarian-vawa", forms: "3", formCodes: ["I-360", "I-485", "I-131"], oneByOne: "$750", price: "$750", save: "—" },
+  { bundle: "Consular Family", slug: "consular-family", forms: "2", formCodes: ["I-130", "I-130A", "I-864"], oneByOne: "$500", price: "$500", save: "—" },
+  { bundle: "DACA Renewal", slug: "daca-renewal", forms: "2", formCodes: ["I-821D", "I-765"], oneByOne: "$500", price: "$500", save: "—" },
+  { bundle: "Humanitarian Parole", slug: "humanitarian-parole", forms: "2", formCodes: ["I-131", "I-134", "I-765"], oneByOne: "$500", price: "$500", save: "—" },
+  { bundle: "Remove Conditions (I-751)", slug: "remove-conditions", forms: "1", formCodes: ["I-751"], oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Citizenship (N-400)", slug: "citizenship", forms: "1", formCodes: ["N-400"], oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Green Card Renewal (I-90)", slug: "green-card-renewal", forms: "1", formCodes: ["I-90"], oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Humanitarian — Asylum (I-589)", slug: "humanitarian-asylum", forms: "1 + personal statement report", formCodes: ["I-589"], oneByOne: "$250", price: "$850", save: "—" },
+  { bundle: "Humanitarian — U Visa (I-918)", slug: "humanitarian-u-visa", forms: "1", formCodes: ["I-918"], oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "T Visa (I-914)", slug: "t-visa", forms: "1", formCodes: ["I-914"], oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Extend / Change Status (I-539)", slug: "extend-change-status", forms: "1", formCodes: ["I-539"], oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Inadmissibility Waivers (I-601A)", slug: "inadmissibility-waivers", forms: "1", formCodes: ["I-601A", "I-601", "I-212"], oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Universal Supporting", slug: "universal-supporting", forms: "0", formCodes: ["G-1450", "G-1650", "G-1145", "G-639", "AR-11", "G-28"], oneByOne: "—", price: "Included", save: "—" },
 ];
 
 const SPEED: { addon: string; price: string }[] = [
@@ -304,6 +308,24 @@ export default function PricingPage() {
               >
                 See this bundle in full
               </Link>
+              {b.formCodes.filter((c) => formPageExists(c)).length > 0 && (
+                <>
+                  {" "}· Forms:{" "}
+                  {b.formCodes
+                    .filter((c) => formPageExists(c))
+                    .map((c, i) => (
+                      <span key={c}>
+                        {i > 0 ? ", " : ""}
+                        <Link
+                          href={`/forms/${c}`}
+                          className="text-blue-700 underline"
+                        >
+                          {c}
+                        </Link>
+                      </span>
+                    ))}
+                </>
+              )}
             </li>
           ))}
         </ul>
