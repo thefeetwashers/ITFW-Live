@@ -12,7 +12,13 @@
 //
 // Responses:
 //   200 { banks, whatToBring, conduct, whatOfficerLooksFor,
-//         delayDenialReasons, videoScripts, counts, noGuaranteeNotice }
+//         delayDenialReasons, videoScripts, counts, noGuaranteeNotice,
+//         tracks, extraBanks, civics, videoLessonsHonestLine }
+//       — the last four are the Interview School additions (Dec 11,
+//       2026), added additively: every original field is unchanged.
+//       They are loaded with dynamic imports inside a try/catch so a
+//       missing school/civics module degrades to empty structures
+//       instead of breaking the original payload or the paywall gate.
 //   401 no / invalid token
 //   403 unpaid — { error, unlockPriceKey, unlockLabel } (no content)
 //   501 Supabase not configured — access denied, fail closed
@@ -31,6 +37,51 @@ import {
 } from "@/lib/interviewPrep";
 
 export const runtime = "nodejs";
+
+/** Interview School additions, loaded defensively. When the school /
+ *  civics modules are present this returns their real data; when they
+ *  are not (yet) it returns empty structures with the same shape, so
+ *  the original payload and the fail-closed gate never break. */
+async function loadSchoolExtras() {
+  const empty = {
+    tracks: [] as unknown[],
+    extraBanks: { k1: [] as unknown[], asylum: [] as unknown[] },
+    civics: {
+      test2008: [] as unknown[],
+      test2025: [] as unknown[],
+      cutoff: "2025-10-20",
+      passRules: {
+        test2008: { asked: 10, pass: 6 },
+        test2025: { asked: 20, pass: 12 },
+        sixtyFiveTwenty: { asked: 10, pass: 6 },
+      },
+      readingVocabulary: [] as unknown[],
+      writingVocabulary: [] as unknown[],
+    },
+    videoLessonsHonestLine: null as string | null,
+  };
+  try {
+    const [school, civicsBanks] = await Promise.all([
+      import("@/lib/interviewSchool"),
+      import("@/lib/civicsBanks"),
+    ]);
+    return {
+      tracks: school.INTERVIEW_TRACKS,
+      extraBanks: { k1: school.K1_QUESTIONS, asylum: school.ASYLUM_QUESTIONS },
+      civics: {
+        test2008: civicsBanks.CIVICS_2008,
+        test2025: civicsBanks.CIVICS_2025,
+        cutoff: civicsBanks.CIVICS_TEST_CUTOFF,
+        passRules: civicsBanks.CIVICS_PASS_RULES,
+        readingVocabulary: civicsBanks.READING_VOCABULARY,
+        writingVocabulary: civicsBanks.WRITING_VOCABULARY,
+      },
+      videoLessonsHonestLine: school.VIDEO_LESSONS_HONEST_LINE,
+    };
+  } catch {
+    return empty;
+  }
+}
 
 function clients() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -100,6 +151,7 @@ export async function GET(req: Request) {
     );
   }
 
+  const extras = await loadSchoolExtras();
   return NextResponse.json({
     allowed: true,
     role: decision.role,
@@ -111,5 +163,9 @@ export async function GET(req: Request) {
     videoScripts: VIDEO_SCRIPTS,
     counts: interviewQuestionCounts(),
     noGuaranteeNotice: NO_GUARANTEE_NOTICE,
+    tracks: extras.tracks,
+    extraBanks: extras.extraBanks,
+    civics: extras.civics,
+    videoLessonsHonestLine: extras.videoLessonsHonestLine,
   });
 }

@@ -43,7 +43,14 @@ import {
   NO_GUARANTEE_NOTICE,
   type InterviewBank,
   type InterviewQuestion,
+  type InterviewSource,
 } from "./interviewPrep";
+import {
+  CIVICS_2008,
+  CIVICS_2025,
+  CIVICS_PASS_RULES,
+  type CivicsQuestion,
+} from "./civicsBanks";
 
 export const PRACTICE_LABEL =
   "PRACTICE ONLY — this is a mock interview for practice. It is not the real interview and it does not predict your result.";
@@ -55,7 +62,112 @@ export const NO_PREDICTION_NOTICE =
   "decides your case. " +
   NO_GUARANTEE_NOTICE;
 
-export type SimulatorBankId = InterviewBank["id"];
+export type SimulatorBankId =
+  | InterviewBank["id"]
+  | "civics-2008"
+  | "civics-2025"
+  | "civics-2008-6520"
+  | "civics-2025-6520";
+
+/** Source stamped on every converted official civics question. */
+export const CIVICS_SIM_SOURCE: InterviewSource = {
+  label: "USCIS — official civics questions",
+  url: "https://www.uscis.gov/citizenship/find-study-materials-and-resources/study-for-the-test",
+  basedOn: "USCIS official civics study list (M-1778 / 100 questions)",
+};
+
+/** Convert one full-bank civics question (src/lib/civicsBanks.ts) into
+ *  the simulator's question shape. sampleAnswer = the accepted answers
+ *  joined with "; ", or the variesNote when USCIS lists no fixed answer
+ *  (the answer depends on where the applicant lives). */
+export function civicsQuestionToSimulator(
+  q: CivicsQuestion,
+  bankId: SimulatorBankId
+): InterviewQuestion {
+  return {
+    id: `${bankId}-q${q.n}`,
+    bankId,
+    kind: "official_civics",
+    question: q.question,
+    answer:
+      q.answers.length > 0 ? q.answers.join("; ") : (q.variesNote ?? ""),
+    source: CIVICS_SIM_SOURCE,
+  };
+}
+
+interface ResolvedBank {
+  interviewType: InterviewBank["interviewType"];
+  questions: InterviewQuestion[];
+  isCivics: boolean;
+  /** Correct answers needed to reach the real test's mark (civics only). */
+  passMark: number | null;
+  /** Questions asked in one run. */
+  asked: number;
+  /** Size of the full official list the real test draws from. */
+  fullListSize: number | null;
+}
+
+const CIVICS_BANK_DEFS: Record<
+  string,
+  { list: CivicsQuestion[]; asked: number; passMark: number; only6520: boolean }
+> = {
+  "civics-2008": {
+    list: CIVICS_2008,
+    asked: CIVICS_PASS_RULES.test2008.asked,
+    passMark: CIVICS_PASS_RULES.test2008.pass,
+    only6520: false,
+  },
+  "civics-2025": {
+    list: CIVICS_2025,
+    asked: CIVICS_PASS_RULES.test2025.asked,
+    passMark: CIVICS_PASS_RULES.test2025.pass,
+    only6520: false,
+  },
+  "civics-2008-6520": {
+    list: CIVICS_2008,
+    asked: CIVICS_PASS_RULES.sixtyFiveTwenty.asked,
+    passMark: CIVICS_PASS_RULES.sixtyFiveTwenty.pass,
+    only6520: true,
+  },
+  "civics-2025-6520": {
+    list: CIVICS_2025,
+    asked: CIVICS_PASS_RULES.sixtyFiveTwenty.asked,
+    passMark: CIVICS_PASS_RULES.sixtyFiveTwenty.pass,
+    only6520: true,
+  },
+};
+
+/** Resolve any simulator bank id — an interviewPrep bank OR one of the
+ *  full civics banks — to the questions a run draws from. */
+export function resolveSimulatorBank(
+  bankId: SimulatorBankId
+): ResolvedBank | null {
+  const civicsDef = CIVICS_BANK_DEFS[bankId as string];
+  if (civicsDef) {
+    const pool = civicsDef.only6520
+      ? civicsDef.list.filter((q) => q.sixtyFiveTwenty)
+      : civicsDef.list;
+    return {
+      interviewType: "N-400 naturalization",
+      questions: pool.map((q) => civicsQuestionToSimulator(q, bankId)),
+      isCivics: true,
+      passMark: civicsDef.passMark,
+      asked: civicsDef.asked,
+      fullListSize: civicsDef.list.length,
+    };
+  }
+  const bank = INTERVIEW_BANKS.find((b) => b.id === bankId);
+  if (!bank) return null;
+  const isCivics = bankId === "n400-civics";
+  return {
+    interviewType: bank.interviewType,
+    questions: bank.questions,
+    isCivics,
+    passMark: isCivics ? CIVICS_PASS_MARK_CORRECT : null,
+    asked: isCivics ? CIVICS_RUN_LENGTH : 5,
+    fullListSize: isCivics ? 100 : null,
+  };
+}
 
 /** Seconds allowed per question, by kind. */
 export const CIVICS_TIME_LIMIT_SECONDS = 30;
@@ -137,6 +249,10 @@ export interface SimulatorResult {
   civicsCorrect?: number;
   civicsOutOf?: number;
   civicsReachedSixOfTen?: boolean;
+  /** Civics runs only: true when this run reached the bank's own pass
+   *  mark (6 of 10 for the 2008 test and the 65/20 banks, 12 of 20 for
+   *  the 2025 test). Practice only — it does not predict the real test. */
+  civicsPassed?: boolean;
   band: SimulatorBand;
   bandPlainEnglish: string;
   /** Plain-English list: what to improve before the real interview. */
@@ -150,15 +266,14 @@ export function buildRunPlan(
   bankId: SimulatorBankId,
   seedDateIso: string
 ): SimulatorRunPlan | null {
-  const bank = INTERVIEW_BANKS.find((b) => b.id === bankId);
-  if (!bank) return null;
-  const runLength =
-    bankId === "n400-civics" ? CIVICS_RUN_LENGTH : 5;
+  const resolved = resolveSimulatorBank(bankId);
+  if (!resolved) return null;
+  const runLength = resolved.asked;
   const seed = seedNumber(seedDateIso + ":" + bankId);
-  const picked = pickSpread(bank.questions, runLength, seed);
+  const picked = pickSpread(resolved.questions, runLength, seed);
   return {
     bankId,
-    interviewType: bank.interviewType,
+    interviewType: resolved.interviewType,
     practiceLabel: PRACTICE_LABEL,
     noPredictionNotice: NO_PREDICTION_NOTICE,
     runLength: picked.length,
@@ -175,7 +290,9 @@ export function buildRunPlan(
     beforeYouStart:
       bankId === "n400-civics"
         ? "Have the official list of 100 civics questions open on uscis.gov. This run asks 10, like the real test."
-        : "Have your own application open. The right answer is always your true answer, consistent with your application and your documents.",
+        : resolved.isCivics
+          ? `Have the official list of ${resolved.fullListSize ?? 100} civics questions open on uscis.gov. This run asks ${resolved.asked}, like the real test, and ${resolved.passMark} correct is the real test's pass mark.`
+          : "Have your own application open. The right answer is always your true answer, consistent with your application and your documents.",
   };
 }
 
@@ -260,9 +377,10 @@ export function scoreRun(
   bankId: SimulatorBankId,
   answers: SimulatorAnswer[]
 ): SimulatorResult | null {
-  const bank = INTERVIEW_BANKS.find((b) => b.id === bankId);
-  if (!bank) return null;
-  const byId = new Map(bank.questions.map((q) => [q.id, q]));
+  const resolved = resolveSimulatorBank(bankId);
+  if (!resolved) return null;
+  const bank = { interviewType: resolved.interviewType };
+  const byId = new Map(resolved.questions.map((q) => [q.id, q]));
   const plan = buildRunPlan(bankId, "score-run");
   const planIds = new Set((plan?.questions ?? []).map((q) => q.id));
   // Score the questions actually answered; unanswered plan questions
@@ -373,14 +491,17 @@ export function scoreRun(
       `${slowCount} answer(s) took longer than the time limit — practise short, clear sentences so the answer comes quickly.`
     );
   }
-  if (bankId === "n400-civics") {
-    if (civicsCorrect < CIVICS_PASS_MARK_CORRECT) {
+  if (resolved.isCivics && resolved.passMark !== null) {
+    const passMark = resolved.passMark;
+    const asked = resolved.asked;
+    const listSize = resolved.fullListSize ?? 100;
+    if (civicsCorrect < passMark) {
       whatToImprove.push(
-        `You got ${civicsCorrect} of ${civicsOutOf} civics questions right in this run. The real test needs 6 of 10 — study the full list of 100 on uscis.gov in small groups, and say each answer aloud.`
+        `You got ${civicsCorrect} of ${civicsOutOf} civics questions right in this run. The real test needs ${passMark} of ${asked} — study the full list of ${listSize} on uscis.gov in small groups, and say each answer aloud.`
       );
     } else {
       whatToImprove.push(
-        `You reached ${civicsCorrect} of ${civicsOutOf} in this run — the same mark the real test uses (6 of 10). Keep going: study ALL 100 questions on uscis.gov, because the real test draws from the full list, not from this practice run.`
+        `You reached ${civicsCorrect} of ${civicsOutOf} in this run — the same mark the real test uses (${passMark} of ${asked}). Keep going: study ALL ${listSize} questions on uscis.gov, because the real test draws from the full list, not from this practice run.`
       );
     }
   }
@@ -401,10 +522,10 @@ export function scoreRun(
   }
 
   const band: SimulatorBand =
-    bankId === "n400-civics"
-      ? civicsCorrect >= CIVICS_PASS_MARK_CORRECT && slowCount === 0
+    resolved.isCivics && resolved.passMark !== null
+      ? civicsCorrect >= resolved.passMark && slowCount === 0
         ? "strong-practice"
-        : civicsCorrect >= 4
+        : civicsCorrect >= Math.ceil(resolved.passMark * 0.6)
           ? "getting-there"
           : "keep-practising"
       : answeredCount === questionIds.length &&
@@ -432,11 +553,16 @@ export function scoreRun(
     totalQuestions: questionIds.length,
     answeredCount,
     withinTimeCount,
-    ...(bankId === "n400-civics"
+    ...(resolved.isCivics && resolved.passMark !== null
       ? {
           civicsCorrect,
           civicsOutOf,
-          civicsReachedSixOfTen: civicsCorrect >= CIVICS_PASS_MARK_CORRECT,
+          civicsPassed: civicsCorrect >= resolved.passMark,
+          ...(resolved.asked === 10 && resolved.passMark === 6
+            ? {
+                civicsReachedSixOfTen: civicsCorrect >= CIVICS_PASS_MARK_CORRECT,
+              }
+            : {}),
         }
       : {}),
     band,

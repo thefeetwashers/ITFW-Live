@@ -538,10 +538,31 @@ export default function PortalPage() {
 
           {/* Dec 10 journey addition — the dark period: the stage
               right after "USCIS Filed" in the tracker above (mailed →
-              delivered → payment cashed → receipt issued). No real
-              sub-step states are loaded in this example view, so the
-              card shows its honest not-filed-yet state. */}
-          <DarkPeriodCard />
+              delivered → payment cashed → receipt issued).
+              Dec 11, 2026 (Case Tracker, Part 3): the card now gets
+              the REAL dark-period steps from the most relevant real
+              case in myCases — the first case whose tracker exists
+              and whose receipt has not been issued yet (the case
+              still IN its dark period), else the first case with a
+              tracker. The tracker is built server-side by
+              /api/my-cases from real shipment/notice rows + the
+              masked watch receipt; nothing is invented here. When
+              no real case has a tracker, darkPeriod is undefined
+              and the card shows its honest not-filed-yet state,
+              exactly as before. */}
+          <DarkPeriodCard
+            darkPeriod={
+              ((myCases?.cases ?? []).find(
+                (c) =>
+                  c.tracker &&
+                  c.tracker.stages.some(
+                    (s) => s.id === "receipt_issued" && s.state !== "done"
+                  )
+              ) ??
+                (myCases?.cases ?? []).find((c) => c.tracker))?.tracker
+                ?.darkPeriod.steps
+            }
+          />
 
           {/* NVC & Consular Processing — CEAC 6-step tracker (Part 2) */}
           <CeacTracker />

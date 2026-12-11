@@ -51,6 +51,8 @@ import {
   redactSummaryForHelper,
 } from "@/lib/helperAccess";
 import { sanitizeUscisText } from "@/lib/uscis";
+import { buildCaseTracker } from "@/lib/caseTracker";
+import { maskReceiptNumber } from "@/lib/caseTracking";
 
 export const runtime = "nodejs";
 
@@ -220,6 +222,75 @@ export async function GET(req: Request) {
     }
   } catch {
     // No status line: cases render with the stage only.
+  }
+
+  // Case Tracker inputs (Dec 11, 2026, Part 3 — lib/caseTracker.ts):
+  // the real case_shipments_and_notices rows for these cases, and
+  // each case's case_watch receipt number. DEFENSIVE reads like
+  // the qualifier / agency-status reads above — a failure of
+  // EITHER read means "no tracker on any summary", never a failed
+  // cases list. The receipt number is masked HERE, server-side,
+  // with maskReceiptNumber (lib/caseTracking.ts) before it is
+  // stored in the map: a full receipt number NEVER leaves this
+  // route — buildCaseTracker only ever sees the masked form.
+  // Rows are already scoped by the case list above, so no second
+  // ownership check is needed.
+  let trackerReadsOk = true;
+  const shipmentsByCase = new Map<
+    string,
+    { recordType: string; carrierOrAgency: string; createdAt: string }[]
+  >();
+  try {
+    const { data: shipData, error: shipError } = await admin
+      .from("case_shipments_and_notices")
+      .select("case_id, record_type, carrier_or_agency, created_at")
+      .in("case_id", caseIds)
+      .order("created_at", { ascending: true });
+    if (shipError) {
+      trackerReadsOk = false;
+    } else if (Array.isArray(shipData)) {
+      for (const r of shipData as Row[]) {
+        const cid = str(r["case_id"]);
+        if (!cid) continue;
+        const list = shipmentsByCase.get(cid) ?? [];
+        list.push({
+          recordType: str(r["record_type"]),
+          carrierOrAgency: str(r["carrier_or_agency"]),
+          createdAt: str(r["created_at"]),
+        });
+        shipmentsByCase.set(cid, list);
+      }
+    }
+  } catch {
+    trackerReadsOk = false;
+  }
+  const watchReceiptByCase = new Map<
+    string,
+    { receiptNumberMasked: string | null; recordedAt: string | null }
+  >();
+  try {
+    const { data: receiptData, error: receiptError } = await admin
+      .from("case_watch")
+      .select("case_id, receipt_number, uscis_status_at, created_at")
+      .in("case_id", caseIds)
+      .order("uscis_status_at", { ascending: false, nullsFirst: false });
+    if (receiptError) {
+      trackerReadsOk = false;
+    } else if (Array.isArray(receiptData)) {
+      for (const r of receiptData as Row[]) {
+        const cid = str(r["case_id"]);
+        if (!cid || watchReceiptByCase.has(cid)) continue;
+        const rawReceipt = str(r["receipt_number"]);
+        if (!rawReceipt) continue;
+        watchReceiptByCase.set(cid, {
+          receiptNumberMasked: maskReceiptNumber(rawReceipt),
+          recordedAt:
+            str(r["uscis_status_at"]) || str(r["created_at"]) || null,
+        });
+      }
+    }
+  } catch {
+    trackerReadsOk = false;
   }
 
   // Per-case stored rows (existing tables only).
@@ -438,10 +509,29 @@ export async function GET(req: Request) {
         blocking: i.blocking,
       })),
     };
+    // Case Tracker (Dec 11, 2026, Part 3): derived ONLY from the
+    // case's recorded status, its real shipment/notice rows, and
+    // its MASKED watch receipt — buildCaseTracker invents nothing.
+    // Attached only when both defensive tracker reads succeeded;
+    // on any read failure the summary simply has no tracker.
+    if (trackerReadsOk) {
+      summary.tracker = buildCaseTracker({
+        status,
+        shipments: shipmentsByCase.get(caseId) ?? [],
+        watch: watchReceiptByCase.get(caseId) ?? null,
+      });
+    }
     // Helper view: the client, the invoices, the money and the
     // qualifier line are stripped — the helper sees status,
     // checklist, missing items and document COUNTS only. A case the
     // caller already sees as client / provider keeps its full view.
+    // The tracker is KEPT on helper summaries on purpose:
+    // redactSummaryForHelper does not strip it, because it is
+    // status-only data (stage states + dates of notices) and its
+    // receipt number is already masked server-side — the same
+    // category as the status and checklist a helper may already
+    // see, and it carries no client contact, money, or full
+    // receipt number.
     return helperCaseIds.has(caseId)
       ? redactSummaryForHelper(summary)
       : summary;

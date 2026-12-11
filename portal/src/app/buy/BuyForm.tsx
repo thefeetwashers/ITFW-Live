@@ -53,6 +53,9 @@ import {
   validateInstallmentDates,
 } from "@/lib/intakeCalculator";
 import { FAMILY_ADJUSTMENT_BUNDLE } from "@/lib/bundles";
+import { BUNDLE_PRICES } from "@/lib/bundlePrices";
+import { BUNDLE_PAGES } from "@/lib/bundlePages";
+import Link from "next/link";
 import { LEVEL_MEANING } from "@/lib/tierDescriptions";
 import { splitInvoices } from "@/lib/stripe";
 import { apiUrl, appPath } from "@/lib/apiPath";
@@ -275,6 +278,35 @@ export default function BuyForm({
     (sum, i) => sum + (itemTotalCents(i) ?? 0),
     0
   );
+
+  // Bundle suggestion (Dec 11, 2026, Part 5): when every form in the
+  // cart sits inside ONE purchasable bundle and the bundle's one
+  // price beats the cart's preparation total, SAY SO — a suggestion,
+  // never an automatic switch (the locked suggest-don't-switch rule,
+  // surfaced here in the cart the way the form pages surface
+  // "Usually filed with"). Display only: nothing is repriced.
+  const cartFormCodes = Array.from(
+    new Set(
+      buyableItems
+        .filter((i) => i.kind !== "bundle" && i.form)
+        .map((i) => i.form as string)
+    )
+  );
+  const cartPrepCents = buyableItems
+    .filter((i) => i.kind !== "bundle" && i.form)
+    .reduce((sum, i) => sum + Math.round((i.prepPriceDollars ?? 0) * 100), 0);
+  const bundleSuggestionDef =
+    cartFormCodes.length >= 2
+      ? (BUNDLE_PRICES.find(
+          (b) =>
+            b.priceId &&
+            b.priceCents < cartPrepCents &&
+            cartFormCodes.every((f) => b.forms.includes(f))
+        ) ?? null)
+      : null;
+  const bundleSuggestionPage = bundleSuggestionDef
+    ? (BUNDLE_PAGES.find((p) => p.bundleId === bundleSuggestionDef.id) ?? null)
+    : null;
 
   // --- Fix 2: the days the client picked for instalments 2–3 -----
   const tomorrowStr = new Date(Date.now() + 24 * 60 * 60 * 1000)
@@ -763,6 +795,26 @@ export default function BuyForm({
               )}
               . This is exactly what Stripe charges.
             </p>
+            {bundleSuggestionDef && (
+              <p className="mt-2 rounded border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-slate-800">
+                Every form in your cart is also in the{" "}
+                <strong>{bundleSuggestionDef.title}</strong> bundle (
+                {bundleSuggestionDef.forms.join(", ")}) — the bundle is{" "}
+                <strong>{formatCents(bundleSuggestionDef.priceCents)}</strong>{" "}
+                for Prepared With You, instead of{" "}
+                {formatCents(cartPrepCents)} for these forms one by one. A
+                bundle is a suggestion, never an automatic switch — you
+                choose.{" "}
+                {bundleSuggestionPage && (
+                  <Link
+                    href={`/bundles/${bundleSuggestionPage.slug}`}
+                    className="font-semibold text-blue-700 underline"
+                  >
+                    See this bundle in full →
+                  </Link>
+                )}
+              </p>
+            )}
             {signedOut ? (
               <button
                 type="button"

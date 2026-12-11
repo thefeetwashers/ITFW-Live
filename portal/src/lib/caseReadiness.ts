@@ -12,6 +12,7 @@
 // returned anywhere in this lib.
 import { computePacketReadiness, type AuditItem } from "./audit";
 import type { QualifierResultSummary } from "./qualifierResults";
+import type { CaseTracker } from "./caseTracker";
 
 export const CASE_STATUS_LABELS: Record<string, string> = {
   intake: "Intake",
@@ -248,4 +249,12 @@ export type MyCaseSummary = {
     status: string;
     collection: "auto" | "link";
   }[];
+  /** Post-filing case tracker (Dec 11, 2026, Part 3 —
+   *  lib/caseTracker.ts): the 7 derived stages + the dark-period
+   *  steps, built by /api/my-cases from the case's recorded
+   *  status, its case_shipments_and_notices rows, and its
+   *  case_watch receipt (MASKED — a full receipt number is never
+   *  in this summary). Optional: absent when the tracker reads
+   *  failed (the route never fails the case list over them). */
+  tracker?: CaseTracker;
 };

@@ -25,6 +25,7 @@ import {
 import {
   allFormPageCodes,
   formatCents,
+  formRotation,
   resolveFormPage,
 } from "@/lib/formPages";
 import { UNLOCK_G28 } from "@/lib/uscisFilingGuides";
@@ -76,6 +77,45 @@ export default function FormLandingPage({ params }: { params: { code: string } }
   const landing = page.landing;
   const guide = page.guide;
   const faqJsonLd = buildFaqJsonLd();
+  // Rotation (Dec 11, 2026, Part 5): walk the catalog one form at a
+  // time, in catalog order, wrapping at the ends — add each form to
+  // the cart as you go and file several together without a bundle.
+  const rotation = formRotation(page.code);
+  const prevPage = rotation ? resolveFormPage(rotation.prevCode) : null;
+  const nextPage = rotation ? resolveFormPage(rotation.nextCode) : null;
+  const rotationNav = rotation && (
+    <nav
+      aria-label="Form rotation"
+      className="mt-4 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <Link
+          href={`/forms/${rotation.prevCode}`}
+          className="font-semibold text-blue-700 underline"
+        >
+          ← Form {rotation.prevCode}
+          {prevPage ? ` — ${prevPage.name}` : ""}
+        </Link>
+        <span className="whitespace-nowrap text-slate-500">
+          Form {rotation.position} of {rotation.total}
+        </span>
+        <Link
+          href={`/forms/${rotation.nextCode}`}
+          className="text-right font-semibold text-blue-700 underline"
+        >
+          Form {rotation.nextCode}
+          {nextPage ? ` — ${nextPage.name}` : ""} →
+        </Link>
+      </div>
+      <p className="mt-1 text-xs text-slate-500">
+        Walk through the forms one by one and add each one you want to
+        file together.{" "}
+        <Link href="/forms" className="text-blue-700 underline">
+          See all forms
+        </Link>
+      </p>
+    </nav>
+  );
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-10">
@@ -96,6 +136,8 @@ export default function FormLandingPage({ params }: { params: { code: string } }
           Deadline: {page.deadlineChip}
         </p>
       )}
+
+      {rotationNav}
 
       {/* The documents you need for this form — your personal
           checklist. Items come only from the form's checklist
@@ -198,6 +240,7 @@ export default function FormLandingPage({ params }: { params: { code: string } }
                 govFeeLines={page.govFeeLines}
                 uscisKnownCents={page.uscisKnownCents}
                 uscisComplete={page.uscisComplete}
+                perMethodButtons={page.code !== "I-589"}
                 buyPriceKey={page.buyPriceKey}
                 buyPriceCents={page.buyPriceCents}
               />
@@ -470,6 +513,8 @@ export default function FormLandingPage({ params }: { params: { code: string } }
           Find a verified professional →
         </Link>
       </p>
+
+      {rotationNav}
 
       <p className="mt-6 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
         {SEO_NO_RANKING_NOTE}

@@ -45,6 +45,12 @@ export interface FormBuyBoxProps {
   /** For buyKind "ar11" / "flat": the locked price key + cents. */
   buyPriceKey: string | null;
   buyPriceCents: number | null;
+  /** Part 6 (Dec 11, 2026): each method carries its OWN add-to-cart
+   *  button ("Add to cart — [Form] · [Method] · $[price]") instead of
+   *  a radio choice + one generic button. The I-589 page passes
+   *  false — it keeps its existing setup, with the $850 all-in asylum
+   *  bundle as its primary offer (founder's exception). */
+  perMethodButtons?: boolean;
 }
 
 export default function FormBuyBox({
@@ -56,17 +62,19 @@ export default function FormBuyBox({
   uscisComplete,
   buyPriceKey,
   buyPriceCents,
+  perMethodButtons = false,
 }: FormBuyBoxProps) {
   const isLadder = buyKind === "ladder";
   const firstOffered =
     methods.find((m) => m.offered)?.key ?? ("diy" as FormMethodKey);
   const [selectedKey, setSelectedKey] = useState<FormMethodKey>(firstOffered);
   const [plan, setPlan] = useState<"full" | "installments_3">("full");
-  const [busy, setBusy] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!isLadder && buyKind !== "ar11" && buyKind !== "flat") return null;
 
+  const busy = busyKey !== null;
   const selected = methods.find((m) => m.key === selectedKey);
   const ourCents = isLadder ? (selected?.cents ?? 0) : (buyPriceCents ?? 0);
   const ourLabel = isLadder
@@ -75,17 +83,18 @@ export default function FormBuyBox({
       ? `Form ${formCode} — Change of Address`
       : `Form ${formCode} — preparation (flat price)`;
 
-  const startCheckout = async () => {
+  const startCheckout = async (methodOption?: FormMethodOption) => {
+    const chosen = methodOption ?? selected;
     if (busy) return;
-    setBusy(true);
+    setBusyKey(methodOption ? methodOption.key : "single");
     setError(null);
     const body: Record<string, unknown> = {
-      priceKey: isLadder ? selected?.priceKey : buyPriceKey,
+      priceKey: isLadder ? chosen?.priceKey : buyPriceKey,
       formCode,
       plan,
     };
     // AR-11 and the I-140G flat price send NO method field.
-    if (isLadder && selected?.method) body.method = selected.method;
+    if (isLadder && chosen?.method) body.method = chosen.method;
     try {
       const res = await fetch(apiUrl("/api/checkout"), {
         method: "POST",
@@ -98,19 +107,19 @@ export default function FormBuyBox({
           data.error ??
             `Checkout could not start (${res.status}). Nothing was charged.`
         );
-        setBusy(false);
+        setBusyKey(null);
         return;
       }
       window.location.assign(data.url);
     } catch {
       setError("Could not reach the checkout route (network error). Nothing was charged.");
-      setBusy(false);
+      setBusyKey(null);
     }
   };
 
   return (
     <div>
-      {isLadder && (
+      {isLadder && !perMethodButtons && (
         <fieldset>
           <legend className="text-sm font-semibold">
             Choose how Form {formCode} is prepared
@@ -148,13 +157,60 @@ export default function FormBuyBox({
         </fieldset>
       )}
 
+      {isLadder && perMethodButtons && (
+        <div>
+          <p className="text-sm font-semibold">
+            Choose how Form {formCode} is prepared — each method has
+            its own button
+          </p>
+          <div className="mt-2 space-y-2">
+            {methods.map((m) => (
+              <div
+                key={m.key}
+                className={`rounded border px-3 py-2 text-sm ${
+                  m.offered
+                    ? "border-slate-200 bg-white"
+                    : "border-slate-200 bg-slate-50 text-slate-500"
+                }`}
+              >
+                <div className="flex items-baseline justify-between gap-4">
+                  <span className="font-semibold">{m.label}</span>
+                  <span className="font-semibold">{formatCents(m.cents)}</span>
+                </div>
+                {m.note && (
+                  <p className="mt-0.5 text-xs text-slate-500">{m.note}</p>
+                )}
+                <button
+                  type="button"
+                  disabled={!m.offered || busy}
+                  onClick={() => void startCheckout(m)}
+                  className="mt-2 w-full rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busyKey === m.key
+                    ? "Starting secure checkout…"
+                    : `Add to cart — ${formCode} · ${m.label} · ${formatCents(m.cents)}`}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div
         aria-label="Calculation"
         className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-sm"
       >
         <div className="flex items-baseline justify-between gap-4">
-          <span className="font-semibold">{ourLabel}</span>
-          <span className="font-semibold">{formatCents(ourCents)}</span>
+          <span className="font-semibold">
+            {perMethodButtons && isLadder
+              ? `Form ${formCode} — our preparation fee`
+              : ourLabel}
+          </span>
+          <span className="font-semibold">
+            {perMethodButtons && isLadder
+              ? "Shown on each button above"
+              : formatCents(ourCents)}
+          </span>
         </div>
 
         {govFeeLines.map((line) => (
@@ -175,7 +231,11 @@ export default function FormBuyBox({
 
         <div className="flex items-baseline justify-between gap-4 border-t border-slate-100 pt-2">
           <span className="font-semibold">Our preparation fees</span>
-          <span className="font-semibold">{formatCents(ourCents)}</span>
+          <span className="font-semibold">
+            {perMethodButtons && isLadder
+              ? "The price on the button you tap"
+              : formatCents(ourCents)}
+          </span>
         </div>
         <div className="flex items-baseline justify-between gap-4">
           <span className="font-semibold">USCIS fees</span>
@@ -190,9 +250,13 @@ export default function FormBuyBox({
         <div className="flex items-baseline justify-between gap-4 border-t-2 border-slate-200 pt-2">
           <span className="font-bold">Total</span>
           <span className="text-right font-bold">
-            {uscisComplete
-              ? formatCents(ourCents + uscisKnownCents)
-              : `${formatCents(ourCents)} (our fee) + USCIS fees — government fee confirmed before you pay`}
+            {perMethodButtons && isLadder
+              ? uscisComplete
+                ? `The method price on the button you tap + ${formatCents(uscisKnownCents)} USCIS fee — paid to USCIS, never to us`
+                : "The method price on the button you tap (our fee) + USCIS fees — government fee confirmed before you pay"
+              : uscisComplete
+                ? formatCents(ourCents + uscisKnownCents)
+                : `${formatCents(ourCents)} (our fee) + USCIS fees — government fee confirmed before you pay`}
           </span>
         </div>
       </div>
@@ -223,14 +287,22 @@ export default function FormBuyBox({
         </div>
       </fieldset>
 
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void startCheckout()}
-        className="mt-4 w-full rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {busy ? "Starting secure checkout…" : "Add to cart — check out securely"}
-      </button>
+      {!(isLadder && perMethodButtons) && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void startCheckout()}
+          className="mt-4 w-full rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {busy
+            ? "Starting secure checkout…"
+            : buyKind === "ar11"
+              ? `Add to cart — ${formCode} · Change of Address · ${formatCents(buyPriceCents ?? 0)}`
+              : buyKind === "flat"
+                ? `Add to cart — ${formCode} · Preparation (flat price) · ${formatCents(buyPriceCents ?? 0)}`
+                : "Add to cart — check out securely"}
+        </button>
+      )}
       {error && (
         <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           {error}

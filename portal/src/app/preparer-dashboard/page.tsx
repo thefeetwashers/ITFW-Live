@@ -3,6 +3,7 @@ import PreparerDashboard from "@/components/preparer/PreparerDashboard";
 import RoleCheatsheet from "@/components/cheatsheets/RoleCheatsheet";
 import BundlesCheatsheet from "@/components/cheatsheets/BundlesCheatsheet";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
+import PreparerInterviewPrep from "@/components/preparer/PreparerInterviewPrep";
 import StripeConnectSettings from "@/components/comms/StripeConnectSettings";
 import FounderExemptionBanner from "@/components/FounderExemptionBanner";
 import ProfessionalDashboardShell from "@/components/dashboard/ProfessionalDashboardShell";
@@ -82,6 +83,18 @@ export default function PreparerDashboardPage() {
           case. */}
       <div className="mt-6">
         <AssignedCasesSection />
+      </div>
+
+      {/* Interview prep — your cases (Dec 11, 2026, Interview
+          School Part 4): per assigned case, the client's real
+          scored practice (audit_log contract rows only), the
+          what-to-bring / documents status, and one readiness line.
+          No practice recorded says so — never example data. */}
+      <div className="mt-6">
+        <h2 className="mb-3 text-lg font-semibold">
+          Interview prep — your cases
+        </h2>
+        <PreparerInterviewPrep />
       </div>
 
       {/* Founder exemption label (shows only to the signed-in

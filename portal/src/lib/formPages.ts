@@ -71,6 +71,36 @@ export function allFormPageCodes(): string[] {
 
 const FORM_PAGE_CODE_SET: ReadonlySet<string> = new Set(allFormPageCodes());
 
+// ---------------------------------------------------------------------------
+// Rotation navigation (Dec 11, 2026, Part 5) — Prev / Next through the
+// catalog in allFormPageCodes() order, wrapping at both ends, so a
+// client can walk the forms one by one and add each to the cart as
+// they go. DS-260 / DS-160 have no page here (Department of State
+// forms), so they are never in the rotation.
+// ---------------------------------------------------------------------------
+
+export interface FormRotation {
+  /** 1-based position of this form in the catalog order. */
+  position: number;
+  /** Total number of form pages in the rotation. */
+  total: number;
+  prevCode: string;
+  nextCode: string;
+}
+
+export function formRotation(code: string): FormRotation | null {
+  const codes = allFormPageCodes();
+  const idx = codes.indexOf(code);
+  if (idx < 0) return null;
+  const total = codes.length;
+  return {
+    position: idx + 1,
+    total,
+    prevCode: codes[(idx - 1 + total) % total],
+    nextCode: codes[(idx + 1) % total],
+  };
+}
+
 /** True when /forms/<code> exists — used to link form names on
  *  other surfaces without ever fabricating a link (DS-260 / DS-160
  *  are Department of State forms with no page here). */
