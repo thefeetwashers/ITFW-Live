@@ -238,7 +238,7 @@ check("every priced bundle carries its real Stripe Price, wired in the locked ma
   for (const b of BUNDLE_PRICES) {
     if (b.paths) {
       for (const p of b.paths) {
-        priced.push({ id: `${b.id}/${p.pathId}`, priceId: p.priceId, cents: p.billableForms.length * 25000 });
+        priced.push({ id: `${b.id}/${p.pathId}`, priceId: p.priceId, cents: p.pathId === "asylum" ? 85000 : p.billableForms.length * 25000 });
       }
     } else if (b.priceId) {
       priced.push({ id: b.id, priceId: b.priceId, cents: b.priceCents });

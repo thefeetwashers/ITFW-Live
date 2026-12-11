@@ -73,7 +73,7 @@ const BUNDLES: {
   { bundle: "Remove Conditions (I-751)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
   { bundle: "Citizenship (N-400)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
   { bundle: "Green Card Renewal (I-90)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Humanitarian — Asylum (I-589)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Humanitarian — Asylum (I-589)", forms: "1 + personal statement report", oneByOne: "$250", price: "$850", save: "—" },
   { bundle: "Humanitarian — U Visa (I-918)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
   { bundle: "T Visa (I-914)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
   { bundle: "Extend / Change Status (I-539)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
@@ -265,6 +265,8 @@ export default function PricingPage() {
           Price = billable forms × $250, minus an approved saving. Only
           the Family Bundle has an approved saving so far: Family
           Adjustment is $1,250 one-by-one → $999 as a bundle, save $251.
+          Asylum is the one all-in exception: $850, including the personal
+          statement report.
         </p>
         <PriceTable
           head={["Bundle", "Forms counted", "One-by-one", "Bundle price", "You save"]}

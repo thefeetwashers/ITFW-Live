@@ -102,7 +102,7 @@ export const LOCKED_STRIPE_PRICES: LockedStripePrice[] = [
   { key: "bundle_citizenship", priceId: "price_1UlAw4Pfd9SRUcvhHt3SHokw", label: "Bundle — Citizenship", amountCents: 25000, kind: "one_time", bundle: true },
   { key: "bundle_green_card_renewal", priceId: "price_1UlAwQPfd9SRUcvhssbomCB7", label: "Bundle — Green Card Renewal", amountCents: 25000, kind: "one_time", bundle: true },
   { key: "bundle_tps", priceId: "price_1UlAwsPfd9SRUcvhT5cUyqua", label: "Bundle — TPS", amountCents: 75000, kind: "one_time", bundle: true },
-  { key: "bundle_humanitarian_asylum", priceId: "price_1UlAxJPfd9SRUcvh81BWtLAQ", label: "Bundle — Humanitarian Asylum", amountCents: 25000, kind: "one_time", bundle: true },
+  { key: "bundle_humanitarian_asylum", priceId: "price_1UlXmQPfd9SRUcvhv061SIxR", label: "Bundle — Humanitarian Asylum", amountCents: 85000, kind: "one_time", bundle: true },
   { key: "bundle_humanitarian_u_visa", priceId: "price_1UlAxePfd9SRUcvhBpDu3WXD", label: "Bundle — Humanitarian U Visa", amountCents: 25000, kind: "one_time", bundle: true },
   { key: "bundle_humanitarian_vawa", priceId: "price_1UlAy2Pfd9SRUcvh4mUYd2Tl", label: "Bundle — Humanitarian VAWA", amountCents: 75000, kind: "one_time", bundle: true },
   { key: "bundle_daca_renewal", priceId: "price_1UlAybPfd9SRUcvh0Ct2saIl", label: "Bundle — DACA Renewal", amountCents: 50000, kind: "one_time", bundle: true },

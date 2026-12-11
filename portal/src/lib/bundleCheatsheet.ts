@@ -555,7 +555,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "VAWA (I-360) — Proof of qualifying relationship to the abuser (U.S. citizen or lawful permanent resident); evidence of battery / extreme cruelty (police, medical, court records, witness letters); Form I-485 when eligible; Affidavit of Support exemption requested ON Form I-485.",
     ],
     priceNote:
-      "Priced per path: Asylum (I-589) $250 · U Visa (I-918) $250 · VAWA (I-360 + I-485 + I-131) $750. Attorney / DOJ recommended on every path — preparer help is clerical only.",
+      "Priced per path: Asylum (I-589) $850 all-in (form preparation + personal statement report) · U Visa (I-918) $250 · VAWA (I-360 + I-485 + I-131) $750. Attorney / DOJ recommended on every path — preparer help is clerical only.",
     proofToGather:
       "Asylum: arrival date + persecution evidence. U visa: Supplement B + evidence of substantial harm. VAWA: proof of qualifying relationship + evidence of battery / extreme cruelty.",
   },
