@@ -1,0 +1,397 @@
+// Standalone bundle pages — /bundles/<slug> (Dec 11, 2026).
+//
+// Founder directive (Dec 11, 2026 ~2:10 PM EST): every bundle stands
+// alone, with its own pricing, separate from the one-by-one forms —
+// and every bundle page explains, powerfully and in plain language,
+// WHY its forms are filed together. Page design (locked):
+//   1. Bundle name + ONE price at the top, Pay in Full only. Only
+//      the Family Bundle shows a saving (the real one: $999 vs the
+//      $1,250 one-by-one total); no other bundle claims a saving.
+//   2. "Why these forms travel together" — the locked explanation
+//      copy in src/lib/bundlePages.ts, honesty lines intact (no
+//      approval is ever promised).
+//   3. The stages drawn as a path, from the locked cheatsheet data.
+//   4. The cart-format price block: the bundle line carrying its
+//      method (Prepared With You), "Our preparation fees" subtotal,
+//      one government-fee line per form from the site's verified fee
+//      data (fallback text where the data states no confirmed
+//      figure — never an invented fee), the government-fee subtotal,
+//      and the full total.
+//   5. "Your personal checklist starts with…" — a checklist section
+//      for EVERY form in the bundle (founder addition, Dec 11, 2026
+//      ~2:21 PM EST), built from the site's real per-form checklist
+//      data; the first items show free and the full checklists open
+//      with membership or with the purchase (the locked access
+//      model).
+//   6. The method note: bundles are Prepared With You; Prepared For
+//      You is not sold on bundles.
+//
+// All figures resolve from src/lib/bundlePages.ts (which resolves
+// from bundlePrices / bundleCheatsheet / stripePrices). Nothing is
+// re-typed here. Unknown slug → 404 (nothing invented).
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  BUNDLE_PAGES,
+  bundlePageDef,
+  resolveBundlePage,
+  formatDollars,
+  type ResolvedBundlePage,
+} from "@/lib/bundlePages";
+import {
+  ATTORNEY_RECOMMENDED_LABEL,
+  CLERICAL_BOUNDARY,
+  ASYLUM_ONE_YEAR_WARNING,
+} from "@/lib/bundleCheatsheet";
+import { SEO_DISCLAIMER } from "@/lib/seo";
+import CheckoutButton from "@/components/CheckoutButton";
+
+export function generateStaticParams() {
+  return BUNDLE_PAGES.map((p) => ({ slug: p.slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: { slug: string };
+}): Promise<Metadata> {
+  const def = bundlePageDef(params.slug);
+  if (!def) return { title: "Bundle not found — Immigration with NIPTEI" };
+  return {
+    title: `${def.title} bundle | Immigration with NIPTEI`,
+    description: def.metaDescription,
+  };
+}
+
+function PriceBlock({ page }: { page: ResolvedBundlePage }) {
+  const { def } = page;
+  const isSupporting = def.bundleId === "universal-supporting";
+  return (
+    <section
+      aria-label="Price breakdown"
+      className="mt-4 rounded border border-slate-200 bg-white p-4 shadow-sm"
+    >
+      <h2 className="text-base font-semibold">
+        The price, line by line
+      </h2>
+      <p className="mt-1 text-xs text-slate-500">
+        Each line carries its method. Our fee and the government fees
+        are always on separate lines — the full total shows before you
+        pay.
+      </p>
+
+      <div className="mt-3 space-y-2 text-sm">
+        <div className="flex items-baseline justify-between gap-4">
+          <span>
+            <span className="font-semibold">
+              {def.title} — Prepared With You
+            </span>
+            <span className="block text-slate-600">
+              {isSupporting
+                ? "Included with any case"
+                : "Live session · your hands, our voice · Pay in Full only"}
+            </span>
+          </span>
+          <span className="font-semibold">
+            {isSupporting ? "$0" : formatDollars(page.priceCents)}
+          </span>
+        </div>
+
+        <div className="flex items-baseline justify-between gap-4 border-t border-slate-100 pt-2">
+          <span className="font-semibold">Our preparation fees</span>
+          <span className="font-semibold">
+            {isSupporting ? "$0" : formatDollars(page.priceCents)}
+          </span>
+        </div>
+
+        {page.feeLines.map((line) => (
+          <div
+            key={`${line.code}-${line.label}`}
+            className="flex items-baseline justify-between gap-4"
+          >
+            <span>
+              Government fee — {line.code}
+              <span className="block text-slate-600">
+                {line.paidToNote} · {line.requirementLabel}
+                {line.condition ? ` — ${line.condition}` : ""}
+              </span>
+            </span>
+            <span className="text-right">{line.feeText}</span>
+          </div>
+        ))}
+
+        <div className="flex items-baseline justify-between gap-4 border-t border-slate-100 pt-2">
+          <span className="font-semibold">Government fees</span>
+          <span className="text-right font-semibold">
+            {page.uscisComplete
+              ? formatDollars(page.uscisKnownCents)
+              : page.uscisKnownCents > 0
+                ? `${formatDollars(page.uscisKnownCents)} for the priced lines, plus the confirmed amounts for the rest`
+                : "Confirmed before you pay"}
+          </span>
+        </div>
+
+        {page.priceNote && (
+          <p className="text-xs text-slate-500">{page.priceNote}</p>
+        )}
+
+        <div className="flex items-baseline justify-between gap-4 border-t-2 border-slate-200 pt-2">
+          <span className="font-bold">Total</span>
+          <span className="text-right font-bold">
+            {isSupporting
+              ? "$0 — included with any case"
+              : page.uscisComplete
+                ? formatDollars(page.priceCents + page.uscisKnownCents)
+                : `${formatDollars(page.priceCents)} (our fee) + government fees — the full total is always shown before you pay`}
+          </span>
+        </div>
+      </div>
+
+      {!isSupporting && (
+        <p className="mt-3 text-sm text-slate-700">
+          Bundles are <strong>Prepared With You</strong> — a live
+          session where you fill in the forms in your own account
+          while we teach you, step by step.{" "}
+          <strong>Prepared For You is not sold on bundles</strong> — if
+          you pick it, this bundle is Prepared With You, and we say so
+          before you pay. Government fees are paid to the government,
+          never to us, and are never combined into our fee.
+        </p>
+      )}
+
+      {page.priceId && (
+        <div className="mt-4">
+          <CheckoutButton
+            priceId={page.priceId}
+            plan="full"
+            label={`Buy the ${def.title} bundle — ${formatDollars(page.priceCents)} (Pay in Full)`}
+          />
+          <p className="mt-2 text-xs text-slate-500">
+            Pay in Full only — no Pay in 3 on bundles. Not sure yet?
+            The 15-minute choosing call is free and is never a gate:{" "}
+            <a href="tel:+17729716129" className="underline">
+              (772) 971-6129
+            </a>
+            .
+          </p>
+        </div>
+      )}
+      {isSupporting && (
+        <p className="mt-3 text-sm text-slate-700">
+          These forms carry no preparation fee and no USCIS fee — they
+          are included at $0 with any case, and the forms themselves
+          are always free from USCIS. We only ever charge for our work.
+        </p>
+      )}
+    </section>
+  );
+}
+
+export default function BundlePage({ params }: { params: { slug: string } }) {
+  const def = bundlePageDef(params.slug);
+  if (!def) notFound();
+  const page = resolveBundlePage(def);
+  const isSupporting = def.bundleId === "universal-supporting";
+
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-10">
+      <p className="text-sm font-semibold text-niptei-blue">
+        Immigration with NIPTEI — Bundles
+      </p>
+      <h1 className="mt-2 text-3xl font-bold text-niptei-navy">
+        {def.title}
+      </h1>
+
+      <p className="mt-3 text-lg">
+        {isSupporting ? (
+          <>
+            One price: <strong>$0 — included with any case</strong>.
+          </>
+        ) : (
+          <>
+            One price: <strong>{formatDollars(page.priceCents)}</strong>{" "}
+            — Pay in Full only.
+          </>
+        )}
+      </p>
+      {page.savingCents > 0 && (
+        <p className="mt-1 text-slate-700">
+          Buying these forms one by one would cost{" "}
+          {formatDollars(page.formsTotalCents)} — the bundle saves you{" "}
+          {formatDollars(page.savingCents)}.
+        </p>
+      )}
+      <p className="mt-2 text-slate-700">{page.sequence}</p>
+      <p className="mt-3 text-slate-700">{SEO_DISCLAIMER}</p>
+
+      {page.extraNotes.length > 0 && (
+        <div className="mt-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {page.extraNotes.map((note) => (
+            <p key={note} className="mt-1 first:mt-0">
+              {note}
+            </p>
+          ))}
+        </div>
+      )}
+
+      <section
+        aria-label="Why these forms travel together"
+        className="mt-6 rounded border border-slate-200 bg-white p-4 shadow-sm"
+      >
+        <h2 className="text-base font-semibold">
+          Why these forms travel together
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-slate-800">{def.why}</p>
+      </section>
+
+      {def.pathId === "asylum" && (
+        <p className="mt-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {ASYLUM_ONE_YEAR_WARNING}
+        </p>
+      )}
+      {page.hasClericalOnly && (
+        <div className="mt-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p>{CLERICAL_BOUNDARY}</p>
+          <p className="mt-1 font-semibold">{ATTORNEY_RECOMMENDED_LABEL}</p>
+        </div>
+      )}
+
+      <section
+        aria-label="The path"
+        className="mt-4 rounded border border-slate-200 bg-white p-4 shadow-sm"
+      >
+        <h2 className="text-base font-semibold">The path</h2>
+        <div className="mt-3 space-y-3">
+          {page.stages.map((stage, i) => (
+            <div key={stage.title}>
+              {i > 0 && (
+                <p aria-hidden="true" className="pb-3 text-center text-slate-400">
+                  ↓ then
+                </p>
+              )}
+              <div className="rounded border border-slate-100 bg-slate-50 p-3">
+                <h3 className="text-sm font-semibold">
+                  {page.stages.length > 1 ? `Stage ${i + 1} — ` : ""}
+                  {stage.title}
+                </h3>
+                <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                  {stage.forms.map((f) => (
+                    <li key={`${f.code}-${f.label}`}>
+                      <span className="font-semibold">{f.code}</span> —{" "}
+                      {f.label}
+                      {f.requirement === "conditional" && f.condition
+                        ? ` (${f.condition})`
+                        : f.requirement === "optional"
+                          ? " (optional)"
+                          : ""}
+                      {f.note && (
+                        <span className="block text-xs text-slate-500">
+                          {f.note}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <PriceBlock page={page} />
+
+      <section
+        aria-label="Your personal checklist"
+        className="mt-4 rounded border border-slate-200 bg-white p-4 shadow-sm"
+      >
+        <h2 className="text-base font-semibold">
+          Your personal checklist starts with…
+        </h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Every form in this bundle has its own checklist. The first
+          items for each form are below, free. The full checklist for
+          every form opens with{" "}
+          <Link href="/pricing" className="text-blue-700 underline">
+            membership
+          </Link>{" "}
+          or when you buy the bundle — a client who paid for a case
+          never pays again to see their own checklist.
+        </p>
+        {page.formChecklists.map((fc) => (
+          <div key={fc.code} className="mt-4">
+            <h3 className="text-sm font-semibold">
+              {fc.code} — {fc.label}{" "}
+              <span className="font-normal text-slate-500">
+                ({fc.requirementLabel}
+                {fc.condition ? ` — ${fc.condition}` : ""})
+              </span>
+            </h3>
+            {fc.freeItems.length > 0 ? (
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
+                {fc.freeItems.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-sm text-slate-600">
+                The checklist for this form is part of your personal
+                checklist — it opens free with membership, or is
+                included when you buy this bundle.
+              </p>
+            )}
+            {fc.totalItems > fc.freeItems.length && (
+              <p className="mt-1 text-sm text-slate-600">
+                …and {fc.totalItems - fc.freeItems.length} more items
+                on the full {fc.code} checklist.
+              </p>
+            )}
+          </div>
+        ))}
+        {page.alsoGather.total > 0 && (
+          <div className="mt-4">
+            <h3 className="text-sm font-semibold">
+              Also on your list for this bundle
+            </h3>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
+              {page.alsoGather.items.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
+            {page.alsoGather.total > page.alsoGather.items.length && (
+              <p className="mt-1 text-sm text-slate-600">
+                …and {page.alsoGather.total - page.alsoGather.items.length}{" "}
+                more items on the full bundle checklist.
+              </p>
+            )}
+          </div>
+        )}
+        {page.sheet.proofToGather && (
+          <p className="mt-3 text-xs text-slate-500">
+            Proof to gather: {page.sheet.proofToGather}
+          </p>
+        )}
+      </section>
+
+      <p className="mt-6">
+        <Link
+          href={page.sheet.href}
+          className="inline-block rounded border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800"
+        >
+          {page.sheet.hrefLabel} →
+        </Link>{" "}
+        <Link
+          href="/pricing"
+          className="inline-block rounded border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800"
+        >
+          See all prices →
+        </Link>
+      </p>
+      <p className="mt-4 text-xs text-slate-500">
+        <Link href="/" className="text-blue-600 underline">
+          ← Back to home
+        </Link>
+      </p>
+    </main>
+  );
+}

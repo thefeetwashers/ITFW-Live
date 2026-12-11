@@ -236,6 +236,12 @@ export default function HomePage() {
         <p className="mt-3">
           <Link href="/buy" className={ctaClass}>
             Pick your bundle, see your price, start today. →
+          </Link>{" "}
+          <Link
+            href="/bundles/family-adjustment"
+            className="font-semibold text-blue-700 underline"
+          >
+            See this bundle in full
           </Link>
         </p>
       </section>

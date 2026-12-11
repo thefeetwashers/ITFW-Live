@@ -63,29 +63,30 @@ const LEVELS: { service: string; price: string; what: string }[] = [
 
 const BUNDLES: {
   bundle: string;
+  slug: string;
   forms: string;
   oneByOne: string;
   price: string;
   save: string;
 }[] = [
-  { bundle: "Family Adjustment", forms: "5 (I-130, I-485, I-864, I-765, I-131)", oneByOne: "$1,250", price: "$999", save: "$251" },
-  { bundle: "K-1 Fiancé", forms: "6", oneByOne: "$1,500", price: "$1,500", save: "—" },
-  { bundle: "Employment-Based", forms: "4 (I-907 counts $0)", oneByOne: "$1,000", price: "$1,000", save: "—" },
-  { bundle: "TPS", forms: "3", oneByOne: "$750", price: "$750", save: "—" },
-  { bundle: "Cuban Adjustment", forms: "3", oneByOne: "$750", price: "$750", save: "—" },
-  { bundle: "Humanitarian — VAWA", forms: "3", oneByOne: "$750", price: "$750", save: "—" },
-  { bundle: "Consular Family", forms: "2", oneByOne: "$500", price: "$500", save: "—" },
-  { bundle: "DACA Renewal", forms: "2", oneByOne: "$500", price: "$500", save: "—" },
-  { bundle: "Humanitarian Parole", forms: "2", oneByOne: "$500", price: "$500", save: "—" },
-  { bundle: "Remove Conditions (I-751)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Citizenship (N-400)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Green Card Renewal (I-90)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Humanitarian — Asylum (I-589)", forms: "1 + personal statement report", oneByOne: "$250", price: "$850", save: "—" },
-  { bundle: "Humanitarian — U Visa (I-918)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "T Visa (I-914)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Extend / Change Status (I-539)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Inadmissibility Waivers (I-601A)", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
-  { bundle: "Universal Supporting", forms: "0", oneByOne: "—", price: "Included", save: "—" },
+  { bundle: "Family Adjustment", slug: "family-adjustment", forms: "5 (I-130, I-485, I-864, I-765, I-131)", oneByOne: "$1,250", price: "$999", save: "$251" },
+  { bundle: "K-1 Fiancé", slug: "k1-fiance", forms: "6", oneByOne: "$1,500", price: "$1,500", save: "—" },
+  { bundle: "Employment-Based", slug: "employment-based", forms: "4 (I-907 counts $0)", oneByOne: "$1,000", price: "$1,000", save: "—" },
+  { bundle: "TPS", slug: "tps", forms: "3", oneByOne: "$750", price: "$750", save: "—" },
+  { bundle: "Cuban Adjustment", slug: "cuban-adjustment", forms: "3", oneByOne: "$750", price: "$750", save: "—" },
+  { bundle: "Humanitarian — VAWA", slug: "humanitarian-vawa", forms: "3", oneByOne: "$750", price: "$750", save: "—" },
+  { bundle: "Consular Family", slug: "consular-family", forms: "2", oneByOne: "$500", price: "$500", save: "—" },
+  { bundle: "DACA Renewal", slug: "daca-renewal", forms: "2", oneByOne: "$500", price: "$500", save: "—" },
+  { bundle: "Humanitarian Parole", slug: "humanitarian-parole", forms: "2", oneByOne: "$500", price: "$500", save: "—" },
+  { bundle: "Remove Conditions (I-751)", slug: "remove-conditions", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Citizenship (N-400)", slug: "citizenship", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Green Card Renewal (I-90)", slug: "green-card-renewal", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Humanitarian — Asylum (I-589)", slug: "humanitarian-asylum", forms: "1 + personal statement report", oneByOne: "$250", price: "$850", save: "—" },
+  { bundle: "Humanitarian — U Visa (I-918)", slug: "humanitarian-u-visa", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "T Visa (I-914)", slug: "t-visa", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Extend / Change Status (I-539)", slug: "extend-change-status", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Inadmissibility Waivers (I-601A)", slug: "inadmissibility-waivers", forms: "1", oneByOne: "$250", price: "$250", save: "—" },
+  { bundle: "Universal Supporting", slug: "universal-supporting", forms: "0", oneByOne: "—", price: "Included", save: "—" },
 ];
 
 const SPEED: { addon: string; price: string }[] = [
@@ -293,6 +294,19 @@ export default function PricingPage() {
           Counting rules: I-130A is free with I-130 · I-693 is prepared
           with the packet, not counted · I-907 counts $0.
         </p>
+        <ul className="mt-3 space-y-1 text-sm">
+          {BUNDLES.map((b) => (
+            <li key={b.slug}>
+              {b.bundle} —{" "}
+              <Link
+                href={`/bundles/${b.slug}`}
+                className="font-semibold text-blue-700 underline"
+              >
+                See this bundle in full
+              </Link>
+            </li>
+          ))}
+        </ul>
       </Section>
 
       <Section id="speed" title="3. Speed">

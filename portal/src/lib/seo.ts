@@ -28,6 +28,7 @@
 //     USCIS or any government body adopted or endorsed the platform.
 import type { Metadata } from "next";
 import { BUNDLE_TEMPLATES, type BundleTemplate } from "./bundles";
+import { BUNDLE_PAGES, bundlePageDef } from "./bundlePages";
 import { LIFECYCLE_STAGES } from "./lifecycle";
 import { LANGUAGES, type LanguageCode } from "./i18n";
 import { CHEATSHEET_ROLES, getCheatsheet } from "./cheatsheets";
@@ -268,6 +269,7 @@ export const PUBLIC_SITEMAP_PATHS: string[] = [
   "/safety/printable-guide",
   "/reviews/new",
   ...TOPIC_PAGES.map((t) => `/topics/${t.slug}`),
+  ...BUNDLE_PAGES.map((p) => `/bundles/${p.slug}`),
   ...LANGUAGE_PAGES.map((l) => `/lang/${l.code}`),
   ...BUNDLE_TEMPLATES.map((t) => `/forms/${t.formCode}`),
 ];
@@ -726,6 +728,14 @@ export function metaForPublicPath(path: string): PublicPageMeta | null {
     const topic = topicLanding(path.slice("/topics/".length));
     if (!topic) return null;
     return { title: `${topic.title} | Immigration with NIPTEI`, description: topic.description };
+  }
+  if (path.startsWith("/bundles/")) {
+    const bundle = bundlePageDef(path.slice("/bundles/".length));
+    if (!bundle) return null;
+    return {
+      title: `${bundle.title} bundle | Immigration with NIPTEI`,
+      description: bundle.metaDescription,
+    };
   }
   if (path.startsWith("/lang/")) {
     const lang = languageLanding(path.slice("/lang/".length));
