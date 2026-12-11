@@ -208,7 +208,10 @@ check("locked Stripe prices still 132", () => {
 // ---- Founder additions (Dec 10, ~5:39 AM) + confirmed Review price change ----
 check("Register / Sign Up and Log In are visible in the brand bar row (not lost in the slim header)", () => {
   const header = html.slice(html.indexOf('<header class="site">'), html.indexOf("</header>"));
-  assert.ok(header.includes('href="https://immigration.niptei.com/app/register"'), "Register link missing from header");
+  // Dec 11, 2026 (Header/Nav redesign): the header Register button
+  // now opens the /join door-picker (Client / Preparer /
+  // Attorney-DOJ); registration itself still lives at /register.
+  assert.ok(header.includes('href="https://immigration.niptei.com/app/join"'), "Register link missing from header");
   assert.ok(header.includes("Register / Sign Up"), "Register label missing");
   assert.ok(header.includes('href="https://immigration.niptei.com/app/login"'), "Log In link missing from header");
 });

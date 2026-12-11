@@ -256,6 +256,7 @@ export const PUBLIC_SITEMAP_PATHS: string[] = [
   "/packet-rescue",
   "/pricing",
   "/promise",
+  "/join",
   "/intake",
   "/onboarding",
   "/diy",
@@ -629,6 +630,11 @@ export const PUBLIC_PAGE_META: Record<string, PublicPageMeta> = {
     title: "Our Promise — Immigration with NIPTEI",
     description:
       "The promises Immigration with NIPTEI works by, in plain words: one flat price per service, our fee and the USCIS fee always separate, a human checks your documents before the government sees them, we never ask for your USCIS password, and your file is yours to download free anytime. Not a law firm, not affiliated with USCIS.",
+  },
+  "/join": {
+    title: "Register — choose your door | Immigration with NIPTEI",
+    description:
+      "Join Immigration with NIPTEI through your door: clients register free; document preparers get their own storefront and back office for $49/mo after a 30-day free trial and keep 100% of what they earn; attorneys and DOJ nonprofits get a dashboard, a verified badge, and the Filing Desk at $250 a form, flat. Not a law firm, not affiliated with USCIS.",
   },
   "/intake": {
     title: "Intake — start your immigration case | Immigration with NIPTEI",

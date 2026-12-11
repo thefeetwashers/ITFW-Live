@@ -585,6 +585,12 @@ header.site .wrap{padding-top:8px}
 .brand{padding:6px 0 2px}
 nav.main{padding-bottom:8px}
 .authrow{display:flex;align-items:center;gap:10px;padding:2px 0 4px}
+/* Header/Nav redesign (Dec 11, 2026): the auth-row Menu dropdown
+   carries the app's five doors (Find your form / Prices / Ways to
+   work / Your case / Our promise) as links, in the same .lt-menu
+   pattern as the Language and Listen dropdowns. */
+.lt-menu a.lt-link{display:block;padding:8px 10px;font-weight:700;color:#10243e;text-decoration:none;border-radius:6px}
+.lt-menu a.lt-link:hover{background:#eef2f7}
 </style>
 </head>
 <body>
@@ -626,7 +632,7 @@ var lm=document.getElementById("langMenu");if(lm){lm.addEventListener("click",fu
 })();
 </script>
 <div class="brand"><div class="mark">N</div><div><b>Immigration with NIPTEI</b><span>Document preparation · Not a law firm</span></div></div>
-<div class="authrow"><button id="burger" aria-label="Open menu">☰ Menu</button><a class="btn btn-ghost" href="https://immigration.niptei.com/app/login" style="padding:7px 12px">Log In</a><a class="btn btn-navy" href="https://immigration.niptei.com/app/register" style="padding:7px 12px">Register / Sign Up</a><span aria-label="Language quick switch" style="display:inline-flex;gap:4px;align-items:center;margin-left:4px"><button type="button" class="gl-langbtn" data-glang="en" style="padding:6px 9px;font-weight:700">EN</button><button type="button" class="gl-langbtn" data-glang="es" style="padding:6px 9px;font-weight:700">ES</button><button type="button" class="gl-langbtn" data-glang="ht" style="padding:6px 9px;font-weight:700">HT</button></span><button type="button" class="cartbtn" id="cartOpen" aria-label="Open cart">🛒 Cart (<span id="cartCount">0</span>)</button></div>
+<div class="authrow"><div class="lt-drop"><button type="button" class="lt-mainbtn" id="navMenuBtn" aria-haspopup="true" aria-expanded="false">Menu ▾</button><div class="lt-menu" id="navMenu" hidden><p class="lt-cap">Immigration with NIPTEI — in the app</p><a class="lt-link" href="https://immigration.niptei.com/app/#find-your-form">Find your form</a><a class="lt-link" href="https://immigration.niptei.com/app/pricing">Prices</a><a class="lt-link" href="https://immigration.niptei.com/app/pricing#levels">Ways to work</a><a class="lt-link" href="https://immigration.niptei.com/app/portal">Your case</a><a class="lt-link" href="https://immigration.niptei.com/app/promise">Our promise</a></div></div><button id="burger" aria-label="Open menu">☰ Menu</button><a class="btn btn-ghost" href="https://immigration.niptei.com/app/login" style="padding:7px 12px">Log In</a><a class="btn btn-navy" href="https://immigration.niptei.com/app/join" style="padding:7px 12px">Register / Sign Up</a><span aria-label="Language quick switch" style="display:inline-flex;gap:4px;align-items:center;margin-left:4px"><button type="button" class="gl-langbtn" data-glang="en" style="padding:6px 9px;font-weight:700">EN</button><button type="button" class="gl-langbtn" data-glang="es" style="padding:6px 9px;font-weight:700">ES</button><button type="button" class="gl-langbtn" data-glang="ht" style="padding:6px 9px;font-weight:700">HT</button></span><button type="button" class="cartbtn" id="cartOpen" aria-label="Open cart">🛒 Cart (<span id="cartCount">0</span>)</button></div>
 <nav class="main nip-nav12" id="mainNav" aria-label="Main"><a href="#home" data-go="home">Home</a><a href="#pathfinder" data-go="pathfinder">Start Here</a><a href="#home" data-go="home">Bundles & Prices</a><a href="#tools" data-go="tools">Free Checks</a><a href="#forms" data-go="forms">Forms & Filing</a><a href="#tracker" data-go="tracker">Track My Case</a><a href="#interviewprep" data-go="interviewprep">Interview & After</a><a href="#help" data-go="help">Help & Crisis</a><a href="#directory" data-go="directory">Find a Professional</a><a href="#learn" data-go="learn">Learn</a><a href="#forpros" data-go="forpros">For Professionals</a><a href="/app/login">Log In</a></nav></div></header>
 
 <!-- HOME -->
@@ -5565,6 +5571,15 @@ function goFromHash(){var h=(window.location.hash||"").replace(/^#/,"");if(!h)re
 window.addEventListener("hashchange",goFromHash);goFromHash();
 document.querySelectorAll(".navitem>button").forEach(function(b){b.addEventListener("click",function(){var item=b.parentElement;var was=item.classList.contains("open");document.querySelectorAll(".navitem").forEach(function(n){n.classList.remove("open");});if(!was)item.classList.add("open");});});
 document.getElementById("burger").onclick=function(){document.getElementById("mainNav").classList.toggle("open");};
+/* Header/Nav redesign (Dec 11, 2026): wire the auth-row Menu
+   dropdown (the app's five doors) with the same toggle behaviour
+   as the Language / Listen dropdowns — outside click and Escape
+   are already handled by that script's closeAll, which covers
+   every .lt-menu. Added here, in this existing block, so the
+   page's script-block count does not change. */
+(function(){var b=document.getElementById("navMenuBtn"),m=document.getElementById("navMenu");if(!b||!m)return;
+b.addEventListener("click",function(e){e.stopPropagation();var willOpen=m.hidden;document.querySelectorAll(".lt-menu").forEach(function(x){x.hidden=true;});document.querySelectorAll(".lt-mainbtn").forEach(function(x){x.setAttribute("aria-expanded","false");});if(willOpen){m.hidden=false;b.setAttribute("aria-expanded","true");}});
+m.addEventListener("click",function(e){e.stopPropagation();});})();
 /* Forms init */
 document.getElementById("bundleCard").innerHTML=bundleHTML();
 document.getElementById("formSearch").addEventListener("input",renderForms);

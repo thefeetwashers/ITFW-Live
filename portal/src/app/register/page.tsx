@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import LanguagePicker from "@/components/LanguagePicker";
 import { getSupabase } from "@/lib/supabase";
@@ -11,7 +11,9 @@ import ByoMessagingSettings from "@/components/comms/ByoMessagingSettings";
 import type { OnboardingStatus } from "@/components/onboarding/OnboardingProgress";
 
 // Step 1 Register — exactly 5 locked roles (Dec 9, 2026: the Teacher role was removed from Immigration with NIPTEI — teachers belong to the staffing / J-1 platform, not this one). No role is pre-selected and
-// the form cannot continue until one is chosen. Founder / Admin is NOT a
+// the form cannot continue until one is chosen — with ONE exception
+// (Dec 11, 2026): a visitor who picked a door on /join arrives with
+// ?role= and that door (their own choice) opens selected. Founder / Admin is NOT a
 // register role here: admin accounts are created by the founder (no
 // self-registration) — founders log in at /login.
 const ROLES: {
@@ -68,6 +70,21 @@ export default function RegisterPage() {
     setRegisteredAccountId(null);
     setRegisteredEmail(null);
   };
+
+  // Arriving from the /join door-picker (Header/Nav redesign,
+  // Dec 11, 2026): the visitor already picked their door there,
+  // so that SAME choice opens selected here via ?role= — it is
+  // the visitor's own selection carried across, never a default.
+  // Opening /register directly still pre-selects nothing, exactly
+  // as locked above. An unknown ?role= value is ignored.
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("role");
+    if (param && ROLES.some((r) => r.id === param)) {
+      selectRole(param as RoleId);
+    }
+    // Mount-only: read the door choice once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleComplete = (_status: OnboardingStatus, message: string, accountId?: string, email?: string) => {
     setFormSubmitted(true);
