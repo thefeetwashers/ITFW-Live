@@ -268,7 +268,7 @@ function levelPriceCents(formCode: string, level: CartLevel): number | null {
   if (level === "diy") return DIY_PER_FORM_CENTS;
   if (level === "review") return REVIEW_PER_FORM_CENTS;
   if (level === "human_review") return null;
-  // We File It — FLAT MODEL: the ONE shared $250 Price for every
+  // Prepared With You — FLAT MODEL: the ONE shared $250 Price for every
   // form (weFileItPriceKey). AR-11 ($19.70) and the locked flat
   // forms (I-140G, I-730) keep their own locked Prices. A form
   // with no locked price returns null — never fall back to a
@@ -296,11 +296,11 @@ const LEVEL_LABEL: Record<CartLevel, string> = {
   diy: "DIY — $25 per form",
   review: "Review — $150 per form",
   human_review: "Human Review — retired Dec 10, 2026 (included in Review)",
-  // This checkout prices PER FORM at the one flat We File It price
+  // This checkout prices PER FORM at the one flat Prepared With You price
   // (shown next to the label). The bundle price ($999) does NOT
   // apply to a single form. Level meanings come from
   // tierDescriptions.ts and are shown under the option in Step 1.
-  we_file_it: "We File It — $250 per form",
+  we_file_it: "Prepared With You — $250 per form",
 };
 
 // Human Review was retired Dec 10, 2026 (folded into Review $150) —
@@ -829,7 +829,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
   // One speed for the whole cart (chosen in step 2); the speed fee
   // is charged once per case (each cart item is its own case).
   const coSpeedFeeCents = coSpeed === "rush" ? 19900 : coSpeed === "express" ? 49900 : 0;
-  // Payable cart items (We File It with a locked price);
+  // Payable cart items (Prepared With You with a locked price);
   // DIY / Review / Human Review are lead-only — never charged here,
   // never a case (they are paid from the case page after a case
   // exists).
@@ -1600,7 +1600,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             </p>
             <p className="mt-2 text-sm">Languages: English, Se habla español (example).</p>
             <p className="mt-1 text-sm">Services / forms: I-130, I-485 (example).</p>
-            <p className="mt-1 text-sm">Prep fees: DIY $25/form · Review $150/form · We File It $250/form · Family Adjustment Bundle $999 (locked).</p>
+            <p className="mt-1 text-sm">Prep fees: DIY $25/form · Review $150/form · Prepared With You $250/form · Family Adjustment Bundle $999 (locked).</p>
             <p className="mt-2 text-sm text-slate-600">
               USCIS / NVC government fees are always on a SEPARATE line, never combined with the
               prep fee (I-485 $1,440 locked; I-130 $675 TO BE CONFIRMED; $120 AOS + $325 IV; $235
@@ -2261,9 +2261,10 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                 it is NOT included in self-service.
               </li>
               <li>
-                <strong>We File It — $250 per form.</strong> Your preparer handles everything:
-                we give you the complete document list, complete the forms from your answers,
-                and file for you — online, or gathered and mailed for a paper form.
+                <strong>Prepared With You — $250 per form.</strong> A live session with your
+                preparer: we give you the complete document list, and you fill in the forms
+                in your own account from your answers while your preparer teaches you live,
+                step by step.
               </li>
               <li>
                 <strong>Review — $150 per form · Review Bundle $499</strong>{" "}
@@ -2330,7 +2331,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
             </div>
             <div className="mt-3 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
               <p className="font-semibold">
-                If your form must be mailed (paper filing), here&apos;s what We File It means:
+                If your form must be mailed (paper filing), here&apos;s what Prepared With You means:
               </p>
               <p className="mt-1">You sign the form online once your preparer completes it.</p>
               <p className="mt-1">{LEVEL_MEANING.we_file_it}</p>
@@ -2367,7 +2368,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                       // Professional pricing (Dec 4, 2026): when
                       // this professional set their own price for
                       // the form, the card shows THEIR price as the
-                      // charge for We File It. Otherwise the locked
+                      // charge for Prepared With You. Otherwise the locked
                       // flat price stands: $250 per form (AR-11 and
                       // the locked flat forms keep their own locked
                       // prices). The founder never has an own price
@@ -2378,7 +2379,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                       if (own !== null) {
                         return (
                           <p className="mt-1 text-sm">
-                            Levels: {diyLine} · We File It — this professional&apos;s price {formatCents(own)}.
+                            Levels: {diyLine} · Prepared With You — this professional&apos;s price {formatCents(own)}.
                           </p>
                         );
                       }
@@ -2386,7 +2387,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                       if (flat == null) return null;
                       return (
                         <p className="mt-1 text-sm">
-                          Levels (locked): {diyLine} · We File It {formatCents(flat)} flat.
+                          Levels (locked): {diyLine} · Prepared With You {formatCents(flat)} flat.
                         </p>
                       );
                     })()}
@@ -2537,12 +2538,13 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   <p className="text-xs text-slate-500">
                     DIY $25/form and Review $150/form are paid from your case
                     page after a case exists — they are recorded here as a request, never charged
-                    at checkout. We File It uses{" "}
+                    at checkout. Prepared With You uses{" "}
                     {cartHasOwnPrice
                       ? "this professional's price where they set one, otherwise the locked flat $250 per form."
                       : "the locked flat $250 per form."}{" "}
-                    Your preparer handles everything, including submitting the
-                    application for you.
+                    Your preparer works with you live, in your own
+                    account, step by step — you fill in the form while
+                    they teach.
                   </p>
                   <p className="text-xs text-slate-500">{COMPLETENESS_PROMISE}</p>
                 </div>
@@ -2633,7 +2635,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   <p className="text-sm font-medium">How do you want to file?</p>
                   {([
                     { id: "online" as const, label: "Online", note: "Filed on USCIS online, where the form allows it." },
-                    { id: "paper" as const, label: "Paper", note: "Mailed to USCIS — the preparer handles the mailing as part of the service (see what We File It means below)." },
+                    { id: "paper" as const, label: "Paper", note: "Mailed to USCIS — the preparer handles the mailing as part of the service (see what Prepared With You means below)." },
                   ]).map((o) => (
                     <label key={o.id} className="block rounded border border-slate-300 px-3 py-2 text-sm">
                       <input
@@ -2649,7 +2651,7 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   {coMethod === "paper" && (
                     <div className="rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
                       <p className="font-semibold">
-                        If your form must be mailed (paper filing), here&apos;s what We File It means:
+                        If your form must be mailed (paper filing), here&apos;s what Prepared With You means:
                       </p>
                       <p className="mt-1">
                         You sign the form online once your preparer completes it.
@@ -2888,10 +2890,10 @@ export default function PublicProfilePage({ params }: { params: { slug: string }
                   </p>
                   {coMethod === "paper" && coPlan && (
                     <p className="rounded border border-slate-300 bg-slate-50 px-3 py-2">
-                      <strong>Paper filing — what We File It means:</strong>{" "}
+                      <strong>Paper filing — what Prepared With You means:</strong>{" "}
                       {cartPayable.length > 0 && cartPayable[0].tier === "we_file_it"
                         ? LEVEL_MEANING.we_file_it
-                        : "Pick We File It in step 1 to see what it means for paper filing."}
+                        : "Pick Prepared With You in step 1 to see what it means for paper filing."}
                     </p>
                   )}
                   {cartHasAsylum && (

@@ -29,7 +29,7 @@ export type ServiceLevel = "diy" | "review" | "we_file_it";
 export const SERVICE_LEVEL_LABEL: Record<ServiceLevel, string> = {
   diy: "DIY — $25 per form",
   review: "Review — $150 per form",
-  we_file_it: "We File It — $250 per form",
+  we_file_it: "Prepared With You — $250 per form",
 };
 
 // ---------------------------------------------------------------------------

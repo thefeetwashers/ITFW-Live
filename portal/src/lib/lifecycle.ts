@@ -90,7 +90,7 @@ export const LIFECYCLE_STAGES: LifecycleStageDef[] = [
       "We talked with you and sent you a written quote. The quote shows two separate amounts: (1) our preparation service fee, and (2) the USCIS government filing fee, which is paid separately to the U.S. Department of Homeland Security. No case has been filed yet.",
     clientNext: [
       "Read the quote carefully. Our service fee pays only for preparation help. The government fee is separate and is never mixed into our fee.",
-      "The locked Family Adjustment Bundle price is $999 — one price, Pay in Full only. Single-form We File It service is $250 flat per form.",
+      "The locked Family Adjustment Bundle price is $999 — one price, Pay in Full only. Single-form Prepared With You service is $250 flat per form.",
       "If a government fee is not on the locked list — for example, the I-130 USCIS fee — the quote says TO BE CONFIRMED and we check the official USCIS fee page before you pay anything to the government.",
       "Ask us any question about the quote before you decide. There is no charge for asking, and saying no costs you nothing.",
       "If you accept, we move to Stage 3 and send you an invoice and a payment arrangement. If you need time, tell us your follow-up date and we will check back then.",
@@ -336,7 +336,7 @@ export function isQuoteExpired(quoteExpiresAt: string | null, todayIso?: string)
 
 /** Resolve the locked quoted service fee for a service + level.
  *  FLAT MODEL (Dec 10, 2026): the fee no longer depends on a tier —
- *  We File It is $250/form, the Family Bundle is one price ($999).
+ *  Prepared With You is $250/form, the Family Bundle is one price ($999).
  *  The level is kept in the signature for the lead record; DIY and
  *  Review leads quote their own flat prices ($25 / $150 per form). */
 export function resolveQuotedFee(
@@ -496,7 +496,7 @@ export const EXAMPLE_LEADS: Lead[] = [
     serviceRequested: "I-130",
     serviceTier: "we_file_it",
     quotedFeeCents: 25000,
-    quotedFeeNote: "Locked I-130 service fee — We File It: $250. USCIS fee: TO BE CONFIRMED.",
+    quotedFeeNote: "Locked I-130 service fee — Prepared With You: $250. USCIS fee: TO BE CONFIRMED.",
     quoteExpiresAt: "2026-12-21",
     lostReason: null,
     followUpDate: "2026-11-21",
@@ -565,7 +565,7 @@ export const EXAMPLE_LEADS: Lead[] = [
     serviceRequested: "I-485",
     serviceTier: "we_file_it",
     quotedFeeCents: 25000,
-    quotedFeeNote: "Locked I-485 service fee — We File It: $250. USCIS fee $1,440 — Paper only (locked), shown separately.",
+    quotedFeeNote: "Locked I-485 service fee — Prepared With You: $250. USCIS fee $1,440 — Paper only (locked), shown separately.",
     quoteExpiresAt: null,
     lostReason: null,
     followUpDate: "2026-11-19",
@@ -587,7 +587,7 @@ export const EXAMPLE_LEADS: Lead[] = [
     serviceRequested: "I-130",
     serviceTier: "we_file_it",
     quotedFeeCents: 25000,
-    quotedFeeNote: "Locked I-130 service fee — We File It: $250. USCIS fee: TO BE CONFIRMED.",
+    quotedFeeNote: "Locked I-130 service fee — Prepared With You: $250. USCIS fee: TO BE CONFIRMED.",
     quoteExpiresAt: null,
     lostReason: null,
     followUpDate: "2026-11-19",
@@ -609,7 +609,7 @@ export const EXAMPLE_LEADS: Lead[] = [
     serviceRequested: "I-130",
     serviceTier: "we_file_it",
     quotedFeeCents: 25000,
-    quotedFeeNote: "Locked I-130 service fee — We File It: $250. USCIS fee: TO BE CONFIRMED.",
+    quotedFeeNote: "Locked I-130 service fee — Prepared With You: $250. USCIS fee: TO BE CONFIRMED.",
     quoteExpiresAt: "2026-11-15",
     lostReason: "No response",
     followUpDate: "2026-11-12",

@@ -151,7 +151,7 @@ export interface GovFeeLine {
   note?: string;
 }
 
-/** Flat prep fee, dollars (Dec 10, 2026 flat model): We File It is
+/** Flat prep fee, dollars (Dec 10, 2026 flat model): Prepared With You is
  *  $250 per form for every form (AR-11 is the one exception at
  *  $19.70). Null prepFeeUsd = no locked fee. The old per-form
  *  Basic / Standard / Premium TierPrices are retired. */
@@ -420,7 +420,7 @@ const I130_NVC_TEMPLATE: FormChecklistTemplate = {
   // to this price by assumption.
   prepFeeUsd: 250,
   prepFeeNote:
-    "Prep fee — $250 flat (We File It, one price per form). The Consular Family bundle (I-130 + I-864) is $500 — see src/lib/bundlePrices.ts.",
+    "Prep fee — $250 flat (Prepared With You, one price per form). The Consular Family bundle (I-130 + I-864) is $500 — see src/lib/bundlePrices.ts.",
   govFees: [
     {
       label: "USCIS fee — I-130",
@@ -477,7 +477,7 @@ const I485_TEMPLATE: FormChecklistTemplate = {
     "Application to Register Permanent Residence / Adjust Status for a person already in the United States. Paper filing only, mandatory 09/18/26 edition.",
   prepFeeUsd: 250,
   prepFeeNote:
-    "Prep fee — $250 flat (We File It, one price per form).",
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
   govFees: [
     {
       label: "USCIS fee — I-485 (paper)",
@@ -533,7 +533,7 @@ const I821_I765_TEMPLATE: FormChecklistTemplate = {
   // into an invented bundle price.
   prepFeeUsd: null,
   prepFeeNote:
-    "Prep fee — $250 flat per form (We File It). The TPS bundle (I-821 + I-765 + I-131) is $750 — see src/lib/bundlePrices.ts.",
+    "Prep fee — $250 flat per form (Prepared With You). The TPS bundle (I-821 + I-765 + I-131) is $750 — see src/lib/bundlePrices.ts.",
   govFees: [
     {
       label: "USCIS fee — I-821 (TPS)",
@@ -580,7 +580,7 @@ const I765_TEMPLATE: FormChecklistTemplate = {
   // invented here.
   prepFeeUsd: 250,
   prepFeeNote:
-    "Prep fee — $250 flat (We File It, one price per form).",
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
   govFees: [
     {
       label: "USCIS fee — I-765 (EAD)",
@@ -609,7 +609,7 @@ const N400_TEMPLATE: FormChecklistTemplate = {
     "Application for Naturalization. Individual application — one applicant per filing.",
   prepFeeUsd: 250,
   prepFeeNote:
-    "Prep fee — $250 flat (We File It, one price per form).",
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
   govFees: [
     {
       label: "USCIS fee — N-400",
@@ -641,7 +641,7 @@ const I589_TEMPLATE: FormChecklistTemplate = {
     "Application for Asylum and for Withholding of Removal. CLERICAL PREP ONLY — we prepare the forms from the client's own words and documents; this is not legal advice and not a guarantee of any outcome.",
   prepFeeUsd: 250,
   prepFeeNote:
-    "Prep fee — $250 flat (We File It, one price per form). Asylum stays clerical-help-only for preparers; attorney / DOJ recommended.",
+    "Prep fee — $250 flat (Prepared With You, one price per form). Asylum stays clerical-help-only for preparers; attorney / DOJ recommended.",
   govFees: [
     {
       label: "USCIS fee — I-589",
@@ -680,7 +680,7 @@ const I864_TEMPLATE: FormChecklistTemplate = {
     "Affidavit of Support, built from the locked 2026 sponsor qualifier (2026 USCIS Form I-864P, effective March 1, 2026; Form I-864 edition 08/24/26 mandatory since Oct 1, 2026). Sponsor income is checked at 125% of the 2026 guidelines (100% for active-duty military); joint sponsor or household-member (I-864A) flow when the petitioner is below the line. This template was requested but was NOT in the paste — it is built here.",
   prepFeeUsd: 250,
   prepFeeNote:
-    "Prep fee — $250 flat (We File It, one price per form).",
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
   govFees: [
     {
       label: "USCIS fee — I-864",
@@ -722,7 +722,7 @@ const I90_TEMPLATE: FormChecklistTemplate = {
     "Application to Replace Permanent Resident Card (lost / stolen / expired / damaged). Individual application — one applicant per filing.",
   prepFeeUsd: 250,
   prepFeeNote:
-    "Prep fee — $250 flat (We File It, one price per form).",
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
   govFees: [
     {
       label: "USCIS fee — I-90",
@@ -766,7 +766,7 @@ const I131_TEMPLATE: FormChecklistTemplate = {
     "Application for Travel Document — Advance Parole (pending I-485 / TPS), Reentry Permit, Refugee Travel Document, or Emergency Advance Parole. Applicant only — each traveller files their own I-131.",
   prepFeeUsd: 250,
   prepFeeNote:
-    "Prep fee — $250 flat (We File It, one price per form). Speed fee: Standard +$0, Rush +$199, 24-Hour Express +$499 (packet preparation time, NOT USCIS processing time).",
+    "Prep fee — $250 flat (Prepared With You, one price per form). Speed fee: Standard +$0, Rush +$199, 24-Hour Express +$499 (packet preparation time, NOT USCIS processing time).",
   govFees: [
     {
       label: "USCIS fee — I-131 (online)",
@@ -811,7 +811,7 @@ const I751_TEMPLATE: FormChecklistTemplate = {
     "Petition to Remove Conditions on Residence for a 2-year conditional green card. File within the 90-day window before the conditional card expires — jointly with the petitioning spouse, or alone on a waiver (divorce, battery/cruelty, or hardship).",
   prepFeeUsd: 250,
   prepFeeNote:
-    "Prep fee — $250 flat (We File It, one price per form). Speed fee: Standard +$0, Rush +$199, 24-Hour Express +$499 (packet preparation time, NOT USCIS processing time).",
+    "Prep fee — $250 flat (Prepared With You, one price per form). Speed fee: Standard +$0, Rush +$199, 24-Hour Express +$499 (packet preparation time, NOT USCIS processing time).",
   govFees: [
     {
       label: "USCIS fee — I-751 (paper)",
@@ -844,7 +844,7 @@ const I539_TEMPLATE: FormChecklistTemplate = {
     "Application to Extend / Change Nonimmigrant Status, or to request reinstatement. Must be filed BEFORE the current I-94 expires. Co-applicants file on Form I-539A.",
   prepFeeUsd: 250,
   prepFeeNote:
-    "Prep fee — $250 flat (We File It, one price per form). Speed fee: Standard +$0, Rush +$199, 24-Hour Express +$499 (packet preparation time, NOT USCIS processing time).",
+    "Prep fee — $250 flat (Prepared With You, one price per form). Speed fee: Standard +$0, Rush +$199, 24-Hour Express +$499 (packet preparation time, NOT USCIS processing time).",
   govFees: [
     {
       label: "USCIS fee — I-539 (online)",
@@ -889,7 +889,7 @@ const I129F_TEMPLATE: FormChecklistTemplate = {
     "Petition for Alien Fiancé(e) (K-1). The U.S. citizen petitioner and the fiancé(e) abroad must have met in person within 2 years before filing. After USCIS approval the case transfers to NVC, then to the embassy for the K-1 interview — tracked with the same NVC engine as I-130 consular (src/lib/nvc.ts).",
   prepFeeUsd: 250,
   prepFeeNote:
-    "Prep fee — $250 flat (We File It, one price per form). Speed fee: Standard +$0, Rush +$199, 24-Hour Express +$499 (packet preparation time, NOT USCIS processing time).",
+    "Prep fee — $250 flat (Prepared With You, one price per form). Speed fee: Standard +$0, Rush +$199, 24-Hour Express +$499 (packet preparation time, NOT USCIS processing time).",
   govFees: [
     {
       label: "USCIS fee — I-129F",
@@ -1123,7 +1123,7 @@ export function rowsForTemplate(templateId: string): TemplateRows | null {
   const orderLines: OrderLineDraft[] = [
     {
       kind: "preparation",
-      label: `Clerical prep fee — ${template.name} (We File It)`,
+      label: `Clerical prep fee — ${template.name} (Prepared With You)`,
       amountCents: feeCents,
       locked: feeCents !== null,
       note:

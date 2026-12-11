@@ -256,7 +256,7 @@ async function main() {
   ok("fee Q: intent is fees", i130fee.intent === "fees");
   ok(
     "fee Q: answer names the locked I-130 prep fee",
-    i130fee.answer.includes("We File It $250.00 flat")
+    i130fee.answer.includes("Prepared With You $250.00 flat")
   );
   ok(
     "fee Q: answer does not invent the USCIS fee as locked",

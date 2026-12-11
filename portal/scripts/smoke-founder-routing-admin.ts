@@ -599,7 +599,7 @@ async function main() {
 
   // 8) Locked prices untouched.
   console.log("locked prices");
-  check("LOCKED_STRIPE_PRICE_COUNT is 58 (flat model)", LOCKED_STRIPE_PRICE_COUNT === 58);
+  check("LOCKED_STRIPE_PRICE_COUNT is 59 (flat model + method ladder)", LOCKED_STRIPE_PRICE_COUNT === 59);
 
   // 9) Money Ladder example — admin only, served from the server.
   // The example was removed from the public static site on Dec 3,

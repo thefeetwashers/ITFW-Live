@@ -528,7 +528,7 @@ export async function createIntakeOrder(
 
     // (4a) service_orders — prep fee ONLY; gov fees separate.
     // Flat model (Dec 10, 2026): every prep item carries its one
-    // flat We File It price — there are no tier picks to summarise.
+    // flat Prepared With You price — there are no tier picks to summarise.
     const flatSummary = determination.prepItems
       .map((item) =>
         item.flatPriceUsd !== null ? `${item.key} $${item.flatPriceUsd}` : `${item.key} (price to be confirmed)`

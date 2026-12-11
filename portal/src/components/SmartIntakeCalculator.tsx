@@ -31,7 +31,7 @@ import { NON_REFUNDABLE_NOTICE } from "@/lib/bundleSelectionEmail";
 // Smart Guided Intake & Instant Fee Calculator.
 // 4 plain-English questions -> exact forms, exact gov fees (LOCKED or
 // TO BE CONFIRMED), the one flat prep price per item (FLAT MODEL,
-// Dec 10, 2026 — We File It $250/form, Family Bundle $999), locked
+// Dec 10, 2026 — Prepared With You $250/form, Family Bundle $999), locked
 // payment plans, and USCIS payment compliance. NOTHING is
 // pre-selected: the client must tap a goal, a filing method, a
 // speed, and a payment plan before "Confirm Forms & Start
@@ -314,7 +314,7 @@ export default function SmartIntakeCalculator({ providerSlug, providerName, qual
               <p className="mt-0.5 text-xs text-slate-600">{item.note}</p>
               {item.flatPriceUsd !== null ? (
                 <p className="mt-2 text-sm font-semibold">
-                  {formatDollars(item.flatPriceUsd * 100)} flat — We File It, one price for this item. No tiers, no upsell.
+                  {formatDollars(item.flatPriceUsd * 100)} flat — Prepared With You, one price for this item. No tiers, no upsell.
                 </p>
               ) : (
                 <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">

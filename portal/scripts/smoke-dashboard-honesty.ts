@@ -308,8 +308,8 @@ async function main() {
     !preparerDashboardRoute.includes('from "@/lib/vault"')
   );
   check(
-    "Guard: locked Stripe prices still 132",
-    LOCKED_STRIPE_PRICE_COUNT === 58
+    "Guard: locked Stripe prices still 59 (flat model + method ladder)",
+    LOCKED_STRIPE_PRICE_COUNT === 59
   );
   check(
     "Guard: founder email is thefeetwashers@gmail.com",

@@ -585,11 +585,11 @@ async function main() {
   }
   ok("no $0.00 anywhere in the checkout/cart copy; no test key or test-mode code path in the checkout flow");
   {
-    assert.match(LEVEL_MEANING.we_file_it, /handles everything/);
-    assert.match(LEVEL_MEANING.we_file_it, /gather the whole package and send it to immigration for you at no extra cost/);
+    assert.match(LEVEL_MEANING.we_file_it, /live session/);
+    assert.match(LEVEL_MEANING.we_file_it, /your hands, our voice/);
     const page = read("src/app/p/[slug]/page.tsx");
     assert.ok(page.includes("LEVEL_MEANING"), "page must render the service-level meanings");
-    ok("We File It meaning present verbatim (paper package gathered and mailed at no extra cost)");
+    ok("Prepared With You meaning present verbatim (live session — your hands, our voice)");
   }
   {
     const page = read("src/app/p/[slug]/page.tsx");
@@ -617,7 +617,7 @@ async function main() {
   }
 
   // --- 7. Locked price map ------------------------------------------------
-  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 58, "locked Stripe price map must be 58 (flat model)");
+  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 59, "locked Stripe price map must be 59 (flat model + method ladder)");
   ok("locked Stripe price map still 132 (monthly prices kept, simply not offered)");
 
   // --- 8. Pay-in-3 scheduled collection (fake Stripe, no network) --------

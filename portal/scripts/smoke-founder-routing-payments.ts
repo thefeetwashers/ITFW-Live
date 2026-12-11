@@ -528,7 +528,7 @@ async function main() {
   );
 
   // --- 8) Locked prices untouched ------------------------------------
-  check("locked Stripe price count is 58 (flat model)", LOCKED_STRIPE_PRICE_COUNT === 58);
+  check("locked Stripe price count is 59 (flat model + method ladder)", LOCKED_STRIPE_PRICE_COUNT === 59);
 
   console.log(`\nAll ${passed} checks passed. Fake data only — nothing sent, charged, or written.`);
 }

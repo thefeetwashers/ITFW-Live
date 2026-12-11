@@ -1,20 +1,28 @@
-// Service-level meanings — FLAT MODEL (Dec 10, 2026).
+// Service-level meanings — FLAT MODEL (Dec 10, 2026) + METHOD
+// LADDER (Dec 11, 2026).
 //
-// The Basic / Standard / Premium tiers are GONE. There is ONE
-// full-service level — We File It — and it carries what used to be
-// the top tier's promise, for every client, at one flat price:
-// the preparer handles everything (submits online on the client's
-// behalf; for a paper form, gathers and mails the whole package).
-// DIY and Review are the self-serve levels beside it. Guided DIY
-// ($75) is defined in lib/serviceTiers.ts but NOT offered at launch
-// (its teaching videos do not exist yet).
+// The Basic / Standard / Premium tiers are GONE. The client chooses
+// a METHOD per form — that choice is the platform's signature:
+//   DIY $25 (materials only) · Guided DIY $75 (the video course
+//   ALONE, self-paced, no live human — defined in
+//   lib/serviceTiers.ts, NOT offered per form until that form's
+//   videos exist) · Review $150 (you prepared it, a human checks
+//   it) · Prepared With You $250 (a LIVE SESSION: the client fills
+//   the form in their own account while we teach live — their
+//   hands, our voice; the video course is NOT included) ·
+//   Prepared For You $450 (WE fill the form for the client on
+//   Zoom inside their own account — our hands, start to finish;
+//   first hour included, overage +$75 per additional half hour).
+// Until Dec 11, 2026 the $250 level was called "We File It"; the
+// founder renamed and redefined it — the Price and the amount did
+// not change, the name and the promise did.
 //
 // The SAME wording is used on the public site and in the portal so
 // the two surfaces never disagree about what a level includes.
 // Prices are NOT in this file — they live in stripePrices.ts
 // (locked Stripe prices) and bundlePrices.ts (bundle prices).
 
-export type ServiceLevelKey = "diy" | "review" | "we_file_it";
+export type ServiceLevelKey = "diy" | "review" | "we_file_it" | "for_you";
 
 export const LEVEL_MEANING: Record<ServiceLevelKey, string> = {
   diy:
@@ -22,16 +30,19 @@ export const LEVEL_MEANING: Record<ServiceLevelKey, string> = {
   review:
     "You prepare your packet, and a human checks it before the government sees it: every document checked against your checklist, the form edition and blank fields verified, and plain-language findings in your portal. One review pass per form.",
   we_file_it:
-    "Your document preparer handles everything: we give you the complete list of documents and check each one with you, complete the forms from your exact answers, run the 4-Gate pre-filing check, and file for you — submitted online on your behalf, and if the form must be mailed, we gather the whole package and send it to immigration for you at no extra cost.",
+    "A live session with your document preparer, on the phone or on Zoom: you fill in the form yourself, in your own USCIS account, while your preparer teaches you live, step by step — your hands, our voice. We give you the complete list of documents first and check each one with you, and nothing is filed until you have read every draft and signed it. The video course is not included — that is Guided DIY, separate.",
+  for_you:
+    "We fill in the form for you, on Zoom, inside your own USCIS account — you just answer our questions and watch it get done. Our hands, start to finish. The first hour is included in the $450; if we go past it together, each extra half hour is $75 — the same for every form — and we tell you at 45 minutes where we stand.",
 };
 
 export const LEVEL_SHORT: Record<ServiceLevelKey, string> = {
   diy: "You file it yourself — we give you the tools.",
   review: "You prepare it — a human checks it before you file.",
-  we_file_it: "We file it for you — your preparer handles everything.",
+  we_file_it: "You fill it in live with us — we teach, you type.",
+  for_you: "We fill it in for you on Zoom — you just answer.",
 };
 
-export const LEVEL_ORDER: ServiceLevelKey[] = ["diy", "review", "we_file_it"];
+export const LEVEL_ORDER: ServiceLevelKey[] = ["diy", "review", "we_file_it", "for_you"];
 
 /** The completeness promise — the same wording as the public site. */
 export const COMPLETENESS_PROMISE =

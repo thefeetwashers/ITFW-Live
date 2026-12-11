@@ -28,7 +28,8 @@ import {
 const LEVEL_LABEL: Record<ServiceLevelKey, string> = {
   diy: "DIY — $25 per form",
   review: "Review — $150 per form",
-  we_file_it: "We File It — $250 per form",
+  we_file_it: "Prepared With You — $250 per form",
+  for_you: "Prepared For You — $450 per form",
 };
 
 export function generateStaticParams() {
@@ -105,10 +106,16 @@ export default function FormLandingPage({ params }: { params: { code: string } }
         </ul>
         {landing.feeLocked ? (
           <p className="mt-2 text-sm">
-            We File It is the full-service level — your preparer handles
-            everything, including submitting the application for you, at
-            one flat $250 per form. DIY ($25) and Review ($150) stay as
-            choices on every form — We File It is offered, not forced.
+            You choose how this form is prepared. Prepared With You
+            ($250) is a live session — you fill in the form in your own
+            account while your preparer teaches you live. Prepared For
+            You ($450) is our hands start to finish — we fill it in for
+            you on Zoom inside your own account; the first hour is
+            included, and if we go past it together, each extra half
+            hour is $75, the same for every form, and we tell you at
+            45 minutes where we stand. DIY ($25) and Review ($150)
+            stay as choices on every form — the method is yours to
+            pick, never forced.
           </p>
         ) : (
           <p className="mt-2 text-sm">

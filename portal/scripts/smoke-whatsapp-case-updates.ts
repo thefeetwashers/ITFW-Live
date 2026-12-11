@@ -242,8 +242,8 @@ async function main() {
   const stripePrices = readFileSync("src/lib/stripePrices.ts", "utf8");
   const priceIds = stripePrices.match(/price_1[A-Za-z0-9]+/g) ?? [];
   check(
-    `stripePrices.ts holds 58 live Price ids (flat model) (found ${new Set(priceIds).size} unique)`,
-    new Set(priceIds).size === 58
+    `stripePrices.ts holds 59 live Price ids (flat model + method ladder) (found ${new Set(priceIds).size} unique)`,
+    new Set(priceIds).size === 59
   );
 
   // 1c. Templates themselves hold no sensitive-identifier placeholder.

@@ -334,10 +334,10 @@ export const EMERGENCY_GUIDE_INTRO =
   "Something went wrong with a case. This guide says what each situation usually means and what to do first. It is general information only — not legal advice. Deadlines in immigration are real and short: when in doubt, ask a licensed attorney or DOJ-accredited representative right away, and tell your preparer the same day.";
 
 // Flat model (Dec 10, 2026): I-290B preparation is the shared
-// We File It price — there are no per-tier I-290B prices anymore.
+// Prepared With You price — there are no per-tier I-290B prices anymore.
 export function i290bLockedPrices(): { weFileIt: number } {
   const price = getLockedPriceByKey("we_file_it_form");
-  if (!price) throw new Error("Locked We File It price is missing from stripePrices.ts — do not guess it.");
+  if (!price) throw new Error("Locked Prepared With You price is missing from stripePrices.ts — do not guess it.");
   return { weFileIt: price.amountCents };
 }
 
@@ -403,7 +403,7 @@ export const EMERGENCY_GUIDE: EmergencyScenario[] = [
       "Read the denial notice in full — it states whether an appeal or motion is available and the deadline (often 30 days, but the notice controls).",
       "Show the denial notice to a licensed attorney or DOJ-accredited representative right away — deadlines apply and the choice between appeal, motion, and re-filing is legal advice.",
       "Do not re-file on your own while an appeal or motion deadline is running.",
-      "If an attorney advises filing Form I-290B, the locked document-preparation price is $250 flat (We File It) — preparation only, never the legal decision to file.",
+      "If an attorney advises filing Form I-290B, the locked document-preparation price is $250 flat (Prepared With You) — preparation only, never the legal decision to file.",
     ],
     doNot: [
       "Do not re-file on your own.",

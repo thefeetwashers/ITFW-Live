@@ -142,7 +142,7 @@ function BundleCard({
         </p>
         <h3 className="mt-1 text-lg font-bold text-slate-900">{bundle.title}</h3>
         <p className="mt-2 rounded bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-          <b>Our service fee — We File It bundle price: {bundle.serviceFee.headline}.</b>{" "}
+          <b>Our service fee — Prepared With You bundle price: {bundle.serviceFee.headline}.</b>{" "}
           {bundle.serviceFee.detail}
         </p>
         <p className="mt-2 text-sm text-slate-700">{bundle.intro}</p>

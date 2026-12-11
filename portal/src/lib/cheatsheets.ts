@@ -124,7 +124,7 @@ export const CHEATSHEETS: Record<CheatsheetRole, Cheatsheet> = {
       {
         title: "Know the locked fees — you never set form fees",
         detail:
-          "Prep fees are LOCKED platform-wide (We File It $250 flat per form; Family Adjustment Bundle $999 — one price). Government fees are a separate line, paid to the U.S. Department of Homeland Security. Check the Service Catalog in the Command Center tab — never quote a fee you invented.",
+          "Prep fees are LOCKED platform-wide (Prepared With You $250 flat per form; Family Adjustment Bundle $999 — one price). Government fees are a separate line, paid to the U.S. Department of Homeland Security. Check the Service Catalog in the Command Center tab — never quote a fee you invented.",
         href: "/preparer-dashboard",
         linkLabel: "Open your Command Center — Service Catalog",
       },

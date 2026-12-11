@@ -259,7 +259,7 @@ export default function BuyForm({
 
   const displayTitle = (item: BuyPageItem): string => {
     if (item.kind !== "bundle") return item.title;
-    return "Family Adjustment Bundle — We File It ($999)";
+    return "Family Adjustment Bundle — Prepared With You ($999)";
   };
 
   // A FULL bundle (all 7 forms) is Pay in Full only — no Pay in 3
@@ -688,7 +688,7 @@ export default function BuyForm({
         </fieldset>
 
         {/* Paper filing under the flat model (Dec 10, 2026): there
-            are no tiers to explain. We File It is the one level —
+            are no tiers to explain. Prepared With You is the one level —
             for a paper form the preparer gathers and mails the
             whole package (LEVEL_MEANING.we_file_it, shown in the
             bundle box below). The Dec 4, 2026 clarification that
@@ -702,7 +702,7 @@ export default function BuyForm({
             <p className="mt-1">You sign the form online once your preparer completes it.</p>
             <p className="mt-1">
               Your preparer gathers the whole package and sends it to immigration for you at
-              no extra cost — that is part of We File It, the one flat level.
+              no extra cost — that is part of Prepared With You, the one flat level.
             </p>
           </div>
         )}
@@ -908,10 +908,10 @@ export default function BuyForm({
                 </p>
               )}
               {/* Flat model (Dec 10, 2026): no tier picker — one
-                  level, We File It, at one flat price. */}
+                  level, Prepared With You, at one flat price. */}
               {item.kind === "bundle" && (
                 <div className="mt-3 rounded border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">
-                  <p className="font-semibold">We File It — $999 for the full bundle (Pay in Full only)</p>
+                  <p className="font-semibold">Prepared With You — $999 for the full bundle (Pay in Full only)</p>
                   <p className="mt-1">{LEVEL_MEANING.we_file_it}</p>
                   <p className="mt-1 text-xs text-slate-500">
                     One flat price — there are no Basic / Standard / Premium tiers. A partial

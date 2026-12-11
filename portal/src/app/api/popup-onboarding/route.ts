@@ -392,7 +392,7 @@ export async function POST(req: Request) {
   // payment_plans row, so skipPaymentPlanInsert is set.
   const origin = new URL(req.url).origin;
   // Aggregate repeated Price IDs into quantities (a multi-form
-  // order charges the ONE shared We File It Price once per form).
+  // order charges the ONE shared Prepared With You Price once per form).
   const aggregatedItems = Array.from(
     resolution.prices
       .reduce((m, pr) => m.set(pr.priceId, (m.get(pr.priceId) ?? 0) + 1), new Map<string, number>())

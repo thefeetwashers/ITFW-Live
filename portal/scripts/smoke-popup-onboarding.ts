@@ -33,7 +33,7 @@
 //      refused, codes already in the order are dropped, valid
 //      extra codes are kept — and they are never priced.
 //   5. Founder default: an empty providerSlug validates to the
-//      founder slug 'ernaj'; the locked price map is 58 (flat model).
+//      founder slug 'ernaj'; the locked price map is 59 (flat model + method ladder).
 //   6. Webhook (FIX Dec 3, 2026): a popup Pay-in-3
 //      checkout.session.completed that names an invoice_id marks
 //      THAT invoice paid AND sets the payment_plans row's
@@ -580,10 +580,10 @@ console.log("[5] Founder default + locked price count");
   assert.equal(v.providerSlug, FOUNDER_SLUG);
   assert.equal(FOUNDER_SLUG, "ernaj");
   ok("empty providerSlug validates to founder 'ernaj'");
-  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 58);
+  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 59);
   assert.equal(getLockedPriceByKey("bundle_monthly_standard_6"), undefined);
   assert.ok(getLockedPriceByKey("bundle_family"));
-  ok("locked Stripe Price map is 58 (flat model); bundle monthly prices retired");
+  ok("locked Stripe Price map is 59 (flat model + method ladder); bundle monthly prices retired");
 }
 
 // ---------------------------------------------------------------------------

@@ -10,7 +10,7 @@
 //
 // PRICE RULES (FLAT MODEL, Dec 10, 2026 — do not weaken these):
 // - There are NO preparation tiers to pick. Every goal carries ONE
-//   flat We File It price from its checklist template
+//   flat Prepared With You price from its checklist template
 //   (prepFeeUsd: $250 per form; the Family Adjustment Bundle is
 //   $999). The speed is never pre-selected: the client must tap a
 //   speed before any total is shown.
@@ -148,7 +148,7 @@ export default function SmartIntakeCalculator() {
 
           {/* Flat prep price — one price, nothing to pick */}
           <h3 className="mt-4 text-sm font-semibold">
-            Preparation price — one flat price (We File It)
+            Preparation price — one flat price (Prepared With You)
           </h3>
           {goal.prepFeeUsd !== null ? (
             <p className="mt-2 text-sm">
@@ -207,7 +207,7 @@ export default function SmartIntakeCalculator() {
               <dl className="mt-2 space-y-1 text-sm">
                 <div className="flex justify-between gap-2">
                   <dt>
-                    Preparation fee (We File It — flat
+                    Preparation fee (Prepared With You — flat
                     {` + ${speedOption.label} preparation`})
                   </dt>
                   <dd className="font-semibold">{dollars(prepTotal)}</dd>
@@ -251,7 +251,7 @@ export default function SmartIntakeCalculator() {
               <p className="mt-1 text-xs text-slate-500">
                 Help:{" "}
                 {INTAKE_SERVICE_OPTIONS.find((o) => o.id === serviceOption)?.label}
-                . Preparation fee shown is the flat We File It price
+                . Preparation fee shown is the flat Prepared With You price
                 {` with ${speedOption.label} preparation`}
                 . Government fees are paid to the government, not to us.
               </p>

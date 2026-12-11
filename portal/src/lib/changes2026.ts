@@ -25,7 +25,7 @@
 //     LOCKBOX_NOTE (11 forms incl. I-130, I-485, I-864, I-765,
 //     I-131, I-539; prior location accepted if postmarked on or
 //     before Jan 4, 2027).
-//   * Flat prep prices (Dec 10, 2026): We File It is $250 per
+//   * Flat prep prices (Dec 10, 2026): Prepared With You is $250 per
 //     form for every form (one shared Stripe Price —
 //     src/lib/stripePrices.ts); the buy links below use the
 //     existing /buy?item=<kind>:<form>:<tier> pattern from the

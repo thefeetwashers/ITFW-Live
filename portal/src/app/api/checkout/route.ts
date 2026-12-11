@@ -87,6 +87,7 @@ export async function POST(req: Request) {
         }))
       : undefined,
     plan: asString(body.plan),
+    method: asString(body.method),
     formCode: typeof body.formCode === "string" ? body.formCode : undefined,
     successPath: typeof body.successPath === "string" ? body.successPath : undefined,
     cancelPath: typeof body.cancelPath === "string" ? body.cancelPath : undefined,

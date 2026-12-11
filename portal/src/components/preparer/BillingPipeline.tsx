@@ -1,7 +1,7 @@
 // Billing & Payment Arrangement Pipeline — preparer view.
 // Locked plans only: Pay in Full / Pay in 3 for single forms;
 // bundles are Pay in Full only.
-// Example order is the locked $250 We File It single-form order
+// Example order is the locked $250 Prepared With You single-form order
 // (Pay in 3) from lib/order.ts. The clerical prep fee is ALWAYS shown
 // separately from USCIS / NVC government fees.
 "use client";

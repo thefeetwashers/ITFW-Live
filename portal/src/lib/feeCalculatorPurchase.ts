@@ -6,7 +6,7 @@
 // (src/lib/intakeCalculator.ts), so this lib maps a picked form to
 // the goal whose prep items are exactly that form — or, for the
 // bundle, the Family Adjustment Bundle goal. NOTHING here invents
-// a price: in the flat model every form is $250 (We File It, one
+// a price: in the flat model every form is $250 (Prepared With You, one
 // price per form) and the Family Adjustment Bundle is one price,
 // $999 (FAMILY_ADJUSTMENT_BUNDLE.priceCents). There are NO tiers.
 // The intake engine re-validates the whole order server-side
@@ -43,7 +43,7 @@ import {
 } from "./intakeCalculator";
 import { FAMILY_ADJUSTMENT_BUNDLE } from "./bundles";
 
-/** Flat We File It price per form, dollars (Dec 10, 2026). */
+/** Flat Prepared With You price per form, dollars (Dec 10, 2026). */
 export const FLAT_FORM_PRICE_DOLLARS = 250;
 
 /** Kinds of cart / Fee Calculator selections the buy page carries. */

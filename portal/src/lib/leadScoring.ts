@@ -290,7 +290,7 @@ export function validateLeadCapture(body: unknown): LeadCaptureInput {
   // Legacy tier names (basic / standard / premium, retired
   // Dec 10, 2026) on stored or imported leads map to their flat
   // successor — all three were preparer full-service tiers, whose
-  // flat-model successor is We File It. Anything else unrecognised
+  // flat-model successor is Prepared With You. Anything else unrecognised
   // still throws.
   const LEGACY_TIER_MAP: Record<string, string> = {
     basic: "we_file_it",

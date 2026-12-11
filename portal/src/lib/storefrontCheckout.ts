@@ -235,7 +235,7 @@ function isPayableTier(t: StorefrontTier): boolean {
 /** True when a form has NO locked prep price — the quoted forms
  *  (lib/quotedForms: I-526E / I-526 / I-829 / I-693 / I-907, the
  *  forms stripePrices.ts lists as "not created, by design"). Every
- *  other form prices at the shared flat We File It Price. Such a
+ *  other form prices at the shared flat Prepared With You Price. Such a
  *  form is sold as "Request a quote" and never enters checkout. */
 export function isQuotedFormCode(formCode: string): boolean {
   return isUnpricedForm(formCode.toUpperCase());
@@ -256,7 +256,7 @@ function itemLabel(item: StorefrontCartItem): string {
         ? "DIY"
         : item.tier === "review"
           ? "Review"
-          : "We File It";
+          : "Prepared With You";
   const form = item.kind === "bundle" ? "Family Adjustment Bundle" : item.form;
   return `${form} — ${level}`;
 }

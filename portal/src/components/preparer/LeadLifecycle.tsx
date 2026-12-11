@@ -391,7 +391,7 @@ export default function LeadLifecycle() {
               >
                 <option value="diy">DIY — $25/form</option>
                 <option value="review">Review — $150/form</option>
-                <option value="we_file_it">We File It — $250/form</option>
+                <option value="we_file_it">Prepared With You — $250/form</option>
               </select>
             </label>
             <label className="block text-sm font-medium">

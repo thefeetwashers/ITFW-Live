@@ -9,9 +9,16 @@
 //   DIY $25/form · Guided DIY $75/form (wired, NOT offered at
 //   launch — its teaching videos do not exist yet) · Review
 //   $150/form (Review Bundle $499; the old $199 Human Review is
-//   folded into Review — a human always checks) · We File It $250
-//   FLAT per form (online filing, or paper gathered + mailed at no
-//   extra cost) · Member $10/mo or $100/yr.
+//   folded into Review — a human always checks) · Prepared With
+//   You $250 FLAT per form (METHOD LADDER, Dec 11, 2026 — this
+//   level was "We File It" until Dec 11, 2026: it is now a LIVE
+//   SESSION where the client fills the form in their own account
+//   while we teach live; the video course is NOT included) ·
+//   Prepared For You $450 FLAT per form (Dec 11, 2026 — WE fill
+//   the form for the client on Zoom inside their own account;
+//   first hour included, overage +$75 per additional half hour,
+//   charged manually — no meter automation) · Member $10/mo or
+//   $100/yr.
 //   AR-11 is the one per-form exception: $19.70.
 //   Bundles: ONE price = billable forms x $250 minus an approved
 //   saving (only the Family Bundle has one: $1,250 -> $999) — see
@@ -36,10 +43,69 @@ export type ServiceLevelId =
   | "guided_diy"
   | "review"
   | "we_file_it"
+  | "for_you"
   | "member";
 
 /** Back-compat alias — new code should say ServiceLevelId. */
 export type ServiceTierId = ServiceLevelId;
+
+/** The METHOD a client chooses per form (Dec 11, 2026) — the
+ *  client-facing name of a service level on an order. An order
+ *  carries the method so the cart line and the created case show
+ *  it ("I-765 — Prepared For You — $450"). Unknown method strings
+ *  are rejected (createCaseFromOrder throws; /api/checkout answers
+ *  400) exactly like unknown payment plans. */
+export type OrderMethod = "diy" | "guided_diy" | "review" | "with_you" | "for_you";
+
+export const ORDER_METHODS: OrderMethod[] = [
+  "diy",
+  "guided_diy",
+  "review",
+  "with_you",
+  "for_you",
+];
+
+/** Method -> the service level that prices and staffs it. */
+export const METHOD_TO_LEVEL: Record<OrderMethod, ServiceLevelId> = {
+  diy: "diy",
+  guided_diy: "guided_diy",
+  review: "review",
+  with_you: "we_file_it",
+  for_you: "for_you",
+};
+
+/** Method -> client-facing label (no price — prices live on the
+ *  level defs / locked Stripe map). */
+export const METHOD_LABEL: Record<OrderMethod, string> = {
+  diy: "DIY",
+  guided_diy: "Guided DIY",
+  review: "Review",
+  with_you: "Prepared With You",
+  for_you: "Prepared For You",
+};
+
+export function isOrderMethod(v: unknown): v is OrderMethod {
+  return typeof v === "string" && (ORDER_METHODS as string[]).includes(v);
+}
+
+/** The method a level was ordered under (the inverse of
+ *  METHOD_TO_LEVEL for the levels a method can name). */
+export function methodForLevel(level: ServiceLevelId): OrderMethod | null {
+  switch (level) {
+    case "diy":
+      return "diy";
+    case "guided_diy":
+      return "guided_diy";
+    case "review":
+      return "review";
+    case "we_file_it":
+      return "with_you";
+    case "for_you":
+      return "for_you";
+    default:
+      return null;
+  }
+}
 
 export interface TierFeature {
   id: string;
@@ -111,7 +177,7 @@ export const SERVICE_LEVELS: ServiceLevelDef[] = [
     kind: "self_serve",
     features: ["self_serve_forms", "document_checklist", "packet_audit"],
     notIncluded: [
-      "Not offered yet — the teaching videos are not ready. DIY, Review and We File It are the launch ladder.",
+      "Not offered yet — the teaching videos are not ready. DIY, Review, Prepared With You and Prepared For You are the launch ladder.",
     ],
     offered: false,
     professionalType: "none",
@@ -124,7 +190,7 @@ export const SERVICE_LEVELS: ServiceLevelDef[] = [
     features: ["self_serve_forms", "document_checklist", "packet_audit", "provider_document_review", "human_review"],
     notIncluded: [
       "One human document-review pass only — the review findings are shown in your portal.",
-      "We do not complete or file the form for you — that is We File It.",
+      "We do not complete the form with you or for you — that is Prepared With You / Prepared For You.",
       "No assigned professional for ongoing case work.",
       "No E-Sign packet from a provider.",
     ],
@@ -134,14 +200,29 @@ export const SERVICE_LEVELS: ServiceLevelDef[] = [
     professionalTypeNote: "A preparer reviews your documents once. No legal advice, no G-28.",
   },
   {
-    id: "we_file_it", label: "We File It — $250", priceUsd: 250,
-    priceNote: "Locked Stripe price (stripePrices.ts — we_file_it_form, one shared Price for every form; AR-11 is the exception at $19.70).",
+    id: "we_file_it", label: "Prepared With You — $250", priceUsd: 250,
+    priceNote: "Locked Stripe price (stripePrices.ts — we_file_it_form, one shared Price for every form; AR-11 is the exception at $19.70). Renamed from We File It on Dec 11, 2026 — a live session: the client fills the form in their own account while we teach live. The video course (Guided DIY) is NOT included.",
     kind: "single_form",
     features: ["self_serve_forms", "document_checklist", "packet_audit", "provider_document_review", "human_review", "provider_messaging", "assigned_professional", "interview_prep", "esign", "payment_plan", "family_invites", "renewal_reminders"],
     notIncluded: [
       "USCIS government fees are separate — never included in the $250.",
+      "The Guided DIY video course is not included — it is its own $75 level.",
     ],
     meaning: LEVEL_MEANING.we_file_it,
+    offered: true,
+    professionalType: "preparer",
+    professionalTypeNote: "A preparer is assigned by default (clerical help only). Attorney / nonprofit only if the client chooses that service option.",
+  },
+  {
+    id: "for_you", label: "Prepared For You — $450", priceUsd: 450,
+    priceNote: "Locked Stripe price (stripePrices.ts — prepared_for_you_form, one shared Price for every form, created Dec 11, 2026). $450 flat for EVERY form; first hour included; overage +$75 per additional half hour is charged manually — no meter automation.",
+    kind: "single_form",
+    features: ["self_serve_forms", "document_checklist", "packet_audit", "provider_document_review", "human_review", "provider_messaging", "assigned_professional", "interview_prep", "esign", "payment_plan", "family_invites", "renewal_reminders"],
+    notIncluded: [
+      "USCIS government fees are separate — never included in the $450.",
+      "Time past the first hour is not included: each extra half hour is $75, the same for every form — we tell you at 45 minutes where we stand.",
+    ],
+    meaning: LEVEL_MEANING.for_you,
     offered: true,
     professionalType: "preparer",
     professionalTypeNote: "A preparer is assigned by default (clerical help only). Attorney / nonprofit only if the client chooses that service option.",
@@ -153,7 +234,7 @@ export const SERVICE_LEVELS: ServiceLevelDef[] = [
     features: ["self_serve_forms", "document_checklist"],
     notIncluded: [
       "Membership never includes USCIS fees, preparation, or legal advice.",
-      "No assigned professional, no review, no E-Sign packet from membership alone — a service level (DIY / Review / We File It) is what assigns one.",
+      "No assigned professional, no review, no E-Sign packet from membership alone — a service level (DIY / Review / Prepared With You / Prepared For You) is what assigns one.",
     ],
     offered: true,
     professionalType: "none",
@@ -214,6 +295,11 @@ export interface CaseSyncPlan {
   orderedForms: string[];
   level: ServiceLevelId;
   levelLabel: string;
+  /** The METHOD the client chose (Dec 11, 2026) — shown on the
+   *  cart line and the created case ("I-765 — Prepared For You —
+   *  $450"). Null only for the member level, which has no method. */
+  method: OrderMethod | null;
+  methodLabel: string | null;
   /** (b) Checklist template loaded from lib/formChecklists. */
   checklistTemplateId: string;
   checklistItemCount: number;
@@ -253,28 +339,56 @@ function bundleDefFor(service: string) {
  *
  * service: a form code ("I-130", "I-485", …), "family-adjustment-bundle",
  * or a bundle id from lib/bundlePrices.ts. level: the service level
- * ordered (diy / review / we_file_it). plan: the payment plan —
- * bundles are PAY IN FULL ONLY (installments_3 on a bundle throws).
+ * ordered (diy / review / we_file_it / for_you). method: the METHOD
+ * the client chose (diy / guided_diy / review / with_you / for_you,
+ * Dec 11, 2026) — when supplied it decides the level, and an unknown
+ * method string throws, exactly like an unknown plan. plan: the
+ * payment plan — bundles are PAY IN FULL ONLY (installments_3 on a
+ * bundle throws). Bundles are built on the Prepared With You base:
+ * a for_you method on a bundle is normalised to Prepared With You
+ * (no For You bundle math exists) and the plan says so.
  * serviceOption: the help the client asked for ("diy" | "preparer" |
  * "attorney" | "nonprofit") — attorney/nonprofit override the default
- * preparer assignment for We File It.
+ * preparer assignment for Prepared With You / Prepared For You.
  */
 export function createCaseFromOrder(args: {
   service: string;
   level: ServiceLevelId;
   paymentPlanType: PaymentPlanType;
+  method?: string;
   serviceOption?: "diy" | "preparer" | "attorney" | "nonprofit";
   clientLanguage?: LanguageCode;
 }): CaseSyncPlan {
-  const { service, level, paymentPlanType } = args;
+  const { service, paymentPlanType } = args;
   const serviceOption = args.serviceOption ?? "preparer";
   const clientLanguage = args.clientLanguage ?? "en";
+  // METHOD (Dec 11, 2026): an unknown method is rejected, never
+  // silently converted — the same fail-closed rule as plans.
+  let method: OrderMethod | null = null;
+  let level: ServiceLevelId = args.level;
+  if (args.method !== undefined) {
+    if (!isOrderMethod(args.method)) {
+      throw new Error(`Unknown method "${args.method}" — choose DIY, Guided DIY, Review, Prepared With You or Prepared For You. Nothing was created.`);
+    }
+    method = args.method;
+    level = METHOD_TO_LEVEL[method];
+  } else {
+    method = methodForLevel(level);
+  }
+  const bundle = bundleDefFor(service);
+  const isBundle = bundle !== undefined;
+  // Bundles are Prepared With You only (Dec 11, 2026): Prepared For
+  // You has no bundle price, so a for_you method on a bundle order
+  // defaults to Prepared With You and the plan states it plainly.
+  const forYouOnBundle = isBundle && level === "for_you";
+  if (forYouOnBundle) {
+    level = "we_file_it";
+    method = "with_you";
+  }
   const def = levelDef(level);
   if (!def.offered) {
     throw new Error(`${def.label} is not offered yet — nothing was created.`);
   }
-  const bundle = bundleDefFor(service);
-  const isBundle = bundle !== undefined;
   const templateId = isBundle
     ? TEMPLATE_ID_FOR_FORM[FAMILY_SERVICE] && service === FAMILY_SERVICE
       ? TEMPLATE_ID_FOR_FORM[FAMILY_SERVICE]
@@ -316,6 +430,11 @@ export function createCaseFromOrder(args: {
     // and other locked flats are honoured.
     totalServiceFeeCents =
       template.prepFeeUsd !== null ? Math.round(template.prepFeeUsd * 100) : 25000;
+  } else if (level === "for_you") {
+    // Flat $450 per form — EVERY form, no per-form exception
+    // (founder, Dec 11, 2026). First hour included; overage past
+    // the hour is charged manually and is never priced here.
+    totalServiceFeeCents = 45000;
   } else if (level === "diy") {
     totalServiceFeeCents = 2500;
   } else if (level === "review") {
@@ -326,7 +445,7 @@ export function createCaseFromOrder(args: {
 
   let professionalType = def.professionalType;
   let professionalTypeNote = def.professionalTypeNote;
-  if (level === "we_file_it") {
+  if (level === "we_file_it" || level === "for_you") {
     if (serviceOption === "attorney") {
       professionalType = "attorney";
       professionalTypeNote = "Client chose attorney help — a verified licensed attorney is assigned. Only an attorney gives legal advice.";
@@ -334,14 +453,17 @@ export function createCaseFromOrder(args: {
       professionalType = "nonprofit";
       professionalTypeNote = "Client chose nonprofit help — a DOJ-accredited representative is assigned, within the accreditation.";
     } else if (serviceOption === "diy") {
-      throw new Error("A We File It order cannot be DIY — DIY has no assigned professional. Use the DIY level instead.");
+      throw new Error("A Prepared With You / Prepared For You order cannot be DIY — DIY has no assigned professional. Use the DIY level instead.");
     }
   }
 
   const govCents = lockedGovFeeCentsForTemplate(template);
   const meaningLine = def.meaning ? `${def.meaning} ` : "";
+  const bundleMethodNote = forYouOnBundle
+    ? "Prepared For You is not sold on bundles — this bundle is Prepared With You. "
+    : "";
   const plainEnglish =
-    `Your ${isBundle ? bundle!.title : template.name} at ${def.label}. ${meaningLine}It includes: ` +
+    `Your ${isBundle ? bundle!.title : template.name} at ${def.label}. ${meaningLine}${bundleMethodNote}It includes: ` +
     `${featureLabels(def.features).join("; ")}. ` +
     `It does not include: ${def.notIncluded.join(" ")} ` +
     `Your service fee is $${(totalServiceFeeCents / 100).toLocaleString("en-US")}. ` +
@@ -352,6 +474,8 @@ export function createCaseFromOrder(args: {
     orderedForms,
     level,
     levelLabel: def.label,
+    method,
+    methodLabel: method ? METHOD_LABEL[method] : null,
     checklistTemplateId: template.id,
     checklistItemCount: template.checklist.length,
     paymentPlanType,

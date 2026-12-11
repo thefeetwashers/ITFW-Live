@@ -118,7 +118,7 @@ export default function HomePage() {
       </p>
       <p className="mt-3 text-slate-700">
         <strong>
-          DIY $25 · Review $150 a form ($499 bundle) · We File It $250 a form
+          DIY $25 · Review $150 a form ($499 bundle) · Prepared With You $250 a form · Prepared For You $450 a form
         </strong>{" "}
         — USCIS government fees are always separate.
       </p>
@@ -219,12 +219,13 @@ export default function HomePage() {
         <div className="mt-4 space-y-3">
           <div className="rounded-lg border-2 border-niptei-blue bg-blue-50 p-4 shadow-sm">
             <p className="text-lg font-bold">
-              We File It — ${bundlePriceDollars.toLocaleString()} for the whole bundle
+              Prepared With You — ${bundlePriceDollars.toLocaleString()} for the whole bundle
             </p>
             <p className="mt-1 text-sm text-slate-700">
               One flat price — there are no Basic / Standard / Premium tiers. Your document
-              preparer handles everything: the complete document list, the forms completed
-              from your exact answers, the 4-Gate pre-filing check, and filing for you.
+              preparer works with you live: the complete document list, the forms completed
+              from your exact answers with your preparer teaching beside you, the 4-Gate
+              pre-filing check, and filing with you, step by step.
             </p>
           </div>
         </div>

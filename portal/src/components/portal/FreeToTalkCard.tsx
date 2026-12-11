@@ -6,7 +6,7 @@
 //     service ordered within 7 days.
 //   - Members get one free 30-minute human call per quarter.
 //   - The two "a human does it with you" doors: Review $150 (a human
-//     checks your finished forms) and We File It $250 (a human
+//     checks your finished forms) and Prepared With You $250 (a human
 //     prepares and files for you).
 // Booking requests go to the existing /book surface (verified: it
 // collects a booking request — free 15-min or 30-min $99 — and the
@@ -65,7 +65,7 @@ export default function FreeToTalkCard() {
           forms; a human checks them before you file.
         </li>
         <li className="rounded border border-slate-200 px-3 py-2">
-          <strong>We File It — $250 per form.</strong> A human
+          <strong>Prepared With You — $250 per form.</strong> A human
           prepares and files the form for you.
         </li>
       </ul>

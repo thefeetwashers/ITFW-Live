@@ -269,7 +269,7 @@ export function FormsIncluded() {
         {FAMILY_ADJUSTMENT_BUNDLE.name}: $
         {(FAMILY_ADJUSTMENT_BUNDLE.priceCents / 100).toLocaleString("en-US")} flat
         (locked bundle price, Pay in Full only). Your
-        order: We File It — Form I-130, $250 flat (example order).
+        order: Prepared With You — Form I-130, $250 flat (example order).
       </p>
       {ordered.map((b) => (
         <div key={b.formCode} className="mt-3 rounded border border-slate-200 p-3">
@@ -279,7 +279,7 @@ export function FormsIncluded() {
           <p className="text-xs text-slate-500">
             {b.serviceFee ? (
               <>
-                Service fee (locked): ${b.serviceFee.flat} flat — We File It.
+                Service fee (locked): ${b.serviceFee.flat} flat — Prepared With You.
               </>
             ) : (
               <>Service fee: TO BE CONFIRMED — no locked service fee for this bundle yet.</>

@@ -85,6 +85,7 @@ import {
   isOfferedPrice,
   type LockedStripePrice,
 } from "./stripePrices";
+import { isOrderMethod } from "./serviceTiers";
 import { splitInvoices } from "./stripe";
 import {
   DIY_FORM_CODES,
@@ -131,6 +132,15 @@ export interface CreateCheckoutSessionInput {
   customItems?: CheckoutSessionCustomItem[];
   plan?: string;
   formCode?: string;
+  /** The METHOD the client chose for a per-form order (Dec 11,
+   *  2026): "diy" | "guided_diy" | "review" | "with_you" |
+   *  "for_you". Recorded in the session metadata so the cart line
+   *  and the created case show it ("I-765 — Prepared For You —
+   *  $450"). An unknown method is a 400, exactly like an unknown
+   *  plan; a method that contradicts the Price it rides on
+   *  (for_you on the $250 Price, with_you on the $450 Price) is
+   *  also a 400 — the named service and the charge must agree. */
+  method?: string;
   /** 30-day free trial (Dec 4, 2026, founder approved): start the
    *  professional subscription with trial_period_days = 30 and the
    *  card saved at checkout. Only for a single locked professional
@@ -515,6 +525,34 @@ export async function createCheckoutSession(
       error: `Payment plan "${plan}" is not offered — choose Pay in Full or Pay in 3 (bundles are Pay in Full only). No checkout session was created and nothing was charged.`,
     };
   }
+  // METHOD (Dec 11, 2026): an unrecognised method is REJECTED,
+  // never silently dropped — the same fail-closed rule as plans
+  // above. And the method must agree with the Price it rides on:
+  // Prepared For You is the $450 Price and Prepared With You the
+  // $250 Price; a mismatch would charge the wrong amount for the
+  // named service.
+  const method = asString(input.method);
+  if (method && !isOrderMethod(method)) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Method "${method}" is not offered — choose DIY, Guided DIY, Review, Prepared With You or Prepared For You. No checkout session was created and nothing was charged.`,
+    };
+  }
+  if (single && method === "for_you" && single.key !== "prepared_for_you_form") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Prepared For You is the $450 per-form Price — this checkout does not carry it. No checkout session was created and nothing was charged.",
+    };
+  }
+  if (single && method === "with_you" && single.key === "prepared_for_you_form") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Prepared With You is the $250 per-form Price — this checkout carries the $450 Prepared For You Price. No checkout session was created and nothing was charged.",
+    };
+  }
   const effectivePlan: CheckoutPlan =
     plan && PLANS.includes(plan) ? plan : "full";
   if (prices.length > 1 && effectivePlan !== "full") {
@@ -629,6 +667,10 @@ export async function createCheckoutSession(
   }
   if (accountId) metadata.account_id = accountId;
   if (caseId) metadata.case_id = caseId;
+  // The chosen METHOD rides in the metadata (Dec 11, 2026) so the
+  // webhook / case record can show how this form is being prepared
+  // ("I-765 — Prepared For You — $450").
+  if (method) metadata.method = method;
 
   try {
     // --- Pay in 3: charge Instalment 1 only, as a custom amount ---------

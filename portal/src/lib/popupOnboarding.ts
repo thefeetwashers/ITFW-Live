@@ -11,7 +11,7 @@
 // no tier selections. A legacy `tierSelections` field in a request
 // is accepted and IGNORED — it is never priced from. Resolution
 // rules:
-//   * Every prep item resolves to the ONE shared We File It Price
+//   * Every prep item resolves to the ONE shared Prepared With You Price
 //     (we_file_it_form, $250 per form; the form code travels in
 //     the Checkout metadata). An item with its own locked flat
 //     Price (e.g. AR-11 $19.70) resolves to that Price instead, and
@@ -159,7 +159,7 @@ function lockedPriceOrThrow(key: string): LockedStripePrice {
 /** The locked Price for one prep item in the flat model: the
  *  bundle Price for the full Family Bundle, the item's own locked
  *  flat Price when one exists (AR-11, I-140G), otherwise
- *  the ONE shared We File It Price. A $0 item (I-130A — free with
+ *  the ONE shared Prepared With You Price. A $0 item (I-130A — free with
  *  I-130; I-693 — the doctor charges separately) returns null and
  *  adds no line item. An item with NO locked price returns null
  *  only when its flat price is $0 — anything else is a price-list
@@ -237,7 +237,7 @@ export function resolvePopupPrices(args: {
 
   // Pay in 3: one service at a time (TPS has two prep items). A
   // bundle subset is ONE service bought in part, so it may use
-  // Pay in 3: the representative Price is the shared We File It
+  // Pay in 3: the representative Price is the shared Prepared With You
   // Price and the AMOUNT is the subset total via
   // installmentBaseCents, never a bundle price.
   if (checkoutPlan === "installments_3") {

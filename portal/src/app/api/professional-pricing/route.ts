@@ -102,7 +102,7 @@ function str(v: unknown): string {
  *  the standalone catalogue price where one exists (AR-11 $19.70,
  *  I-140G $1,499, every standalone form $250); a catalogue form
  *  that only rides inside a bundle files at the same shared
- *  We File It $250 — one price per form, no exceptions invented. */
+ *  Prepared With You $250 — one price per form, no exceptions invented. */
 function lockedFlatCents(formCode: string): number | null {
   if (!CATALOG_FORM_CODES.includes(formCode)) return null;
   if (QUOTED_FORM_CODES.includes(formCode)) return null;

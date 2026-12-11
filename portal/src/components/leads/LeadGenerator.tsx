@@ -35,7 +35,7 @@ const SERVICE_OPTIONS = (
 const TIERS: { id: ServiceTier; label: string }[] = [
   { id: "diy", label: "DIY — $25/form" },
   { id: "review", label: "Review — $150/form" },
-  { id: "we_file_it", label: "We File It — $250/form" },
+  { id: "we_file_it", label: "Prepared With You — $250/form" },
 ];
 
 function formatCents(cents: number): string {

@@ -1,5 +1,7 @@
 // Order, Invoice & Process Roadmap (Founder's Order section)
-// FLAT MODEL (Dec 10, 2026): We File It $250/form; the Family Bundle
+// FLAT MODEL (Dec 10, 2026): Prepared With You $250/form (the
+// method ladder, Dec 11, 2026, adds Prepared For You $450/form);
+// the Family Bundle
 // is one price, $999. LOCKED payment options: Pay in Full, and
 // Pay in 3 for single forms. Bundles are PAY IN FULL ONLY.
 // Monthly 6 / 12 are RETIRED FROM SALE — the monthly_6 / monthly_12
@@ -116,15 +118,15 @@ export function formatCents(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-// EXAMPLE order only — a single We File It form ($250) on Pay in 3
-// ($83.34 / $83.33 / $83.33). EXAMPLE data, labelled as such in the
-// UI; it is not a real client's order. (Bundles are Pay in Full
-// only, so the example uses a single form.)
+// EXAMPLE order only — a single Prepared With You form ($250) on
+// Pay in 3 ($83.34 / $83.33 / $83.33). EXAMPLE data, labelled as
+// such in the UI; it is not a real client's order. (Bundles are
+// Pay in Full only, so the example uses a single form.)
 export const EXAMPLE_ORDER: ServiceOrder = {
-  packageTitle: "We File It — Form I-130 (EXAMPLE)",
+  packageTitle: "Prepared With You — Form I-130 (EXAMPLE)",
   orderedForms: ["I-130"],
   paymentPlanType: "installments_3",
-  totalServiceFeeCents: 25000, // We File It flat $250 — locked price
+  totalServiceFeeCents: 25000, // Prepared With You flat $250 — locked price
   estimatedUscisGovFeeCents: 144000, // I-485 Paper $1,440 locked example gov fee; shown separately, never added to the service total
   invoices: [
     { invoiceNumber: "INV-2049-1", milestoneStep: 1, milestoneLabel: "Installment 1 of 3", amountCents: 8334, status: "paid", unlocksStage: "intake_and_docs", paidAt: "2026-11-10" },

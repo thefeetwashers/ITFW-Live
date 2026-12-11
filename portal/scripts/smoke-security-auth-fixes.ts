@@ -412,7 +412,7 @@ async function main() {
   );
 
   // §8. Prices still locked at 132.
-  check("locked Stripe prices still 132", LOCKED_STRIPE_PRICE_COUNT === 58);
+  check("locked Stripe prices still 59 (flat model + method ladder)", LOCKED_STRIPE_PRICE_COUNT === 59);
 
   console.log(`\n${passed}/${passed} assertions passed — no email was sent, no DB was touched.`);
 }

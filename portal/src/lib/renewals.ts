@@ -72,7 +72,7 @@ export const RENEWAL_REMINDER_LADDER_DAYS: readonly number[] = [180, 90, 30, 7];
 
 /** The renewal form for each type, where one exists. Flat model
  *  (Dec 10, 2026): every renewal form is priced at the shared
- *  We File It $250 price in src/lib/stripePrices.ts. Null = no
+ *  Prepared With You $250 price in src/lib/stripePrices.ts. Null = no
  *  renewal form prep price (passport: renew with the passport
  *  office; visa: no USCIS renewal form; DACA: priced as the
  *  two-form DACA Renewal bundle — see lib/bundlePrices.ts — whose
@@ -98,13 +98,13 @@ export function renewalPrepPrice(type: RenewalType): {
     // DACA renews as the two-form DACA Renewal bundle ($500).
     const bundle = getLockedPriceByKey("bundle_daca_renewal");
     if (!bundle) return null;
-    return { label: "DACA Renewal bundle — We File It", amountCents: bundle.amountCents };
+    return { label: "DACA Renewal bundle — Prepared With You", amountCents: bundle.amountCents };
   }
   const formCode = RENEWAL_PREP_FORM_CODE[type];
   if (!formCode) return null;
   const price = getLockedPriceByKey("we_file_it_form");
   if (!price) return null;
-  return { label: `${formCode} — We File It`, amountCents: price.amountCents };
+  return { label: `${formCode} — Prepared With You`, amountCents: price.amountCents };
 }
 
 export type RenewalStatus = "upcoming" | "due" | "done";

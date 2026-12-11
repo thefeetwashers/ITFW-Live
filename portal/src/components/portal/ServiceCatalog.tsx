@@ -30,7 +30,8 @@ import RequestQuoteForm from "@/components/portal/RequestQuoteForm";
 const LEVEL_LABEL: Record<ServiceLevelKey, string> = {
   diy: "DIY — $25 per form",
   review: "Review — $150 per form",
-  we_file_it: "We File It — $250 per form",
+  we_file_it: "Prepared With You — $250 per form",
+  for_you: "Prepared For You — $450 per form",
 };
 
 export default function ServiceCatalog() {
@@ -71,7 +72,7 @@ export default function ServiceCatalog() {
       {/* What each level means — flat model (Dec 10, 2026).
           Same wording as the public site (tierDescriptions.ts), so the
           two surfaces never disagree. No tiers, no badges: DIY $25 ·
-          Review $150 · We File It $250, flat per form. */}
+          Review $150 · Prepared With You $250, flat per form. */}
       <div className="mt-4 rounded border border-slate-200 p-3">
         <h3 className="text-sm font-semibold">What each level means</h3>
         <ul className="mt-2 space-y-2 text-sm">
@@ -128,7 +129,7 @@ export default function ServiceCatalog() {
         <p className="mt-1 text-sm">
           <span className="font-semibold">Clerical prep fee: </span>
           {bundle.serviceFee ? (
-            <>${bundle.serviceFee.flat} (locked flat fee — We File It)</>
+            <>${bundle.serviceFee.flat} (locked flat fee — Prepared With You)</>
           ) : (
             <span className="font-semibold text-amber-700">
               TO BE CONFIRMED — no locked service fee for this bundle yet.
@@ -207,9 +208,15 @@ export default function ServiceCatalog() {
             a preparer reviews your whole bundle once.
           </li>
           <li>
-            <strong>We File It — ${(LOCKED_PRICE_BY_KEY.we_file_it_form.amountCents / 100).toFixed(0)} per form:</strong>{" "}
-            your preparer handles everything and files for you (AR-11 is
-            the one exception at ${(LOCKED_PRICE_BY_KEY.ar11.amountCents / 100).toFixed(2)}).
+            <strong>Prepared With You — ${(LOCKED_PRICE_BY_KEY.we_file_it_form.amountCents / 100).toFixed(0)} per form:</strong>{" "}
+            a live session — you fill in the form in your own account
+            while your preparer teaches you live (AR-11 is the one
+            exception at ${(LOCKED_PRICE_BY_KEY.ar11.amountCents / 100).toFixed(2)}).
+          </li>
+          <li>
+            <strong>Prepared For You — ${(LOCKED_PRICE_BY_KEY.prepared_for_you_form.amountCents / 100).toFixed(0)} per form:</strong>{" "}
+            we fill in the form for you on Zoom, inside your own
+            account — first hour included, each extra half hour +$75.
           </li>
           <li>
             <strong>Member — ${(LOCKED_PRICE_BY_KEY.member_monthly.amountCents / 100).toFixed(0)}/month or ${(LOCKED_PRICE_BY_KEY.member_yearly.amountCents / 100).toFixed(0)}/year:</strong>{" "}

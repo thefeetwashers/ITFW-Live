@@ -97,7 +97,7 @@ export interface BuyPageItem {
 }
 
 function itemTitle(item: BuyItem): string {
-  if (item.kind === "bundle") return "Family Adjustment Bundle — We File It";
+  if (item.kind === "bundle") return "Family Adjustment Bundle — Prepared With You";
   if (item.kind === "diy") {
     return item.form === "BUNDLE"
       ? "DIY Bundle — all 6 Adjustment forms"
@@ -111,7 +111,7 @@ function itemTitle(item: BuyItem): string {
   if (item.kind === "rfe") return "RFE response";
   if (item.kind === "human-review") return "Review";
   if (item.kind === "quoted") return `${item.form ?? "Form"} — quoted individually`;
-  return item.form ? `${item.form} — We File It` : "Service";
+  return item.form ? `${item.form} — Prepared With You` : "Service";
 }
 
 function itemNote(item: BuyItem): string | null {

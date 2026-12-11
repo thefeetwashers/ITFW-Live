@@ -8,7 +8,7 @@
 //
 // FLAT MODEL (Dec 10, 2026): the paste's prep tiers were EXAMPLE
 // prices and the old locked tier triples are GONE. Every form is
-// ONE flat We File It price — $250 per form (the shared
+// ONE flat Prepared With You price — $250 per form (the shared
 // we_file_it_form Stripe Price, src/lib/stripePrices.ts). AR-11
 // is the one per-form exception at $19.70. There is no tier to
 // tap: the client picks a form and a speed before any total is
@@ -70,7 +70,7 @@ export const DYNAMIC_FORM_CODES: DynamicFormCode[] = [
 export type PrepTierId = "we_file_it";
 
 export const PREP_TIER_LABEL: Record<PrepTierId, string> = {
-  we_file_it: "We File It — $250 flat",
+  we_file_it: "Prepared With You — $250 flat",
 };
 
 /** Speed = packet preparation time, NOT USCIS processing time. */
@@ -110,7 +110,7 @@ export function speedFeeFor(speed: SpeedId): number {
 }
 
 /** Locked prep prices, dollars — FLAT MODEL: one price per form.
- *  Every form is $250 (We File It); AR-11 is the one exception at
+ *  Every form is $250 (Prepared With You); AR-11 is the one exception at
  *  $19.70. The name is kept from the tier era; the values are
  *  flat prices, not tier triples. */
 export const LOCKED_PREP_TIERS: Record<DynamicFormCode | "AR-11", number> = {
@@ -121,7 +121,7 @@ export const LOCKED_PREP_TIERS: Record<DynamicFormCode | "AR-11", number> = {
   "AR-11": 19.7,
 };
 
-/** The flat We File It prep price for a form, dollars. */
+/** The flat Prepared With You prep price for a form, dollars. */
 export function flatPrepPriceFor(formCode: DynamicFormCode | "AR-11"): number {
   return LOCKED_PREP_TIERS[formCode];
 }
@@ -437,7 +437,7 @@ export interface DynamicIntakeSchema {
   /** Question 1 goal label in the Smart Intake Calculator. */
   goalLabel: string;
   summary: string;
-  /** Flat We File It prep price, dollars ($250). */
+  /** Flat Prepared With You prep price, dollars ($250). */
   flatPriceUsd: number;
   govFees: DynamicGovFee[];
   /** Why there is no single combined total (or the conditional total). */

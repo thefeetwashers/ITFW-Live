@@ -11,7 +11,7 @@
 //   * The 16 bundles + their forms/stages: BUNDLES_CHEATSHEET
 //     (src/lib/bundleCheatsheet.ts).
 //   * FLAT MODEL (Dec 10, 2026): there are no Basic / Standard /
-//     Premium tiers. We File It is ONE flat price — $250 per form,
+//     Premium tiers. Prepared With You is ONE flat price — $250 per form,
 //     the shared we_file_it_form Stripe Price
 //     (src/lib/stripePrices.ts); AR-11 is the one exception at
 //     $19.70. Bundle totals come from src/lib/bundlePrices.ts
@@ -61,10 +61,11 @@ import { isUnpricedForm } from "./quotedForms";
  *  compile; the value is accepted and IGNORED, never priced. */
 export type SelectorTier = string;
 
-/** The one full-service level, in plain words (lib/tierDescriptions
- *  LEVEL_MEANING.we_file_it carries the same promise). */
+/** The Prepared With You level, in plain words (lib/tierDescriptions
+ *  LEVEL_MEANING.we_file_it carries the same promise). Constant name
+ *  kept from the "We File It" era — internal only. */
 export const WE_FILE_IT_MEANING =
-  "We File It — $250 flat per form: the preparer handles everything — submits online on the client's behalf, or gathers + mails the paper package. USCIS government fees are separate.";
+  "Prepared With You — $250 flat per form: a live session — you fill in the form in your own account while your preparer teaches you live, step by step. USCIS government fees are separate.";
 
 /** 2026 mandatory-edition alerts — verified facts only. Shown only
  *  for the forms actually selected. */
@@ -183,14 +184,14 @@ export function bundleFormCodes(bundle: CheatsheetBundle): {
 
 /** Single-form catalogue: every form orderable on its own in the
  *  FLAT MODEL. Built from BUNDLE_TEMPLATES (each plain form code
- *  carries the flat $250 We File It price) plus the locked
+ *  carries the flat $250 Prepared With You price) plus the locked
  *  per-form Stripe Prices that still exist (AR-11 $19.70, I-140G
  *  — their locked flat Prices win over $250). Payment forms,
  *  G-28, I-942 and quoted forms (lib/quotedForms) are excluded. */
 export interface SingleFormOption {
   code: string;
   name: string;
-  /** Locked flat price in cents (We File It $250, or the form's
+  /** Locked flat price in cents (Prepared With You $250, or the form's
    *  own locked flat Price). */
   flatCents: number | null;
   /** Locked USCIS-fee note when the bundle templates carry one. */
@@ -231,7 +232,7 @@ export function singleFormOptions(): SingleFormOption[] {
   return Array.from(byCode.values()).sort((a, b) => a.code.localeCompare(b.code));
 }
 
-/** Flat We File It price (cents) for one form code, or null when
+/** Flat Prepared With You price (cents) for one form code, or null when
  *  the form has no locked price (quoted — never invented). */
 export function flatPriceCentsForForm(code: string): number | null {
   if (code === "AR-11") return AR11_FEE_CENTS;
@@ -278,7 +279,7 @@ export function priceSummaryForSelection(args: {
         return {
           lines: [
             {
-              label: `${def.title} — bundle (We File It, flat)`,
+              label: `${def.title} — bundle (Prepared With You, flat)`,
               amountCents: def.priceCents,
               note: placeholder
                 ? "Computed bundle total (billable forms x $250) — display only; this bundle is not sold online yet."
@@ -332,7 +333,7 @@ function perFormSummary(formCodes: string[]): PriceSummary {
     const flat = flatPriceCentsForForm(code);
     if (flat !== null) {
       lines.push({
-        label: `${code} — We File It (flat)`,
+        label: `${code} — Prepared With You (flat)`,
         amountCents: flat,
         note: null,
       });

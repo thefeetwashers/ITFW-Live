@@ -286,7 +286,7 @@ console.log("5. Verified professionals, flat prices");
   ok("DIY flat $25", diyPrice()?.amountCents === 2500);
   ok("Review flat $150", reviewPrice()?.amountCents === 15000);
   ok("listing links to the storefront", storefrontUrl(verifiedAttorney) === "/p/fake-attorney-verified");
-  ok("locked Stripe price count unchanged (132)", LOCKED_STRIPE_PRICE_COUNT === 58);
+  ok("locked Stripe price count is 59 (flat model + method ladder)", LOCKED_STRIPE_PRICE_COUNT === 59);
   ok("no percentage / per-lead price exists in the locked map", getLockedPriceByKey("addon_packet_rescue")?.kind === "one_time");
 }
 

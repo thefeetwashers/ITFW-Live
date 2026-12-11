@@ -104,7 +104,7 @@ export default function MoreAddedPage() {
   }, [pages]);
 
   // --- Payment plan dashboard: honest empty state + a worked example
-  // labelled as an example (locked $250 We File It form, Pay in 3).
+  // labelled as an example (locked $250 Prepared With You form, Pay in 3).
   // The live dashboard reads a real payment_plans row; this page shows
   // the math on the example so the rule is visible before any plan exists.
   const examplePlan = useMemo(
@@ -236,7 +236,7 @@ export default function MoreAddedPage() {
         {scenario === "denied" && (
           <p className="text-xs text-slate-600">
             Locked I-290B document-preparation prices (preparation only, never the legal decision to
-            file): We File It {dollars(i290b.weFileIt)} flat.
+            file): Prepared With You {dollars(i290b.weFileIt)} flat.
           </p>
         )}
       </Section>
@@ -343,7 +343,7 @@ export default function MoreAddedPage() {
         </p>
         <EmptyState text="No payment plan stored for this case yet. When a plan exists, its installments, next payment date, and missed-payment math appear here from the stored record — never from a front-end flag." />
         <p className="text-xs text-slate-500">
-          Worked example (We File It form $250, Pay in 3, first due Nov 1, 2026, $83.34 paid —
+          Worked example (Prepared With You form $250, Pay in 3, first due Nov 1, 2026, $83.34 paid —
           not a real plan): {examplePlan.installments.map((i) => `${i.label} ${dollars(i.amountCents)} — ${i.state}`).join("; ")}.{" "}
           {examplePlan.missedPenaltyCents > 0
             ? `Missed penalty: ${dollars(examplePlan.missedPenaltyCents)}.`

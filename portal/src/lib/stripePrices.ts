@@ -2,9 +2,20 @@
 //
 // FLAT-MODEL RESTRUCTURE (Dec 10, 2026). The Basic / Standard /
 // Premium tier model is GONE. The current model is:
-//   * We File It — $250 FLAT per form, ONE shared Stripe Price for
-//     every form (the form code travels in the Checkout metadata /
-//     description, never in a per-form Price).
+//   * Prepared With You — $250 FLAT per form, ONE shared Stripe Price
+//     for every form (the form code travels in the Checkout metadata /
+//     description, never in a per-form Price). METHOD LADDER
+//     (Dec 11, 2026): this Price was "We File It" until Dec 11, 2026 —
+//     it is now Prepared With You, a LIVE SESSION (phone / Zoom) where
+//     the CLIENT fills the form in their own account while we teach
+//     live. Their hands, our voice. The video course is NOT included
+//     (that is Guided DIY, separate).
+//   * Prepared For You — $450 FLAT per form, ONE shared Stripe Price
+//     for every form: WE fill the form for the client on Zoom inside
+//     their own account; they answer questions. Our hands, start to
+//     finish. First hour included; overage +$75 per additional half
+//     hour (display copy only for now — charged manually, never
+//     automated here).
 //   * AR-11 — $19.70 (the one per-form exception).
 //   * DIY $25/form · Review $150/form, Review Bundle $499 ·
 //     Membership $10/mo or $100/yr · Rush +$199 · 24-Hour Express
@@ -65,10 +76,19 @@ export interface LockedStripePrice {
 }
 
 export const LOCKED_STRIPE_PRICES: LockedStripePrice[] = [
-  // --- We File It — ONE shared $250 Price for every form ---------------
+  // --- Prepared With You — ONE shared $250 Price for every form --------
   // The form code is recorded in the Checkout metadata (form_code)
-  // and the client receipt reads "We File It — Form <code>".
-  { key: "we_file_it_form", priceId: "price_1Ul9khPfd9SRUcvhFq9MLk9V", label: "We File It — Per Form", amountCents: 25000, kind: "one_time" },
+  // and the client receipt reads "Prepared With You — Form <code>".
+  // Key stays "we_file_it_form" (stable internal key; only the label
+  // and definition changed on Dec 11, 2026).
+  { key: "we_file_it_form", priceId: "price_1Ul9khPfd9SRUcvhFq9MLk9V", label: "Prepared With You — Per Form", amountCents: 25000, kind: "one_time" },
+
+  // --- Prepared For You — ONE shared $450 Price for every form ---------
+  // Created live Dec 11, 2026 on the immigration account, on the SAME
+  // Stripe product as the $250 Price (prod_VmjD9IDJbPfimF). $450 flat
+  // for EVERY form; first hour included; overage +$75 per additional
+  // half hour is display copy only — no meter or billing automation.
+  { key: "prepared_for_you_form", priceId: "price_1UlYQgPfd9SRUcvh458C6RyH", label: "Prepared For You — Per Form", amountCents: 45000, kind: "one_time" },
 
   // --- AR-11 — the one per-form exception ($19.70) ----------------------
   { key: "ar11", priceId: "price_1UlA9wPfd9SRUcvhECbQ1Yk0", label: "AR-11 Change of Address", amountCents: 1970, kind: "one_time", formCode: "AR-11" },
@@ -127,7 +147,7 @@ export const LOCKED_STRIPE_PRICES: LockedStripePrice[] = [
 
   // --- Flat single services kept from the Nov 24 book --------------------
   // I-730 is NOT here: founder decision (Dec 10, 2026) flattened it
-  // to the shared $250 We File It Price — its old $299 Price is
+  // to the shared $250 Prepared With You Price — its old $299 Price is
   // retired from sale.
   { key: "i-140g_flat", priceId: "price_1UfS2YPfd9SRUcvh8vpV4LMS", label: "I-140G — flat", amountCents: 149900, kind: "one_time", formCode: "I-140G" },
 
@@ -201,16 +221,27 @@ export function isOfferedPrice(price: LockedStripePrice): boolean {
   return price.offered !== false;
 }
 
-/** The shared We File It Price key — every form files at this one
- *  Price; the form code travels in the Checkout metadata. Kept as a
- *  function (replacing the retired per-form tier key builder) so
- *  callers state the form they mean and get the one flat Price. */
+/** The shared Prepared With You Price key — every form is prepared
+ *  at this one Price; the form code travels in the Checkout metadata.
+ *  Kept as a function (replacing the retired per-form tier key
+ *  builder) so callers state the form they mean and get the one flat
+ *  Price. (Function name kept from the "We File It" era — internal
+ *  only; the client-facing name is Prepared With You.) */
 export function weFileItPriceKey(_formCode: string): string {
   return "we_file_it_form";
 }
 
-/** Flat We File It prep fee, cents — the same for every form. */
+/** Flat Prepared With You prep fee, cents — the same for every form. */
 export const WE_FILE_IT_FEE_CENTS = 25000;
+
+/** The shared Prepared For You Price key — one flat $450 Price for
+ *  every form (first hour included; overage is manual, see header). */
+export function preparedForYouPriceKey(_formCode: string): string {
+  return "prepared_for_you_form";
+}
+
+/** Flat Prepared For You fee, cents — the same for every form. */
+export const PREPARED_FOR_YOU_FEE_CENTS = 45000;
 
 /** AR-11 prep fee, cents — the one per-form exception. */
 export const AR11_FEE_CENTS = 1970;

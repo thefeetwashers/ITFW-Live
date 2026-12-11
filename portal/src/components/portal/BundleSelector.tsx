@@ -3,7 +3,7 @@
 //
 // The caller picks one of their cases, then one of the 16 bundles
 // or individual single forms — there is NO tier to pick (flat
-// model, Dec 10, 2026: We File It is $250 per form) — and saves
+// model, Dec 10, 2026: Prepared With You is $250 per form) — and saves
 // the selection to the case (POST /api/cases/[id]/bundle-selection).
 // No payment is taken here; the response carries the locked price
 // summary so the page can show it, and payment happens through the
@@ -193,7 +193,7 @@ export default function BundleSelector() {
         };
         setSavedSummary(
           [
-            `Saved to your case — ${codes.join(", ")} (We File It, flat $250 per form).`,
+            `Saved to your case — ${codes.join(", ")} (Prepared With You, flat $250 per form).`,
             ...(s?.lines ?? []).map(
               (l) =>
                 `${l.label}: ${l.amountCents === null ? "no separate fee" : money(l.amountCents)}${l.note ? ` (${l.note})` : ""}`
@@ -385,7 +385,7 @@ export default function BundleSelector() {
               {f.code} — {f.name}{" "}
               <span className="text-gray-600">
                 {f.flatCents !== null
-                  ? `${money(f.flatCents)} flat (We File It)`
+                  ? `${money(f.flatCents)} flat (Prepared With You)`
                   : "price not set — quoted"}
               </span>
             </label>

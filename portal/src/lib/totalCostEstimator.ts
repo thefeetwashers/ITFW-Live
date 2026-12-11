@@ -15,7 +15,7 @@
 //
 // Sources (locked, reused — nothing invented here):
 //   * Per-form prep fee: BUNDLE_TEMPLATES — FLAT MODEL (Dec 10,
-//     2026): We File It is $250 flat per form (AR-11 $19.70).
+//     2026): Prepared With You is $250 flat per form (AR-11 $19.70).
 //   * Family Adjustment Bundle: $999 flat (one price, no tiers).
 //   * DIY: $25/form or $99 bundle (diyFees.ts).
 //   * I-912 pointer: if the USCIS fee is unaffordable, Form I-912
@@ -41,7 +41,7 @@ export type CostLevel = "diy" | "we_file_it";
 
 export const COST_LEVEL_LABEL: Record<CostLevel, string> = {
   diy: "DIY",
-  we_file_it: "We File It",
+  we_file_it: "Prepared With You",
 };
 
 export interface CostFeeLine {
@@ -89,14 +89,14 @@ function bundleFeeLines(template: BundleTemplate): CostFeeLine[] {
   }));
 }
 
-/** Estimate for one form at the flat We File It fee, from the locked bundle template. */
+/** Estimate for one form at the flat Prepared With You fee, from the locked bundle template. */
 export function estimateForForm(formCode: string): TotalCostEstimate | null {
   const template = BUNDLE_TEMPLATES.find((t) => t.formCode === formCode);
   if (!template) return null;
   const prep = flatAmount(template.serviceFee);
   const lines = bundleFeeLines(template);
   const ourFee: CostFeeLine = {
-    label: `Our fee — ${template.name} (We File It preparation only, flat)`,
+    label: `Our fee — ${template.name} (Prepared With You preparation only, flat)`,
     amount: prep !== null ? dollars(prep) : "TO BE CONFIRMED",
     locked: prep !== null,
     note:
@@ -142,7 +142,7 @@ export function estimateForFamilyAdjustmentBundle(): TotalCostEstimate {
     name: `${FAMILY_ADJUSTMENT_BUNDLE.name} — ${FAMILY_ADJUSTMENT_BUNDLE.forms.join(", ")}`,
     level: "we_file_it",
     ourFee: {
-      label: `Our fee — Family Adjustment Bundle (We File It preparation only, flat)`,
+      label: `Our fee — Family Adjustment Bundle (Prepared With You preparation only, flat)`,
       amount: dollars(ourAmount),
       locked: true,
       note: "Our preparation fee only, for all 7 forms in the bundle. USCIS government fees are separate and are NOT included.",

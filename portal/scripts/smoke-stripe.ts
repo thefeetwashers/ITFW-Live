@@ -28,7 +28,8 @@ function ok(name: string, cond: boolean) {
   console.log(`  PASS ${name}`);
 }
 
-// 1) Locked price map: 58 Prices (flat model, Dec 10, 2026), all
+// 1) Locked price map: 59 Prices (flat model, Dec 10, 2026; method
+// ladder Dec 11, 2026 — Prepared For You $450 added), all
 // real-looking, no duplicates. Tier prices, bundle-monthly prices,
 // the $9.80/$98 member prices, the $99/$399 review prices and the
 // $399 RFE prices are RETIRED from the map — checkout rejects them.
@@ -38,14 +39,20 @@ function ok(name: string, cond: boolean) {
 // account fragment Pfd9SRUcvh — that, not the batch prefix, is the
 // invariant.
 console.log("price map");
-ok("LOCKED_STRIPE_PRICE_COUNT is 58", LOCKED_STRIPE_PRICE_COUNT === 58);
+ok("LOCKED_STRIPE_PRICE_COUNT is 59", LOCKED_STRIPE_PRICE_COUNT === 59);
 const ids = Object.values(LOCKED_PRICE_BY_KEY).map((p) => p.priceId);
 ok("every Price ID is on the immigration account (Pfd9SRUcvh)", ids.every((id) => id.startsWith("price_1U") && id.includes("Pfd9SRUcvh")));
 ok("no duplicate Price IDs", new Set(ids).size === ids.length);
 ok(
-  "We File It shared price is $250 with the Dec 10 price-book ID",
+  "Prepared With You shared price is $250 with the Dec 10 price-book ID",
   getLockedPriceByKey("we_file_it_form")?.priceId === "price_1Ul9khPfd9SRUcvhFq9MLk9V" &&
-    getLockedPriceByKey("we_file_it_form")?.amountCents === 25000
+    getLockedPriceByKey("we_file_it_form")?.amountCents === 25000 &&
+    getLockedPriceByKey("we_file_it_form")?.label === "Prepared With You — Per Form"
+);
+ok(
+  "Prepared For You shared price is $450 with the Dec 11 price-book ID",
+  getLockedPriceByKey("prepared_for_you_form")?.priceId === "price_1UlYQgPfd9SRUcvh458C6RyH" &&
+    getLockedPriceByKey("prepared_for_you_form")?.amountCents === 45000
 );
 ok(
   "Rush is the NEW $199 price, not the old Speed price",

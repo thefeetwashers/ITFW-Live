@@ -258,7 +258,7 @@ export default function Changes2026Page() {
           </li>
           <li>
             Real locked prices, shown before you pay: Family Adjustment
-            Bundle $999; DIY $25; Review $150; We File It $250.
+            Bundle $999; DIY $25; Review $150; Prepared With You $250.
           </li>
           <li>
             Pay in Full or Pay in 3, on dates you choose.

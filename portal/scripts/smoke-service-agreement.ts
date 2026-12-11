@@ -207,7 +207,7 @@ async function main() {
   check("office email goes to the office", sa.SERVICE_AGREEMENT_OFFICE_EMAIL === "nipteiapp@gmail.com");
 
   // 7. Locked Stripe prices unchanged.
-  check("locked Stripe prices still 132", LOCKED_STRIPE_PRICE_COUNT === 58);
+  check("locked Stripe prices still 59 (flat model + method ladder)", LOCKED_STRIPE_PRICE_COUNT === 59);
 
   // 8. PDF render.
   const pdf = await renderSignedAgreementPdf({ submission: validated.value, fee, signedAtIso: "2026-12-03T15:00:00.000Z" });

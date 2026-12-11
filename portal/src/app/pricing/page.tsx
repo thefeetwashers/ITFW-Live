@@ -2,7 +2,9 @@
 // Dec 10, 2026: "Create a page for it in the Web app").
 //
 // Every figure on this page is transcribed from the locked pricing
-// sheet (pricing-sheet-all.md, all prices locked December 10, 2026).
+// sheet (pricing-sheet-all.md, all prices locked December 10, 2026;
+// the method ladder — Prepared With You $250 / Prepared For You
+// $450 — locked December 11, 2026 and added the same day).
 // Nothing here is computed from Stripe or the catalog at runtime —
 // the page is the sheet, rendered. If a price ever changes, the
 // sheet and this page change together, in the same commit.
@@ -43,14 +45,19 @@ const LEVELS: { service: string; price: string; what: string }[] = [
     what: "Review of the entire case, all forms — one price",
   },
   {
-    service: "We File It",
+    service: "Prepared With You",
     price: "$250 / form",
-    what: "We prepare and file it — online, or paper gathered and mailed together at no extra cost",
+    what: "A live session on the phone or on Zoom: you fill in the form in your own account while we teach you, step by step — your hands, our voice. The video course is not included (that is Guided DIY, separate).",
+  },
+  {
+    service: "Prepared For You",
+    price: "$450 / form",
+    what: "We fill in the form for you, on Zoom, inside your own account — you just answer our questions and watch it get done. Our hands, start to finish. First hour included — if we go past it together, each extra half hour is $75, the same for every form, and we tell you at 45 minutes where we stand.",
   },
   {
     service: "AR-11 Change of Address",
     price: "$19.70",
-    what: "The one exception to the $250 flat price (USCIS fee: $0)",
+    what: "The one exception to the $250 Prepared With You flat price (USCIS fee: $0)",
   },
 ];
 
@@ -220,12 +227,15 @@ export default function PricingPage() {
       </h1>
       <p className="mt-3 text-slate-700">
         <strong>
-          DIY $25 · Review $150 a form ($499 bundle) · We File It $250 a form
+          DIY $25 · Review $150 a form ($499 bundle) · Prepared With You
+          $250 a form · Prepared For You $450 a form
         </strong>{" "}
         — USCIS government fees are always separate.
       </p>
       <p className="mt-3 text-slate-700">
-        All prices locked December 10, 2026. These are our service fees
+        All prices locked December 10, 2026 — the method ladder
+        (Prepared With You / Prepared For You) locked December 11,
+        2026. These are our service fees
         only — USCIS government fees are always separate and always shown
         side by side, never combined. Nothing is ever pre-selected for
         you: you choose every item, and you are charged exactly what you
@@ -262,7 +272,7 @@ export default function PricingPage() {
         title="2. Bundles — one price, Pay in Full only (no Pay in 3 on bundles)"
       >
         <p className="mt-2 text-sm text-slate-700">
-          Price = billable forms × $250, minus an approved saving. Only
+          Price = billable forms × $250 (Prepared With You), minus an approved saving. Only
           the Family Bundle has an approved saving so far: Family
           Adjustment is $1,250 one-by-one → $999 as a bundle, save $251.
           Asylum is the one all-in exception: $850, including the personal

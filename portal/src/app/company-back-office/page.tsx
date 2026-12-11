@@ -418,7 +418,7 @@ export default function CompanyBackOfficePage() {
               <h2 className="text-xl font-bold">Billing &amp; Payment Plans</h2>
               <p className="mt-1 text-sm text-slate-600">
                 Example order: {EXAMPLE_ORDER.packageTitle} — prep fee{" "}
-                <strong>{formatCents(EXAMPLE_ORDER.totalServiceFeeCents)}</strong> (We File It $250,
+                <strong>{formatCents(EXAMPLE_ORDER.totalServiceFeeCents)}</strong> (Prepared With You $250,
                 locked). USCIS government fee{" "}
                 <strong>{formatCents(EXAMPLE_ORDER.estimatedUscisGovFeeCents)}</strong> is shown
                 separately and never added to the service total.

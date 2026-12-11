@@ -35,9 +35,9 @@
 //   * CORRECTIONS applied to the uploaded sheet (Dec 10, 2026 —
 //     the sheet still carried the retired tier prices):
 //       1. N-565 service fee "Basic $250 / Standard $425 /
-//          Premium $599" -> We File It $250 flat (tiers retired).
+//          Premium $599" -> Prepared With You $250 flat (tiers retired).
 //       2. N-600 service fee "Basic $350 / Standard $475 /
-//          Premium $599" -> We File It $250 flat.
+//          Premium $599" -> Prepared With You $250 flat.
 //       3. I-907 "office service is quoted — no locked price" ->
 //          $0: I-907 is not a billable form in the flat model; it
 //          rides on the I-140 / I-129 it speeds up (the Employment
@@ -385,7 +385,7 @@ const BUNDLES: CheatsheetBundle[] = [
       { code: "N-400", name: "Application for Naturalization", description: "Option A — standard naturalization. The $380 reduced fee is requested inside N-400 Part 10 — there is no separate reduced-fee form.", requirement: "Required", govFee: "$710 online / $760 paper", govFeeNote: "$380 reduced · $0 with approved waiver · Online or paper", govFeeKind: "uscis" },
       { code: "I-912", name: "Request for Fee Waiver", description: "If household income is at or below 150% of the 2026 Federal Poverty Guidelines, or a qualifying hardship/means-tested benefit applies. If approved, the N-400 fee is $0.", requirement: "If eligible — choose waiver OR reduced fee, not both", govFee: CONFIRM, govFeeKind: "uscis" },
       { code: "N-648", name: "Medical Certification for Disability Exceptions", description: "Completed by a medical professional when a disability prevents meeting the English/civics requirements.", requirement: "If needed", govFee: CONFIRM, govFeeKind: "uscis" },
-      { code: "N-600", name: "Application for Certificate of Citizenship", description: "Option B — certificate of citizenship (derived / acquired). For a person who became a citizen automatically through a U.S. citizen parent. This proves citizenship — it does not grant it. Can be filed on its own (standalone).", requirement: "Required for Option B", govFee: CONFIRM, govFeeKind: "uscis", serviceNote: "Our service fee: We File It $250 flat. (Corrected Dec 10, 2026 — the uploaded sheet's tier prices $350 / $475 / $599 are retired.)" },
+      { code: "N-600", name: "Application for Certificate of Citizenship", description: "Option B — certificate of citizenship (derived / acquired). For a person who became a citizen automatically through a U.S. citizen parent. This proves citizenship — it does not grant it. Can be filed on its own (standalone).", requirement: "Required for Option B", govFee: CONFIRM, govFeeKind: "uscis", serviceNote: "Our service fee: Prepared With You $250 flat. (Corrected Dec 10, 2026 — the uploaded sheet's tier prices $350 / $475 / $599 are retired.)" },
     ],
     notes: [],
     proofToGather:
@@ -702,7 +702,7 @@ const N565 = {
         "$0 if USCIS made the error · Form G-1055, ed. 09/09/26 · verified Dec 4, 2026 (per the sheet) · always confirm the current fee at uscis.gov/fees before you pay",
       govFeeKind: "uscis" as GovFeeKind,
       serviceNote:
-        "Our service fee: We File It $250 flat. (Corrected Dec 10, 2026 — the uploaded sheet's 'Basic $250 / Standard $425 / Premium $599' tier prices are retired.)",
+        "Our service fee: Prepared With You $250 flat. (Corrected Dec 10, 2026 — the uploaded sheet's 'Basic $250 / Standard $425 / Premium $599' tier prices are retired.)",
     },
     {
       code: "N-600",
@@ -713,7 +713,7 @@ const N565 = {
       govFee: CONFIRM,
       govFeeKind: "uscis" as GovFeeKind,
       serviceNote:
-        "Our service fee: We File It $250 flat. (Corrected Dec 10, 2026 — the uploaded sheet's tier prices $350 / $475 / $599 are retired.)",
+        "Our service fee: Prepared With You $250 flat. (Corrected Dec 10, 2026 — the uploaded sheet's tier prices $350 / $475 / $599 are retired.)",
     },
   ] as CheatsheetForm[],
   notes: [

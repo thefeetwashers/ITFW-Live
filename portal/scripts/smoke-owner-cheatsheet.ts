@@ -214,8 +214,8 @@ async function main() {
   );
   const n565 = sheet.n565.forms.find((f) => f.code === "N-565");
   check(
-    "N-565 service fee corrected to We File It $250 flat",
-    (n565?.serviceNote ?? "").includes("We File It $250 flat")
+    "N-565 service fee corrected to Prepared With You $250 flat",
+    (n565?.serviceNote ?? "").includes("Prepared With You $250 flat")
   );
   check(
     "N-565 government fee kept as the sheet states ($505 / $555)",

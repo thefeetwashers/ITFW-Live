@@ -11,7 +11,7 @@
 //    $1,440 · I-821 TPS $520 · I-589 $100 + $105/yr · NVC AOS $120 +
 //    IV $325 (CEAC) · USCIS Immigrant Fee $235 · I-864 $0 (no separate
 //    fee) · I-751 paper $750. Everything else below is TO BE CONFIRMED.
-//  * Prep fees are the FLAT MODEL (Dec 10, 2026): We File It is
+//  * Prep fees are the FLAT MODEL (Dec 10, 2026): Prepared With You is
 //    $250 per form for EVERY form; the Family Adjustment Bundle is
 //    one price, $999 (5 billable forms x $250 minus the approved
 //    $251 saving). There are no Basic / Standard / Premium tiers.
@@ -368,7 +368,7 @@ export function determineIntake(
             key: "I-130",
             label: "I-130 — Petition for Alien Relative",
             flatPriceUsd: 250,
-            note: "Prep fee — $250 flat (We File It, one price per form).",
+            note: "Prep fee — $250 flat (Prepared With You, one price per form).",
           },
           {
             key: "NVC",
@@ -443,7 +443,7 @@ export function determineIntake(
       templateId: "n400",
       template: getTemplate("n400"),
       prepItems: [
-        { key: "N-400", label: "N-400 — Application for Naturalization", flatPriceUsd: 250, note: "Prep fee — $250 flat (We File It, one price per form)." },
+        { key: "N-400", label: "N-400 — Application for Naturalization", flatPriceUsd: 250, note: "Prep fee — $250 flat (Prepared With You, one price per form)." },
       ],
       govFees: [
         tbc(
@@ -468,7 +468,7 @@ export function determineIntake(
       templateId: "i90",
       template: getTemplate("i90"),
       prepItems: [
-        { key: "I-90", label: "I-90 — Application to Replace Permanent Resident Card", flatPriceUsd: 250, note: "Prep fee — $250 flat (We File It, one price per form)." },
+        { key: "I-90", label: "I-90 — Application to Replace Permanent Resident Card", flatPriceUsd: 250, note: "Prep fee — $250 flat (Prepared With You, one price per form)." },
       ],
       govFees: [
         tbc(
@@ -492,8 +492,8 @@ export function determineIntake(
       templateId: "i821-i765",
       template: getTemplate("i821-i765"),
       prepItems: [
-        { key: "I-821", label: "I-821 — Application for Temporary Protected Status", flatPriceUsd: 250, note: "Prep fee — $250 flat (We File It, one price per form)." },
-        { key: "I-765", label: "I-765 — Employment Authorization (TPS)", flatPriceUsd: 250, note: "Prep fee — $250 flat (We File It, one price per form)." },
+        { key: "I-821", label: "I-821 — Application for Temporary Protected Status", flatPriceUsd: 250, note: "Prep fee — $250 flat (Prepared With You, one price per form)." },
+        { key: "I-765", label: "I-765 — Employment Authorization (TPS)", flatPriceUsd: 250, note: "Prep fee — $250 flat (Prepared With You, one price per form)." },
       ],
       govFees: [
         { label: "USCIS fee — I-821 (TPS)", amountCents: 52000, locked: true, note: "$520 — locked I-821 TPS fee." },
@@ -517,7 +517,7 @@ export function determineIntake(
       templateId: null,
       template: null,
       prepItems: [
-        { key: "I-765", label: "I-765 — Application for Employment Authorization", flatPriceUsd: 250, note: "Prep fee — $250 flat (We File It, one price per form)." },
+        { key: "I-765", label: "I-765 — Application for Employment Authorization", flatPriceUsd: 250, note: "Prep fee — $250 flat (Prepared With You, one price per form)." },
       ],
       govFees: [
         tbc(
@@ -544,7 +544,7 @@ export function determineIntake(
       templateId: "i131",
       template: getTemplate("i131"),
       prepItems: [
-        { key: "I-131", label: "I-131 — Application for Travel Document", flatPriceUsd: 250, note: "Prep fee — $250 flat (We File It, one price per form)." },
+        { key: "I-131", label: "I-131 — Application for Travel Document", flatPriceUsd: 250, note: "Prep fee — $250 flat (Prepared With You, one price per form)." },
       ],
       govFees: [
         tbc(
@@ -575,7 +575,7 @@ export function determineIntake(
       templateId: "i751",
       template: getTemplate("i751"),
       prepItems: [
-        { key: "I-751", label: "I-751 — Petition to Remove Conditions on Residence", flatPriceUsd: 250, note: "Prep fee — $250 flat (We File It, one price per form)." },
+        { key: "I-751", label: "I-751 — Petition to Remove Conditions on Residence", flatPriceUsd: 250, note: "Prep fee — $250 flat (Prepared With You, one price per form)." },
       ],
       govFees: [
         { label: "USCIS fee — I-751 (paper)", amountCents: 75000, locked: true, note: "$750 — LOCKED. I-751 paper only $750. Paid to U.S. Department of Homeland Security, separate from the prep fee." },
@@ -598,7 +598,7 @@ export function determineIntake(
       templateId: "i539",
       template: getTemplate("i539"),
       prepItems: [
-        { key: "I-539", label: "I-539 — Application to Extend / Change Nonimmigrant Status", flatPriceUsd: 250, note: "Prep fee — $250 flat (We File It, one price per form)." },
+        { key: "I-539", label: "I-539 — Application to Extend / Change Nonimmigrant Status", flatPriceUsd: 250, note: "Prep fee — $250 flat (Prepared With You, one price per form)." },
       ],
       govFees: [
         tbc(
@@ -631,7 +631,7 @@ export function determineIntake(
       templateId: "i129f",
       template: getTemplate("i129f"),
       prepItems: [
-        { key: "I-129F", label: "I-129F — Petition for Alien Fiancé(e) (K-1)", flatPriceUsd: 250, note: "Prep fee — $250 flat (We File It, one price per form)." },
+        { key: "I-129F", label: "I-129F — Petition for Alien Fiancé(e) (K-1)", flatPriceUsd: 250, note: "Prep fee — $250 flat (Prepared With You, one price per form)." },
       ],
       govFees: [
         tbc("USCIS fee — I-129F", "$675 USCIS — TO BE CONFIRMED. Confirm at uscis.gov/fees before paying."),
@@ -655,7 +655,7 @@ export function determineIntake(
     templateId: "i589",
     template: getTemplate("i589"),
     prepItems: [
-      { key: "I-589", label: "I-589 — Application for Asylum and for Withholding of Removal", flatPriceUsd: 250, note: "Prep fee — $250 flat (We File It, one price per form)." },
+      { key: "I-589", label: "I-589 — Application for Asylum and for Withholding of Removal", flatPriceUsd: 250, note: "Prep fee — $250 flat (Prepared With You, one price per form)." },
     ],
     govFees: [
       { label: "USCIS fee — I-589", amountCents: 10000, locked: true, note: "$100 — locked." },
@@ -814,7 +814,7 @@ function applyBundleSubset(
       label: `${code} — ${picker?.label ?? code}`,
       flatPriceUsd: billable ? 250 : 0,
       note: billable
-        ? `Prep fee — $250 flat (We File It, one price per form).`
+        ? `Prep fee — $250 flat (Prepared With You, one price per form).`
         : code === "I-130A"
           ? "Included free with I-130 — no prep fee."
           : "The sealed medical exam is paid to the doctor ($250–$500) — no prep fee to us.",

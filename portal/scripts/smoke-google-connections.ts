@@ -1111,7 +1111,7 @@ async function main() {
     panel.includes("rowsDeleted") && panel.includes("no stored connection rows were removed"));
 
   // 24. Locked prices untouched.
-  check("locked Stripe price count is 58 (flat model)", LOCKED_STRIPE_PRICE_COUNT === 58);
+  check("locked Stripe price count is 59 (flat model + method ladder)", LOCKED_STRIPE_PRICE_COUNT === 59);
 
   // 25. Status-read cross-check (Dec 3, 2026 — Test Two live
   //     regression). A fresh dummy preparer connected Google and

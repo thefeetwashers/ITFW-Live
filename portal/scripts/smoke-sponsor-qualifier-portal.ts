@@ -499,7 +499,7 @@ check("routes: checklist [form] page covers all 7 slugs incl. i-765 pending", ()
 });
 
 // --- 13. Prices + founder exemption ----------------------------------------
-ok("locked Stripe price count is 58 (flat model)", LOCKED_STRIPE_PRICE_COUNT === 58);
+ok("locked Stripe price count is 59 (flat model + method ladder)", LOCKED_STRIPE_PRICE_COUNT === 59);
 check("founder exemption intact", () => {
   assert.equal(isFounderExempt(FOUNDER_ACCOUNT_ID, null), true);
   assert.equal(isFounderExempt(null, FOUNDER_EMAIL), true);

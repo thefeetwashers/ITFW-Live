@@ -29,7 +29,7 @@
 //      Authorization anywhere in the client component or the public
 //      lib; the public route never calls resolveDiyCaller and never
 //      touches Supabase — there is nothing to store the receipt in.
-//   8. Prices unchanged: the locked Stripe price map is 58 (flat model).
+//   8. Prices unchanged: the locked Stripe price map is 59 (flat model + method ladder).
 //   9. LIVE (only if USCIS sandbox env vars exist in this process):
 //      a real sandbox call with the known sandbox receipt returns
 //      ok + mock: true + source uscis_sandbox + a masked receipt.
@@ -358,8 +358,8 @@ async function main() {
   });
 
   // --- 8. Prices unchanged -------------------------------------------
-  await check("prices unchanged: locked Stripe price map still 132", () => {
-    assert.equal(LOCKED_STRIPE_PRICE_COUNT, 58);
+  await check("prices unchanged: locked Stripe price map still 59 (flat model + method ladder)", () => {
+    assert.equal(LOCKED_STRIPE_PRICE_COUNT, 59);
   });
 
   // --- 9. LIVE sandbox call (only if env vars exist) ------------------

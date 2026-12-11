@@ -311,8 +311,8 @@ ok(
 
 // --- 7. Locked prices unchanged -------------------------------------------
 ok(
-  "locked Stripe price count is 58 (flat model)",
-  LOCKED_STRIPE_PRICE_COUNT === 58
+  "locked Stripe price count is 59 (flat model + method ladder)",
+  LOCKED_STRIPE_PRICE_COUNT === 59
 );
 ok(
   "a locked bundle price still resolves",

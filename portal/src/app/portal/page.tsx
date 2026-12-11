@@ -468,7 +468,7 @@ export default function PortalPage() {
 
           {/* Unified layer — what this tier includes, in plain English. */}
           <TierSummary tier="we_file_it" serviceLabel="Family Adjustment Bundle (I-130 & I-485)" clientLanguage="es" />
-          <PermissionsPanel role="client" tierLabel="We File It — $250 per form" />
+          <PermissionsPanel role="client" tierLabel="Prepared With You — $250 per form" />
 
           {/* Lifecycle — read-only guidance (EXAMPLE case is drafting). */}
           <LifecyclePipeline

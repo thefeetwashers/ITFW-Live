@@ -312,7 +312,7 @@ function templateForFormCode(code: string): FormChecklistTemplate | null {
 function checklistSummary(t: FormChecklistTemplate): string {
   const prepCents = prepFeeCents(t);
   const prep = prepCents !== null
-    ? `Locked prep fee — We File It ${formatCents(prepCents)} flat per form.`
+    ? `Locked prep fee — Prepared With You ${formatCents(prepCents)} flat per form.`
     : "No locked prep fee for this form — TO BE CONFIRMED.";
   const gov = t.govFees.map((g) => govFeeDisplay(g)).join("; ");
   const items = t.checklist
@@ -657,7 +657,7 @@ export function answerCopilot(
       lines.push(checklistSummary(template));
     } else {
       lines.push(
-        "Locked prep fees (platform, flat per form — We File It $250; AR-11 $19.70 is the one exception): " +
+        "Locked prep fees (platform, flat per form — Prepared With You $250; AR-11 $19.70 is the one exception): " +
           FORM_CHECKLIST_TEMPLATES.filter((t) => prepFeeCents(t) !== null)
             .map(
               (t) =>

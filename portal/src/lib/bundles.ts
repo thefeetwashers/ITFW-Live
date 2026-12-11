@@ -14,7 +14,7 @@ export interface BundleTemplate {
   formCode: string;
   name: string;
   // Our service fee only — FLAT MODEL (Dec 10, 2026): one price per
-  // form ({ flat: 250 } for We File It; AR-11 is { flat: 19.7 }).
+  // form ({ flat: 250 } for Prepared With You; AR-11 is { flat: 19.7 }).
   // OPTIONAL: services with no locked service fee yet omit this and
   // are shown as TO BE CONFIRMED — never invent a service fee.
   serviceFee?: { flat: number };
@@ -44,7 +44,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Petitioner + 1 principal beneficiary; derivatives listed in the Family Tree roster.",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-130)", amount: "$250 flat — We File It (one price per form)", locked: true },
+      { label: "Clerical prep fee (I-130)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
       { label: "USCIS fee — I-130", amount: "$675 — TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
   },
@@ -90,7 +90,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Principal applicant + derivatives (spouse / unmarried children — confirm eligibility; clerical help only, not legal advice).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-485)", amount: "$250 flat — We File It (one price per form)", locked: true },
+      { label: "Clerical prep fee (I-485)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
       { label: "USCIS fee — I-485 (paper)", amount: "$1,440", locked: true, note: "Paper only, mandatory 09/18/26 edition." },
     ],
   },
@@ -110,7 +110,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only (N-400 is an individual application).",
     feeBreakdown: [
-      { label: "Clerical prep fee (N-400)", amount: "$250 flat — We File It (one price per form)", locked: true },
+      { label: "Clerical prep fee (N-400)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
       { label: "USCIS fee — N-400", amount: "$710 online / $760 paper / $380 reduced / $0 with I-912 waiver", locked: true, note: "Verified Dec 3, 2026 (Phase 0, uscis.gov/n-400). Reduced fee is built into N-400 Part 10. Confirm at uscis.gov/fees before paying." },
     ],
   },
@@ -129,7 +129,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Principal applicant + derivatives (spouse / unmarried children — confirm eligibility; clerical help only, not legal advice).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-589)", amount: "$250 flat — We File It (one price per form)", locked: true },
+      { label: "Clerical prep fee (I-589)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
       { label: "USCIS fee — I-589", amount: "$100 + $105/year", locked: true },
     ],
   },
@@ -145,7 +145,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only — each family member files their own I-821 (confirm eligibility; clerical help only).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-821)", amount: "$250 flat — We File It (one price per form)", locked: true },
+      { label: "Clerical prep fee (I-821)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
       { label: "USCIS fee — I-821 (TPS) initial", amount: "$50 registration + $30 biometrics + $520 H.R. 1 statutory (separate payment)", locked: false, note: "Per the Form G-1055 desk sheet (Ed. 11/30/26). Re-registration $0 + $30 biometrics. Confirm at uscis.gov/fees before paying." },
     ],
   },
@@ -167,7 +167,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only — each family member files their own I-821 + I-765 (confirm eligibility; clerical help only).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-821 + I-765)", amount: "$250 per form — We File It flat", locked: true, note: "Flat model (Dec 10, 2026): each form is $250. TPS bundle (with I-131) is $750 — see src/lib/bundlePrices.ts." },
+      { label: "Clerical prep fee (I-821 + I-765)", amount: "$250 per form — Prepared With You flat", locked: true, note: "Flat model (Dec 10, 2026): each form is $250. TPS bundle (with I-131) is $750 — see src/lib/bundlePrices.ts." },
       { label: "USCIS fee — I-821 (TPS) initial", amount: "$50 registration + $30 biometrics + $520 H.R. 1 statutory (separate payment)", locked: false, note: "Per the Form G-1055 desk sheet (Ed. 11/30/26). Confirm at uscis.gov/fees before paying." },
       { label: "USCIS fee — I-765 (EAD)", amount: "TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
@@ -214,7 +214,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only (I-90 is an individual application).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-90)", amount: "$250 flat — We File It (one price per form)", locked: true },
+      { label: "Clerical prep fee (I-90)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
       { label: "USCIS fee — I-90", amount: "TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
   },
@@ -232,7 +232,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only — each traveller files their own I-131 (confirm eligibility; clerical help only).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-131)", amount: "$250 flat — We File It (one price per form)", locked: true },
+      { label: "Clerical prep fee (I-131)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
       { label: "USCIS fee — I-131", amount: "TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
   },
@@ -250,7 +250,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Petitioner / sponsor + household members counted on the I-864.",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-864 only)", amount: "$250 flat — We File It (one price per form)", locked: true },
+      { label: "Clerical prep fee (I-864 only)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
       { label: "USCIS fee — I-864", amount: "No separate USCIS fee", locked: true, note: "Filed with the underlying petition / submitted to NVC." },
       { label: "DOS fee — AOS (CEAC, consular cases)", amount: "$120 per case", locked: true, note: "Paid in CEAC, separate from the prep fee." },
     ],
@@ -267,7 +267,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only — each person files their own I-765 (confirm eligibility; clerical help only).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-765)", amount: "$250 flat — We File It (one price per form)", locked: true },
+      { label: "Clerical prep fee (I-765)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
       { label: "USCIS fee — I-765 (EAD)", amount: "TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
   },
@@ -287,7 +287,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Applicant only — file within the 90-day window before the conditional card expires; joint filing or waiver (divorce / battery-cruelty / hardship).",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-751)", amount: "$250 flat — We File It (one price per form)", locked: true },
+      { label: "Clerical prep fee (I-751)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
       { label: "USCIS fee — I-751 (paper)", amount: "$750", locked: true, note: "Paper only." },
     ],
   },
@@ -312,7 +312,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "Principal applicant + co-applicants on Form I-539A.",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-539)", amount: "$250 flat — We File It (one price per form)", locked: true },
+      { label: "Clerical prep fee (I-539)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
       { label: "USCIS fee — I-539 (online)", amount: "$420 — TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
       { label: "USCIS fee — I-539 (paper)", amount: "$470 — TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
     ],
@@ -332,7 +332,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     ],
     familySlots: "U.S. citizen petitioner + fiancé(e) abroad; after approval the case moves to NVC, then the embassy for the K-1 interview.",
     feeBreakdown: [
-      { label: "Clerical prep fee (I-129F)", amount: "$250 flat — We File It (one price per form)", locked: true },
+      { label: "Clerical prep fee (I-129F)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
       { label: "USCIS fee — I-129F", amount: "$675 — TO BE CONFIRMED", locked: false, note: "Confirm at uscis.gov/fees before paying." },
       { label: "K-1 visa fee at the embassy", amount: "$265 — TO BE CONFIRMED", locked: false, note: "Paid at the embassy, separate from the USCIS fee and from the prep fee." },
     ],

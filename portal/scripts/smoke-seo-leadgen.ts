@@ -42,8 +42,8 @@
 //      both render ClientInviteCard + ReferralCard (checked by
 //      reading the source files — no second invite system).
 //   8. Share links carry no tracking parameters.
-//   9. Locked Stripe prices are the flat-model 58 — this addition
-//      touches no price.
+//   9. Locked Stripe prices are the flat-model 59 (58 flat-model
+//      Prices + the Dec 11, 2026 Prepared For You $450 Price).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
@@ -433,8 +433,8 @@ ok(
 
 // --- 9. Locked prices unchanged -------------------------------------------
 ok(
-  "locked Stripe price count is 58 (flat model)",
-  LOCKED_STRIPE_PRICE_COUNT === 58
+  "locked Stripe price count is 59 (flat model + method ladder)",
+  LOCKED_STRIPE_PRICE_COUNT === 59
 );
 ok(
   "a locked bundle price still resolves",

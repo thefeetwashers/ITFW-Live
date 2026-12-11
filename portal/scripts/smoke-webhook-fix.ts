@@ -220,7 +220,7 @@ async function main() {
 
   // 0) Locked prices unchanged by this fix.
   console.log("locked prices");
-  ok("LOCKED_STRIPE_PRICE_COUNT is 58 (flat model)", LOCKED_STRIPE_PRICE_COUNT === 58);
+  ok("LOCKED_STRIPE_PRICE_COUNT is 59 (flat model + method ladder)", LOCKED_STRIPE_PRICE_COUNT === 59);
   ok(
     "diy_form is still $25 / diy_bundle is still $99",
     getLockedPriceByKey("diy_form")?.amountCents === 2500 &&

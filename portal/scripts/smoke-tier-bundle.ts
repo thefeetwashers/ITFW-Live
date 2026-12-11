@@ -72,16 +72,17 @@ function check(name: string, fn: () => void) {
 
 // --- §1. Levels -------------------------------------------------------------
 console.log("levels");
-check("levels are diy/guided_diy/review/we_file_it/member", () => {
+check("levels are diy/guided_diy/review/we_file_it/for_you/member", () => {
   assert.deepEqual(
     SERVICE_LEVELS.map((l) => l.id),
-    ["diy", "guided_diy", "review", "we_file_it", "member"]
+    ["diy", "guided_diy", "review", "we_file_it", "for_you", "member"]
   );
 });
-check("flat prices: DIY $25, Review $150, We File It $250", () => {
+check("flat prices: DIY $25, Review $150, Prepared With You $250, Prepared For You $450", () => {
   assert.equal(levelDef("diy").priceUsd, 25);
   assert.equal(levelDef("review").priceUsd, 150);
   assert.equal(levelDef("we_file_it").priceUsd, 250);
+  assert.equal(levelDef("for_you").priceUsd, 450);
 });
 check("Guided DIY exists but is NOT offered", () => {
   assert.equal(levelDef("guided_diy").priceUsd, 75);
@@ -93,7 +94,7 @@ check("level meanings come from tierDescriptions", () => {
 
 // --- §2. Order -> case: single form -----------------------------------------
 console.log("createCaseFromOrder — single form");
-check("We File It I-130 order creates a case at $250", () => {
+check("Prepared With You I-130 order creates a case at $250", () => {
   const plan = createCaseFromOrder({
     service: "I-130",
     level: "we_file_it",
@@ -130,6 +131,44 @@ check("Guided DIY order throws — not offered at launch", () => {
       paymentPlanType: "full_upfront",
     })
   );
+});
+check("Prepared For You I-765 order (method for_you) totals $450 and the case carries the method", () => {
+  const plan = createCaseFromOrder({
+    service: "I-765",
+    level: "we_file_it",
+    method: "for_you",
+    paymentPlanType: "full_upfront",
+  });
+  assert.equal(plan.totalServiceFeeCents, 45000);
+  assert.equal(plan.level, "for_you");
+  assert.equal(plan.method, "for_you");
+  assert.equal(plan.methodLabel, "Prepared For You");
+  assert.equal(plan.levelLabel, "Prepared For You — $450");
+  assert.ok(plan.plainEnglish.includes("Prepared For You — $450"));
+});
+check("unknown method throws — never silently converted", () => {
+  assert.throws(
+    () =>
+      createCaseFromOrder({
+        service: "I-765",
+        level: "we_file_it",
+        method: "carrier_pigeon",
+        paymentPlanType: "full_upfront",
+      }),
+    /Unknown method/
+  );
+});
+check("bundle + for_you method defaults to Prepared With You at the bundle price", () => {
+  const plan = createCaseFromOrder({
+    service: "family-adjustment-bundle",
+    level: "we_file_it",
+    method: "for_you",
+    paymentPlanType: "full_upfront",
+  });
+  assert.equal(plan.totalServiceFeeCents, 99900);
+  assert.equal(plan.level, "we_file_it");
+  assert.equal(plan.method, "with_you");
+  assert.ok(plan.plainEnglish.includes("not sold on bundles"));
 });
 
 // --- §3. Order -> case: the Family Bundle ------------------------------------

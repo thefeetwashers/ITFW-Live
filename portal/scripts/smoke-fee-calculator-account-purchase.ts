@@ -17,7 +17,7 @@
 //   3. Locked prices only: the buy page's prep price comes from the
 //      locked tables (I-485 Standard $1,200; bundle Premium $2,799);
 //      DIY / Review / RFE have no prep price here. The locked
-//      Stripe price map is 58 (flat model).
+//      Stripe price map is 59 (flat model + method ladder).
 //   4. Price resolution through the ONE code path
 //      (validateIntakeOrder + resolvePopupPrices, shared with the
 //      popup onboarding and the guided intake): Pay in Full charges
@@ -233,8 +233,8 @@ const FAKE_NAME = "Testy McTestface";
 const FAKE_EMAIL = "test.feecalc@example.com";
 
 // --- 0. Locked price map still 132 --------------------------------------
-check("locked Stripe price map is 58 (flat model)", () => {
-  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 58);
+check("locked Stripe price map is 59 (flat model + method ladder)", () => {
+  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 59);
 });
 
 // --- 1. Form → goal map --------------------------------------------------
@@ -635,14 +635,14 @@ check("bundle add requires a payment choice first (Pay in Full or Pay in 3 — n
   assert.ok(!branch.includes('pcTerm("bd")'), "bundle add still checks a monthly term");
   assert.ok(!branch.toLowerCase().includes("monthly"), "bundle add still mentions a monthly plan");
 });
-check('per-form "Add to cart" needs no tier tap — one flat We File It price', () => {
+check('per-form "Add to cart" needs no tier tap — one flat Prepared With You price', () => {
   assert.ok(
     !html.includes("Please tap Basic, Standard, or Premium"),
     "form add still blocks on a tier tap"
   );
   assert.ok(
-    html.includes('cart.push({name:code+" — We File It",price:250,kind:"form",form:code,tier:null})'),
-    "form add does not push the flat $250 We File It item"
+    html.includes('cart.push({name:code+" — Prepared With You",price:250,kind:"form",form:code,tier:null})'),
+    "form add does not push the flat $250 Prepared With You item"
   );
 });
 check("cart checkout requires a payment choice (payGuard)", () => {
@@ -846,10 +846,10 @@ check("Fix 4: a professional sees the honest note before the tap — never a 403
   assert.ok(buyFormSrc.includes("Professionals buy nothing here"), "buy form has no professional note");
   assert.ok(buyFormSrc.includes("disabled={busyKey !== null || isProfessional}"), "buy button is not disabled for professionals");
 });
-check("Level presentation: one We File It level — 'we handle everything', paper mailed at no extra cost", () => {
-  assert.ok(LEVEL_MEANING.we_file_it.includes("handles everything"), "We File It meaning does not say the preparer handles everything");
-  assert.ok(LEVEL_MEANING.we_file_it.includes("at no extra cost"), "We File It meaning does not promise the paper package is mailed at no extra cost");
-  assert.equal(LEVEL_SHORT.we_file_it, "We file it for you — your preparer handles everything.");
+check("Level presentation: one Prepared With You level — a live session, 'your hands, our voice'", () => {
+  assert.ok(LEVEL_MEANING.we_file_it.includes("live session"), "Prepared With You meaning does not say it is a live session");
+  assert.ok(LEVEL_MEANING.we_file_it.includes("your hands, our voice"), "Prepared With You meaning does not carry the founder's 'your hands, our voice' line");
+  assert.equal(LEVEL_SHORT.we_file_it, "You fill it in live with us — we teach, you type.");
 });
 
 // --- 14. Buy page fixes: Fix 3 — bundle picker + subset pricing (refined Dec 4 ~6:20 AM) ---
@@ -958,15 +958,17 @@ check("Fix 3: the buy form asks the work-permit + travel + criminal questions, a
   assert.ok(buyFormSrc.includes("CRIMINAL_DISPOSITION_PRICES"), "buy form does not show the locked disposition fees");
   assert.ok(buyFormSrc.includes("it is NOT included in the total above"), "buy form does not say the disposition fee is additional");
 });
-check("We File It meaning carries the founder's paper promise (flat model: the tiers are gone, the promise is not)", () => {
+check("Prepared With You meaning carries the founder's live-session definition (Dec 11, 2026 method ladder)", () => {
   // The Dec 4 paper-tier meanings (Basic = client mails it, Standard =
   // client mails with instructions, Premium = preparer mails it) were
-  // tier copy. In the flat model the top promise applies to EVERY
-  // We File It client: for a paper form the preparer gathers the
-  // whole package and mails it — asserted on the shared constant.
-  assert.ok(LEVEL_MEANING.we_file_it.includes("handles everything"), "We File It meaning lost the handles-everything promise");
-  assert.ok(LEVEL_MEANING.we_file_it.includes("we gather the whole package and send it to immigration for you at no extra cost"), "We File It meaning lost the paper-package promise");
-  assert.ok(LEVEL_SHORT.we_file_it.includes("We file it for you"), "We File It short line changed");
+  // tier copy; the Dec 10 flat model replaced them with a
+  // handles-everything promise, and the founder's Dec 11, 2026
+  // method ladder replaced THAT with the live-session definition:
+  // the client fills the form in their own account while the
+  // preparer teaches live — asserted on the shared constant.
+  assert.ok(LEVEL_MEANING.we_file_it.includes("live session"), "Prepared With You meaning lost the live-session definition");
+  assert.ok(LEVEL_MEANING.we_file_it.includes("you fill in the form yourself, in your own USCIS account"), "Prepared With You meaning lost the own-account line");
+  assert.ok(LEVEL_SHORT.we_file_it.includes("You fill it in live with us"), "Prepared With You short line changed");
   // The Buy flow shows the level meaning (same shared words as the
   // storefront), and still branches on paper filing.
   assert.ok(buyFormSrc.includes("LEVEL_MEANING"), "buy form does not show the service-level meanings");

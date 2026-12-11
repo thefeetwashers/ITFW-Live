@@ -135,13 +135,13 @@ assert.strictEqual(
 );
 assert.deepStrictEqual(
   renewalPrepPrice("advance_parole"),
-  { label: "I-131 — We File It", amountCents: 25000 },
+  { label: "I-131 — Prepared With You", amountCents: 25000 },
   "I-131 renewal prep price is the locked flat $250"
 );
 assert.strictEqual(renewalPrepPrice("visa"), null, "visa expiry has no USCIS renewal form or prep price");
 assert.deepStrictEqual(
   renewalPrepPrice("green_card"),
-  { label: "I-90 — We File It", amountCents: 25000 },
+  { label: "I-90 — Prepared With You", amountCents: 25000 },
   "I-90 renewal prep price is the locked flat $250"
 );
 console.log("1. Radar: 30-day passport flagged (rungs 180/90/30), 2-year passport NOT flagged; advance parole + visa types live.");
