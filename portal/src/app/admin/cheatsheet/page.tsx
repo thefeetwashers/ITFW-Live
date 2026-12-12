@@ -346,6 +346,9 @@ export default function AdminCheatsheetPage() {
       </header>
 
       <nav className="mb-6 flex flex-wrap gap-2 text-sm print:hidden" aria-label="Admin views">
+        <Link href="/admin" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
+          Owner
+        </Link>
         <Link href="/admin/verifications" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
           Verification Queue
         </Link>
@@ -371,7 +374,8 @@ export default function AdminCheatsheetPage() {
       )}
       {load.kind === "signed_out" && (
         <p className="rounded border border-slate-300 bg-white px-4 py-6 text-sm text-slate-600">
-          Sign in as the admin to see this cheatsheet.{" "}
+          Sign in with your founder account — or the admin spare key — to
+          see this cheatsheet.{" "}
           <a className="font-semibold text-blue-700 underline" href="/login">
             Sign in →
           </a>

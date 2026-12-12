@@ -105,6 +105,9 @@ export default function AdminPaymentsPage() {
       </header>
 
       <nav className="mb-6 flex flex-wrap gap-2 text-sm" aria-label="Admin views">
+        <Link href="/admin" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
+          Owner
+        </Link>
         <Link href="/admin/verifications" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
           Verification Queue
         </Link>
@@ -127,7 +130,8 @@ export default function AdminPaymentsPage() {
       )}
       {load.kind === "signed_out" && (
         <p className="rounded border border-slate-300 bg-white px-4 py-6 text-sm text-slate-600">
-          Sign in as the admin to see payments.{" "}
+          Sign in with your founder account — or the admin spare key — to
+          see payments.{" "}
           <a className="font-semibold text-blue-700 underline" href={appPath("/login")}>
             Sign in →
           </a>

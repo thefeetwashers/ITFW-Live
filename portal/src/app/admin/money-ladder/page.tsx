@@ -12,8 +12,9 @@ import {apiUrl, appPath} from "@/lib/apiPath";
 // site on Dec 3, 2026 — the founder is the only person who may see
 // it. This page does NOT contain the example text or figures: it
 // fetches them from GET /api/admin/money-ladder, which serves them
-// only after the server-side admin gate (Bearer <redacted> → account
-// row, role 'admin' only). A signed-in preparer or client gets a 403
+// only after the server-side owner gate (Bearer <redacted> → account
+// row; role 'admin' OR the founder's own account id — Dec 12, 2026).
+// A signed-in tenant preparer or client gets a 403
 // from that route and sees an error here — never the example. The
 // page source itself holds no example figure, so nothing leaks
 // through the client bundle either.
@@ -89,12 +90,15 @@ export default function AdminMoneyLadderPage() {
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           The worked example of what 100 DIY clients can become. Removed
-          from the public site on Dec 3, 2026 — only the admin login sees
-          this page.
+          from the public site on Dec 3, 2026 — only the founder&apos;s own
+          login (or the admin spare key) sees this page.
         </p>
       </header>
 
       <nav className="mb-6 flex flex-wrap gap-2 text-sm" aria-label="Admin views">
+        <Link href="/admin" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
+          Owner
+        </Link>
         <Link href="/admin/verifications" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
           Verification Queue
         </Link>
@@ -117,7 +121,8 @@ export default function AdminMoneyLadderPage() {
       )}
       {load.kind === "signed_out" && (
         <p className="rounded border border-slate-300 bg-white px-4 py-6 text-sm text-slate-600">
-          Sign in as the admin to see this example.{" "}
+          Sign in with your founder account — or the admin spare key — to
+          see this example.{" "}
           <a className="font-semibold text-blue-700 underline" href={appPath("/login")}>
             Sign in →
           </a>

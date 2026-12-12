@@ -230,7 +230,8 @@ export default function VerificationQueue() {
   if (load.kind === "signed_out") {
     return (
       <p className="rounded border border-slate-300 bg-white px-4 py-6 text-sm text-slate-600">
-        Sign in as the admin to see the verification queue.{" "}
+        Sign in with your founder account — or the admin spare key — to
+        see the verification queue.{" "}
         <a className="font-semibold text-blue-700 underline" href={appPath("/login")}>
           Sign in →
         </a>
@@ -249,9 +250,10 @@ export default function VerificationQueue() {
     <div className="space-y-6">
       <div className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
         <strong>Self-verification is blocked.</strong> You cannot approve
-        your own account — the server refuses any decision on the
-        signed-in admin&apos;s own account, and the database trigger in
-        migration 0001 blocks non-admin verification changes. Your own
+        your own account — the server refuses any decision on your own
+        account, whichever of your two logins you used, and the database
+        trigger in migration 0001 blocks verification changes from anyone
+        who is not an admin or the founder. Your own
         account never appears in this queue.
       </div>
 

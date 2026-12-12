@@ -10,12 +10,20 @@
 // "Preview As Role" switcher is never a gate.
 //
 // Responses:
-//   200 { ok, accountId, role, verificationStatus }
+//   200 { ok, accountId, role, verificationStatus, isFounder }
 //   401 no / invalid token — sign in first
 //   403 no Immigration account exists for this login
 //   501 Supabase not configured — fail closed
+//
+// isFounder (Dec 12, 2026 — one login, two views): true only when
+// the account row IS the founder's own account (isFounderAccountId,
+// src/lib/founder.ts). Additive: older consumers ignore it. The
+// view switch (components/owner/OwnerViewSwitch) shows itself when
+// isFounder is true or role is "admin" — the decision is made here,
+// server-side, never from a client-supplied id.
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { isFounderAccountId } from "@/lib/founder";
 
 export const runtime = "nodejs";
 
@@ -105,6 +113,7 @@ export async function GET(req: Request) {
     ok: true,
     accountId: row.id,
     role: row.role,
+    isFounder: isFounderAccountId(row.id),
     verificationStatus: row.verification_status,
     preferredLanguage:
       typeof row.preferred_language === "string" ? row.preferred_language : "en",

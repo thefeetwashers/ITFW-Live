@@ -1,6 +1,17 @@
 // Admin surface — shared server logic for the founder-routing build
 // (Dec 3, 2026, Step 6 + §7a admin read views).
 //
+// ONE LOGIN, TWO VIEWS (founder decision, Dec 12, 2026): the founder
+// signs in ONCE as thefeetwashers@gmail.com (her preparer account)
+// and reaches every owner surface from that login — the gate for the
+// functions in this lib is now requireOwner(): role 'admin' OR the
+// founder's own account id (isFounderAccountId, src/lib/founder.ts),
+// the same composition the owner cheatsheet has used since Dec 10,
+// 2026. The admin account (nipteiapp@gmail.com) is NOT changed or
+// merged: it keeps working exactly as before and is now the spare
+// key. requireAdmin() itself is unchanged and is still what
+// src/lib/ownerCheatsheet.ts composes with its own founder widening.
+//
 // What lives here:
 //   * resolveAdminCaller() — the /api/me pattern: Bearer token
 //     verified with the anon client, account row (id + role) read
@@ -20,10 +31,10 @@
 //   * listAdminClients() / listAdminPayments() — read-only admin
 //     views. No admin write actions exist beyond verification.
 //   * getMoneyLadderExample() — the "what 100 DIY clients can
-//     become" example ($17,812), served to the admin only. The
+//     become" example ($17,812), served to the owner only. The
 //     example was removed from the public static site on Dec 3, 2026;
 //     it lives in this server-only lib and is returned only after the
-//     admin gate — never in an error body, never in a client bundle.
+//     owner gate — never in an error body, never in a client bundle.
 //
 // Self-verification block: an admin cannot approve (or reject, or
 // request more info on) their own account. The database trigger does
@@ -39,6 +50,7 @@
 // through the client passed in. No DOB / A-Number / SSN / passport
 // number is read, logged, or returned anywhere in this lib.
 import { createClient } from "@supabase/supabase-js";
+import { FOUNDER_ACCOUNT_ID, isFounderAccountId } from "./founder";
 
 export interface DbResult {
   data: unknown;
@@ -140,7 +152,10 @@ export async function resolveAdminCaller(req: Request): Promise<AdminResolve> {
  *  nipteiapp@gmail.com (role 'admin'). The founder serves clients
  *  as a preparer (role 'preparer', slug 'ernaj') and does not get
  *  admin powers from that account; a stored 'founder' role is not
- *  granted here either — admin work is done from the admin login. */
+ *  granted here either. Kept unchanged for the owner-cheatsheet
+ *  composition (src/lib/ownerCheatsheet.ts), which pairs it with
+ *  its own founder-account widening. The admin read / verification
+ *  functions below use requireOwner() instead (Dec 12, 2026). */
 export function requireAdmin(caller: AdminCaller | null): string | null {
   if (!caller) return "Sign in first — no access token was sent.";
   if (caller.role !== "admin")
@@ -148,11 +163,27 @@ export function requireAdmin(caller: AdminCaller | null): string | null {
   return null;
 }
 
-function gateResult(caller: AdminCaller | null): {
+/** The owner gate (Dec 12, 2026 — one login, two views). Passes for
+ *  role 'admin' (the admin account, now the spare key) OR for the
+ *  founder's OWN account, matched by her exact account id via
+ *  isFounderAccountId — never by role 'preparer' in general: every
+ *  other preparer, attorney, nonprofit and client is refused. This
+ *  is the cheatsheet's established composition (requireAdmin + the
+ *  founder widening in getOwnerCheatsheet), named once here so every
+ *  owner surface applies the identical rule. Fails closed: no
+ *  caller -> 401, anyone else -> 403. */
+export function requireOwner(caller: AdminCaller | null): string | null {
+  if (!caller) return "Sign in first — no access token was sent.";
+  if (caller.role === "admin" || isFounderAccountId(caller.accountId))
+    return null;
+  return "Owner access only — this view is for the founder's own login or the platform admin account.";
+}
+
+function ownerGateResult(caller: AdminCaller | null): {
   status: number;
   body: { ok: false; error: string };
 } | null {
-  const error = requireAdmin(caller);
+  const error = requireOwner(caller);
   if (!error) return null;
   return { status: caller ? 403 : 401, body: { ok: false, error } };
 }
@@ -163,7 +194,7 @@ function gateResult(caller: AdminCaller | null): {
  *  from the public static site on Dec 3, 2026 — the founder is the
  *  only person who may see it. It lives here, in this server-only lib
  *  (imported at runtime only by API routes), and is served ONLY by
- *  GET /api/admin/money-ladder after the admin gate below. No client
+ *  GET /api/admin/money-ladder after the owner gate below. No client
  *  component imports this lib at runtime (all page imports are
  *  `import type`), so the example text never ships in a browser
  *  bundle — a signed-in preparer or client cannot read it from page
@@ -214,17 +245,18 @@ const MONEY_LADDER_EXAMPLE: MoneyLadderExample = {
     "This example is not real revenue and not a promise. Real revenue, client counts, and subscription totals live in Reporting and are read from the live database — never typed in by hand.",
 };
 
-/** Serve the Money Ladder example to the admin only. Non-admins get
- *  the same 401/403 as every other admin view, and the example is
- *  never included in an error body. No database read is needed — the
- *  example is fixed arithmetic, not records. */
+/** Serve the Money Ladder example to the owner only (requireOwner:
+ *  the admin account or the founder's own account — Dec 12, 2026).
+ *  Everyone else gets the same 401/403 as every other owner view,
+ *  and the example is never included in an error body. No database
+ *  read is needed — the example is fixed arithmetic, not records. */
 export function getMoneyLadderExample(caller: AdminCaller | null): {
   status: number;
   body:
     | { ok: true; example: MoneyLadderExample }
     | { ok: false; error: string };
 } {
-  const gated = gateResult(caller);
+  const gated = ownerGateResult(caller);
   if (gated) return gated;
   return { status: 200, body: { ok: true, example: MONEY_LADDER_EXAMPLE } };
 }
@@ -277,8 +309,8 @@ function toQueueRow(account: Row, profile: Row | undefined): VerificationQueueRo
   };
 }
 
-/** GET /api/admin/verifications — the real pending queue, admin
- *  only. Returns every pending preparer / attorney / nonprofit
+/** GET /api/admin/verifications — the real pending queue, owner
+ *  only (requireOwner). Returns every pending preparer / attorney / nonprofit
  *  account (oldest first) with its professional-profile evidence
  *  (bar number / EOIR number). No example rows: an empty queue is
  *  an empty list. */
@@ -286,7 +318,7 @@ export async function listVerificationQueue(
   admin: AdminClient,
   caller: AdminCaller | null
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const gated = gateResult(caller);
+  const gated = ownerGateResult(caller);
   if (gated) return gated;
   const { data, error } = await admin
     .from("accounts")
@@ -367,8 +399,9 @@ export function buildVerificationUpdate(args: {
 }
 
 /** POST /api/admin/verifications — decide one pending account.
- *  Admin only; an admin cannot decide their own account (403,
- *  self-verification is blocked); the target must be a preparer /
+ *  Owner only (requireOwner — Dec 12, 2026); the caller cannot
+ *  decide their own account (403, self-verification is blocked);
+ *  the target must be a preparer /
  *  attorney / nonprofit account; approve/reject write all five
  *  verification fields via the service role. */
 export async function decideVerification(
@@ -377,7 +410,7 @@ export async function decideVerification(
   input: { accountId?: unknown; action?: unknown; notes?: unknown },
   nowIso: string = new Date().toISOString()
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const gated = gateResult(caller);
+  const gated = ownerGateResult(caller);
   if (gated) return gated;
   const adminAccountId = (caller as AdminCaller).accountId;
   const accountId = str(input.accountId);
@@ -528,7 +561,7 @@ export async function listAdminClients(
   admin: AdminClient,
   caller: AdminCaller | null
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const gated = gateResult(caller);
+  const gated = ownerGateResult(caller);
   if (gated) return gated;
   const { data, error } = await admin
     .from("accounts")
@@ -594,7 +627,7 @@ export async function listAdminPayments(
   admin: AdminClient,
   caller: AdminCaller | null
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const gated = gateResult(caller);
+  const gated = ownerGateResult(caller);
   if (gated) return gated;
   const { data: subData, error: subError } = await admin
     .from("subscriptions")
@@ -669,5 +702,140 @@ export async function listAdminPayments(
   return {
     status: 200,
     body: { ok: true, subscriptions, subscriptionCounts: counts, paidInvoices },
+  };
+}
+
+export type ShopFrameRow = {
+  accountId: string;
+  /** The shop's public storefront path (/p/<slug>) — the frame's
+   *  public page. The founder's own row carries her retired slug;
+   *  the UI labels that row Main House, never a tenant shop. */
+  publicPath: string;
+  slug: string;
+  companyName: string | null;
+  ownerName: string;
+  email: string;
+  role: string;
+  isPublished: boolean;
+  verificationStatus: string;
+  isVerified: boolean;
+  /** Rent frame, from the profile's own subscription fields:
+   *  plan + status + current period end. No amounts are computed
+   *  here — the stored status is reported as stored. */
+  rentPlan: string;
+  rentStatus: string;
+  rentPeriodEnd: string | null;
+  /** Frame count ONLY: how many cases are assigned to this shop.
+   *  Case contents are never read or returned (Two-House Law). */
+  caseCount: number;
+  /** True for the founder's own preparer account (Main House). */
+  isFounder: boolean;
+  /** Always null today: the platform has NO complaint-flag record,
+   *  so there is nothing honest to show. Never invent a flag. */
+  complaintFlags: null;
+};
+
+/** GET /api/admin/shops — the shop-frame oversight list for the
+ *  Owner view (Dec 12, 2026). Owner gate (requireOwner). Under the
+ *  Two-House Law (Dec 10, 2026) the founder/admin oversees each
+ *  storefront's FRAME only: that the shop exists, its public page,
+ *  its case/order counts, its rent status and its verification
+ *  status. Case CONTENTS — documents, messages, invoices, case-file
+ *  internals — are never selected here; the cases read below pulls
+ *  ONLY assigned_provider_id so counts can be tallied, and no other
+ *  case column is read. Complaint flags: no complaint-flag table or
+ *  field exists anywhere in the schema, so every row reports
+ *  complaintFlags: null and the body carries the honest note — a
+ *  flag is never fabricated. The founder's own profile row is
+ *  included and flagged isFounder (Main House — she is the owner,
+ *  not a tenant). */
+export async function listShopFrames(
+  admin: AdminClient,
+  caller: AdminCaller | null
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const gated = ownerGateResult(caller);
+  if (gated) return gated;
+  const { data: profileData, error: profileError } = await admin
+    .from("professional_profiles")
+    .select(
+      "account_id, company_name, slug, role, is_published, subscription_plan, subscription_status, current_period_end, created_at"
+    )
+    .order("created_at", { ascending: true });
+  if (profileError) {
+    return {
+      status: 502,
+      body: { ok: false, error: "The shop list could not be read." },
+    };
+  }
+  const profiles = asRows(profileData);
+  const accountIds = Array.from(
+    new Set(profiles.map((p) => str(p.account_id)).filter(Boolean))
+  );
+  const accountById = new Map<string, Row>();
+  if (accountIds.length > 0) {
+    const { data: accountData } = await admin
+      .from("accounts")
+      .select("id, full_name, email, verification_status, is_verified")
+      .in("id", accountIds);
+    for (const a of asRows(accountData)) accountById.set(str(a.id), a);
+  }
+  // Frame counts only: the assigned-provider column of every case,
+  // tallied per shop. No other case column is selected — contents
+  // stay sealed under the Two-House Law.
+  const caseCountByProvider = new Map<string, number>();
+  const { data: caseData, error: caseError } = await admin
+    .from("cases")
+    .select("assigned_provider_id");
+  if (caseError) {
+    return {
+      status: 502,
+      body: { ok: false, error: "The shop case counts could not be read." },
+    };
+  }
+  for (const c of asRows(caseData)) {
+    const providerId = str(c.assigned_provider_id);
+    if (!providerId) continue;
+    caseCountByProvider.set(
+      providerId,
+      (caseCountByProvider.get(providerId) ?? 0) + 1
+    );
+  }
+  const shops: ShopFrameRow[] = profiles.map((p) => {
+    const accountId = str(p.account_id);
+    const account = accountById.get(accountId);
+    const slug = str(p.slug);
+    return {
+      accountId,
+      publicPath: slug ? `/p/${slug}` : "",
+      slug,
+      companyName: strOrNull(p.company_name),
+      ownerName: account ? str(account.full_name) : "",
+      email: account ? str(account.email) : "",
+      role: str(p.role),
+      isPublished: p.is_published === true,
+      verificationStatus: account ? str(account.verification_status) : "",
+      isVerified: account ? account.is_verified === true : false,
+      rentPlan: str(p.subscription_plan),
+      rentStatus: str(p.subscription_status),
+      rentPeriodEnd: strOrNull(p.current_period_end),
+      caseCount: caseCountByProvider.get(accountId) ?? 0,
+      isFounder: accountId === FOUNDER_ACCOUNT_ID,
+      complaintFlags: null,
+    };
+  });
+  shops.sort((a, b) => {
+    if (a.isFounder !== b.isFounder) return a.isFounder ? -1 : 1;
+    const an = a.companyName || a.ownerName;
+    const bn = b.companyName || b.ownerName;
+    return an.localeCompare(bn);
+  });
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      shops,
+      complaintFlagsNote:
+        "No complaint flags are recorded for any shop — the platform has no complaint-flag record yet, so no flag is shown. A flag will only ever appear here when a real complaint record exists.",
+    },
   };
 }

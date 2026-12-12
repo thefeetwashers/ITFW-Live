@@ -1,5 +1,7 @@
 // GET /api/admin/verifications — the real pending verification
-// queue (admin only). POST /api/admin/verifications — decide one
+// queue (owner gate: role 'admin' OR the founder's own account —
+// requireOwner in src/lib/adminVerifications.ts, Dec 12, 2026).
+// POST /api/admin/verifications — decide one
 // pending account (approve / reject / request_more_info).
 //
 // The caller is resolved the /api/me way (Bearer token → account
@@ -13,7 +15,8 @@
 //   GET  200 { ok, rows: VerificationQueueRow[] }
 //   POST 200 { ok, action, account }
 //   401 no / invalid token — sign in first
-//   403 not an admin, or self-verification (own account)
+//   403 not the founder's own login and not the admin account, or
+//       self-verification (own account)
 //   404 no account with that id (POST)
 //   400 bad action / missing accountId / missing reason or note
 //   501 Supabase not configured — fail closed

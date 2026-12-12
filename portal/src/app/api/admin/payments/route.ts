@@ -1,5 +1,7 @@
-// GET /api/admin/payments — read-only admin view of payments
-// (admin only): public.subscriptions rows (migration 0037, written
+// GET /api/admin/payments — read-only owner view of payments
+// (owner gate: role 'admin' OR the founder's own account —
+// requireOwner in src/lib/adminVerifications.ts, Dec 12, 2026):
+// public.subscriptions rows (migration 0037, written
 // by the Stripe webhook from a verified Stripe event only) with the
 // account's name/email joined, plus recent paid invoices from
 // public.invoices. No Stripe API call is made here, and no admin
@@ -8,7 +10,7 @@
 // Responses:
 //   200 { ok, subscriptions, subscriptionCounts, paidInvoices }
 //   401 no / invalid token — sign in first
-//   403 not an admin
+//   403 not the founder's own login and not the admin account
 //   501 Supabase not configured — fail closed
 //   502 the records could not be read
 import { NextResponse } from "next/server";

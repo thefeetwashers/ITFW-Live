@@ -1,11 +1,13 @@
-// GET /api/admin/clients — read-only admin list of accounts
-// (admin only). Names + contact + role + verification only: DOB,
+// GET /api/admin/clients — read-only owner list of accounts
+// (owner gate: role 'admin' OR the founder's own account —
+// requireOwner in src/lib/adminVerifications.ts, Dec 12, 2026).
+// Names + contact + role + verification only: DOB,
 // addresses and any ID numbers are never selected.
 //
 // Responses:
 //   200 { ok, rows: AdminClientRow[] }
 //   401 no / invalid token — sign in first
-//   403 not an admin
+//   403 not the founder's own login and not the admin account
 //   501 Supabase not configured — fail closed
 //   502 the list could not be read
 import { NextResponse } from "next/server";

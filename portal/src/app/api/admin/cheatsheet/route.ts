@@ -12,7 +12,11 @@
 // decision Dec 10, 2026): the founder's own preparer account
 // (thefeetwashers@gmail.com) also passes, matched by her exact
 // account id via isFounderAccountId — never by role 'preparer'
-// in general. No other admin route is widened.
+// in general. (Dec 12, 2026: the founder's one-login decision
+// widened the OTHER admin routes — verifications, clients,
+// payments, money-ladder, shops — to the same founder-account
+// composition via requireOwner in adminVerifications.ts; this
+// route's own gate is unchanged.)
 //
 // Responses:
 //   200 { ok, cheatsheet } — admin, or the founder's own account

@@ -25,6 +25,9 @@ export default function AdminCasesPage() {
       </header>
 
       <nav className="mb-6 flex flex-wrap gap-2 text-sm" aria-label="Admin views">
+        <Link href="/admin" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
+          Owner
+        </Link>
         <Link href="/admin/verifications" className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-blue-400">
           Verification Queue
         </Link>

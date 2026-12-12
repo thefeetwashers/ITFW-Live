@@ -2,9 +2,16 @@
 // dashboard. Items with an href render as real links; the rest are
 // tab buttons that call onSelect(id). Styling matches the tab
 // buttons this bar replaces (rounded-lg border, active = blue).
+//
+// The OwnerViewSwitch rides at the end of this bar (Dec 12, 2026 —
+// one login, two views): it self-fetches /api/me and renders ONLY
+// for the founder's own session or an admin session, so tenant
+// preparers never see it. In this bar the session is standing in
+// Preparer view.
 "use client";
 
 import { appPath } from "@/lib/apiPath";
+import OwnerViewSwitch from "@/components/owner/OwnerViewSwitch";
 
 export interface CommandCenterNavProps {
   active: string;
@@ -45,6 +52,9 @@ export default function CommandCenterNav({ active, onSelect }: CommandCenterNavP
           </button>
         )
       )}
+      <div className="ml-auto">
+        <OwnerViewSwitch active="preparer" />
+      </div>
     </nav>
   );
 }
