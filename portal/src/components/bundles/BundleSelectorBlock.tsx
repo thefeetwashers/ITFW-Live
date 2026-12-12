@@ -24,13 +24,27 @@ function formatDollars(cents: number): string {
 export default function BundleSelectorBlock({
   model,
   priceNote,
+  initialSelectedCodes,
 }: {
   model: BundleSelectionModel;
   priceNote?: string;
+  /** Starting selection handed off from the homepage bundle
+   *  selector (?forms=…), already validated server-side against
+   *  this model. Re-checked here against the model's own codes;
+   *  anything off falls back to the model's defaults. Display and
+   *  starting state only — checkout still recomputes the price
+   *  server-side from the final selection. */
+  initialSelectedCodes?: string[];
 }) {
-  const [selected, setSelected] = useState<string[]>(
-    model.defaultSelectedCodes
-  );
+  const [selected, setSelected] = useState<string[]>(() => {
+    const valid = (initialSelectedCodes ?? []).filter((c) =>
+      model.billableCodes.includes(c)
+    );
+    return valid.length &&
+      model.requiredCodes.every((c) => valid.includes(c))
+      ? valid
+      : model.defaultSelectedCodes;
+  });
 
   const derived = useMemo(() => {
     const selectedSet = new Set(selected);

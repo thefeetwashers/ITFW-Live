@@ -52,7 +52,10 @@ import {
   type SeoFaq,
 } from "@/lib/seo";
 import { formPageExists } from "@/lib/formPages";
-import { buildBundleSelectionModel } from "@/lib/bundleSelection";
+import {
+  buildBundleSelectionModel,
+  validateBundleSelection,
+} from "@/lib/bundleSelection";
 import CheckoutButton from "@/components/CheckoutButton";
 import BundleSelectorBlock from "@/components/bundles/BundleSelectorBlock";
 import PageLeadCapture from "@/components/leads/PageLeadCapture";
@@ -206,7 +209,13 @@ function PriceBlock({ page }: { page: ResolvedBundlePage }) {
   );
 }
 
-export default function BundlePage({ params }: { params: { slug: string } }) {
+export default function BundlePage({
+  params,
+  searchParams,
+}: {
+  params: { slug: string };
+  searchParams?: { forms?: string };
+}) {
   const def = bundlePageDef(params.slug);
   if (!def) notFound();
   const page = resolveBundlePage(def);
@@ -216,6 +225,25 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
   // the selector; its price is the client's selection, recomputed
   // server-side at checkout.
   const selectionModel = buildBundleSelectionModel(def);
+
+  // Homepage handoff (Dec 12, 2026): the static homepage's bundle
+  // selector sends the client's ticked forms as ?forms=I-130,I-485,…
+  // The codes are validated against the SAME locked model the
+  // checkout uses (validateBundleSelection recomputes everything
+  // server-side); a valid list becomes the selector's starting
+  // selection, and anything absent, malformed, or invalid falls
+  // back to the page's normal defaults — a handed-off selection is
+  // a starting point for the client to review, never a charge.
+  const handedOffCodes: string[] | undefined = (() => {
+    if (!selectionModel || !searchParams?.forms) return undefined;
+    const codes = searchParams.forms
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!codes.length) return undefined;
+    const v = validateBundleSelection(def.slug, codes);
+    return v.ok ? v.billableCodes : undefined;
+  })();
 
   // Page-specific structured data + visible FAQs (Dec 11, 2026,
   // "Nothing Missing" pass) — built from this bundle's own resolved
@@ -452,6 +480,7 @@ export default function BundlePage({ params }: { params: { slug: string } }) {
         <BundleSelectorBlock
           model={selectionModel}
           priceNote={page.priceNote}
+          initialSelectedCodes={handedOffCodes}
         />
       ) : (
         <PriceBlock page={page} />

@@ -428,8 +428,18 @@ async function main() {
     assert.ok(seo.includes('"/for-attorneys"'));
     const home = readFileSync(join(root, "../static-site/index.html"), "utf8");
     assert.ok(home.includes("/app/for-attorneys"));
-    assert.ok(home.includes('data-mh-html="mhx536"'));
-    assert.ok(home.includes("mhx536:"), "ES/HT dictionary entries exist");
+    // Dec 12, 2026 (artifact-fidelity build): the Magnet paragraph
+    // (data-mh-html mhx536) lived in a homepage block the
+    // founder-approved frontend swap removed. The link's home on the
+    // rebuilt homepage is the footer's Three Doors column, per the
+    // founder's Dec 12 footer manifest ("For Attorneys — the Filing
+    // Desk"), carried once — the no-duplicate rule.
+    assert.ok(
+      home.includes(
+        'href="https://immigration.niptei.com/app/for-attorneys">For Attorneys — the Filing Desk'
+      ),
+      "static homepage footer links the Filing Desk landing"
+    );
     // Coexistence guards on the shared static file (the Dec 12 rules):
     assert.ok(home.includes("$750.00"), "asylum $850/$750-era figure intact");
     assert.ok(!home.includes("7198"), "the corrected typo stays corrected");
