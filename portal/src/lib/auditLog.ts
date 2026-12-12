@@ -45,9 +45,6 @@ export type AuditAction =
   | "service_agreement_countersigned"
   | "helper_invited"
   | "helper_accepted"
-  | "staff_seat_invited"
-  | "staff_seat_accepted"
-  | "staff_seat_revoked"
   | "helper_revoked"
   | "helper_document_uploaded"
   | "document_uploaded"
@@ -70,7 +67,16 @@ export type AuditAction =
   | "email_opt_out_recorded"
   | "stripe_reconcile_warning"
   | "lead_first_response"
-  | "nurture_step_sent";
+  | "nurture_step_sent"
+  | "lead_updated"
+  | "lead_activity_logged"
+  | "inbound_suggestion_confirmed"
+  | "autopilot_enabled"
+  | "autopilot_disabled"
+  | "case_call_logged"
+  | "complaint_filed"
+  | "complaint_status_changed"
+  | "case_access_grant_opened";
 
 export interface AuditLogInput {
   actorId?: string | null;

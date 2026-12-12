@@ -44,16 +44,12 @@ import {
 } from "@/lib/rateLimit";
 import { isCheckViolationError, isMissingSchemaError, safeDbError } from "@/lib/apiErrors";
 import { writeAuditLog } from "@/lib/auditLog";
+import { resolveDiyCaller } from "@/lib/diy";
 import {
   FOUNDER_ACCOUNT_ID,
   FOUNDER_ROUTED_NOTE,
   FOUNDER_SLUG,
 } from "@/lib/founder";
-import {
-  deliverLeadFirstResponse,
-  formCodeFromSourcePage,
-  type LeadFirstResponseResult,
-} from "@/lib/leadFirstResponse";
 
 export const runtime = "nodejs";
 
@@ -427,42 +423,11 @@ export async function POST(req: Request) {
     });
   }
 
-  // Instant first response (Magnet Engine, Dec 12, 2026): the lead
-  // is answered the moment it is saved — an in-platform audit
-  // record plus the acknowledgment email leg through the platform
-  // SES sender behind the opt-out suppression law
-  // (lib/leadFirstResponse.ts). It never blocks or un-saves the
-  // lead, and it never claims a send that did not happen: with the
-  // sender unconnected the recorded state is "not_configured". A
-  // deduplicated re-submit is NOT answered twice — the first
-  // submission already got the response.
-  let firstResponse: LeadFirstResponseResult;
-  if (leadId && !duplicateLeadId) {
-    firstResponse = await deliverLeadFirstResponse(admin, {
-      leadId,
-      preparerId: resolved.preparerId,
-      fullName: input.fullName,
-      email: input.email,
-      preferredLanguage: input.preferredLanguage,
-      serviceRequested: input.serviceRequested,
-      formCode: formCodeFromSourcePage(input.sourcePage),
-    });
-  } else {
-    firstResponse = {
-      status: "skipped_duplicate",
-      language: input.preferredLanguage,
-      detail:
-        "This enquiry matched a lead saved minutes ago — the first submission already received the instant response, so nothing was sent twice.",
-      recorded: false,
-    };
-  }
-
   return NextResponse.json(
     {
       ok: true,
       leadId,
       deduplicated: duplicateLeadId !== null,
-      firstResponse,
       preparerId: resolved.preparerId,
       routedToFounder,
       pipelineStage: "new_lead",
@@ -503,7 +468,7 @@ export async function GET(req: Request) {
   const { data, error } = await client
     .from("preparer_leads")
     .select(
-      "id, full_name, email, phone, preferred_language, lead_source, referral_source, service_interested, quoted_fee_cents, pipeline_stage, follow_up_date, quote_expires_at, lost_reason, lead_score, lead_score_reasons, beneficiary_location, documents_ready, interview_date, urgency, created_at"
+      "id, full_name, email, phone, preferred_language, lead_source, referral_source, service_interested, quoted_fee_cents, pipeline_stage, follow_up_date, quote_expires_at, lost_reason, notes, case_id, lead_score, lead_score_reasons, beneficiary_location, documents_ready, interview_date, urgency, created_at"
     )
     .eq("preparer_id", preparerId)
     .order("created_at", { ascending: false });
@@ -536,5 +501,202 @@ export async function GET(req: Request) {
       rows.length === 0
         ? "No leads yet — share your referral link to bring in your first enquiry."
         : null,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// PATCH /api/leads — the owning preparer updates their own lead from
+// the follow-up queue (back-office #3, Dec 12, 2026): follow-up date,
+// quote expiry, pipeline stage and lost reason. Before this handler
+// the queue UI (LeadFollowUp) was local example state — the fields
+// existed in preparer_leads (0010) but no route would write them.
+//
+// Auth: Bearer session -> resolveDiyCaller -> the lead's preparer_id
+// must equal the caller's account id, else 403. The write uses the
+// service client only AFTER that ownership check (the same pattern
+// as POST). 'converted' is refused here — conversion goes through
+// POST /api/leads/convert so a real case is always attached (a case
+// is never invented). A stage change is written to lead_activity
+// (migration 0071) best-effort: until 0071 runs, the update still
+// succeeds and the response says activityPending instead of
+// pretending the history row exists.
+// ---------------------------------------------------------------------------
+
+const PATCHABLE_STAGES = [
+  "new_lead",
+  "quote_sent",
+  "payment_pending",
+  "lost",
+] as const;
+
+function isDateOnlyString(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return (
+    d.getUTCFullYear() === Number(m[1]) &&
+    d.getUTCMonth() === Number(m[2]) - 1 &&
+    d.getUTCDate() === Number(m[3])
+  );
+}
+
+export async function PATCH(req: Request) {
+  const admin = serviceClient();
+  if (!admin) return notConfigured();
+
+  const caller = await resolveDiyCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json({ error: caller.error }, { status: caller.status });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+  }
+  const leadId = typeof body.leadId === "string" ? body.leadId.trim() : "";
+  if (!leadId) {
+    return NextResponse.json({ error: "leadId is required." }, { status: 400 });
+  }
+
+  const { data: lead, error: leadError } = await admin
+    .from("preparer_leads")
+    .select("id, preparer_id, pipeline_stage")
+    .eq("id", leadId)
+    .maybeSingle();
+  if (leadError) {
+    return NextResponse.json(
+      { error: safeDbError("Could not look up the lead. Nothing was changed.", undefined, leadError) },
+      { status: 500 }
+    );
+  }
+  const row = lead as { id: string; preparer_id: string; pipeline_stage: string } | null;
+  if (!row) {
+    return NextResponse.json({ error: "No lead with that id. Nothing was changed." }, { status: 404 });
+  }
+  if (row.preparer_id !== caller.accountId) {
+    return NextResponse.json(
+      { error: "That lead belongs to another preparer. Nothing was changed." },
+      { status: 403 }
+    );
+  }
+
+  const update: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+
+  if ("followUpDate" in body) {
+    if (body.followUpDate !== null && !isDateOnlyString(body.followUpDate)) {
+      return NextResponse.json(
+        { error: "followUpDate must be a YYYY-MM-DD date or null." },
+        { status: 400 }
+      );
+    }
+    update.follow_up_date = body.followUpDate;
+  }
+  if ("quoteExpiresAt" in body) {
+    if (body.quoteExpiresAt !== null) {
+      if (typeof body.quoteExpiresAt !== "string" || Number.isNaN(Date.parse(body.quoteExpiresAt))) {
+        return NextResponse.json(
+          { error: "quoteExpiresAt must be an ISO date/time or null." },
+          { status: 400 }
+        );
+      }
+    }
+    update.quote_expires_at = body.quoteExpiresAt;
+  }
+
+  let stageChanged = false;
+  if ("pipelineStage" in body) {
+    const stage = body.pipelineStage;
+    if (stage === "converted") {
+      return NextResponse.json(
+        {
+          error:
+            "A lead converts only through the convert action, which attaches a real case. Nothing was changed.",
+        },
+        { status: 400 }
+      );
+    }
+    if (typeof stage !== "string" || !(PATCHABLE_STAGES as readonly string[]).includes(stage)) {
+      return NextResponse.json({ error: "Unknown pipeline stage." }, { status: 400 });
+    }
+    update.pipeline_stage = stage;
+    stageChanged = stage !== row.pipeline_stage;
+    if (stage === "lost") {
+      const reason = typeof body.lostReason === "string" ? body.lostReason.trim() : "";
+      if (!reason) {
+        return NextResponse.json(
+          { error: "A lost lead needs its reason (the 0010 check requires it). Nothing was changed." },
+          { status: 400 }
+        );
+      }
+      update.lost_reason = reason.slice(0, 300);
+    } else {
+      // The 0010 check: lost_reason may only be set while lost.
+      update.lost_reason = null;
+    }
+  } else if ("lostReason" in body) {
+    return NextResponse.json(
+      { error: "lostReason changes only together with the lost stage. Nothing was changed." },
+      { status: 400 }
+    );
+  }
+
+  const { error: updateError } = await admin
+    .from("preparer_leads")
+    .update(update)
+    .eq("id", leadId);
+  if (updateError) {
+    return NextResponse.json(
+      { error: safeDbError("The lead could not be updated. Nothing was changed.", undefined, updateError) },
+      { status: 500 }
+    );
+  }
+
+  // Best-effort history: a stage change belongs on the lead's
+  // timeline (0071). Until that migration runs, say so — never
+  // pretend the row was written.
+  let activityPending = false;
+  if (stageChanged) {
+    const toStage = String(update.pipeline_stage);
+    const lostNote =
+      toStage === "lost" && typeof update.lost_reason === "string"
+        ? ` Lost reason: ${update.lost_reason}.`
+        : "";
+    const { error: activityError } = await admin.from("lead_activity").insert({
+      lead_id: leadId,
+      preparer_id: row.preparer_id,
+      kind: "stage_change",
+      body: `Stage changed from ${row.pipeline_stage} to ${toStage}.${lostNote}`,
+      created_by: caller.accountId,
+    });
+    if (activityError) {
+      if (isMissingSchemaError(activityError)) activityPending = true;
+    }
+  }
+
+  await writeAuditLog(admin, {
+    actorId: caller.accountId,
+    action: "lead_updated",
+    entityType: "preparer_leads",
+    entityId: leadId,
+    detail: {
+      pipeline_stage:
+        typeof update.pipeline_stage === "string" ? update.pipeline_stage : row.pipeline_stage,
+    },
+  });
+
+  return NextResponse.json({
+    ok: true,
+    leadId,
+    pipelineStage:
+      typeof update.pipeline_stage === "string" ? update.pipeline_stage : row.pipeline_stage,
+    activityPending,
+    note: activityPending
+      ? "Saved. The contact-history row could not be written because migration 0071 has not been run yet."
+      : "Saved.",
   });
 }
