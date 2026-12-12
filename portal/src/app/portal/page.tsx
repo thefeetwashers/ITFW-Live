@@ -37,6 +37,7 @@ import DeadlineRadar from "@/components/portal/DeadlineRadar";
 import DarkPeriodCard from "@/components/portal/DarkPeriodCard";
 import DecodersCard from "@/components/portal/DecodersCard";
 import MembershipCreditCard from "@/components/portal/MembershipCreditCard";
+import KeepYourCopyVault from "@/components/portal/KeepYourCopyVault";
 import ClientProfileTab from "@/components/client/ClientProfileTab";
 import FreeToTalkCard from "@/components/portal/FreeToTalkCard";
 import TranslationPhotoTracker from "@/components/portal/TranslationPhotoTracker";
@@ -705,6 +706,11 @@ export default function PortalPage() {
               30-min consult, member quarterly call, Review / We File
               It doors). */}
           <MembershipCreditCard />
+          {/* Expert Additions #6 (Dec 12, 2026): the Keep-Your-Copy
+              Vault named as a membership amenity is now REAL — the
+              client's own documents + paid receipts via /api/vault,
+              replacing the example-only state. Same card at /vault. */}
+          <KeepYourCopyVault />
           <FreeToTalkCard />
 
           {/* Dec 10 Addendum 2 (item B) — the complete client
