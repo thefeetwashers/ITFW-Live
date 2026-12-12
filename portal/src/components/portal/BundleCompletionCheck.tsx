@@ -9,6 +9,8 @@ import {
 import type { AuditItem } from "@/lib/audit";
 import type { MyCaseSummary } from "@/lib/caseReadiness";
 import { apiUrl } from "@/lib/apiPath";
+import { PORTAL_COPY } from "@/lib/portalCopy";
+import { usePortalLang } from "@/components/portal/usePortalLang";
 
 // Bundle Completion Check — Stream 4, Addition A (founder Dec 3,
 // 2026 ~4:27 PM). The cheatsheet as the LIVE completion checklist
@@ -28,6 +30,9 @@ export default function BundleCompletionCheck({
   /** True for the assigned preparer / admin — never for the client. */
   canOverride: boolean;
 }) {
+  // Portal i18n framework (Dec 12, 2026): the three checklist
+  // state words read lib/portalCopy in the reader's language.
+  const checklistCopy = PORTAL_COPY[usePortalLang()].checklist;
   const bundle = matchBundleForCase(caseSummary.forms);
   const [override, setOverride] = useState<BundleCompletionOverride | null>(null);
   const [overrideLoaded, setOverrideLoaded] = useState(false);
@@ -166,10 +171,10 @@ export default function BundleCompletionCheck({
         : "bg-red-100 text-red-800";
   const stateLabel = (state: string) =>
     state === "complete"
-      ? "Complete"
+      ? checklistCopy.complete
       : state === "in_progress"
-        ? "In progress"
-        : "Missing";
+        ? checklistCopy.inProgress
+        : checklistCopy.missing;
 
   return (
     <div className="mt-3 rounded border border-slate-300 bg-white p-3">

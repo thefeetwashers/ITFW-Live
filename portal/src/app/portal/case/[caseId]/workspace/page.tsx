@@ -55,6 +55,12 @@ import CaseStatusInlineChecker from "@/components/case-status/CaseStatusInlineCh
 import ServiceAgreementCountersign from "@/components/preparer/ServiceAgreementCountersign";
 import UnifiedThread from "@/components/comms/UnifiedThread";
 import type { IsolationRole } from "@/lib/isolation";
+import {
+  PORTAL_COPY,
+  PORTAL_COPY_REVIEW_NOTE,
+  parsePortalLang,
+  type PortalLang,
+} from "@/lib/portalCopy";
 
 function fmt(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US", {
@@ -74,9 +80,17 @@ export default function CaseWorkspacePage({
   const [accountId, setAccountId] = useState("");
   const [summary, setSummary] = useState<MyCaseSummary | null>(null);
   const [error, setError] = useState("");
+  // Portal i18n framework (Dec 12, 2026): the workspace chrome
+  // reads lib/portalCopy in the account's preferred language —
+  // the same /api/me read this page already makes. The two
+  // pre-auth errors (no Supabase / no session) stay English:
+  // the account's language is not knowable before that read.
+  const [lang, setLang] = useState<PortalLang>("en");
+  const copy = PORTAL_COPY[lang];
 
   useEffect(() => {
     async function load() {
+      let pageLang: PortalLang = "en";
       try {
         const sb = getSupabase();
         if (!sb) {
@@ -98,9 +112,12 @@ export default function CaseWorkspacePage({
         const me = await meRes.json().catch(() => ({}));
         if (me?.role) setRole(String(me.role));
         if (me?.accountId) setAccountId(String(me.accountId));
+        pageLang = parsePortalLang(me?.preferredLanguage);
+        setLang(pageLang);
+        const pageCopy = PORTAL_COPY[pageLang];
         const cases = await casesRes.json().catch(() => ({}));
         if (!casesRes.ok) {
-          setError(String(cases?.error ?? "Your cases could not be loaded."));
+          setError(String(cases?.error ?? pageCopy.workspace.casesCouldNotLoad));
           setLoading(false);
           return;
         }
@@ -108,13 +125,13 @@ export default function CaseWorkspacePage({
           (c: MyCaseSummary) => c.id === caseId
         ) as MyCaseSummary | undefined;
         if (!found) {
-          setError("This case is not yours to open — it may not exist, or it belongs to someone else.");
+          setError(pageCopy.workspace.notYourCase);
           setLoading(false);
           return;
         }
         setSummary(found);
       } catch {
-        setError("This case could not be loaded. Try again.");
+        setError(PORTAL_COPY[pageLang].workspace.caseTryAgain);
       } finally {
         setLoading(false);
       }
@@ -125,8 +142,8 @@ export default function CaseWorkspacePage({
   if (loading) {
     return (
       <main className="cmd-scope mx-auto max-w-4xl p-4">
-        <h1 className="text-xl font-bold">Case workspace</h1>
-        <p className="mt-1 text-sm text-gray-600">Loading this case…</p>
+        <h1 className="text-xl font-bold">{copy.workspace.title}</h1>
+        <p className="mt-1 text-sm text-gray-600">{copy.workspace.loading}</p>
       </main>
     );
   }
@@ -134,11 +151,11 @@ export default function CaseWorkspacePage({
   if (error || !summary) {
     return (
       <main className="cmd-scope mx-auto max-w-4xl p-4">
-        <h1 className="text-xl font-bold">Case workspace</h1>
-        <p className="mt-2 text-sm text-gray-600">{error || "This case could not be loaded."}</p>
+        <h1 className="text-xl font-bold">{copy.workspace.title}</h1>
+        <p className="mt-2 text-sm text-gray-600">{error || copy.workspace.caseCouldNotLoad}</p>
         <p className="mt-2 text-sm">
           <Link href={appPath("/portal")} className="font-semibold text-blue-700 underline">
-            Back to the portal →
+            {copy.workspace.backToPortalPlain}
           </Link>
         </p>
       </main>
@@ -162,39 +179,44 @@ export default function CaseWorkspacePage({
   return (
     <main className="cmd-scope mx-auto max-w-4xl space-y-6 p-4">
       <div>
-        <h1 className="text-xl font-bold">Case workspace</h1>
+        <h1 className="text-xl font-bold">{copy.workspace.title}</h1>
         <p className="mt-1 text-sm text-gray-600">
-          {caseLabel} · opened {new Date(summary.createdAt).toLocaleDateString()}
-          {summary.assignedAt ? ` · assigned ${new Date(summary.assignedAt).toLocaleDateString()}` : ""}
+          {caseLabel} · {copy.workspace.openedWord} {new Date(summary.createdAt).toLocaleDateString()}
+          {summary.assignedAt ? ` · ${copy.workspace.assignedWord} ${new Date(summary.assignedAt).toLocaleDateString()}` : ""}
         </p>
         <p className="mt-2 text-sm">
           <Link href={appPath("/portal")} className="font-semibold text-blue-700 underline">
-            ← Back to the portal
+            {copy.workspace.backToPortalArrow}
           </Link>
           {" · "}
           <Link
             href={appPath(`/portal/filing-companion?caseId=${summary.id}`)}
             className="font-semibold text-blue-700 underline"
           >
-            Filing Companion →
+            {copy.workspace.filingCompanion}
           </Link>
         </p>
+        {lang !== "en" && (
+          <p className="mt-2 text-xs italic text-gray-500">
+            {PORTAL_COPY_REVIEW_NOTE[lang]}
+          </p>
+        )}
       </div>
 
       <section className="rounded border p-4">
-        <h2 className="font-semibold">This case</h2>
+        <h2 className="font-semibold">{copy.workspace.thisCase}</h2>
         <dl className="mt-2 space-y-1 text-sm">
           <div className="flex gap-2">
-            <dt className="text-gray-600">Forms:</dt>
+            <dt className="text-gray-600">{copy.workspace.forms}</dt>
             <dd>{summary.forms.join(", ") || "Not set yet"}</dd>
           </div>
           <div className="flex gap-2">
-            <dt className="text-gray-600">Status:</dt>
+            <dt className="text-gray-600">{copy.workspace.status}</dt>
             <dd>{summary.statusLabel}</dd>
           </div>
           {summary.client ? (
             <div className="flex gap-2">
-              <dt className="text-gray-600">Client:</dt>
+              <dt className="text-gray-600">{copy.workspace.client}</dt>
               <dd>
                 {summary.client.fullName} — {summary.client.email}
                 {summary.client.phone ? ` · ${summary.client.phone}` : ""}
@@ -203,7 +225,7 @@ export default function CaseWorkspacePage({
           ) : null}
           {summary.provider ? (
             <div className="flex gap-2">
-              <dt className="text-gray-600">Professional:</dt>
+              <dt className="text-gray-600">{copy.workspace.professional}</dt>
               <dd>
                 {summary.provider.fullName} — {summary.provider.email ?? "no email on file"}
                 {summary.provider.phone ? ` · ${summary.provider.phone}` : ""}
@@ -211,20 +233,20 @@ export default function CaseWorkspacePage({
             </div>
           ) : null}
           <div className="flex gap-2">
-            <dt className="text-gray-600">Open balance:</dt>
-            <dd>{summary.openInvoiceCents > 0 ? fmt(summary.openInvoiceCents) : "Nothing open"}</dd>
+            <dt className="text-gray-600">{copy.workspace.openBalance}</dt>
+            <dd>{summary.openInvoiceCents > 0 ? fmt(summary.openInvoiceCents) : copy.workspace.nothingOpen}</dd>
           </div>
           <div className="flex gap-2">
-            <dt className="text-gray-600">Documents:</dt>
+            <dt className="text-gray-600">{copy.workspace.documents}</dt>
             <dd>
-              {summary.documents.total} uploaded · {summary.documents.accepted} accepted ·{" "}
-              {summary.documents.underReview} under review · {summary.documents.retakeRequested}{" "}
-              retake requested
+              {summary.documents.total} {copy.workspace.uploadedWord} · {summary.documents.accepted} {copy.docStates.accepted.toLowerCase()} ·{" "}
+              {summary.documents.underReview} {copy.docStates.underReview.toLowerCase()} · {summary.documents.retakeRequested}{" "}
+              {copy.docStates.retakeRequested.toLowerCase()}
             </dd>
           </div>
           {summary.nextStep ? (
             <div className="flex gap-2">
-              <dt className="text-gray-600">Next step:</dt>
+              <dt className="text-gray-600">{copy.workspace.nextStep}</dt>
               <dd>{summary.nextStep}</dd>
             </div>
           ) : null}

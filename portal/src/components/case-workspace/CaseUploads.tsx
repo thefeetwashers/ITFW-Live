@@ -19,6 +19,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { apiUrl } from "@/lib/apiPath";
+import {
+  PORTAL_COPY,
+  docStatusLabel,
+  type PortalCopy,
+} from "@/lib/portalCopy";
+import { usePortalLang } from "@/components/portal/usePortalLang";
 
 const VAULT_CATEGORIES = [
   "Identity",
@@ -38,14 +44,17 @@ type VaultDocument = {
   uploadedByRole: string | null;
 };
 
-function statusLabel(status: string): string {
-  if (status === "accepted") return "Accepted";
-  if (status === "under_review") return "Under review";
-  if (status === "retake_requested") return "Retake requested";
-  return "Uploaded — waiting for review";
+// The review-state words live in lib/portalCopy (docStatusLabel)
+// so the vault, the workspace counts and the checklist states
+// say the same word for the same state in the reader's language
+// (Dec 12, 2026, portal i18n framework).
+function statusLabel(copy: PortalCopy, status: string): string {
+  return docStatusLabel(copy, status);
 }
 
 export default function CaseUploads({ caseId }: { caseId: string }) {
+  const lang = usePortalLang();
+  const copy = PORTAL_COPY[lang];
   const [docs, setDocs] = useState<VaultDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -60,14 +69,14 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
     try {
       const sb = getSupabase();
       if (!sb) {
-        setError("Supabase is not connected in this build, so the vault cannot be read.");
+        setError(copy.uploads.vaultNotConnected);
         setLoading(false);
         return;
       }
       const { data } = await sb.auth.getSession();
       const token = data.session?.access_token ?? "";
       if (!token) {
-        setError("Sign in first — the vault is for signed-in participants in this case.");
+        setError(copy.uploads.signInVault);
         setLoading(false);
         return;
       }
@@ -76,17 +85,17 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(String(out?.error ?? "The vault could not be read."));
+        setError(String(out?.error ?? copy.uploads.vaultCouldNotRead));
         setLoading(false);
         return;
       }
       setDocs(Array.isArray(out.documents) ? (out.documents as VaultDocument[]) : []);
     } catch {
-      setError("The vault could not be read. Try again.");
+      setError(copy.uploads.vaultCouldNotReadRetry);
     } finally {
       setLoading(false);
     }
-  }, [caseId]);
+  }, [caseId, copy]);
 
   useEffect(() => {
     void load();
@@ -94,7 +103,7 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
 
   async function upload() {
     if (!file) {
-      setError("Choose a file to upload first.");
+      setError(copy.uploads.chooseFileFirst);
       return;
     }
     setUploading(true);
@@ -105,7 +114,7 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
       const { data } = (await sb?.auth.getSession()) ?? { data: null };
       const token = data?.session?.access_token ?? "";
       if (!token) {
-        setError("Sign in first — your login could not be verified, so nothing was uploaded.");
+        setError(copy.uploads.uploadSignIn);
         setUploading(false);
         return;
       }
@@ -120,15 +129,20 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(String(out?.error ?? "That file could not be uploaded."));
+        setError(String(out?.error ?? copy.uploads.uploadFailed));
         setUploading(false);
         return;
       }
-      setNotice(`Uploaded ${String(out?.fileName ?? file.name)} — waiting for review.`);
+      setNotice(
+        copy.uploads.uploadedNotice.replace(
+          "{name}",
+          String(out?.fileName ?? file.name)
+        )
+      );
       setFile(null);
       await load();
     } catch {
-      setError("That file could not be uploaded. Try again.");
+      setError(copy.uploads.uploadFailedRetry);
     } finally {
       setUploading(false);
     }
@@ -140,11 +154,10 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
       className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm"
     >
       <h2 id="case-uploads-heading" className="text-lg font-semibold">
-        Client uploads — Document Vault
+        {copy.uploads.heading}
       </h2>
       <p className="mt-1 text-sm text-slate-600">
-        Files go to the private vault (JPEG, PNG, or PDF, max 10 MB). The professional reviews
-        each one — accepted, under review, or retake requested with a note saying what is wrong.
+        {copy.uploads.intro}
       </p>
       {notice ? (
         <p className="mt-2 rounded border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900">
@@ -157,10 +170,10 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
         </p>
       ) : null}
       {loading ? (
-        <p className="mt-3 text-sm text-slate-500">Loading the vault…</p>
+        <p className="mt-3 text-sm text-slate-500">{copy.uploads.loadingVault}</p>
       ) : docs.length === 0 ? (
         <p className="mt-3 text-sm text-slate-600">
-          No documents uploaded for this case yet — upload the first one below.
+          {copy.uploads.emptyVault}
         </p>
       ) : (
         <ul className="mt-3 space-y-2">
@@ -169,21 +182,21 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
               <p className="font-medium">{d.fileName}</p>
               <p className="text-xs text-slate-500">
                 {d.vaultCategory}
-                {d.uploadedByRole ? ` · uploaded by ${d.uploadedByRole}` : ""}
+                {d.uploadedByRole ? ` · ${copy.uploads.uploadedBy} ${d.uploadedByRole}` : ""}
                 {d.uploadedAt ? ` · ${new Date(d.uploadedAt).toLocaleDateString()}` : ""}
               </p>
-              <p className="mt-1 text-sm font-semibold">{statusLabel(d.reviewStatus)}</p>
+              <p className="mt-1 text-sm font-semibold">{statusLabel(copy, d.reviewStatus)}</p>
               {d.reviewStatus === "retake_requested" && d.retakeNote ? (
-                <p className="mt-1 text-sm text-amber-800">What is wrong: {d.retakeNote}</p>
+                <p className="mt-1 text-sm text-amber-800">{copy.uploads.whatIsWrong} {d.retakeNote}</p>
               ) : null}
             </li>
           ))}
         </ul>
       )}
       <div className="mt-4 space-y-2 rounded border border-slate-200 p-3">
-        <p className="text-sm font-semibold">Upload a document to this case</p>
+        <p className="text-sm font-semibold">{copy.uploads.uploadTitle}</p>
         <label className="block text-sm">
-          <span>Category</span>
+          <span>{copy.uploads.category}</span>
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
@@ -197,7 +210,7 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
           </select>
         </label>
         <label className="block text-sm">
-          <span>File (JPEG, PNG, or PDF — max 10 MB)</span>
+          <span>{copy.uploads.fileLabel}</span>
           <input
             type="file"
             accept="image/jpeg,image/png,application/pdf"
@@ -211,7 +224,7 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
           onClick={() => void upload()}
           className="rounded bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
-          {uploading ? "Uploading…" : "Upload to this case"}
+          {uploading ? copy.uploads.uploading : copy.uploads.uploadButton}
         </button>
       </div>
     </section>

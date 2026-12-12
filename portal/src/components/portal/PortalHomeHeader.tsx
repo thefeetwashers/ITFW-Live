@@ -29,6 +29,11 @@ import {
 } from "@/lib/portalHome";
 import { getSupabase } from "@/lib/supabase";
 import { apiUrl } from "@/lib/apiPath";
+import {
+  PORTAL_COPY,
+  PORTAL_COPY_REVIEW_NOTE,
+  parsePortalLang,
+} from "@/lib/portalCopy";
 
 export default function PortalHomeHeader({
   cases,
@@ -63,6 +68,11 @@ export default function PortalHomeHeader({
     () => needsYouItems(cases, preferredLanguage),
     [cases, preferredLanguage]
   );
+  // Portal i18n framework (Dec 12, 2026): the header chrome reads
+  // lib/portalCopy in the SAME language the needs-you headlines
+  // use — one switch (the stored preferredLanguage) drives both.
+  const lang = parsePortalLang(preferredLanguage);
+  const copy = PORTAL_COPY[lang];
   if (cases.length === 0) return null;
   const primary = cases[0];
   const uploadHref = primaryUploadHref(cases, items);
@@ -75,18 +85,20 @@ export default function PortalHomeHeader({
         className="rounded-lg border-2 border-slate-900 bg-white p-4 shadow-sm"
       >
         <h1 id="portal-home-heading" className="text-xl font-bold">
-          Your case, at a glance
+          {copy.home.atAGlance}
         </h1>
         <p className="mt-2 text-base font-medium">{caseStatusLine(primary)}</p>
         <p className="mt-1 text-sm text-slate-600">
-          Next step: {primary.nextStep}
+          {copy.home.nextStepPrefix} {primary.nextStep}
         </p>
         {cases.length > 1 && (
           <p className="mt-1 text-xs text-slate-500">
-            You have {cases.length} cases. The line above is your{" "}
-            {primary.forms.length > 0 ? primary.forms.join(", ") : "first"}{" "}
-            case — everything that needs you, from every case, is in the
-            list below.
+            {copy.home.casesNote
+              .replace("{count}", String(cases.length))
+              .replace(
+                "{forms}",
+                primary.forms.length > 0 ? primary.forms.join(", ") : "first"
+              )}
           </p>
         )}
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -95,16 +107,21 @@ export default function PortalHomeHeader({
               href={uploadHref}
               className="rounded bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"
             >
-              Upload a document
+              {copy.home.uploadDocument}
             </Link>
           )}
           <Link
             href={caseWorkspaceHref(primary.id)}
             className="rounded border border-slate-300 px-4 py-2.5 text-sm"
           >
-            Open case workspace
+            {copy.home.openWorkspace}
           </Link>
         </div>
+        {lang !== "en" && (
+          <p className="mt-3 text-xs italic text-slate-500">
+            {PORTAL_COPY_REVIEW_NOTE[lang]}
+          </p>
+        )}
       </section>
 
       {/* ONE needs-you list. */}
@@ -113,13 +130,11 @@ export default function PortalHomeHeader({
         className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
       >
         <h2 id="needs-you-heading" className="text-base font-semibold">
-          Needs you
+          {copy.home.needsYou}
         </h2>
         {items.length === 0 ? (
           <p className="mt-2 text-sm text-slate-600">
-            Nothing needs you right now. Your provider has everything they
-            need from you at this step — when something is needed, it will
-            appear here, one item at a time.
+            {copy.home.needsYouEmpty}
           </p>
         ) : (
           <ul className="mt-3 space-y-3">
