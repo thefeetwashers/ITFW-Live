@@ -35,6 +35,7 @@ type LoadState =
   | { kind: "error"; message: string }
   | {
       kind: "ready";
+      token: string;
       pendingVerifications: number;
       shops: ShopFrameRow[];
       complaintFlagsNote: string;
@@ -49,8 +50,43 @@ function words(stored: string): string {
   return stored.replace(/_/g, " ");
 }
 
+const EXPORT_CSV_SECTIONS: { section: string; label: string }[] = [
+  { section: "accounts", label: "Accounts (safe columns)" },
+  { section: "cases", label: "Cases — Main House" },
+  { section: "invoices", label: "Invoices — Main House" },
+  { section: "subscriptions", label: "Subscriptions (shop rent)" },
+  { section: "leads", label: "Leads — Main House" },
+  { section: "professionals", label: "Professionals & rent state" },
+  { section: "tenant_shop_frames", label: "Tenant shop frames (counts only)" },
+  { section: "desk_cases", label: "Filing Desk cases" },
+];
+
 export default function OwnerLanding() {
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
+  const [exportNote, setExportNote] = useState<string | null>(null);
+
+  async function downloadExport(path: string, filename: string) {
+    if (load.kind !== "ready") return;
+    try {
+      const res = await fetch(apiUrl(path), {
+        headers: { Authorization: `Bearer ${load.token}` },
+      });
+      if (!res.ok) {
+        setExportNote("The export could not be downloaded — the Owner gate refused it or the records could not be read.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      setExportNote(null);
+    } catch {
+      setExportNote("The export could not be downloaded — the request failed.");
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -106,6 +142,7 @@ export default function OwnerLanding() {
         }
         setLoad({
           kind: "ready",
+          token,
           pendingVerifications: (verBody.rows ?? []).length,
           shops: shopBody.shops ?? [],
           complaintFlagsNote: shopBody.complaintFlagsNote ?? "",
@@ -423,6 +460,55 @@ export default function OwnerLanding() {
                 state.
               </li>
             </ul>
+          </section>
+
+          <section aria-label="Download your business">
+            <h2 className="text-lg font-semibold text-slate-900">
+              Download your business
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Your file is yours. One JSON document carries everything at
+              once; each CSV carries one section. Main House records export
+              in full; tenant shops export as frames only — per-shop case
+              counts by status, never a tenant&apos;s case contents
+              (Two-House Law). Accounts use safe columns only — no hashes,
+              tokens, keys, dates of birth or addresses. Every download is
+              written to the audit log. If the Filing Desk table is not
+              live yet (migration 0062), that section says so honestly
+              instead of pretending to be complete.
+            </p>
+            <p className="mt-3">
+              <button
+                type="button"
+                className={PILL}
+                onClick={() =>
+                  downloadExport("/api/admin/export?format=json", "niptei-owner-export.json")
+                }
+              >
+                Download everything (JSON)
+              </button>
+            </p>
+            <ul className="mt-3 flex flex-wrap gap-2 text-sm">
+              {EXPORT_CSV_SECTIONS.map((s) => (
+                <li key={s.section}>
+                  <button
+                    type="button"
+                    className={PILL}
+                    onClick={() =>
+                      downloadExport(
+                        `/api/admin/export?format=csv&section=${s.section}`,
+                        `niptei-owner-export-${s.section}.csv`
+                      )
+                    }
+                  >
+                    {s.label} (CSV)
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {exportNote && (
+              <p className="mt-2 text-sm text-red-700">{exportNote}</p>
+            )}
           </section>
 
           <section aria-label="The spare key">

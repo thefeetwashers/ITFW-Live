@@ -82,7 +82,8 @@ export type AuditAction =
   | "case_call_logged"
   | "complaint_filed"
   | "complaint_status_changed"
-  | "case_access_grant_opened";
+  | "case_access_grant_opened"
+  | "owner_data_export";
 
 export interface AuditLogInput {
   actorId?: string | null;
