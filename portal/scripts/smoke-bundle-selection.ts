@@ -235,7 +235,7 @@ async function main() {
     const meta = BUNDLE_PAGES.find((d) => d.slug === "humanitarian-vawa")!.metaDescription;
     assert.ok(!meta.includes("$750"));
     const home = readFileSync(join(root, "../static-site/index.html"), "utf8");
-    assert.ok(home.includes("VAWA $250 per form (I-360 core $250; Stage 2 forms $250 each)"));
+    assert.ok(home.includes("VAWA <b>$250 per form</b> — core $250; Stage 2 forms $250 each"));
     assert.ok(!home.includes("VAWA $750"));
     assert.ok(!home.includes("VAWA <b>$750</b>"));
   });
