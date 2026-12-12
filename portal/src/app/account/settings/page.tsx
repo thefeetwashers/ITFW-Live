@@ -234,6 +234,27 @@ export default function AccountSettingsPage() {
         </section>
       )}
 
+      <section
+        aria-label="Your file and your privacy"
+        className="mt-6 rounded-lg border border-slate-300 bg-white p-5"
+      >
+        <h2 className="mb-1 text-lg font-semibold text-slate-900">
+          Your file &amp; your privacy
+        </h2>
+        <p className="mb-3 text-sm text-slate-600">
+          Your file is yours. Clients can ask for a copy of their file,
+          or ask for their account and file to be deleted — a person
+          reads and answers every request, and the answer says plainly
+          what was kept and why, if the law requires anything to be
+          kept.
+        </p>
+        <p className="text-sm">
+          <Link href="/portal/privacy" className="text-blue-600 underline">
+            Go to Your file &amp; your privacy →
+          </Link>
+        </p>
+      </section>
+
       <p className="mt-6 text-sm">
         <Link href="/login" className="text-blue-600 underline">
           Back to Login →

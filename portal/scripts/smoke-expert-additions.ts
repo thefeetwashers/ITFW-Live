@@ -179,7 +179,19 @@ check("no new sensitive field, table, or migration was added", () => {
   // migration. 0036_itfw_expert_tools.sql is a different builder's
   // file (e-sign + translation orders), so "expert" is no longer a
   // valid exclusion here — only safety/privacy migrations are barred.
-  assert.ok(!migrations.some((m) => /safety|privacy/i.test(m)), "a safety migration was added");
+  // Round-2 note (Dec 12, 2026): 0065_itfw_privacy_requests.sql is
+  // the Privacy Request Door's own migration — a later,
+  // separately-briefed founder-ordered build (Expert Additions
+  // Round 2, item 5) whose queue REQUIRES its own store. It is not
+  // the safety build's file, so it is excluded by exact name, the
+  // same way 0036 was handled above; every OTHER safety/privacy
+  // migration remains barred by this assertion.
+  assert.ok(
+    !migrations.some(
+      (m) => m !== "0065_itfw_privacy_requests.sql" && /safety|privacy/i.test(m)
+    ),
+    "a safety migration was added"
+  );
 });
 
 // --- 5. Printable guide ----------------------------------------------
