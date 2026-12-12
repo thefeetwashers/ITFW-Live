@@ -25,6 +25,8 @@ import {
   type PortalCopy,
 } from "@/lib/portalCopy";
 import { usePortalLang } from "@/components/portal/usePortalLang";
+import PhotoCoach from "./PhotoCoach";
+import type { PhotoAnalysis } from "@/lib/photoCoach";
 
 const VAULT_CATEGORIES = [
   "Identity",
@@ -52,7 +54,17 @@ function statusLabel(copy: PortalCopy, status: string): string {
   return docStatusLabel(copy, status);
 }
 
-export default function CaseUploads({ caseId }: { caseId: string }) {
+export default function CaseUploads({
+  caseId,
+  photoCoach = false,
+}: {
+  caseId: string;
+  /** Photo Coach (Dec 12, 2026): the in-browser readability nudge.
+   *  The workspace passes this ONLY for the client viewer — the
+   *  coach is a client aid; professional-side uploads are not
+   *  coached. Default off, so every other mount is unchanged. */
+  photoCoach?: boolean;
+}) {
   const lang = usePortalLang();
   const copy = PORTAL_COPY[lang];
   const [docs, setDocs] = useState<VaultDocument[]>([]);
@@ -62,6 +74,38 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
   const [category, setCategory] = useState<string>(VAULT_CATEGORIES[0]);
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [coachAnalysis, setCoachAnalysis] = useState<PhotoAnalysis | null>(null);
+  const [coachBypass, setCoachBypass] = useState(false);
+  const [nudgeOpen, setNudgeOpen] = useState(false);
+  const [fileInputKey, setFileInputKey] = useState(0);
+  const [language, setLanguage] = useState("en");
+
+  // The client's own language for the coach's copy (the
+  // PortalHomeHeader pattern: /api/me preferredLanguage; English
+  // stands if anything fails).
+  useEffect(() => {
+    if (!photoCoach) return;
+    void (async () => {
+      try {
+        const sb = getSupabase();
+        if (!sb) return;
+        const { data } = await sb.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) return;
+        const res = await fetch(apiUrl("/api/me"), {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const out = (await res.json().catch(() => ({}))) as {
+          preferredLanguage?: unknown;
+        };
+        if (res.ok && typeof out?.preferredLanguage === "string") {
+          setLanguage(out.preferredLanguage);
+        }
+      } catch {
+        // English stands — the coach still works.
+      }
+    })();
+  }, [photoCoach]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -101,11 +145,26 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
     void load();
   }, [load]);
 
-  async function upload() {
+  async function upload(sendAnyway = false) {
     if (!file) {
       setError(copy.uploads.chooseFileFirst);
       return;
     }
+    // Photo Coach gate (client mounts only): a flagged photo opens
+    // the nudge — retake, or send anyway — before anything uploads.
+    // "Send it anyway" calls upload(true). The coach never blocks:
+    // an unchecked or readable photo goes straight through.
+    if (
+      photoCoach &&
+      !sendAnyway &&
+      !coachBypass &&
+      coachAnalysis &&
+      !coachAnalysis.readable
+    ) {
+      setNudgeOpen(true);
+      return;
+    }
+    setNudgeOpen(false);
     setUploading(true);
     setError("");
     setNotice("");
@@ -140,6 +199,10 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
         )
       );
       setFile(null);
+      setCoachAnalysis(null);
+      setCoachBypass(false);
+      setNudgeOpen(false);
+      setFileInputKey((k) => k + 1);
       await load();
     } catch {
       setError(copy.uploads.uploadFailedRetry);
@@ -212,12 +275,38 @@ export default function CaseUploads({ caseId }: { caseId: string }) {
         <label className="block text-sm">
           <span>{copy.uploads.fileLabel}</span>
           <input
+            key={fileInputKey}
             type="file"
             accept="image/jpeg,image/png,application/pdf"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null);
+              setCoachAnalysis(null);
+              setCoachBypass(false);
+              setNudgeOpen(false);
+            }}
             className="mt-1 block w-full text-sm"
           />
         </label>
+        {photoCoach ? (
+          <PhotoCoach
+            file={file}
+            language={language}
+            nudgeOpen={nudgeOpen}
+            onResult={setCoachAnalysis}
+            onRetake={() => {
+              setFile(null);
+              setCoachAnalysis(null);
+              setCoachBypass(false);
+              setNudgeOpen(false);
+              setFileInputKey((k) => k + 1);
+            }}
+            onSendAnyway={() => {
+              setCoachBypass(true);
+              setNudgeOpen(false);
+              void upload(true);
+            }}
+          />
+        ) : null}
         <button
           type="button"
           disabled={!file || uploading}

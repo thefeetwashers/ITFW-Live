@@ -256,7 +256,7 @@ export default function CaseWorkspacePage({
 
       <BundleCompletionCheck caseSummary={summary} canOverride={canOverride} />
 
-      <CaseUploads caseId={summary.id} />
+      <CaseUploads caseId={summary.id} photoCoach={isClient} />
 
       {isClient ? null : <DocumentReviewQueue caseId={summary.id} />}
 
