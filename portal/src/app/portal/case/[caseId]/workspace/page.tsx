@@ -50,6 +50,7 @@ import type { MyCaseSummary } from "@/lib/caseReadiness";
 import BundleCompletionCheck from "@/components/portal/BundleCompletionCheck";
 import CaseUploads from "@/components/case-workspace/CaseUploads";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
+import AssemblePacketPanel from "@/components/preparer/AssemblePacketPanel";
 import DashboardEmailComposer from "@/components/comms/DashboardEmailComposer";
 import CaseStatusInlineChecker from "@/components/case-status/CaseStatusInlineChecker";
 import ServiceAgreementCountersign from "@/components/preparer/ServiceAgreementCountersign";
@@ -258,6 +259,12 @@ export default function CaseWorkspacePage({
       <CaseUploads caseId={summary.id} />
 
       {isClient ? null : <DocumentReviewQueue caseId={summary.id} />}
+
+      {/* Packet assembly (back-office #10, Dec 12, 2026): verified
+          AcroForm mappings only — the panel reads the route's own
+          capability matrix and offers the button solely for forms
+          whose mapping is verified (I-131, I-751, I-539, I-129F). */}
+      {isClient ? null : <AssemblePacketPanel caseId={summary.id} forms={summary.forms} />}
 
       {/* Service agreement countersign (Dec 4, 2026, part C): after
           the client signs, the assigned professional countersigns

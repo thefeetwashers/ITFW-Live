@@ -38,15 +38,13 @@
 // Do NOT create a second bucket. The only bucket is `vault`.
 //
 // EXPANDED FORMS (2026-11-19): I-131, I-751, I-539, I-129F mappings
-// are added below, ALL UNVERIFIED, on the same terms. Their
-// `fieldLabel` values are DESCRIPTIVE placeholders for the intake
-// question (e.g. "Travel document type") — they do NOT come from the
-// seeded `form_field_mappings` table the way the I-130 labels do, and
-// they must not be quoted as verified labels. The template upload
-// workflow covers these four forms: upload the official PDF from
-// uscis.gov to vault/templates/<form-code>/<edition>.pdf and check
-// every AcroForm name against the real PDF for that edition before
-// any of them is used.
+// were added below, ALL UNVERIFIED, on the same terms.
+// UPDATE (Dec 12, 2026, back-office #10): those guessed entries were
+// REMOVED. The four forms' mappings are now VERIFIED against the real
+// current USCIS PDFs and live in src/lib/packetAssembly.ts with
+// provenance in src/lib/packetTemplates.ts; assembly runs through
+// POST /api/pdf/autofill. This file now carries only the I-130 legacy
+// entries, still UNVERIFIED.
 // ============================================================================
 
 export const VAULT_BUCKET = "vault";
@@ -141,211 +139,16 @@ export const USCIS_FIELD_MAPPINGS: UscisFieldMapping[] = [
     verified: false,
     verificationNote: UNVERIFIED_GUESS,
   },
-  // --- I-131 Travel Document / Advance Parole (UNVERIFIED) ---
-  {
-    questionKey: "i131_applicant_name",
-    formCode: "I-131",
-    fieldLabel: "Applicant full legal name (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_Line1a_FamilyName[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i131_document_type",
-    formCode: "I-131",
-    fieldLabel: "Travel document type — Advance Parole / Reentry Permit / Refugee Travel Document / Emergency Advance Parole (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_DocumentType[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i131_departure_date",
-    formCode: "I-131",
-    fieldLabel: "Intended departure date (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_DepartureDate[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i131_trip_purpose",
-    formCode: "I-131",
-    fieldLabel: "Purpose of the trip (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_TripPurpose[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i131_countries",
-    formCode: "I-131",
-    fieldLabel: "Countries to be visited (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_CountriesVisited[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  // --- I-751 Remove Conditions (UNVERIFIED) ---
-  {
-    questionKey: "i751_conditional_resident_name",
-    formCode: "I-751",
-    fieldLabel: "Conditional resident full legal name (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_Line1a_FamilyName[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i751_card_expiry",
-    formCode: "I-751",
-    fieldLabel: "Conditional green card expiry date (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_CardExpiryDate[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i751_filing_basis",
-    formCode: "I-751",
-    fieldLabel: "Filing basis — Joint / Waiver-Divorce / Waiver-Battery-Cruelty / Waiver-Hardship (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_FilingBasis[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i751_petitioning_spouse_name",
-    formCode: "I-751",
-    fieldLabel: "Petitioning spouse full legal name (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_SpouseName[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i751_shared_addresses",
-    formCode: "I-751",
-    fieldLabel: "Shared addresses timeline (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_SharedAddresses[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote:
-      `${UNVERIFIED_GUESS} A shared-addresses timeline spans many ` +
-      `dated address rows on the real form — one candidate field cannot hold it. ` +
-      `This entry needs a multi-field mapping once the real PDF is checked.`,
-  },
-  // --- I-539 Extend / Change Nonimmigrant Status (UNVERIFIED) ---
-  {
-    questionKey: "i539_applicant_name",
-    formCode: "I-539",
-    fieldLabel: "Applicant full legal name (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_Line1a_FamilyName[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i539_action_type",
-    formCode: "I-539",
-    fieldLabel: "Action type — Extend / Change / Reinstate (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_ActionType[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i539_current_status_code",
-    formCode: "I-539",
-    fieldLabel: "Current nonimmigrant status code (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_CurrentStatus[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i539_i94_expiry",
-    formCode: "I-539",
-    fieldLabel: "Current I-94 expiry date (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_I94ExpiryDate[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i539_requested_until",
-    formCode: "I-539",
-    fieldLabel: "Requested-until date (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_RequestedUntilDate[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i539_coapplicants_count",
-    formCode: "I-539",
-    fieldLabel: "Number of co-applicants (Form I-539A) (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_CoApplicantsCount[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  // --- I-129F Fiancé(e) K-1 (UNVERIFIED) ---
-  {
-    questionKey: "i129f_petitioner_name",
-    formCode: "I-129F",
-    fieldLabel: "Petitioner full legal name (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_Line1a_FamilyName[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i129f_petitioner_citizenship_proof",
-    formCode: "I-129F",
-    fieldLabel: "Petitioner citizenship proof (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P1_CitizenshipProof[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i129f_fiance_name",
-    formCode: "I-129F",
-    fieldLabel: "Fiancé(e) full legal name (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P2_Line1a_FamilyName[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i129f_embassy_city",
-    formCode: "I-129F",
-    fieldLabel: "Embassy city for the K-1 interview (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P2_EmbassyCity[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i129f_last_meeting_date",
-    formCode: "I-129F",
-    fieldLabel: "Last in-person meeting date (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P2_LastMeetingDate[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
-  {
-    questionKey: "i129f_how_met",
-    formCode: "I-129F",
-    fieldLabel: "How and where you met (descriptive — check against the real PDF)",
-    acroFormFieldName: "form1[0].#subform[0].P2_HowMet[0]",
-    status: "UNVERIFIED",
-    verified: false,
-    verificationNote: UNVERIFIED_GUESS,
-  },
+  // --- I-131 / I-751 / I-539 / I-129F -------------------------------------
+  // The UNVERIFIED guessed entries for these four forms were REMOVED on
+  // Dec 12, 2026 (back-office #10): their AcroForm mappings are now
+  // VERIFIED against the real current USCIS PDFs and live in
+  // src/lib/packetAssembly.ts (provenance: src/lib/packetTemplates.ts).
+  // Packet assembly for them runs through POST /api/pdf/autofill.
+  // POST /api/generate-packet (the legacy path) therefore reports these
+  // forms as having no legacy mappings and includes their templates
+  // blank with the reason on the cover sheet — use the verified
+  // assembly route for these forms. Do NOT re-add guessed names here.
 ];
 
 export function mappingsForForm(formCode: string): UscisFieldMapping[] {
@@ -380,21 +183,21 @@ export const SUPPORTED_FORMS: {
   {
     formCode: "I-131",
     mappingCount: mappingsForForm("I-131").length,
-    note: "5 question mappings, all UNVERIFIED — check against the real USCIS PDF for this edition (template: vault/templates/I-131/<edition>.pdf, from uscis.gov only).",
+    note: "VERIFIED mapping lives in src/lib/packetAssembly.ts (Dec 12, 2026) — assembly runs through POST /api/pdf/autofill. No legacy mappings remain in this file for I-131; the legacy generate-packet path includes its template blank with the reason.",
   },
   {
     formCode: "I-751",
     mappingCount: mappingsForForm("I-751").length,
-    note: "5 question mappings, all UNVERIFIED — check against the real USCIS PDF for this edition (template: vault/templates/I-751/<edition>.pdf, from uscis.gov only).",
+    note: "VERIFIED mapping lives in src/lib/packetAssembly.ts (Dec 12, 2026) — assembly runs through POST /api/pdf/autofill. No legacy mappings remain in this file for I-751; the legacy generate-packet path includes its template blank with the reason.",
   },
   {
     formCode: "I-539",
     mappingCount: mappingsForForm("I-539").length,
-    note: "6 question mappings, all UNVERIFIED — check against the real USCIS PDF for this edition (template: vault/templates/I-539/<edition>.pdf, from uscis.gov only).",
+    note: "VERIFIED mapping lives in src/lib/packetAssembly.ts (Dec 12, 2026) — assembly runs through POST /api/pdf/autofill. No legacy mappings remain in this file for I-539; the legacy generate-packet path includes its template blank with the reason.",
   },
   {
     formCode: "I-129F",
     mappingCount: mappingsForForm("I-129F").length,
-    note: "6 question mappings, all UNVERIFIED — check against the real USCIS PDF for this edition (template: vault/templates/I-129F/<edition>.pdf, from uscis.gov only).",
+    note: "VERIFIED mapping lives in src/lib/packetAssembly.ts (Dec 12, 2026) — assembly runs through POST /api/pdf/autofill. No legacy mappings remain in this file for I-129F; the legacy generate-packet path includes its template blank with the reason.",
   },
 ];
