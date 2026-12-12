@@ -1,29 +1,15 @@
-// GET /api/admin/shops — the shop-frame oversight list behind the
-// Owner view (Dec 12, 2026 — one login, two views).
+// GET /api/admin/shops — the Owner view's shop-frame list
+// (frame data from lib/adminVerifications.listShopFrames).
 //
-// The caller is resolved the /api/me way (Bearer token → account
-// row, service-role read); a role in the request is never trusted.
-// The gate is the owner gate in src/lib/adminVerifications.ts
-// (requireOwner): role 'admin' (the admin account — now the spare
-// key) OR the founder's own account id. Everyone else is refused.
-//
-// FRAME ONLY (Two-House Law, Dec 10, 2026): the response carries
-// each shop's existence, public page, verification status, rent
-// status and case COUNT. Case contents — documents, messages,
-// invoices, case-file internals — are never read or returned; the
-// lib selects only cases.assigned_provider_id to tally counts.
-// Complaint flags are reported as none-recorded: no complaint-flag
-// record exists on the platform yet, and none is invented.
-//
-// Responses:
-//   200 { ok, shops: ShopFrameRow[], complaintFlagsNote }
-//   401 no / invalid token — sign in first
-//   403 not the founder's own login and not the admin account
-//   501 Supabase not configured — fail closed
-//   502 the shop list / counts could not be read
-//
-// No DOB / A-Number / SSN / passport number is read, logged, or
-// returned anywhere in this route.
+// This route file was missing from the tree: the lib function
+// and the Owner view's fetch both existed, but nothing served
+// the path, so the frames could never load. Created during
+// back-office #13 (Dec 12, 2026) while wiring the real
+// complaint flags into the frames. Owner gate (requireOwner via
+// listShopFrames): the founder's preparer login OR the admin
+// spare key. Frame data only — existence, public page,
+// verification, rent, case counts, complaint counts. Case
+// contents are never selected (Two-House Law).
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -56,8 +42,7 @@ export async function GET(req: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error:
-          "Supabase is not connected, so the shop list cannot be read. Nothing is shown.",
+        error: "Supabase is not connected, so the shop frames cannot be read. Nothing is shown.",
       },
       { status: 501 }
     );

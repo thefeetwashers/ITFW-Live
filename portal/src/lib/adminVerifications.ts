@@ -730,9 +730,14 @@ export type ShopFrameRow = {
   caseCount: number;
   /** True for the founder's own preparer account (Main House). */
   isFounder: boolean;
-  /** Always null today: the platform has NO complaint-flag record,
-   *  so there is nothing honest to show. Never invent a flag. */
-  complaintFlags: null;
+  /** Real complaint counts from public.complaints (migration
+   *  0070, back-office #13): open = filed and not yet resolved or
+   *  dismissed; total = every complaint ever filed against the
+   *  shop. Platform complaints (no case, no provider) count on
+   *  the founder's Main House row. Null ONLY while the complaints
+   *  table cannot be read (0070 not run yet) — never an invented
+   *  flag. */
+  complaintFlags: { open: number; total: number } | null;
 };
 
 /** GET /api/admin/shops — the shop-frame oversight list for the
@@ -743,12 +748,14 @@ export type ShopFrameRow = {
  *  status. Case CONTENTS — documents, messages, invoices, case-file
  *  internals — are never selected here; the cases read below pulls
  *  ONLY assigned_provider_id so counts can be tallied, and no other
- *  case column is read. Complaint flags: no complaint-flag table or
- *  field exists anywhere in the schema, so every row reports
- *  complaintFlags: null and the body carries the honest note — a
- *  flag is never fabricated. The founder's own profile row is
- *  included and flagged isFounder (Main House — she is the owner,
- *  not a tenant). */
+ *  case column is read. Complaint flags (back-office #13,
+ *  Dec 12, 2026): real counts from public.complaints (migration
+ *  0070) — provider_id + status columns only, never a complaint's
+ *  body. Until 0070 runs, the read fails and every row reports
+ *  complaintFlags: null with the pending note — a flag is never
+ *  fabricated. The founder's own profile row is included and
+ *  flagged isFounder (Main House — she is the owner, not a
+ *  tenant); platform complaints (no provider) count on her row. */
 export async function listShopFrames(
   admin: AdminClient,
   caller: AdminCaller | null
@@ -800,6 +807,29 @@ export async function listShopFrames(
       (caseCountByProvider.get(providerId) ?? 0) + 1
     );
   }
+  // Complaint flags (migration 0070): tallies by provider from
+  // provider_id + status ONLY. Platform complaints (provider_id
+  // null) count on the founder's Main House row. Any read failure
+  // leaves every flag null — never a fabricated number.
+  const complaintByProvider = new Map<string, { open: number; total: number }>();
+  let complaintsPending = false;
+  {
+    const { data: complaintData, error: complaintError } = await admin
+      .from("complaints")
+      .select("provider_id, status");
+    if (complaintError) {
+      complaintsPending = true;
+    } else {
+      for (const row of asRows(complaintData)) {
+        const key = str(row.provider_id) || FOUNDER_ACCOUNT_ID;
+        const entry = complaintByProvider.get(key) ?? { open: 0, total: 0 };
+        entry.total += 1;
+        const status = str(row.status);
+        if (status === "open" || status === "under_review") entry.open += 1;
+        complaintByProvider.set(key, entry);
+      }
+    }
+  }
   const shops: ShopFrameRow[] = profiles.map((p) => {
     const accountId = str(p.account_id);
     const account = accountById.get(accountId);
@@ -820,7 +850,9 @@ export async function listShopFrames(
       rentPeriodEnd: strOrNull(p.current_period_end),
       caseCount: caseCountByProvider.get(accountId) ?? 0,
       isFounder: accountId === FOUNDER_ACCOUNT_ID,
-      complaintFlags: null,
+      complaintFlags: complaintsPending
+        ? null
+        : complaintByProvider.get(accountId) ?? { open: 0, total: 0 },
     };
   });
   shops.sort((a, b) => {
@@ -834,8 +866,9 @@ export async function listShopFrames(
     body: {
       ok: true,
       shops,
-      complaintFlagsNote:
-        "No complaint flags are recorded for any shop — the platform has no complaint-flag record yet, so no flag is shown. A flag will only ever appear here when a real complaint record exists.",
+      complaintFlagsNote: complaintsPending
+        ? "Complaint flags are not readable yet — migration 0070 (complaints) has not been run (founder, Sitting A), so no flag is shown for any shop. A flag will only ever appear here when a real complaint record exists."
+        : "Complaint flags are real counts from complaints clients filed (migration 0070): open complaints / all complaints ever filed. A shop with none shows zero — a flag is never invented.",
     },
   };
 }

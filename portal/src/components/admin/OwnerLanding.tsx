@@ -28,7 +28,6 @@ import { apiUrl, appPath } from "@/lib/apiPath";
 import type { ShopFrameRow } from "@/lib/adminVerifications";
 import OwnerViewSwitch from "@/components/owner/OwnerViewSwitch";
 import StateCoveragePanel from "@/components/preparer/StateCoveragePanel";
-import BackOfficeSidebar from "@/components/layout/BackOfficeSidebar";
 
 type LoadState =
   | { kind: "loading" }
@@ -125,9 +124,7 @@ export default function OwnerLanding() {
   }, []);
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col lg:flex-row">
-      <BackOfficeSidebar />
-      <main className="min-w-0 flex-1 px-4 py-8">
+    <main className="mx-auto max-w-4xl px-4 py-8">
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Owner view</h1>
         <p className="mt-1 text-sm text-slate-600">
@@ -292,7 +289,13 @@ export default function OwnerLanding() {
                             : ""}
                         </td>
                         <td className="py-2 pr-3">{shop.caseCount}</td>
-                        <td className="py-2">None recorded</td>
+                        <td className="py-2">
+                          {shop.complaintFlags === null
+                            ? "Not readable yet"
+                            : shop.complaintFlags.total === 0
+                              ? "None recorded"
+                              : `${shop.complaintFlags.open} open / ${shop.complaintFlags.total} filed`}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -339,6 +342,28 @@ export default function OwnerLanding() {
                 </Link>{" "}
                 — the worked example of what 100 DIY clients can become.
                 Example only — not real records, not a promise.
+              </li>
+              <li>
+                <Link href="/admin/books" className="font-semibold text-blue-700 underline">
+                  Books &amp; Taxes
+                </Link>{" "}
+                — the year by month and house, expenses and refunds
+                included; our fee and the USCIS fee always separate.
+              </li>
+              <li>
+                <Link href="/admin/complaints" className="font-semibold text-blue-700 underline">
+                  Complaints
+                </Link>{" "}
+                — what clients filed, in the open. Opening a
+                storefront case&apos;s contents from a complaint
+                writes the logged grant first (Two-House Law).
+              </li>
+              <li>
+                <Link href="/admin/audit" className="font-semibold text-blue-700 underline">
+                  Audit Log
+                </Link>{" "}
+                — every recorded action, filterable by house, case
+                and actor. Read-only.
               </li>
             </ul>
           </section>
@@ -398,7 +423,6 @@ export default function OwnerLanding() {
           ← Back to home
         </Link>
       </footer>
-      </main>
-    </div>
+    </main>
   );
 }

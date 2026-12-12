@@ -51,6 +51,8 @@ import BundleCompletionCheck from "@/components/portal/BundleCompletionCheck";
 import CaseUploads from "@/components/case-workspace/CaseUploads";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
 import AssemblePacketPanel from "@/components/preparer/AssemblePacketPanel";
+import CaseCallLog from "@/components/preparer/CaseCallLog";
+import ComplaintForm from "@/components/client/ComplaintForm";
 import DashboardEmailComposer from "@/components/comms/DashboardEmailComposer";
 import CaseStatusInlineChecker from "@/components/case-status/CaseStatusInlineChecker";
 import ServiceAgreementCountersign from "@/components/preparer/ServiceAgreementCountersign";
@@ -256,9 +258,20 @@ export default function CaseWorkspacePage({
 
       <BundleCompletionCheck caseSummary={summary} canOverride={canOverride} />
 
-      <CaseUploads caseId={summary.id} photoCoach={isClient} />
+      <CaseUploads caseId={summary.id} />
 
       {isClient ? null : <DocumentReviewQueue caseId={summary.id} />}
+
+      {/* Call log (back-office #11, Dec 12, 2026): time, who,
+          outcome — visible to everyone on the case, written by
+          the office side. Sits on the history beside the thread. */}
+      <CaseCallLog caseId={summary.id} />
+
+      {/* Complaint intake (back-office #13, Dec 12, 2026):
+          clients only. The complaint attaches to this case; the
+          house is derived server-side; it lands in the Owner
+          queue and feeds the shop frame's complaint flags. */}
+      {isClient ? <ComplaintForm caseId={summary.id} /> : null}
 
       {/* Packet assembly (back-office #10, Dec 12, 2026): verified
           AcroForm mappings only — the panel reads the route's own
