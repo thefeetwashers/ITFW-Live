@@ -93,7 +93,15 @@ check("workspace mounts missing-docs, uploads, review, email, deadlines, status"
 check("workspace shows a case only from the caller's own /api/my-cases list", () => {
   const page = src(PAGE);
   assert.ok(page.includes("/api/my-cases"), "case loaded from the caller's own list");
-  assert.ok(page.includes("This case is not yours to open"), "non-participant gets the honest state");
+  // Dec 12, 2026 (Sweep B item 2, portal i18n): the honest-state
+  // words moved into lib/portalCopy.ts — the page renders
+  // pageCopy.workspace.notYourCase; the sentence itself is
+  // asserted where it now lives.
+  assert.ok(page.includes("notYourCase"), "non-participant gets the honest state");
+  assert.ok(
+    src("src/lib/portalCopy.ts").includes("This case is not yours to open"),
+    "the honest-state sentence lives in the portal copy module"
+  );
   assert.ok(page.includes("Sign in first"), "signed-out caller gets no case");
 });
 
@@ -138,13 +146,29 @@ check("CaseUploads lists the vault with review status and uploads through the ex
   assert.ok(comp.includes("/api/cases/${caseId}/documents"), "lists this case's documents");
   assert.ok(comp.includes("/api/documents/upload"), "uploads through the existing upload route");
   assert.ok(comp.includes("retake_requested"), "retake state shown");
-  assert.ok(comp.includes("What is wrong:"), "retake note shown to the client");
+  // Dec 12, 2026 (Sweep B item 2): the label moved into
+  // lib/portalCopy.ts (uploads.whatIsWrong) — asserted there.
+  assert.ok(comp.includes("whatIsWrong"), "retake note shown to the client");
+  assert.ok(
+    src("src/lib/portalCopy.ts").includes("What is wrong:"),
+    "the retake label lives in the portal copy module"
+  );
   for (const cat of ["Identity", "Relationship Proof", "Financial/Tax", "Medical/Police", "USCIS Notices"]) {
     assert.ok(comp.includes(cat), `vault category ${cat} offered`);
   }
   assert.ok(comp.includes("image/jpeg,image/png,application/pdf"), "JPEG / PNG / PDF only");
-  assert.ok(comp.includes("max 10 MB"), "10 MB limit stated");
-  assert.ok(comp.includes("No documents uploaded for this case yet"), "honest empty state");
+  // Dec 12, 2026 (Sweep B item 2): the file label and the empty
+  // state moved into lib/portalCopy.ts — asserted there.
+  assert.ok(comp.includes("fileLabel"), "10 MB limit stated via the copy module");
+  assert.ok(
+    src("src/lib/portalCopy.ts").includes("max 10 MB"),
+    "the 10 MB limit lives in the portal copy module"
+  );
+  assert.ok(comp.includes("emptyVault"), "honest empty state via the copy module");
+  assert.ok(
+    src("src/lib/portalCopy.ts").includes("No documents uploaded for this case yet"),
+    "the honest empty state lives in the portal copy module"
+  );
 });
 
 // --- g. review queue filter ---

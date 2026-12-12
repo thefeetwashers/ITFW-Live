@@ -172,10 +172,16 @@ check("VAWA view is byte-identical except the founder-ordered Review price token
   // content change was the verified Dec 11 prima facie sentence
   // (1 year / 180-day renewals, USCIS Policy Manual Vol. 3 Pt. D
   // Ch. 5), which is part of the bytes now pinned.
+  // Hash re-pinned again Dec 12, 2026 (Final Sweep B item 2,
+  // VAWA guide Phase-2 i18n): the only change since the last pin
+  // is data-mh / data-mh-html ATTRIBUTES (keys mhx519–mhx535) on
+  // the section's title, safety blocks, headings and help line —
+  // verified: stripping exactly those attributes reproduces the
+  // previous pin byte-for-byte, so no English content byte moved.
   const normalized = seg.replace("Review $150 per form", "Review $99 per form");
   assert.equal(
     createHash("sha256").update(normalized, "utf8").digest("hex"),
-    "b4dda1b26b2934360be9659b8410a825ee8c8504ab182cc7ca3ec9206f9099ec",
+    "098cea086e456ada336c29377b310cf5943d4a4923c11db94eaaf6a0f4cc8f70",
   );
 });
 check("no street address anywhere (JSON-LD stays clean)", () => {
