@@ -51,6 +51,10 @@ import {
   verdictSenderRole,
   type VerdictDelivery,
 } from "@/lib/reviewVerdictDelivery";
+import {
+  STAFF_SEAT_NOT_READY_MESSAGE,
+  resolveStaffShop,
+} from "@/lib/staffSeat";
 
 function serviceClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -93,7 +97,29 @@ export async function GET(req: Request) {
     .eq("id", caller.accountId)
     .maybeSingle();
   const role = str((accountRow as { role?: unknown } | null)?.role);
-  const scope = myCasesScope(role);
+  // Staff seat (Dec 12, 2026 — migration 0064): a staff caller's
+  // queue is their SHOP's queue — cases assigned to the shop
+  // OWNER's account, through the provider scope. No accepted seat,
+  // no queue (fail closed).
+  let staffOwnerId: string | null = null;
+  if (role === "staff") {
+    const resolved = await resolveStaffShop(admin, caller.accountId);
+    if (!resolved.ok) {
+      return NextResponse.json(
+        {
+          error: resolved.migrationPending
+            ? STAFF_SEAT_NOT_READY_MESSAGE
+            : "Your staff seat is not active. Ask your shop to invite you again.",
+          documents: [],
+        },
+        { status: resolved.migrationPending ? 503 : 403 }
+      );
+    }
+    staffOwnerId = resolved.shop.ownerAccountId;
+  }
+  const scope = staffOwnerId
+    ? ({ kind: "provider", column: "assigned_provider_id" } as const)
+    : myCasesScope(role);
   if (scope.kind === "denied") {
     return NextResponse.json(
       { error: scope.reason, documents: [] },
@@ -125,7 +151,7 @@ export async function GET(req: Request) {
     const { data } = await admin
       .from("cases")
       .select("id")
-      .eq("assigned_provider_id", caller.accountId)
+      .eq("assigned_provider_id", staffOwnerId ?? caller.accountId)
       .order("created_at", { ascending: false })
       .limit(200);
     caseIds = ((data ?? []) as { id: unknown }[]).map((r) => str(r.id)).filter(Boolean);
@@ -309,10 +335,25 @@ export async function POST(req: Request) {
     .eq("id", caller.accountId)
     .maybeSingle();
   const role = str((accountRow as { role?: unknown } | null)?.role);
-  const scope = myCasesScope(role);
+  // Staff seat (Dec 12, 2026): "assigned provider" for a staff
+  // caller means the case is assigned to their SHOP OWNER — the
+  // staff member's own id is never a case's provider. The review
+  // itself is still attributed to the staff member personally
+  // (reviewed_by = caller.accountId below, unchanged).
+  let staffOwnerId: string | null = null;
+  if (role === "staff") {
+    const resolved = await resolveStaffShop(admin, caller.accountId);
+    if (!resolved.ok) {
+      return NextResponse.json({ error: "Case not found." }, { status: 404 });
+    }
+    staffOwnerId = resolved.shop.ownerAccountId;
+  }
+  const scope = staffOwnerId
+    ? ({ kind: "provider", column: "assigned_provider_id" } as const)
+    : myCasesScope(role);
   const isAssignedProvider =
     str((caseRow as { assigned_provider_id: unknown }).assigned_provider_id) ===
-    caller.accountId;
+    (staffOwnerId ?? caller.accountId);
   let isAssignedStudent = false;
   if (role === "law_student") {
     const { data: assignRow } = await admin

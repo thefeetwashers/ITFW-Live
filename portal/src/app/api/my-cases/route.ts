@@ -50,6 +50,12 @@ import {
   helperCasesForAccount,
   redactSummaryForHelper,
 } from "@/lib/helperAccess";
+import {
+  STAFF_SEAT_NOT_READY_MESSAGE,
+  redactSummaryForStaff,
+  resolveStaffShop,
+  type StaffShop,
+} from "@/lib/staffSeat";
 import { sanitizeUscisText } from "@/lib/uscis";
 import { buildCaseTracker } from "@/lib/caseTracker";
 import { maskReceiptNumber } from "@/lib/caseTracking";
@@ -101,10 +107,39 @@ export async function GET(req: Request) {
     );
   }
   const role = str((accountRow as Row).role);
-  const scope = myCasesScope(role);
+
+  // Shop staff seat (Dec 12, 2026 — migration 0064,
+  // src/lib/staffSeat.ts): a staff caller sees their SHOP's cases —
+  // the cases assigned to the shop OWNER's account — through the
+  // provider scope, with money redacted (redactSummaryForStaff
+  // below). The staff member's own account id never scopes a case
+  // query: staff hold no cases of their own. No accepted seat, no
+  // cases (fail closed).
+  let staffShop: StaffShop | null = null;
+  if (role === "staff") {
+    const resolved = await resolveStaffShop(admin, accountId);
+    if (!resolved.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: resolved.migrationPending
+            ? STAFF_SEAT_NOT_READY_MESSAGE
+            : "Your staff seat is not active. Ask your shop to invite you again.",
+        },
+        { status: resolved.migrationPending ? 503 : 403 }
+      );
+    }
+    staffShop = resolved.shop;
+  }
+  const scope = staffShop
+    ? ({ kind: "provider", column: "assigned_provider_id" } as const)
+    : myCasesScope(role);
   if (scope.kind === "denied") {
     return NextResponse.json({ ok: false, error: scope.reason }, { status: 403 });
   }
+  // The id the case query filters on: the caller's own account —
+  // or, for staff, the shop owner's account.
+  const scopeAccountId = staffShop ? staffShop.ownerAccountId : accountId;
 
   // Admin scope has no column filter: every case is read. Client /
   // professional scopes filter on their own column (see
@@ -117,7 +152,7 @@ export async function GET(req: Request) {
   const { data: caseData, error: caseError } = await (
     scope.kind === "admin"
       ? casesQuery
-      : casesQuery.eq(scope.column, accountId)
+      : casesQuery.eq(scope.column, scopeAccountId)
   ).order("created_at", { ascending: false });
   if (caseError) {
     return NextResponse.json(
@@ -136,7 +171,7 @@ export async function GET(req: Request) {
   // downgraded to the redacted helper view — the helper merge only
   // adds cases that are otherwise missing.
   const helperCaseIds = new Set<string>();
-  if (scope.kind !== "admin") {
+  if (scope.kind !== "admin" && !staffShop) {
     const helperIds = await helperCasesForAccount(admin, accountId);
     const missing = helperIds.filter(
       (id) => !cases.some((c) => str(c.id) === id)
@@ -378,7 +413,7 @@ export async function GET(req: Request) {
   const otherIds = Array.from(
     new Set(
       cases.flatMap((c) =>
-        scope.kind === "admin"
+        scope.kind === "admin" || staffShop
           ? [str(c.client_id), str(c.assigned_provider_id)]
           : scope.kind === "provider"
             ? [str(c.client_id)]
@@ -432,7 +467,7 @@ export async function GET(req: Request) {
     const clientRow =
       scope.kind === "provider" || scope.kind === "admin" ? other : null;
     const providerRow =
-      scope.kind === "admin"
+      scope.kind === "admin" || staffShop
         ? others.get(str(c.assigned_provider_id))
         : scope.kind === "client"
           ? other
@@ -532,6 +567,12 @@ export async function GET(req: Request) {
     // category as the status and checklist a helper may already
     // see, and it carries no client contact, money, or full
     // receipt number.
+    // Staff view: the shop's money is stripped (invoices, open
+    // balance, payment schedule, qualifier line) — the client and
+    // the provider (their shop owner) stay visible. The tracker is
+    // kept, as on helper summaries: status-only data with an
+    // already-masked receipt number.
+    if (staffShop) return redactSummaryForStaff(summary);
     return helperCaseIds.has(caseId)
       ? redactSummaryForHelper(summary)
       : summary;

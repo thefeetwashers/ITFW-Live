@@ -29,12 +29,12 @@ const ROLES: {
   {
     id: "preparer",
     title: "Document Preparer",
-    blurb: "Free to register · 30-day free trial, then $49/mo to be listed & use Back Office. UPL agreement required.",
+    blurb: "Free to register · 30-day free trial, then $49/mo to be listed & use Back Office. UPL agreement required. One staff seat included — your helper works in your shop, under your name.",
   },
   {
     id: "attorney",
     title: "Licensed Immigration Attorney",
-    blurb: "Free to register · 30-day free trial, then $99/mo. Bar # + jurisdiction required.",
+    blurb: "Free to register · 30-day free trial, then $99/mo. Bar # + jurisdiction required. One staff seat included — your assistant works in your office, under your name.",
   },
   {
     id: "nonprofit",

@@ -134,6 +134,8 @@ export interface OwnerCheatsheet {
   singleFormFinder: { form: string; when: string; watchOut: string }[];
   feeSpotChecks: { label: string; value: string }[];
   feeSpotCheckNote: string;
+  /** Staff seat facts (founder rulings, Dec 12, 2026). */
+  staffSeatFacts: { label: string; value: string }[];
   disclosure: string;
 }
 
@@ -747,6 +749,29 @@ const FEE_SPOT_CHECKS = [
   { label: "Every other form", value: "confirm at uscis.gov/fees" },
 ];
 
+/** Staff seat facts — founder rulings, Dec 12, 2026 (migration
+ *  0064, src/lib/staffSeat.ts). The DOJ line is NOT decided: the
+ *  rulings named the $49 and $99 rows only, so DOJ / nonprofit
+ *  plans carry no seat until the founder rules otherwise. */
+const STAFF_SEAT_FACTS = [
+  {
+    label: "Preparer rent $49/mo",
+    value: "One staff seat included — your helper works in your shop, under your name.",
+  },
+  {
+    label: "Attorney rent $99/mo",
+    value: "One staff seat included — your assistant works in your office, under your name.",
+  },
+  {
+    label: "Second seat",
+    value: "Not sold. One seat is included in your rent. Additional seats are not offered yet.",
+  },
+  {
+    label: "DOJ / nonprofit plans",
+    value: "Not decided — the Dec 12, 2026 rulings named the $49 and $99 rows only, so DOJ plans carry no staff seat yet.",
+  },
+];
+
 const DISCLOSURE =
   "We are document preparers, not attorneys. We provide clerical form preparation and document assembly from information you provide. We do not give legal advice, do not represent you before USCIS, and cannot tell you which immigration benefit you qualify for. You may always file your own forms yourself (DIY), including waivers and asylum, and you may use a document preparer for clerical help only — typing from your information, translation, and packet assembly; a preparer does not choose your form, advise whether you qualify, or write your legal argument, and Attorney / DOJ help is recommended for those cases. Form G-28 is the exception: only a licensed immigration attorney or DOJ accredited representative can file it. Government fees change. Confirm the current fee at uscis.gov/fees before you pay — and confirm TPS designations at uscis.gov/TPS and form editions on each form's USCIS page on the day you file. This cheatsheet reflects the rules stated on it, including the October 16, 2026 fee adjustments; it is a preparation reference, not legal advice.";
 
@@ -773,6 +798,7 @@ function buildCheatsheet(): OwnerCheatsheet {
     n565: N565,
     singleFormFinder: SINGLE_FORM_FINDER,
     feeSpotChecks: FEE_SPOT_CHECKS,
+    staffSeatFacts: STAFF_SEAT_FACTS,
     feeSpotCheckNote:
       "Fee spot-checks (Oct 16, 2026 rules, per the sheet). H.R. 1 statutory fees cannot be waived and are paid separately. Every figure here is a government fee — verify the current amount before quoting.",
     disclosure: DISCLOSURE,

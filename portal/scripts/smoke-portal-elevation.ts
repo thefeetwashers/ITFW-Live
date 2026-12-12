@@ -66,7 +66,12 @@ check("Desk route enforces transitions server-side", () => {
   assert.ok(deskRoute.includes("canTransitionDeskCase(from, body.status)"));
 });
 check("Desk route scopes the attorney view to the caller", () => {
-  assert.ok(deskRoute.includes('.eq("attorney_id", me.accountId)'));
+  // Dec 12, 2026 (staff seat): the view filters on deskAttorneyId,
+  // which defaults to the caller (me.accountId) and resolves to
+  // the shop OWNER for an attorney's staff member — the scoping
+  // invariant (an attorney sees only their own Desk cases) holds.
+  assert.ok(deskRoute.includes('.eq("attorney_id", deskAttorneyId)'));
+  assert.ok(deskRoute.includes("let deskAttorneyId = me.accountId"));
 });
 
 // --- Verdict round-trip presence ---------------------------------------------

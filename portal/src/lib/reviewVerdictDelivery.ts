@@ -74,12 +74,15 @@ import {
 } from "./email";
 import type { ReviewDecisionMessage } from "./missingDocAutopilot";
 
-/** Sender roles the messages table carries (0001/0014). */
+/** Sender roles the messages table carries (0001/0014; 'staff'
+ *  added by migration 0064 — a staff reviewer's verdict is
+ *  attributed to the staff member, never dressed as the owner). */
 export type VerdictSenderRole =
   | "preparer"
   | "attorney"
   | "nonprofit"
-  | "admin";
+  | "admin"
+  | "staff";
 
 /** Map the review route's caller (accounts.role + myCasesScope
  *  kind) to the thread sender role. Founder/admin read as "admin";
@@ -95,6 +98,7 @@ export function verdictSenderRole(
   }
   if (role === "attorney") return "attorney";
   if (role === "nonprofit") return "nonprofit";
+  if (role === "staff") return "staff";
   return "preparer";
 }
 

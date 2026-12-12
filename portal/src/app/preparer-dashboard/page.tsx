@@ -6,6 +6,7 @@ import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import PreparerInterviewPrep from "@/components/preparer/PreparerInterviewPrep";
 import StripeConnectSettings from "@/components/comms/StripeConnectSettings";
 import FounderExemptionBanner from "@/components/FounderExemptionBanner";
+import StaffSeatPanel from "@/components/dashboard/StaffSeatPanel";
 import ProfessionalDashboardShell from "@/components/dashboard/ProfessionalDashboardShell";
 import { getSupabase } from "@/lib/supabase";
 
@@ -90,6 +91,14 @@ export default function PreparerDashboardPage() {
           case. */}
       <div className="mt-6">
         <AssignedCasesSection />
+      </div>
+
+      {/* Staff seat (Dec 12, 2026 — founder ruling: the $49
+          Preparer rent includes ONE staff seat; a second seat is
+          not sold). Invite, pending state, accepted staff member
+          and revoke — all gated server-side by /api/staff-seat. */}
+      <div className="mt-6">
+        <StaffSeatPanel />
       </div>
 
       {/* Interview prep — your cases (Dec 11, 2026, Interview

@@ -45,6 +45,7 @@ export type IsolationRole =
   | "law_student"
   | "teacher"
   | "family"
+  | "staff"
   | "founder_admin";
 
 export interface CaseRef {
@@ -79,6 +80,16 @@ export interface Viewer {
    * content access — the fail-closed default.
    */
   founderPreparerAccountId?: string | null;
+  /**
+   * STAFF SEAT (Dec 12, 2026, src/lib/staffSeat.ts): for a staff
+   * viewer ONLY — the account id of the shop OWNER whose accepted
+   * seat the staff member holds. A staff viewer participates in
+   * exactly the cases whose assignedProviderId equals this id.
+   * Left unset, a staff viewer participates in NO case — the
+   * fail-closed default (staff accounts hold no cases of their
+   * own; their own accountId must never match a case's provider).
+   */
+  staffShopOwnerAccountId?: string | null;
 }
 
 /**
@@ -154,6 +165,14 @@ function isCaseParticipant(viewer: Viewer, c: CaseRef): boolean {
   }
   if (viewer.role === "law_student") {
     return (viewer.assignedCaseIds ?? []).includes(c.id);
+  }
+  if (viewer.role === "staff") {
+    // Staff seat: the shop's cases only — cases assigned to the
+    // shop OWNER's account, never the staff member's own id.
+    return (
+      viewer.staffShopOwnerAccountId != null &&
+      c.assignedProviderId === viewer.staffShopOwnerAccountId
+    );
   }
   // preparer / attorney / doj_standard / doj_full: assigned provider only.
   return c.assignedProviderId === viewer.accountId;

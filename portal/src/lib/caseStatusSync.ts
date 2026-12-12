@@ -467,7 +467,7 @@ export async function insertCaseThreadMessage(
   args: {
     caseId: string;
     senderId: string;
-    senderRole: "client" | "preparer" | "attorney" | "nonprofit" | "admin";
+    senderRole: "client" | "preparer" | "attorney" | "nonprofit" | "admin" | "staff";
     recipientId: string;
     recipientRole: "client" | "preparer" | "attorney" | "nonprofit" | "admin";
     body: string;

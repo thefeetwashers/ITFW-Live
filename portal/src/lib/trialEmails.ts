@@ -54,6 +54,7 @@ function dashboardUrlFor(role: string): string {
   if (role === "attorney") return `${APP_URL}/attorney-dashboard`;
   if (role === "nonprofit") return `${APP_URL}/doj-dashboard`;
   if (role === "law_student") return `${APP_URL}/student-dashboard`;
+  if (role === "staff") return `${APP_URL}/staff-dashboard`;
   return `${APP_URL}/portal`;
 }
 

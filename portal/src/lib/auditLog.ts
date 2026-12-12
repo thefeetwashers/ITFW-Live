@@ -45,6 +45,9 @@ export type AuditAction =
   | "service_agreement_countersigned"
   | "helper_invited"
   | "helper_accepted"
+  | "staff_seat_invited"
+  | "staff_seat_accepted"
+  | "staff_seat_revoked"
   | "helper_revoked"
   | "helper_document_uploaded"
   | "document_uploaded"
@@ -66,7 +69,8 @@ export type AuditAction =
   | "supervisor_signoff_returned"
   | "email_opt_out_recorded"
   | "stripe_reconcile_warning"
-  | "uscis_drift_watch_run";
+  | "lead_first_response"
+  | "nurture_step_sent";
 
 export interface AuditLogInput {
   actorId?: string | null;

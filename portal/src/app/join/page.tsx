@@ -19,6 +19,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { publicMetadata, PUBLIC_PAGE_META } from "@/lib/seo";
+import {
+  STAFF_SEAT_LINE_ATTORNEY,
+  STAFF_SEAT_LINE_PREPARER,
+} from "@/lib/staffSeat";
 
 export const metadata: Metadata = publicMetadata("/join") ?? {
   title: PUBLIC_PAGE_META["/join"].title,
@@ -82,6 +86,7 @@ export default function JoinPage() {
           <p className="mt-2 text-sm text-slate-600">
             We rent the shop and the system — never a percentage of your fees.
           </p>
+          <p className="mt-2 text-sm text-slate-600">{STAFF_SEAT_LINE_PREPARER}</p>
           <Link href="/register?role=preparer" className={doorCtaClass}>
             Register as a preparer →
           </Link>
@@ -104,6 +109,7 @@ export default function JoinPage() {
           <p className="mt-2 text-sm text-slate-600">
             Attorneys: free to register · 30-day free trial, then $99/mo.
           </p>
+          <p className="mt-2 text-sm text-slate-600">{STAFF_SEAT_LINE_ATTORNEY}</p>
           <Link href="/register?role=attorney" className={doorCtaClass}>
             Register as an attorney →
           </Link>

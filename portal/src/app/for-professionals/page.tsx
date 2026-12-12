@@ -20,6 +20,10 @@ import { GOOGLE_SETUP_NOT_DONE_NOTE } from "@/lib/googleIntegrations";
 import { REFERRAL_REWARD_LABEL } from "@/lib/referrals";
 import { TRIAL_CARD_NOTICE } from "@/lib/trial";
 import { getLockedPriceByKey } from "@/lib/stripePrices";
+import {
+  STAFF_SEAT_LINE_ATTORNEY,
+  STAFF_SEAT_LINE_PREPARER,
+} from "@/lib/staffSeat";
 
 export const metadata: Metadata = {
   title: PUBLIC_PAGE_META["/for-professionals"].title,
@@ -89,6 +93,18 @@ export default function ForProfessionalsPage() {
               >
                 <span className="font-medium">{p.role}: </span>
                 {formatFlatPrice(p.price)}
+                {p.role === "Document Preparer" && (
+                  <>
+                    {" "}
+                    {STAFF_SEAT_LINE_PREPARER}
+                  </>
+                )}
+                {p.role === "Licensed Attorney" && (
+                  <>
+                    {" "}
+                    {STAFF_SEAT_LINE_ATTORNEY}
+                  </>
+                )}
               </li>
             ))}
           </ul>

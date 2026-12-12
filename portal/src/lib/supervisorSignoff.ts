@@ -292,6 +292,12 @@ export function canReviewSignoff(
       reason: "A law student can never approve a draft — only the linked supervising attorney or DOJ-accredited representative approves.",
     };
   }
+  if (caller.role === "staff") {
+    return {
+      allowed: false,
+      reason: "Staff can never approve a draft — only the linked supervising attorney or DOJ-accredited representative personally approves. Staff do the shop's clerical work only.",
+    };
+  }
   if (!isEligibleSupervisor(caller)) {
     return {
       allowed: false,

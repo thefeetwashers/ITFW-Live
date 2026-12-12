@@ -578,6 +578,19 @@ export default function AdminCheatsheetPage() {
               </table>
             </div>
             <p className="mt-2 text-xs text-slate-600">{sheet.feeSpotCheckNote}</p>
+            <h3 className="mt-4 text-sm font-bold text-slate-900">Staff Seat (Dec 12, 2026)</h3>
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <tbody>
+                  {sheet.staffSeatFacts.map((r) => (
+                    <tr key={r.label} className="border-b border-slate-100">
+                      <td className="py-1.5 pr-3 font-semibold">{r.label}</td>
+                      <td className="py-1.5">{r.value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
 
           <section className="rounded-lg border border-slate-300 bg-white px-5 py-4">

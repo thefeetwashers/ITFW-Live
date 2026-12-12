@@ -117,7 +117,7 @@ export const CHEATSHEETS: Record<CheatsheetRole, Cheatsheet> = {
       {
         title: "Verify your profile — My Public Profile tab",
         detail:
-          "Open your profile, check your verification status and that your UPL agreement is signed, and set your public page slug, languages, service area, and services. Unverified profiles are NOT listed in the directory. Listing fee is locked at $49/mo — you do not set it.",
+          "Open your profile, check your verification status and that your UPL agreement is signed, and set your public page slug, languages, service area, and services. Unverified profiles are NOT listed in the directory. Listing fee is locked at $49/mo — you do not set it. One staff seat included — your helper works in your shop, under your name.",
         href: "/preparer-dashboard",
         linkLabel: "Open your Command Center — My Public Profile tab",
       },
@@ -157,7 +157,7 @@ export const CHEATSHEETS: Record<CheatsheetRole, Cheatsheet> = {
     role: "attorney",
     title: "Start here — Licensed Attorney",
     intro:
-      "You are a licensed immigration attorney (Role 3, $99/mo). Do these 5 things in order. Your real role always comes from your logged-in account — never from a demo switcher.",
+      "You are a licensed immigration attorney (Role 3, $99/mo). One staff seat included — your assistant works in your office, under your name. Do these 5 things in order. Your real role always comes from your logged-in account — never from a demo switcher.",
     dashboardHref: "/legal-back-office",
     dashboardLabel: "Legal Back Office",
     steps: [

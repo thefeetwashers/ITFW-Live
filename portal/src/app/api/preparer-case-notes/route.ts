@@ -19,6 +19,10 @@ import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { resolveDiyCaller } from "@/lib/diy";
 import { myCasesScope } from "@/lib/caseReadiness";
+import {
+  STAFF_SEAT_NOT_READY_MESSAGE,
+  resolveStaffShop,
+} from "@/lib/staffSeat";
 
 export const runtime = "nodejs";
 
@@ -56,6 +60,14 @@ interface GateOk {
   accountId: string;
   role: string;
   service: SupabaseClient;
+  /** The account id notes & to-dos are READ and WRITTEN under.
+   *  For every professional this is their own account. For a STAFF
+   *  caller (Dec 12, 2026 — shop staff seat, migration 0064) it is
+   *  the shop OWNER's account id: one shared shop notebook, so the
+   *  owner and their staff member read and write the same rows.
+   *  A staff member's own account id is NEVER written as
+   *  preparer_id. */
+  effectivePreparerId: string;
 }
 type GateResult = GateOk | { ok: false; response: NextResponse };
 
@@ -86,6 +98,30 @@ async function gate(request: Request): Promise<GateResult> {
     };
   }
   const role = typeof account.role === "string" ? account.role : "";
+  // Staff seat (Dec 12, 2026): a staff caller works in their shop's
+  // shared notebook — every read and write below is keyed to the
+  // OWNER's account id (effectivePreparerId), never their own.
+  if (role === "staff") {
+    const resolved = await resolveStaffShop(service, caller.accountId);
+    if (!resolved.ok) {
+      return {
+        ok: false,
+        response: fail(
+          resolved.migrationPending
+            ? STAFF_SEAT_NOT_READY_MESSAGE
+            : "Your staff seat is not active. Ask your shop to invite you again.",
+          resolved.migrationPending ? 503 : 403,
+        ),
+      };
+    }
+    return {
+      ok: true,
+      accountId: caller.accountId,
+      role,
+      service,
+      effectivePreparerId: resolved.shop.ownerAccountId,
+    };
+  }
   if (!PROFESSIONAL_ROLES.includes(role)) {
     return {
       ok: false,
@@ -95,7 +131,13 @@ async function gate(request: Request): Promise<GateResult> {
       ),
     };
   }
-  return { ok: true, accountId: caller.accountId, role, service };
+  return {
+    ok: true,
+    accountId: caller.accountId,
+    role,
+    service,
+    effectivePreparerId: caller.accountId,
+  };
 }
 
 /** Load the case and confirm it is inside the caller's scope. */
@@ -103,6 +145,31 @@ async function scopedCase(
   g: GateOk,
   caseId: string,
 ): Promise<{ ok: true } | { ok: false; response: NextResponse }> {
+  // Staff scope: the case must be assigned to the shop OWNER (the
+  // effective preparer id) — myCasesScope has no staff scope.
+  if (g.role === "staff") {
+    const { data: staffCaseRow, error: staffCaseError } = await g.service
+      .from("cases")
+      .select("id, assigned_provider_id")
+      .eq("id", caseId)
+      .maybeSingle();
+    if (staffCaseError) {
+      return { ok: false, response: fail("Could not read the case.", 500) };
+    }
+    if (!staffCaseRow) {
+      return { ok: false, response: fail("That case was not found.", 404) };
+    }
+    if (
+      (staffCaseRow as Record<string, unknown>).assigned_provider_id !==
+      g.effectivePreparerId
+    ) {
+      return {
+        ok: false,
+        response: fail("That case is not in your shop.", 403),
+      };
+    }
+    return { ok: true };
+  }
   const scope = myCasesScope(g.role);
   if (scope.kind === "admin" || scope.kind === "denied" || !scope.column) {
     return { ok: false, response: fail("Your role has no case scope.", 403) };
@@ -118,7 +185,7 @@ async function scopedCase(
   if (!caseRow) {
     return { ok: false, response: fail("That case was not found.", 404) };
   }
-  if ((caseRow as Record<string, unknown>)[scope.column] !== g.accountId) {
+  if ((caseRow as Record<string, unknown>)[scope.column] !== g.effectivePreparerId) {
     return {
       ok: false,
       response: fail("That case is not in your Command Center.", 403),
@@ -149,7 +216,7 @@ export async function GET(request: Request) {
   const { data: noteRows, error: notesError } = await g.service
     .from("preparer_case_notes")
     .select("id, body, created_at")
-    .eq("preparer_id", g.accountId)
+    .eq("preparer_id", g.effectivePreparerId)
     .eq("case_id", caseId)
     .order("created_at", { ascending: false });
   if (notesError) return fail("Could not read your notes for this case.", 500);
@@ -157,7 +224,7 @@ export async function GET(request: Request) {
   const { data: todoRows, error: todosError } = await g.service
     .from("preparer_case_todos")
     .select("id, label, due_date, is_done")
-    .eq("preparer_id", g.accountId)
+    .eq("preparer_id", g.effectivePreparerId)
     .eq("case_id", caseId)
     .order("due_date", { ascending: true, nullsFirst: false });
   if (todosError) return fail("Could not read your to-dos for this case.", 500);
@@ -200,7 +267,7 @@ export async function POST(request: Request) {
     const { data: dupNote } = await g.service
       .from("preparer_case_notes")
       .select("id, body, created_at")
-      .eq("preparer_id", g.accountId)
+      .eq("preparer_id", g.effectivePreparerId)
       .eq("case_id", caseId)
       .eq("body", text)
       .gte("created_at", sinceNote)
@@ -215,7 +282,7 @@ export async function POST(request: Request) {
     }
     const { data, error } = await g.service
       .from("preparer_case_notes")
-      .insert({ preparer_id: g.accountId, case_id: caseId, body: text })
+      .insert({ preparer_id: g.effectivePreparerId, case_id: caseId, body: text })
       .select("id, body, created_at")
       .single();
     if (error || !data) return fail("The note could not be saved.", 500);
@@ -241,7 +308,7 @@ export async function POST(request: Request) {
     const { data: dupTodo } = await g.service
       .from("preparer_case_todos")
       .select("id, label, due_date, is_done")
-      .eq("preparer_id", g.accountId)
+      .eq("preparer_id", g.effectivePreparerId)
       .eq("case_id", caseId)
       .eq("label", label)
       .gte("created_at", sinceTodo)
@@ -261,7 +328,7 @@ export async function POST(request: Request) {
     }
     const { data, error } = await g.service
       .from("preparer_case_todos")
-      .insert({ preparer_id: g.accountId, case_id: caseId, label, due_date: dueDate })
+      .insert({ preparer_id: g.effectivePreparerId, case_id: caseId, label, due_date: dueDate })
       .select("id, label, due_date, is_done")
       .single();
     if (error || !data) return fail("The to-do could not be saved.", 500);
@@ -293,7 +360,7 @@ export async function PATCH(request: Request) {
     .from("preparer_case_todos")
     .update({ is_done: body.isDone, updated_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("preparer_id", g.accountId)
+    .eq("preparer_id", g.effectivePreparerId)
     .select("id, label, due_date, is_done")
     .maybeSingle();
   if (error) return fail("The to-do could not be updated.", 500);
@@ -327,7 +394,7 @@ export async function DELETE(request: Request) {
     .from(table)
     .delete()
     .eq("id", id)
-    .eq("preparer_id", g.accountId)
+    .eq("preparer_id", g.effectivePreparerId)
     .eq("case_id", caseId)
     .select("id")
     .maybeSingle();

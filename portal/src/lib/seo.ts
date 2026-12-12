@@ -317,6 +317,8 @@ export const PRIVATE_PATH_PREFIXES: string[] = [
   "/attorney-dashboard",
   "/doj-dashboard",
   "/student-dashboard",
+  "/staff-dashboard",
+  "/staff/",
   "/back-office",
   "/legal-back-office",
   "/company-back-office",

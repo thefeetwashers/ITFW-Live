@@ -120,7 +120,8 @@ check("Desk API: role gates, server fee, queue scoping, transitions, honest 503"
   assert.ok(api.includes("deskFeeCents(formsCheck.forms)"), "the fee is computed server-side from the form codes");
   assert.ok(!api.includes("body.feeCents") && !api.includes("body.fee_cents"), "a browser-supplied fee is never read");
   assert.ok(api.includes('.eq("assigned_to", me.accountId)'), "a preparer sees only their assigned Desk cases");
-  assert.ok(api.includes('.eq("attorney_id", me.accountId)'), "an attorney sees only their own Desk cases");
+  assert.ok(api.includes('.eq("attorney_id", deskAttorneyId)'), "an attorney sees only their own Desk cases");
+  assert.ok(api.includes("let deskAttorneyId = me.accountId"), "the Desk attorney id defaults to the caller — staff resolve it to their shop owner (Dec 12, 2026 staff seat)");
   assert.ok(api.includes("canTransitionDeskCase"), "status moves follow the locked flow");
   assert.ok(api.includes("NOT_READY"), "the route answers honestly until migration 0062 runs");
   assert.ok(api.includes("uploaded_by") && api.includes("assigned_provider_id"), "documents are limited to the attorney's own uploads / assigned cases");

@@ -94,8 +94,8 @@ export async function POST(req: Request) {
         { status: 501 }
       );
     }
-    if (!["client", "preparer", "attorney", "nonprofit", "admin"].includes(senderRole)) {
-      return NextResponse.json({ error: "senderRole must be client, preparer, attorney, nonprofit, or admin.", deliveryStatus: "failed" }, { status: 400 });
+    if (!["client", "preparer", "attorney", "nonprofit", "admin", "staff"].includes(senderRole)) {
+      return NextResponse.json({ error: "senderRole must be client, preparer, attorney, nonprofit, admin, or staff.", deliveryStatus: "failed" }, { status: 400 });
     }
     const { data: caseRow, error: caseError } = await supabase
       .from("cases")
@@ -115,7 +115,12 @@ export async function POST(req: Request) {
     const stored = await insertCaseThreadMessage(supabase, {
       caseId,
       senderId,
-      senderRole: senderRole as "client" | "preparer" | "attorney" | "nonprofit" | "admin",
+      // A staff sender is the SHOP side (Dec 12, 2026 — staff
+      // seat): the recipient is the case's client, exactly like a
+      // preparer / attorney sender; the message is stored with
+      // sender_role 'staff' (messages.sender_role is account_role,
+      // which migration 0064 extends).
+      senderRole: senderRole as "client" | "preparer" | "attorney" | "nonprofit" | "admin" | "staff",
       recipientId,
       recipientRole: senderRole === "client" ? "preparer" : "client",
       body: text,

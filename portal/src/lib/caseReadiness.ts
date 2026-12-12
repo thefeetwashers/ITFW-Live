@@ -220,6 +220,14 @@ export type MyCaseSummary = {
    *  document checklist (packet audit items) the helper may see.
    *  Absent (undefined) for ordinary client / provider summaries. */
   viaHelper?: boolean;
+  /** Staff view (Dec 12, 2026 — shop staff seat, migration 0064):
+   *  true when this summary was reached through the shop's staff
+   *  seat (src/lib/staffSeat.ts). A staff summary is REDACTED for
+   *  money — invoices is always [], openInvoiceCents is always 0,
+   *  paymentSchedule is always [] and qualifier is always null —
+   *  but the client and provider stay visible: staff work WITH
+   *  the client, for the shop. Absent for ordinary summaries. */
+  viaStaff?: boolean;
   helperChecklist?: {
     label: string;
     status: string;

@@ -39,6 +39,11 @@ import {
   isDeskStatus,
   validateDeskForms,
 } from "@/lib/filingDesk";
+import {
+  STAFF_SEAT_NOT_READY_MESSAGE,
+  resolveStaffShop,
+  staffCan,
+} from "@/lib/staffSeat";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -150,6 +155,41 @@ export async function GET(req: Request) {
   const view = new URL(req.url).searchParams.get("view") ?? "attorney";
   const isAdmin = me.role === "admin" || isFounderAccountId(me.accountId);
 
+  // Staff seat (Dec 12, 2026 — migration 0064): an ATTORNEY's
+  // staff member may view the shop's Desk cases (view=attorney)
+  // clerically — the cases belong to the OWNER (attorney_id is
+  // the owner's account). The queue view stays closed to staff:
+  // the founder's team works the queue, and the check below
+  // already refuses them there.
+  let deskAttorneyId = me.accountId;
+  if (me.role === "staff") {
+    if (view === "queue") {
+      return NextResponse.json(
+        { ok: false, error: "The Desk queue is for the founder's team." },
+        { status: 403 },
+      );
+    }
+    const resolved = await resolveStaffShop(admin, me.accountId);
+    if (!resolved.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: resolved.migrationPending
+            ? STAFF_SEAT_NOT_READY_MESSAGE
+            : "Your staff seat is not active. Ask your shop to invite you again.",
+        },
+        { status: resolved.migrationPending ? 503 : 403 },
+      );
+    }
+    if (!staffCan({ role: me.role, shopRole: resolved.shop.ownerRole }, "filing_desk_view")) {
+      return NextResponse.json(
+        { ok: false, error: "The Filing Desk view is for attorney shops — your shop does not use the Desk." },
+        { status: 403 },
+      );
+    }
+    deskAttorneyId = resolved.shop.ownerAccountId;
+  }
+
   if (view === "queue") {
     if (!isAdmin && me.role !== "preparer") {
       return NextResponse.json(
@@ -201,11 +241,12 @@ export async function GET(req: Request) {
     });
   }
 
-  // Attorney view: the caller's own Desk cases, and only theirs.
+  // Attorney view: the caller's own Desk cases, and only theirs
+  // (for a staff caller: their shop owner's Desk cases).
   const { data, error } = await admin
     .from("filing_desk_cases")
     .select(SELECT)
-    .eq("attorney_id", me.accountId)
+    .eq("attorney_id", deskAttorneyId)
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) {
@@ -228,7 +269,33 @@ export async function POST(req: Request) {
   }
   const me = await caller(req, admin);
   if (me instanceof NextResponse) return me;
-  if (me.role !== "attorney" && me.role !== "nonprofit") {
+  // Staff seat (Dec 12, 2026): an attorney's staff member sends
+  // Desk cases CLERICALLY for the shop — every ownership check
+  // below and the Desk case's attorney_id use the OWNER's account
+  // (senderId), never the staff member's own. A preparer's staff
+  // never touch the Desk (staffCan: attorney shops only).
+  let senderId = me.accountId;
+  if (me.role === "staff") {
+    const resolved = await resolveStaffShop(admin, me.accountId);
+    if (!resolved.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: resolved.migrationPending
+            ? STAFF_SEAT_NOT_READY_MESSAGE
+            : "Your staff seat is not active. Ask your shop to invite you again.",
+        },
+        { status: resolved.migrationPending ? 503 : 403 },
+      );
+    }
+    if (!staffCan({ role: me.role, shopRole: resolved.shop.ownerRole }, "filing_desk_send")) {
+      return NextResponse.json(
+        { ok: false, error: "Only an attorney's staff member can send cases to the Filing Desk for their shop." },
+        { status: 403 },
+      );
+    }
+    senderId = resolved.shop.ownerAccountId;
+  } else if (me.role !== "attorney" && me.role !== "nonprofit") {
     return NextResponse.json(
       { ok: false, error: "Only attorneys and DOJ-accredited representatives send cases to the Filing Desk." },
       { status: 403 },
@@ -262,7 +329,7 @@ export async function POST(req: Request) {
     const { data: existing } = await admin
       .from("filing_desk_cases")
       .select(SELECT)
-      .eq("attorney_id", me.accountId)
+      .eq("attorney_id", senderId)
       .eq("submission_key", submissionKey)
       .maybeSingle();
     if (existing) {
@@ -282,7 +349,7 @@ export async function POST(req: Request) {
       .select("id, assigned_provider_id")
       .eq("id", sourceCaseId)
       .maybeSingle();
-    if (!src || str((src as Row).assigned_provider_id) !== me.accountId) {
+    if (!src || str((src as Row).assigned_provider_id) !== senderId) {
       return NextResponse.json(
         { ok: false, error: "That source case is not one of your assigned cases." },
         { status: 400 },
@@ -304,11 +371,11 @@ export async function POST(req: Request) {
         .from("cases")
         .select("id")
         .in("id", caseIds)
-        .eq("assigned_provider_id", me.accountId);
+        .eq("assigned_provider_id", senderId);
       for (const c of asRows(cs)) myCases.add(str(c.id));
     }
     for (const d of docRows) {
-      if (str(d.uploaded_by) === me.accountId || myCases.has(str(d.case_id))) {
+      if (str(d.uploaded_by) === senderId || myCases.has(str(d.case_id))) {
         documentIds.push(str(d.id));
       }
     }
@@ -330,7 +397,7 @@ export async function POST(req: Request) {
   const { data, error } = await admin
     .from("filing_desk_cases")
     .insert({
-      attorney_id: me.accountId,
+      attorney_id: senderId,
       client_reference: clientReference,
       source_case_id: sourceCaseId,
       forms: formsCheck.forms,

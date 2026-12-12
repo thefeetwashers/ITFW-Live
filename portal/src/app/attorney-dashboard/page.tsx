@@ -23,6 +23,7 @@ import AccessStatus from "@/components/paywall/AccessStatus";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
 import SupervisorReviewQueue from "@/components/supervisor/SupervisorReviewQueue";
+import StaffSeatPanel from "@/components/dashboard/StaffSeatPanel";
 import FeeWaiverCheckerSection from "@/components/dashboard/FeeWaiverCheckerSection";
 import TotalCostEstimatorSection from "@/components/dashboard/TotalCostEstimatorSection";
 import {
@@ -154,6 +155,14 @@ export default function AttorneyDashboardPage() {
           <AssignedCasesSection />
         </div>
       </section>
+
+      {/* Staff seat (Dec 12, 2026 — founder ruling: the $99
+          Attorney rent includes ONE staff seat; a second seat is
+          not sold). Invite, pending state, accepted staff member
+          and revoke — all gated server-side by /api/staff-seat. */}
+      <div className="mt-4">
+        <StaffSeatPanel />
+      </div>
 
       {/* Document review queue (Dec 3, 2026 — professional
           dashboards): the attorney accepts client uploads or asks
