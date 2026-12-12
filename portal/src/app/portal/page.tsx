@@ -67,6 +67,8 @@ import EmergencyHelpSection from "@/components/safety/EmergencyHelpSection";
 import JourneyMap from "@/components/journey/JourneyMap";
 import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
 import type { RenewalInput } from "@/lib/renewals";
+import { ClientMilestoneCard } from "@/components/dashboard/ClientMilestonesSection";
+import type { ClientMilestone } from "@/lib/clientMilestones";
 import type { VaultDocumentInput } from "@/lib/vaultExpiry";
 import HelperManagerSection from "@/components/family/HelperManagerSection";
 import {
@@ -99,6 +101,7 @@ function ClientHomeExtras() {
   const [homeRenewals, setHomeRenewals] = useState<RenewalInput[]>([]);
   const [homeRenewalsError, setHomeRenewalsError] = useState<string | null>(null);
   const [homeVaultDocuments, setHomeVaultDocuments] = useState<VaultDocumentInput[]>([]);
+  const [homeMilestones, setHomeMilestones] = useState<ClientMilestone[]>([]);
   const [homeVaultError, setHomeVaultError] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -118,6 +121,7 @@ function ClientHomeExtras() {
           renewalsError?: string | null;
           vaultDocuments?: VaultDocumentInput[];
           vaultError?: string | null;
+          milestones?: ClientMilestone[];
         } | null;
         if (cancelled) return;
         if (res.ok && body?.ok) {
@@ -128,6 +132,7 @@ function ClientHomeExtras() {
           setHomeVaultDocuments(
             Array.isArray(body.vaultDocuments) ? body.vaultDocuments : [],
           );
+          setHomeMilestones(Array.isArray(body.milestones) ? body.milestones : []);
           setHomeVaultError(
             typeof body.vaultError === "string" ? body.vaultError : null,
           );
@@ -151,6 +156,7 @@ function ClientHomeExtras() {
   return (
     <>
       <EmergencyHelpSection />
+      <ClientMilestoneCard milestones={homeMilestones} />
       <JourneyMap map={null} />
       <RenewalRadarSection
         renewals={homeRenewals}

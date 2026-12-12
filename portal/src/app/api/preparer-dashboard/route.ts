@@ -45,6 +45,9 @@ import { myCasesScope } from "@/lib/caseReadiness";
 import type { RenewalInput, RenewalType } from "@/lib/renewals";
 import type { VaultDocumentInput, VaultDocumentKind } from "@/lib/vaultExpiry";
 import type { ReferralLeadRow } from "@/lib/referrals";
+import { approvalDateFromShipments } from "@/lib/clientMilestones";
+import { buildOfficeMilestoneBrief } from "@/lib/dailyHome";
+import type { ClientMilestone } from "@/lib/clientMilestones";
 
 export const runtime = "nodejs";
 
@@ -133,7 +136,7 @@ export async function GET(request: Request) {
       } else {
         const res = await service
           .from("cases")
-          .select("id, client_id, forms")
+          .select("id, client_id, forms, status, case_for, help_needed, service_option")
           .in("id", assignedCaseIds)
           .order("created_at", { ascending: false });
         caseRows = res.data as typeof caseRows;
@@ -150,7 +153,7 @@ export async function GET(request: Request) {
     }
     const res = await service
       .from("cases")
-      .select("id, client_id, forms")
+      .select("id, client_id, forms, status, case_for, help_needed, service_option")
       .eq(scope.column, accountId)
       .order("created_at", { ascending: false });
     caseRows = res.data as typeof caseRows;
@@ -290,11 +293,52 @@ export async function GET(request: Request) {
     }));
   }
 
+  // Office brief milestones (Dec 12, 2026): next-90-days list from
+  // approval notice records on the caller's scoped cases only.
+  let milestonesNext90: ClientMilestone[] = [];
+  let milestonesError: string | null = null;
+  if (caseIds.length > 0) {
+    const { data, error } = await service
+      .from("case_shipments_and_notices")
+      .select("case_id, record_type, created_at")
+      .in("case_id", caseIds)
+      .eq("record_type", "approval")
+      .order("created_at", { ascending: true });
+    if (error) {
+      milestonesError = "Milestones could not be read. Try again in a moment.";
+    } else {
+      const byCase = new Map<string, { recordType: string; createdAt: string }[]>();
+      for (const row of data ?? []) {
+        const list = byCase.get(row.case_id as string) ?? [];
+        list.push({ recordType: row.record_type as string, createdAt: row.created_at as string });
+        byCase.set(row.case_id as string, list);
+      }
+      const s = (v: unknown) => (typeof v === "string" ? v : "");
+      milestonesNext90 = buildOfficeMilestoneBrief(
+        (caseRows ?? []).map((c) => {
+          const row = c as unknown as Record<string, unknown>;
+          return {
+            caseId: s(row.id), clientId: s(row.client_id), status: s(row.status),
+            forms: Array.isArray(row.forms) ? (row.forms as unknown[]).map(String) : [],
+            caseFor: s(row.case_for) || null, helpNeeded: s(row.help_needed) || null,
+            serviceOption: s(row.service_option) || null,
+            approvalDate: approvalDateFromShipments(byCase.get(s(row.id)) ?? []),
+            approvalBasis: "approval_shipment" as const,
+          };
+        }),
+        new Date().toISOString().slice(0, 10),
+        90,
+      );
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     role,
     accountId,
     caseIds,
+    milestonesNext90,
+    milestonesError,
     renewals,
     renewalsError,
     vaultDocuments,

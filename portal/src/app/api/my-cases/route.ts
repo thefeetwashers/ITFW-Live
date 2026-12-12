@@ -58,6 +58,7 @@ import {
 } from "@/lib/staffSeat";
 import { sanitizeUscisText } from "@/lib/uscis";
 import { buildCaseTracker } from "@/lib/caseTracker";
+import { approvalDateFromShipments, buildMilestonesForCase } from "@/lib/clientMilestones";
 import { maskReceiptNumber } from "@/lib/caseTracking";
 
 export const runtime = "nodejs";
@@ -554,6 +555,17 @@ export async function GET(req: Request) {
         status,
         shipments: shipmentsByCase.get(caseId) ?? [],
         watch: watchReceiptByCase.get(caseId) ?? null,
+      });
+      summary.milestones = buildMilestonesForCase({
+        caseId,
+        clientId: str(c.client_id),
+        status,
+        forms: strArr(c.forms),
+        caseFor: str(c.case_for) || null,
+        helpNeeded: str(c.help_needed) || null,
+        serviceOption: str(c.service_option) || null,
+        approvalDate: approvalDateFromShipments(shipmentsByCase.get(caseId) ?? []),
+        approvalBasis: "approval_shipment",
       });
     }
     // Helper view: the client, the invoices, the money and the

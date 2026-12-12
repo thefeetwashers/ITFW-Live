@@ -27,6 +27,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { resolveDiyCaller } from "@/lib/diy";
 import type { RenewalInput, RenewalType } from "@/lib/renewals";
 import type { VaultDocumentInput, VaultDocumentKind } from "@/lib/vaultExpiry";
+import { approvalDateFromShipments, buildMilestonesForCase, nearestFutureMilestone, type ClientMilestone } from "@/lib/clientMilestones";
 
 export const runtime = "nodejs";
 
@@ -94,7 +95,7 @@ export async function GET(request: Request) {
   // provider scope, never another client's rows.
   const { data: caseRows, error: caseError } = await service
     .from("cases")
-    .select("id, client_id, forms")
+    .select("id, client_id, forms, status, case_for, help_needed, service_option")
     .eq("client_id", accountId)
     .order("created_at", { ascending: false });
   if (caseError) {
@@ -167,6 +168,45 @@ export async function GET(request: Request) {
     }
   }
 
+  // Client-for-Life milestones (Dec 12, 2026): computed ONLY from an
+  // approval notice record (case_shipments_and_notices record_type
+  // 'approval') on the client's OWN cases. No such record -> no
+  // milestone (honest absence). Defensive: a failed read reports
+  // milestonesError instead of failing the home.
+  let milestones: ClientMilestone[] = [];
+  let milestonesError: string | null = null;
+  if (caseIds.length > 0) {
+    const { data, error } = await service
+      .from("case_shipments_and_notices")
+      .select("case_id, record_type, created_at")
+      .in("case_id", caseIds)
+      .eq("record_type", "approval")
+      .order("created_at", { ascending: true });
+    if (error) {
+      milestonesError = "Milestones could not be read. Try again in a moment.";
+    } else {
+      const byCase = new Map<string, { recordType: string; createdAt: string }[]>();
+      for (const row of data ?? []) {
+        const list = byCase.get(row.case_id as string) ?? [];
+        list.push({ recordType: row.record_type as string, createdAt: row.created_at as string });
+        byCase.set(row.case_id as string, list);
+      }
+      const str = (v: unknown) => (typeof v === "string" ? v : "");
+      milestones = (caseRows ?? []).flatMap((c) => {
+        const row = c as unknown as Record<string, unknown>;
+        return buildMilestonesForCase({
+          caseId: str(row.id), clientId: str(row.client_id),
+          status: str(row.status),
+          forms: Array.isArray(row.forms) ? (row.forms as unknown[]).map(String) : [],
+          caseFor: str(row.case_for) || null, helpNeeded: str(row.help_needed) || null,
+          serviceOption: str(row.service_option) || null,
+          approvalDate: approvalDateFromShipments(byCase.get(str(row.id)) ?? []),
+          approvalBasis: "approval_shipment",
+        });
+      }).sort((a, b) => a.date.localeCompare(b.date));
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     role,
@@ -174,5 +214,8 @@ export async function GET(request: Request) {
     renewalsError,
     vaultDocuments,
     vaultError,
+    milestones,
+    milestonesError,
+    nextMilestone: nearestFutureMilestone(milestones, new Date().toISOString().slice(0, 10)),
   });
 }

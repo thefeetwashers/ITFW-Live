@@ -634,3 +634,27 @@ export function emptyDailyHomePayload(todayIso: string): DailyHomePayload {
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// 9. Office brief — Client-for-Life milestones due in the next 90 days
+//    (Dec 12, 2026, Expert Additions #5). The VA morning brief did not
+//    exist at HEAD when this was built, so the brief surface is the
+//    preparer daily home: GET /api/preparer-dashboard returns this
+//    list and the Command Center renders it. Pure derivation from
+//    lib/clientMilestones — a milestone appears only when its case
+//    carries a provable approval date.
+// ---------------------------------------------------------------------------
+import {
+  buildMilestonesForCases,
+  milestonesWithinDays,
+  type ClientMilestone,
+  type ClientMilestoneCaseInput,
+} from "./clientMilestones";
+
+export function buildOfficeMilestoneBrief(
+  inputs: ClientMilestoneCaseInput[],
+  todayIso: string,
+  days = 90,
+): ClientMilestone[] {
+  return milestonesWithinDays(buildMilestonesForCases(inputs), todayIso, days);
+}

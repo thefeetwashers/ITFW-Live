@@ -78,6 +78,8 @@ import AskNipteiByoSettings from "@/components/copilot/AskNipteiByoSettings";
 import GoogleConnectionsPanel from "@/components/google/GoogleConnectionsPanel";
 import ClientInviteCard from "@/components/pro/ClientInviteCard";
 import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
+import { OfficeMilestonesSection } from "@/components/dashboard/ClientMilestonesSection";
+import type { ClientMilestone } from "@/lib/clientMilestones";
 import FeeWaiverCheckerSection from "@/components/dashboard/FeeWaiverCheckerSection";
 import TotalCostEstimatorSection from "@/components/dashboard/TotalCostEstimatorSection";
 import VaultExpirySection from "@/components/dashboard/VaultExpirySection";
@@ -155,6 +157,8 @@ export default function PreparerDashboard() {
   const [referralLeads, setReferralLeads] = useState<ReferralLeadRow[]>([]);
   const [referralsError, setReferralsError] = useState<string | null>(null);
   const [referralCode, setReferralCode] = useState<string | null>(null);
+  const [milestonesNext90, setMilestonesNext90] = useState<ClientMilestone[]>([]);
+  const [milestonesError, setMilestonesError] = useState<string | null>(null);
   const [storefrontSlug, setStorefrontSlug] = useState<string | null>(null);
 
   useEffect(() => {
@@ -212,6 +216,8 @@ export default function PreparerDashboard() {
             referralsError?: string | null;
             referralCode?: string | null;
             storefrontSlug?: string | null;
+            milestonesNext90?: ClientMilestone[];
+            milestonesError?: string | null;
           };
           if (cancelled || !dashRes.ok || !dash.ok) return;
           setRenewals(Array.isArray(dash.renewals) ? dash.renewals : []);
@@ -222,6 +228,8 @@ export default function PreparerDashboard() {
           setReferralsError(typeof dash.referralsError === "string" ? dash.referralsError : null);
           setReferralCode(typeof dash.referralCode === "string" ? dash.referralCode : null);
           setStorefrontSlug(typeof dash.storefrontSlug === "string" ? dash.storefrontSlug : null);
+          setMilestonesNext90(Array.isArray(dash.milestonesNext90) ? dash.milestonesNext90 : []);
+          setMilestonesError(typeof dash.milestonesError === "string" ? dash.milestonesError : null);
         } catch {
           // Sections keep their honest empty state; a failed fetch
           // is reported as a read error on the sections below.
@@ -494,6 +502,7 @@ export default function PreparerDashboard() {
               file each section shows its honest empty state. */}
           <TodayRemindersBanner />
           <LeadsPipelineSummary role="preparer" />
+          <OfficeMilestonesSection milestones={milestonesNext90} caseLabels={caseLabels} error={milestonesError} />
           <RenewalRadarSection
             renewals={renewals}
             audience="professional"

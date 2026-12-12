@@ -13,6 +13,7 @@
 import { computePacketReadiness, type AuditItem } from "./audit";
 import type { QualifierResultSummary } from "./qualifierResults";
 import type { CaseTracker } from "./caseTracker";
+import type { ClientMilestone } from "./clientMilestones";
 
 export const CASE_STATUS_LABELS: Record<string, string> = {
   intake: "Intake",
@@ -265,4 +266,9 @@ export type MyCaseSummary = {
    *  in this summary). Optional: absent when the tracker reads
    *  failed (the route never fails the case list over them). */
   tracker?: CaseTracker;
+  /** Client-for-Life milestones (Dec 12, 2026 — lib/clientMilestones):
+   *  computed by /api/my-cases ONLY from an approval notice record
+   *  (case_shipments_and_notices record_type='approval') on this case.
+   *  Absent/empty when no such record exists — never invented. */
+  milestones?: ClientMilestone[];
 };
