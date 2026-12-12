@@ -71,6 +71,7 @@ export type AuditAction =
   | "stripe_reconcile_warning"
   | "lead_first_response"
   | "nurture_step_sent"
+  | "uscis_drift_watch_run"
   | "privacy_request_submitted"
   | "privacy_request_decided"
   | "lead_updated"
