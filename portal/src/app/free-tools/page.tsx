@@ -60,6 +60,30 @@ export default function FreeToolsPage({
         with USCIS or the Department of State.
       </p>
 
+      <section className="mt-6 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+        <h2 className="text-base font-semibold">
+          Start here — can you file it yourself?
+        </h2>
+        <p className="mt-1 text-sm text-slate-700">
+          Pick your form and answer a few plain questions about your
+          situation. The Confidence Door grades the difficulty honestly —
+          green, yellow, or red — and names the trap or the danger it
+          sees, so you can see for yourself whether you need anyone at
+          all. It never decides eligibility, it saves none of your
+          answers, and if yours is one of the few cases that should not
+          be done alone, it says so and points you to a licensed attorney
+          or a DOJ-accredited nonprofit. Free — no account needed.
+        </p>
+        <p className="mt-3">
+          <Link
+            href="/do-it-yourself"
+            className="inline-block rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Can you file it yourself? — get your free honest grade →
+          </Link>
+        </p>
+      </section>
+
       <ul className="mt-6 space-y-4">
         {FREE_TOOLS.map((tool) => (
           <li
