@@ -151,13 +151,45 @@ export default function DocumentReviewQueue({ caseId }: { caseId?: string | null
           clientName: doc.clientName,
           date: doc.uploadedAt,
         });
-        setNotice(
+        const base =
           decision === "accepted"
             ? `Accepted — ${title} is now marked accepted.`
             : decision === "retake_requested"
               ? `Retake requested — ${doc.clientName} will be asked to upload it again: ${title}.`
-              : `${title} is now marked under review.`
-        );
+              : `${title} is now marked under review.`;
+        // Delivery outcome (Dec 12, 2026): the route now delivers
+        // the verdict to the client's portal thread (+ the email
+        // leg when email is switched on) and says so in the
+        // response — show the preparer exactly what the client
+        // got, honestly, instead of leaving them to assume.
+        const delivery = (
+          out as {
+            delivery?: {
+              thread?: { delivered?: boolean };
+              email?: { status?: string };
+            } | null;
+          }
+        )?.delivery;
+        let deliveryNote = "";
+        if (delivery) {
+          const parts: string[] = [];
+          parts.push(
+            delivery.thread?.delivered
+              ? "The verdict is in the client's portal case thread."
+              : "The verdict is saved on the document, but the portal thread copy could not be stored."
+          );
+          if (delivery.email?.status === "sent") {
+            parts.push("An email copy was sent.");
+          } else if (delivery.email?.status === "failed") {
+            parts.push("The email copy could not be sent.");
+          } else if (delivery.email?.status === "not_configured") {
+            parts.push(
+              "No email copy was sent — email is not switched on yet."
+            );
+          }
+          deliveryNote = ` ${parts.join(" ")}`;
+        }
+        setNotice(base + deliveryNote);
         setActiveId(null);
         setRetakeNote("");
         await load();

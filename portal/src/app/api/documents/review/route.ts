@@ -20,7 +20,10 @@
 // — never a leak that the document or the case exists. Rate limit:
 // 20 writes/minute per account. The documents table (migration
 // 0001) already carries review_status / retake_note / reviewed_by /
-// reviewed_at — this route writes those columns and nothing else.
+// reviewed_at — this route writes those columns on the document,
+// and (Dec 12, 2026) delivers the verdict for accept / retake
+// decisions through lib/reviewVerdictDelivery.ts (case thread +
+// notification log + the SES email leg).
 // No DOB / A-Number / SSN / passport number is ever read or logged.
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -43,6 +46,11 @@ import {
   autopilotLanguage,
   onReviewDecision,
 } from "@/lib/missingDocAutopilot";
+import {
+  deliverReviewVerdict,
+  verdictSenderRole,
+  type VerdictDelivery,
+} from "@/lib/reviewVerdictDelivery";
 
 function serviceClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -343,10 +351,7 @@ export async function POST(req: Request) {
   // this one is good"; retake -> "We need this one again" + the
   // reviewer's note, verbatim). The note was written in the
   // client's language (noteLanguage), so the follow-up uses it
-  // too. This route does NOT send it — delivery goes through the
-  // autopilot decision path (decideAutopilotSend / the assigned
-  // preparer's own BYO sender); the payload rides the response so
-  // the caller can hand it to that path. Null for under_review.
+  // too. Null for under_review.
   const clientFollowUp = onReviewDecision(
     {
       plainName:
@@ -356,6 +361,40 @@ export async function POST(req: Request) {
     decision === "retake_requested" ? note.note : null,
     autopilotLanguage(noteLanguage)
   );
+  // DELIVER THE VERDICT (Dec 12, 2026 — Back-Office Sequence #1).
+  // Until today the composed follow-up rode the response UNSENT
+  // and the client learned of a retake only by visiting the
+  // portal. Now every accept / retake decision is delivered the
+  // moment it is saved — into the case's own portal thread and
+  // the notification log, with the email leg riding the platform
+  // SES sender as far as it goes (lib/reviewVerdictDelivery.ts).
+  // The recipient is the case's OWN client, read from the case
+  // row above — after the participation gate — so a verdict can
+  // only ever land in its own case's thread. Delivery never
+  // un-saves the decision: its per-leg outcome rides the response
+  // as `delivery`, honestly. (The autopilot's own bulk reminders
+  // stay dry-run — decideAutopilotSend is a different thing and
+  // is not touched.)
+  let delivery: VerdictDelivery | null = null;
+  if (clientFollowUp) {
+    const clientId = str(
+      (caseRow as { client_id: unknown }).client_id
+    );
+    const { data: clientRow } = await admin
+      .from("accounts")
+      .select("id, email")
+      .eq("id", clientId)
+      .maybeSingle();
+    delivery = await deliverReviewVerdict(admin, {
+      caseId,
+      clientId,
+      reviewerId: caller.accountId,
+      reviewerRole: verdictSenderRole(role, scope.kind),
+      followUp: clientFollowUp,
+      clientEmail:
+        str((clientRow as { email?: unknown } | null)?.email) || null,
+    });
+  }
   return NextResponse.json({
     ok: true,
     document: {
@@ -368,5 +407,6 @@ export async function POST(req: Request) {
       reviewedAt: str((updated as { reviewed_at: unknown }).reviewed_at) || null,
     },
     clientFollowUp,
+    delivery,
   });
 }
