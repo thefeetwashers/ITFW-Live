@@ -982,6 +982,545 @@ function buildFamilyAdjustmentTemplate(): FormChecklistTemplate {
   };
 }
 
+// ---------------------------------------------------------------------------
+// CHECKLIST TRANCHE 1 (2026-12-12): 15 forms that previously had NO
+// checklist data anywhere (the form pages showed the honest thin line).
+// SOURCE DISCIPLINE: every item below comes from that form's OFFICIAL
+// USCIS instructions or official USCIS form page, read during this
+// build (uscis.gov; the instructions PDFs as published by USCIS):
+//   I-912  — USCIS "Additional Information on Filing a Fee Waiver" page
+//            + Form I-912 Instructions (documentation sections).
+//   N-600  — Form N-600 Instructions, "What Evidence Must You Submit".
+//   I-134  — Form I-134 Instructions, evidence of income and resources.
+//   I-192  — Form I-192 Instructions (01/20/25), "What Evidence Must
+//            You Submit" §1 A–D + §2 (CBP filings).
+//   G-639  — Form G-639 Instructions (verification of identity,
+//            consent, parent/guardian and deceased-subject proof).
+//   N-648  — Form N-648 Instructions (who may certify, in-person exam,
+//            file with the N-400, optional supporting medical records).
+//   N-565  — Form N-565 Instructions, Initial Evidence Requirements.
+//   I-907  — Form I-907 Instructions (filed with or after the petition;
+//            G-28/G-28I; separate premium-processing fee payment).
+//   I-730  — USCIS Form I-730 page checklist ("Did you provide the
+//            following?") + Form I-730 Instructions.
+//   I-824  — Form I-824 Instructions ("You will need to give us: a
+//            completed and signed Form I-824, a copy of the original
+//            approval notice, filing fee").
+//   I-102  — Form I-102 Instructions (12/02/21), "What Evidence Must
+//            You Submit" §2 A–D + government-issued ID requirement.
+//   I-290B — Form I-290B Instructions, General Requirements / Evidence
+//            (motions: new facts/evidence or legal citations with the
+//            filing; appeals: brief/evidence with the filing or within
+//            30 days to the AAO; G-28 if represented).
+//   I-864EZ— Form I-864EZ Instructions (three conditions for using the
+//            EZ form; most recent federal tax return or IRS transcript,
+//            with W-2s/1099s when a copy of the return is submitted).
+//   I-612  — Form I-612 Instructions (copies of all DS-2019s and I-94;
+//            statement for the waiver ground; hardship / persecution
+//            evidence; qualifying-relative proof).
+//   N-336  — Form N-336 Instructions, Document Submission (copy of the
+//            denial notice required; brief/statement and evidence
+//            optional, at filing or at the hearing; G-28 if
+//            represented).
+// Conditional evidence is carried in the item `condition` field — the
+// page renders it as "(if this applies to you)" wording, never as a
+// flat demand. Gov fees follow this file's rule: TO BE CONFIRMED
+// unless the official instructions themselves state the figure
+// (I-912: the instructions state there is no filing fee).
+// ES/HT: this file's templates have never carried per-item ES/HT
+// strings (the locked translations live in the agreement, the Florida
+// notice, the qualifier and the free-tools checklists). These items
+// ship in English; the ES/HT gap is reported, not machine-filled.
+// ---------------------------------------------------------------------------
+
+const I912_TEMPLATE: FormChecklistTemplate = {
+  id: "i912",
+  name: "I-912 Fee Waiver",
+  formsIncluded: ["I-912"],
+  summary:
+    "Request for Fee Waiver — filed together with the application or petition whose fee you are asking USCIS to waive. You qualify through ONE door only: a means-tested benefit, household income at or below 150% of the Federal Poverty Guidelines, or extreme financial hardship.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — I-912",
+      amountCents: 0,
+      locked: true,
+      note: "$0 — the Form I-912 Instructions state there is no filing fee for Form I-912.",
+    },
+  ],
+  govTotalNote:
+    "Locked gov fee in this template: $0 (Form I-912 itself has no filing fee). The fee of the application or petition you file it with is separate and is waived only if USCIS approves this request.",
+  checklist: [
+    { id: "i912-underlying", title: "The application or petition you are asking to file without a fee (filed together with this Form I-912)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-912", auditRule: "missing_document", blocking: true },
+    { id: "i912-benefit-letter", title: "Agency letter or notice proving a means-tested benefit is being received now — it must name the person receiving it, the agency, the type of benefit, and show it is current", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-912", condition: "Only if you qualify through a means-tested benefit (for example SNAP, Medicaid, or SSI)", auditRule: "missing_document", blocking: true },
+    { id: "i912-benefit-relationship", title: "Proof of your relationship to the family member receiving the benefit, and proof you live together (for example a marriage or birth certificate)", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "I-912", condition: "Only if the means-tested benefit is received by your spouse, child, or parent instead of you", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "i912-income", title: "Income proof for every household member — most recent tax return or IRS transcript, W-2s, and recent pay stubs", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-912", condition: "Only if you qualify through household income at or below 150% of the Federal Poverty Guidelines", auditRule: "missing_document", blocking: true },
+    { id: "i912-expenses", title: "Your monthly expenses and bills (rent, utilities, and other regular costs)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-912", condition: "Only if you qualify through household income or financial hardship", auditRule: "missing_document", blocking: true },
+    { id: "i912-hardship", title: "Written explanation of the extreme financial hardship, with documents (for example unexpected medical bills or emergency costs)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-912", condition: "Only if you qualify through extreme financial hardship", auditRule: "missing_document", blocking: true },
+    { id: "i912-translations", title: "Certified English translations for any document that is not in English", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Identity", formCode: "I-912", auditRule: "untranslated_foreign_document", blocking: true },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
+const N600_TEMPLATE: FormChecklistTemplate = {
+  id: "n600",
+  name: "N-600 Certificate of Citizenship",
+  formsIncluded: ["N-600"],
+  summary:
+    "Application for Certificate of Citizenship — proof that you already became a U.S. citizen through a parent. The evidence must prove every link: your birth, your parent's citizenship, and the facts the law for your case requires.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — N-600",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees.",
+  checklist: [
+    { id: "n600-photos", title: "Two passport-style photographs (2x2)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-600", condition: "If you live outside the United States — USCIS takes your photo at your appointment if you live in the U.S.", auditRule: "missing_document", blocking: true },
+    { id: "n600-birth", title: "Your birth certificate, issued and certified by the civil authority in your birth country", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "N-600", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "n600-parent-birth", title: "Your U.S. citizen parent's birth certificate", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "N-600", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "n600-parent-citizenship", title: "Proof of your parent's U.S. citizenship (U.S. birth certificate, Certificate of Naturalization, Certificate of Citizenship, Consular Report of Birth Abroad, or valid U.S. passport)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-600", auditRule: "missing_document", blocking: true },
+    { id: "n600-parents-marriage", title: "Your parents' marriage certificate", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "N-600", condition: "If your parents were married", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "n600-marriage-end", title: "Proof every earlier marriage ended (divorce decree or death certificate)", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "N-600", condition: "If either of your parents was married before", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "n600-presence", title: "Proof of your citizen parent's residence or physical presence in the United States (for example school, work, or tax records)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-600", condition: "If you are claiming citizenship from a parent at birth abroad", auditRule: "missing_document", blocking: true },
+    { id: "n600-lpr", title: "Your green card — proof of lawful permanent resident status", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-600", condition: "If you became a citizen through a parent after birth, while living in the U.S. as a permanent resident", auditRule: "missing_document", blocking: true },
+    { id: "n600-custody", title: "Proof you live (or lived) in the legal and physical custody of your U.S. citizen parent (for example court orders or school records)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Relationship Proof", formCode: "N-600", condition: "If you became a citizen through a parent after birth, or your parents are divorced or separated", auditRule: "missing_document", blocking: true },
+    { id: "n600-adoption", title: "Your final adoption decree", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "N-600", condition: "If you were adopted", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "n600-legitimation", title: "Proof of legitimation", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "N-600", condition: "If you were born out of wedlock and claim citizenship through your father", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "n600-name-change", title: "Legal name change documents", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-600", condition: "If your name or your parent's name changed", auditRule: "missing_document", blocking: false },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
+const I134_TEMPLATE: FormChecklistTemplate = {
+  id: "i134",
+  name: "I-134 Declaration of Financial Support",
+  formsIncluded: ["I-134"],
+  summary:
+    "Declaration of Financial Support — the person signing shows they have enough income and resources to support the beneficiary for the whole stay in the United States. The evidence below is the list the Form I-134 Instructions name.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — I-134",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees.",
+  checklist: [
+    { id: "i134-bank", title: "Letter from an officer of your bank or financial institution stating the date the account was opened, the total amount deposited in the past year, and the present balance", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-134", auditRule: "missing_document", blocking: true },
+    { id: "i134-employer", title: "Letter from your employer on business stationery stating the date and nature of your employment, your salary, and whether the job is temporary or permanent", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-134", auditRule: "missing_document", blocking: true },
+    { id: "i134-selfemployed", title: "Copy of your last income tax return filed", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-134", condition: "Only if you are self-employed", auditRule: "missing_document", blocking: true },
+    { id: "i134-assets", title: "List of the assets you are counting on (for example savings bonds or stocks), with their values", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-134", condition: "Only if you are counting assets as part of your financial resources", auditRule: "missing_document", blocking: false },
+    { id: "i134-translations", title: "Certified English translations for any document that is not in English", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Identity", formCode: "I-134", auditRule: "untranslated_foreign_document", blocking: true },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
+const I192_TEMPLATE: FormChecklistTemplate = {
+  id: "i192",
+  name: "I-192 Advance Permission to Enter as a Nonimmigrant",
+  formsIncluded: ["I-192"],
+  summary:
+    "Application for Advance Permission to Enter as a Nonimmigrant — a waiver of inadmissibility, filed with USCIS by T and U status applicants/petitioners and with CBP in other cases. You must fully disclose every ground of inadmissibility that applies to you: an approval covers only the grounds you listed. Clerical prep only — the waiver statement is a legal argument; an attorney or DOJ representative is strongly recommended.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — I-192",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees.",
+  checklist: [
+    { id: "i192-grounds-statement", title: "Your statement, signed under penalty of perjury, naming every ground of inadmissibility that applies to you, the facts behind each one, and why you should be granted the waiver", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-192", auditRule: "missing_document", blocking: true },
+    { id: "i192-crime-statement", title: "Your signed statement listing each crime separately: the crime and statute, the country, the dates and places of the crime and of the conviction, the court, and the sentence or judgment", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Medical/Police", formCode: "I-192", condition: "Only if any ground comes from a criminal conviction, anywhere in the world", auditRule: "missing_document", blocking: true },
+    { id: "i192-court-records", title: "The official record of each conviction and all court dispositions, plus any documents about commutation, parole, probation, or pardon (or an official letter from the court explaining why a record is not available)", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Medical/Police", formCode: "I-192", condition: "Only if any ground comes from a criminal conviction", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "i192-health", title: "A detailed description of the health-related ground — and, if you are entering for medical treatment, your written statement that treatment cannot be obtained outside the U.S., the treatment arrangements made, how treatment will be paid for, and that a bond will be available if required", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Medical/Police", formCode: "I-192", condition: "Only if any ground is health-related", auditRule: "missing_document", blocking: true },
+    { id: "i192-security", title: "Your signed statement explaining in detail why you are inadmissible and why you believe you should be admitted", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-192", condition: "Only if any ground is a foreign-policy or national-security ground under INA 212(a)(3)", auditRule: "missing_document", blocking: true },
+    { id: "i192-cbp-id", title: "Proof of citizenship and identity (for example a passport, citizenship card with photograph, naturalization certificate, or birth certificate)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "I-192", condition: "Only if you file with CBP instead of USCIS", auditRule: "missing_document", blocking: true },
+    { id: "i192-cbp-police", title: "Your official police record — or proof that no record exists — from your country of residence or nationality, issued within the last 15 months", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Medical/Police", formCode: "I-192", condition: "Only if you file with CBP instead of USCIS", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "i192-cbp-name", title: "Evidence of any legal name changes (for example a marriage certificate or divorce decree)", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Identity", formCode: "I-192", condition: "Only if you file with CBP and have used another name", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "i192-rehab", title: "Evidence of rehabilitation and character reformation, and a copy of any earlier Form I-192 decision (approved or denied)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-192", condition: "Recommended supporting documents — USCIS/CBP list them as recommended, not required", auditRule: "missing_document", blocking: false },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+  clericalOnly: true,
+};
+
+const G639_TEMPLATE: FormChecklistTemplate = {
+  id: "g639",
+  name: "G-639 FOIA / Privacy Act Request",
+  formsIncluded: ["G-639"],
+  summary:
+    "Freedom of Information/Privacy Act Request — ask USCIS for copies of your own immigration records (your file). Your file is yours: this request is how you get it.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — G-639",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees.",
+  checklist: [
+    { id: "g639-identity", title: "Your verification of identity: your full name, current address, and date and place of birth, with your signature made under penalty of perjury or notarized (Part 4 of the form does this)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "G-639", auditRule: "missing_document", blocking: true },
+    { id: "g639-description", title: "A clear description of the exact records you are asking for — the more specific you are, the better USCIS can find them", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "G-639", auditRule: "incomplete_form_section", blocking: true },
+    { id: "g639-consent", title: "A signed consent statement from the person the records are about, with their identity information and signature under penalty of perjury or notarized", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "G-639", condition: "Only if you are asking for someone else's records", auditRule: "missing_document", blocking: true },
+    { id: "g639-guardian", title: "Proof of parentage or guardianship (for example a birth certificate or court order)", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "G-639", condition: "Only if a parent or guardian is asking for a child's records", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "g639-death", title: "Proof the person has died (for example a death certificate, obituary, or Social Security Death Index printout)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "G-639", condition: "Only if the person the records are about has died", auditRule: "missing_document", blocking: true },
+    { id: "g639-expedite", title: "A separate statement, certified true and correct, explaining in detail why your request needs expedited processing", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "G-639", condition: "Only if you ask for expedited processing", auditRule: "missing_document", blocking: false },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
+const N648_TEMPLATE: FormChecklistTemplate = {
+  id: "n648",
+  name: "N-648 Medical Certification for Disability Exceptions",
+  formsIncluded: ["N-648"],
+  summary:
+    "Medical Certification for Disability Exceptions — asks USCIS to excuse the English and/or civics requirements because of a physical or developmental disability or mental impairment that has lasted, or is expected to last, 12 months or more. Only a licensed medical doctor, doctor of osteopathy, or clinical psychologist may certify this form, after examining you in person.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — N-648",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees. The doctor's own exam fee is separate and is not a USCIS fee.",
+  checklist: [
+    { id: "n648-certified", title: "The completed Form N-648, certified and signed by a medical doctor, doctor of osteopathy, or clinical psychologist licensed to practice in the United States — every question answered, in plain words a non-medical person can understand", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Medical/Police", formCode: "N-648", auditRule: "n648_clock", blocking: true },
+    { id: "n648-exam", title: "An in-person examination by the certifying medical professional (the form cannot be certified without it)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Medical/Police", formCode: "N-648", auditRule: "incomplete_form_section", blocking: true },
+    { id: "n648-with-n400", title: "Your Form N-400 — file this Form N-648 together with it (filing the N-648 later can delay your N-400)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "N-648", auditRule: "incomplete_form_section", blocking: true },
+    { id: "n648-records", title: "Supporting medical diagnostic reports or records the doctor attaches", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Medical/Police", formCode: "N-648", condition: "Optional — the doctor may attach them, but they never replace the answers on the form itself", auditRule: "missing_document", blocking: false },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
+const N565_TEMPLATE: FormChecklistTemplate = {
+  id: "n565",
+  name: "N-565 Replacement Naturalization / Citizenship Document",
+  formsIncluded: ["N-565"],
+  summary:
+    "Application for Replacement Naturalization/Citizenship Document — replace a certificate that was lost, stolen, destroyed, or damaged, get one in a new legal name, correct a USCIS error, or request a special certificate of naturalization.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — N-565",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees.",
+  checklist: [
+    { id: "n565-photos", title: "Two passport-style photographs of yourself, taken within the last 30 days", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-565", auditRule: "missing_document", blocking: true },
+    { id: "n565-mutilated", title: "The damaged (mutilated) document itself — send the original", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-565", condition: "Only if your document was mutilated or damaged", auditRule: "missing_document", blocking: true },
+    { id: "n565-name-change", title: "The original USCIS document, plus a copy of the marriage certificate or court order showing your name change", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-565", condition: "Only if your name changed after the document was issued", auditRule: "missing_document", blocking: true },
+    { id: "n565-lost-copy", title: "A copy of the document you are replacing, if you have one", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-565", condition: "Only if your document was lost, stolen, or destroyed", auditRule: "missing_document", blocking: false },
+    { id: "n565-uscis-error", title: "The original incorrect document, plus evidence showing the correct information (for example your birth certificate)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-565", condition: "Only if USCIS made the typographical or clerical error", auditRule: "missing_document", blocking: true },
+    { id: "n565-special", title: "A copy of your naturalization certificate", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "N-565", condition: "Only if you are asking for a special certificate of naturalization so a foreign country will recognize you as a U.S. citizen", auditRule: "missing_document", blocking: true },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
+const I907_TEMPLATE: FormChecklistTemplate = {
+  id: "i907",
+  name: "I-907 Premium Processing",
+  formsIncluded: ["I-907"],
+  summary:
+    "Request for Premium Processing Service — ask USCIS to act on an eligible petition or application within the guaranteed timeframe. It can be filed together with the petition or later, while the case is still pending and USCIS has not yet decided it. On this platform the I-907 counts $0 toward bundle prices; its USCIS fee is separate and confirmed on Form G-1055.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — I-907",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED — the amount depends on the classification (see Form G-1055). Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the premium processing fee depends on the classification and is TO BE CONFIRMED on Form G-1055.",
+  checklist: [
+    { id: "i907-together", title: "The petition or application itself, complete", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-907", condition: "Only if you file Form I-907 at the same time as the petition or application", auditRule: "missing_document", blocking: true },
+    { id: "i907-receipt", title: "The receipt notice (Form I-797C) for your pending case", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-907", condition: "Only if your case is already filed and still pending", auditRule: "missing_document", blocking: true },
+    { id: "i907-fee", title: "The premium processing fee as its own separate payment — never combined with the petition's filing fee", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-907", auditRule: "missing_document", blocking: true },
+    { id: "i907-g28", title: "Form G-28 or Form G-28I, signed by your attorney or accredited representative", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-907", condition: "Only if an attorney or accredited representative is filing this request for you", auditRule: "missing_document", blocking: false },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
+const I730_TEMPLATE: FormChecklistTemplate = {
+  id: "i730",
+  name: "I-730 Refugee / Asylee Relative Petition",
+  formsIncluded: ["I-730"],
+  summary:
+    "Refugee/Asylee Relative Petition — a principal refugee or asylee asks for a spouse or unmarried child under 21 to join them in the United States. One petition per family member, generally filed within 2 years of your admission or asylum grant.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — I-730",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees.",
+  checklist: [
+    { id: "i730-status", title: "Proof of your status as a principal refugee or asylee (for example your Form I-94 showing refugee or asylee status, an immigration judge's order, your EAD, an advance parole document, or a Refugee Travel Document)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "I-730", auditRule: "missing_document", blocking: true },
+    { id: "i730-photo", title: "A passport-style photograph (or a recent, clear photograph) of each family member you are petitioning for", assignedTo: "Spouse-Beneficiary", translationRequired: false, vaultCategory: "Identity", formCode: "I-730", auditRule: "missing_document", blocking: true },
+    { id: "i730-ben-i94", title: "A copy of both sides of your family member's Form I-94", assignedTo: "Spouse-Beneficiary", translationRequired: false, vaultCategory: "Identity", formCode: "I-730", condition: "Only if your family member is in the United States", auditRule: "missing_document", blocking: true },
+    { id: "i730-spouse", title: "Your marriage certificate, proof that every earlier marriage (yours and your spouse's) legally ended, and evidence of any legal name changes", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "I-730", condition: "Only if you are petitioning for your spouse", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "i730-child-mother", title: "Your child's birth certificate showing the child's name and your name, plus evidence of any legal name changes", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "I-730", condition: "Only if you are the child's mother", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "i730-child-father", title: "Your child's birth certificate and your marriage certificate to the child's mother — or, if you were not married to the mother, evidence the child was legitimated or that a real parent-child relationship exists", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "I-730", condition: "Only if you are the child's father", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "i730-stepchild", title: "Your stepchild's birth certificate and the marriage certificate between you and the child's natural parent, plus evidence of any legal name changes", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "I-730", condition: "Only if you are petitioning for a stepchild", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "i730-adopted", title: "A certified copy of the adoption decree, proof you lived with the child for at least 2 years, a certified copy of any custody order, and evidence of any legal name changes", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "I-730", condition: "Only if you are petitioning for an adopted child", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "i730-secondary", title: "Secondary evidence — a religious institution record, school record, or census record; if none exists, sworn affidavits that explain the missing records", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "I-730", condition: "Only if the primary civil documents above are not available", auditRule: "untranslated_foreign_document", blocking: false },
+    { id: "i730-i590", title: "Form I-590, Registration for Classification as Refugee, for your relative (they do not complete Parts 5 or 8 and do not sign it)", assignedTo: "Spouse-Beneficiary", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-730", condition: "Following-to-join refugee cases only — USCIS will request it if it is missing", auditRule: "missing_document", blocking: false },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
+const I824_TEMPLATE: FormChecklistTemplate = {
+  id: "i824",
+  name: "I-824 Action on an Approved Application or Petition",
+  formsIncluded: ["I-824"],
+  summary:
+    "Application for Action on an Approved Application or Petition — ask USCIS for a duplicate approval notice, or to notify a consulate or the National Visa Center about an approval. It only works on a case that was APPROVED; it cannot check the status of a pending or denied case. One Form I-824 per action requested.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — I-824",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees.",
+  checklist: [
+    { id: "i824-approval", title: "A copy of the original approval notice (Form I-797) for the approved petition or application", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-824", auditRule: "missing_document", blocking: true },
+    { id: "i824-details", title: "The details of your original approved case — receipt number, the form that was approved, and the approval date (Part 3 of the form asks for them)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-824", auditRule: "incomplete_form_section", blocking: true },
+    { id: "i824-translations", title: "Certified English translations for any document that is not in English", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Identity", formCode: "I-824", auditRule: "untranslated_foreign_document", blocking: true },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
+const I102_TEMPLATE: FormChecklistTemplate = {
+  id: "i102",
+  name: "I-102 Replacement Arrival-Departure Document",
+  formsIncluded: ["I-102"],
+  summary:
+    "Application for Replacement/Initial Nonimmigrant Arrival-Departure Document — replace a lost, stolen, or mutilated Form I-94, I-94W, or I-95, or get one you were never issued. If CBP put wrong information on your I-94, do NOT file this form — CBP corrects its own errors in person at a port of entry or deferred inspection office.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — I-102",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees.",
+  checklist: [
+    { id: "i102-id", title: "A copy of a government-issued ID that verifies your legal name and date of birth", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "I-102", auditRule: "missing_document", blocking: true },
+    { id: "i102-lost", title: "A copy of your passport's biographic page and the page showing your admission — or other evidence of your admission (if you cannot provide it, a full written explanation plus copies of any identity evidence and proof you have)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "I-102", condition: "Only if your Form I-94, I-94W, or I-95 was lost or stolen", auditRule: "missing_document", blocking: true },
+    { id: "i102-police", title: "A copy of the police report about the theft (or a written explanation of why no report exists)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-102", condition: "Only if your document was stolen", auditRule: "missing_document", blocking: false },
+    { id: "i102-mutilated", title: "The original damaged Form I-94, I-94W, or I-95 — attach the original, not a copy", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "I-102", condition: "Only if your document was mutilated", auditRule: "missing_document", blocking: true },
+    { id: "i102-notissued", title: "A copy of your passport with the admission stamp issued by CBP", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "I-102", condition: "Only if you were never issued a Form I-94 at admission", auditRule: "missing_document", blocking: true },
+    { id: "i102-correction", title: "Your Form I-94, I-94W, or I-95 itself, your signed and dated statement naming exactly what information is wrong, and evidence proving the correct information", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-102", condition: "Only if USCIS (not CBP) issued your document with incorrect information", auditRule: "missing_document", blocking: true },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
+const I290B_TEMPLATE: FormChecklistTemplate = {
+  id: "i290b",
+  name: "I-290B Notice of Appeal or Motion",
+  formsIncluded: ["I-290B"],
+  summary:
+    "Notice of Appeal or Motion — appeal a USCIS decision to the Administrative Appeals Office (AAO), or ask USCIS to reopen or reconsider its own decision. The deadline is short: for most cases, within 30 calendar days after personal service of the decision (33 if it was mailed). An appeal or motion is not properly filed until USCIS accepts it.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — I-290B",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees.",
+  checklist: [
+    { id: "i290b-decision", title: "The USCIS decision you are appealing or asking to reopen/reconsider (the form asks for its receipt number, date, and office — keep the decision with your filing)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-290B", auditRule: "missing_document", blocking: true },
+    { id: "i290b-basis", title: "Your completed Part 3 — the basis for the appeal or motion, with the decision's receipt number, date, and office", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-290B", auditRule: "incomplete_form_section", blocking: true },
+    { id: "i290b-reopen-evidence", title: "The new facts and/or documentary evidence that show you were eligible when you first filed — it must be filed WITH the motion; no extra time is given afterward", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-290B", condition: "Only if you file a motion to reopen", auditRule: "missing_document", blocking: true },
+    { id: "i290b-reconsider-citations", title: "Your statement citing the statute, regulation, or precedent decisions, showing the decision used the law or policy incorrectly and was wrong on the evidence USCIS already had — filed WITH the motion", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-290B", condition: "Only if you file a motion to reconsider", auditRule: "missing_document", blocking: true },
+    { id: "i290b-brief", title: "A brief and/or additional evidence supporting your appeal (send it with the Form I-290B, or directly to the AAO within 30 days of filing)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-290B", condition: "Only if you file an appeal — a brief is optional, not required", auditRule: "missing_document", blocking: false },
+    { id: "i290b-more-time", title: "A written request for more time to file your brief, or a request for oral argument before the AAO", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-290B", condition: "Only if you need more than 30 days for the brief, or want to ask for oral argument", auditRule: "missing_document", blocking: false },
+    { id: "i290b-g28", title: "Form G-28, signed by your attorney or accredited representative", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-290B", condition: "Only if an attorney or representative files for you", auditRule: "missing_document", blocking: false },
+    { id: "i290b-translations", title: "Certified English translations for any document that is not in English", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Identity", formCode: "I-290B", auditRule: "untranslated_foreign_document", blocking: true },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
+const I864EZ_TEMPLATE: FormChecklistTemplate = {
+  id: "i864ez",
+  name: "I-864EZ Affidavit of Support (Short Form)",
+  formsIncluded: ["I-864EZ"],
+  summary:
+    "Affidavit of Support Under Section 213A of the INA — the SHORT form. You may use it only if ALL three are true: you are the petitioner who filed the immigrant petition, the person you sponsor is the only immigrant on that petition, and the income you use is entirely your own salary or pension shown on Form W-2. If any one is not true, you must use the full Form I-864 instead.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — I-864EZ",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees.",
+  checklist: [
+    { id: "i864ez-tax", title: "A photocopy or IRS transcript of your federal income tax return for the most recent tax year", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-864EZ", auditRule: "missing_document", blocking: true },
+    { id: "i864ez-w2", title: "Every W-2 (and every 1099) for the most recent tax year", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-864EZ", condition: "Only if you send a copy of the return itself instead of an IRS transcript", auditRule: "missing_document", blocking: true },
+    { id: "i864ez-conditions", title: "Confirmation that all three EZ conditions are true: you are the petitioner, the immigrant is the only person on the petition, and your income is entirely your own salary or pension shown on W-2s", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Financial/Tax", formCode: "I-864EZ", auditRule: "incomplete_form_section", blocking: true },
+    { id: "i864ez-translations", title: "Certified English translations for any document that is not in English", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Identity", formCode: "I-864EZ", auditRule: "untranslated_foreign_document", blocking: true },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
+const I612_TEMPLATE: FormChecklistTemplate = {
+  id: "i612",
+  name: "I-612 Waiver of the Foreign Residence Requirement",
+  formsIncluded: ["I-612"],
+  summary:
+    "Application for Waiver of the Foreign Residence Requirement (INA 212(e)) — for J-1/J-2 exchange visitors asking to waive the two-year home-residence requirement. Form I-612 covers two grounds only: exceptional hardship to a U.S. citizen or permanent-resident spouse or child, or fear of persecution on account of race, religion, or political opinion. Clerical prep only — the hardship/persecution statement is a legal argument; an attorney or DOJ representative is strongly recommended.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — I-612",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees.",
+  checklist: [
+    { id: "i612-ds2019", title: "Copies of ALL Forms DS-2019 ever issued to you (they show your program and that the two-year requirement applies)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "I-612", auditRule: "missing_document", blocking: true },
+    { id: "i612-i94", title: "Copies of your Form I-94 arrival/departure record(s)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "I-612", auditRule: "missing_document", blocking: true },
+    { id: "i612-statement", title: "Your detailed written statement explaining the ground you are claiming — the exceptional hardship, or the persecution you fear — and the facts that support it", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "I-612", auditRule: "missing_document", blocking: true },
+    { id: "i612-hardship-evidence", title: "Evidence supporting the exceptional hardship your spouse or child would face (for example medical, financial, educational, or family circumstances)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Medical/Police", formCode: "I-612", condition: "Only if you claim exceptional hardship", auditRule: "missing_document", blocking: true },
+    { id: "i612-persecution-evidence", title: "Evidence supporting your fear of persecution on account of race, religion, or political opinion", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Medical/Police", formCode: "I-612", condition: "Only if you claim persecution", auditRule: "missing_document", blocking: true },
+    { id: "i612-relationship", title: "Proof of your relationship to your U.S. citizen or permanent-resident spouse or child (marriage certificate, birth certificates) and proof of their status (naturalization certificate or green card)", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "I-612", condition: "Only if you claim exceptional hardship", auditRule: "untranslated_foreign_document", blocking: true },
+    { id: "i612-translations", title: "Certified English translations for any document that is not in English", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Identity", formCode: "I-612", auditRule: "untranslated_foreign_document", blocking: true },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+  clericalOnly: true,
+};
+
+const N336_TEMPLATE: FormChecklistTemplate = {
+  id: "n336",
+  name: "N-336 Request for Hearing After N-400 Denial",
+  formsIncluded: ["N-336"],
+  summary:
+    "Request for a Hearing on a Decision in Naturalization Proceedings (INA 336) — ask for a hearing before a different immigration officer after your Form N-400 was denied. The deadline is strict: file within 30 calendar days of receiving the denial (33 if the decision was mailed). USCIS will generally reject a late request.",
+  prepFeeUsd: 250,
+  prepFeeNote:
+    "Prep fee — $250 flat (Prepared With You, one price per form).",
+  govFees: [
+    {
+      label: "USCIS fee — N-336",
+      amountCents: null,
+      locked: false,
+      note: "TO BE CONFIRMED. Confirm at uscis.gov/fees before paying.",
+    },
+  ],
+  govTotalNote:
+    "No verified gov total in this template: the total is TO BE CONFIRMED on Form G-1055 / uscis.gov/fees.",
+  checklist: [
+    { id: "n336-denial", title: "A copy of the denial notice (the decision on your Form N-400)", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "N-336", auditRule: "missing_document", blocking: true },
+    { id: "n336-statement", title: "A brief, or a simple written statement, explaining why the denial was wrong", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "N-336", condition: "Optional — you may submit it with the Form N-336 or bring it to the hearing", auditRule: "missing_document", blocking: false },
+    { id: "n336-evidence", title: "Additional documents or evidence that answer the reasons in your denial notice", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "N-336", condition: "If you have them — you may submit them with the Form N-336 or at the hearing", auditRule: "missing_document", blocking: false },
+    { id: "n336-g28", title: "Form G-28, signed by your attorney or accredited representative", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "USCIS Notices", formCode: "N-336", condition: "Only if an attorney or representative files for you", auditRule: "missing_document", blocking: false },
+    { id: "n336-translations", title: "Certified English translations for any document that is not in English", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Identity", formCode: "N-336", auditRule: "untranslated_foreign_document", blocking: true },
+  ],
+  lifecycleStage: "active_client",
+  stage4Note:
+    "Stage 4 — Active Client (Docs & Drafting): collect the items above, run the packet audit to 100%, draft the form, then e-sign once the balance is paid.",
+};
+
 export const FORM_CHECKLIST_TEMPLATES: FormChecklistTemplate[] = [
   I130_NVC_TEMPLATE,
   I485_TEMPLATE,
@@ -996,6 +1535,21 @@ export const FORM_CHECKLIST_TEMPLATES: FormChecklistTemplate[] = [
   I539_TEMPLATE,
   I129F_TEMPLATE,
   buildFamilyAdjustmentTemplate(),
+  I912_TEMPLATE,
+  N600_TEMPLATE,
+  I134_TEMPLATE,
+  I192_TEMPLATE,
+  G639_TEMPLATE,
+  N648_TEMPLATE,
+  N565_TEMPLATE,
+  I907_TEMPLATE,
+  I730_TEMPLATE,
+  I824_TEMPLATE,
+  I102_TEMPLATE,
+  I290B_TEMPLATE,
+  I864EZ_TEMPLATE,
+  I612_TEMPLATE,
+  N336_TEMPLATE,
 ];
 
 export function getTemplate(templateId: string): FormChecklistTemplate | null {

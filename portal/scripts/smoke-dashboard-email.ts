@@ -133,8 +133,8 @@ async function main() {
   const totalItems = FORM_CHECKLIST_TEMPLATES.reduce((n, t) => n + t.checklist.length, 0);
   const totalDrafted = coverage.reduce((n, c) => n + c.draftedCount, 0);
   check(
-    `all 13 checklist templates covered (${coverage.length} templates)`,
-    coverage.length === FORM_CHECKLIST_TEMPLATES.length && FORM_CHECKLIST_TEMPLATES.length === 13
+    `all 28 checklist templates covered (${coverage.length} templates)`,
+    coverage.length === FORM_CHECKLIST_TEMPLATES.length && FORM_CHECKLIST_TEMPLATES.length === 28
   );
   check(
     `every checklist row produces a draft (${totalDrafted}/${totalItems})`,
