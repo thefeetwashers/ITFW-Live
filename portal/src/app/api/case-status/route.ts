@@ -4,6 +4,10 @@ import { resolveDiyCaller } from "@/lib/diy";
 import { myCasesScope } from "@/lib/caseReadiness";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
 import {
+  createSupabaseVaSettingsStore,
+  vaAutomationEnabled,
+} from "@/lib/virtualAssistant";
+import {
   PORTAL_URL,
   stageKeyForNumber,
   type NotificationStageKey,
@@ -509,6 +513,16 @@ export async function POST(req: Request) {
   // is skipped here — even though the route will still answer
   // ok:false + 500 below — and the delivery list says why.
   const gate = statusNotificationGate(coreErrors);
+  // VA pause gate (Office Assistant, automation
+  // "case_status_notice"): the founder can pause the EMAIL leg of
+  // status notices. The in-app thread copy above always lands —
+  // only the email is held, and the delivery list says so. This
+  // send is human-triggered (a person just moved the case), so an
+  // unreadable settings store does not block it; only an explicit
+  // pause does.
+  const vaLoaded = await createSupabaseVaSettingsStore(admin).load();
+  const vaStatusPaused =
+    vaLoaded.ok && !vaAutomationEnabled(vaLoaded.settings, "case_status_notice");
   let emailStatus: DeliveryStatus = "not_configured";
   let emailDetail = "";
   let sesMessageId: string | null = null;
@@ -526,6 +540,8 @@ export async function POST(req: Request) {
     warnings.push(emailDetail);
   } else if (!emailAllowed) {
     emailDetail = `Client chose ${clientPreference} notifications, so no email was sent. The in-app copy above is how they see this update.`;
+  } else if (vaStatusPaused) {
+    emailDetail = "The case status notice automation is paused by the office (Office Assistant settings), so no email was sent. The in-app copy above still landed.";
   } else if (!isEmailConfigured()) {
     emailDetail = "Email not configured — AWS SES is not connected. Nothing was sent by email; the in-app copy above still landed.";
   } else {

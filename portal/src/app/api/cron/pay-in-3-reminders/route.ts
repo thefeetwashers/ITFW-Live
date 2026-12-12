@@ -23,6 +23,10 @@ import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { checkCronAuth } from "@/lib/cronAuth";
 import { sendPayIn3AdvanceReminders } from "@/lib/payIn3Reminders";
+import {
+  createSupabaseVaSettingsStore,
+  vaAutomationEnabled,
+} from "@/lib/virtualAssistant";
 
 export const runtime = "nodejs";
 
@@ -57,6 +61,25 @@ export async function GET(req: Request) {
       },
       { status: 501 }
     );
+  }
+  // VA pause gate (Office Assistant, automation
+  // "payment_due_nudge"): this cron is an automated sender, so a
+  // paused automation — or a settings store that cannot be read
+  // (fail closed) — stops the whole sweep and says so. No new
+  // cron was added for the VA; the gate rides this existing one.
+  const vaLoaded = await createSupabaseVaSettingsStore(admin).load();
+  if (!vaLoaded.ok || !vaAutomationEnabled(vaLoaded.settings, "payment_due_nudge")) {
+    return NextResponse.json({
+      ok: true,
+      vaPaused: "payment_due_nudge",
+      checked: 0,
+      sent: 0,
+      skipped: 0,
+      errors: 0,
+      note: vaLoaded.ok
+        ? "The payment-due nudge automation is paused by the office (Office Assistant settings) — nothing was sent."
+        : "The Office Assistant settings could not be read, so the automated sweep sent nothing (fail closed).",
+    });
   }
   const result = await sendPayIn3AdvanceReminders(admin);
   return NextResponse.json({

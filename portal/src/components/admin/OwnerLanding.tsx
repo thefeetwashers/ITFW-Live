@@ -406,6 +406,16 @@ export default function OwnerLanding() {
                 hand; the answer you record is the answer they read.
               </li>
               <li>
+                <Link href="/preparer-dashboard" className="font-semibold text-blue-700 underline">
+                  Office Assistant
+                </Link>{" "}
+                — the virtual assistant&rsquo;s panel lives in the
+                preparer dashboard, on the Assistant tab: the morning
+                brief, every automation with its pause switch, the
+                drafts waiting for a human, and everything it has
+                sent or queued.
+              </li>
+              <li>
                 <Link href="/admin/books" className="font-semibold text-blue-700 underline">
                   Books &amp; Taxes
                 </Link>{" "}

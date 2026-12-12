@@ -31,6 +31,7 @@ const ITEMS: { id: string; label: string; href?: string }[] = [
   { id: "communicate", label: "Messages" },
   { id: "revenue", label: "Revenue" },
   { id: "marketing", label: "Marketing" },
+  { id: "assistant", label: "Assistant" },
 ];
 
 const BASE =

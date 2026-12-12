@@ -59,6 +59,10 @@ import {
 } from "@/lib/whatsappCaseUpdates";
 import { firstNameOf, type DeliveryStatus } from "@/lib/caseStatusSync";
 import type { RenewalInput } from "@/lib/renewals";
+import {
+  createSupabaseVaSettingsStore,
+  vaAutomationEnabled,
+} from "@/lib/virtualAssistant";
 
 export const runtime = "nodejs";
 
@@ -109,6 +113,19 @@ export async function GET(req: Request) {
   const now = new Date();
   const todayIso = now.toISOString().slice(0, 10);
   const sesConfigured = isEmailConfigured();
+
+  // VA pause gates (Office Assistant): this cron is an automated
+  // sender, so it honours the founder's switches — "deadline_digest"
+  // holds the digest email, "appointment_reminder" holds the
+  // WhatsApp appointment events (deadline events still fire). A
+  // settings store that cannot be read pauses both (fail closed
+  // for an automated sender). The states are reported in the
+  // response (vaPaused) — a held send is never silent.
+  const vaLoaded = await createSupabaseVaSettingsStore(admin).load();
+  const digestPaused =
+    !vaLoaded.ok || !vaAutomationEnabled(vaLoaded.settings, "deadline_digest");
+  const appointmentPaused =
+    !vaLoaded.ok || !vaAutomationEnabled(vaLoaded.settings, "appointment_reminder");
 
   // ---- All cases + their clients (one digest per client). ----
   const { data: caseData, error: caseError } = await admin
@@ -309,7 +326,8 @@ export async function GET(req: Request) {
   let failed = 0;
   let notConfigured = 0;
   let skipped = 0;
-  for (const [clientId, entry] of Array.from(dueByClient.entries())) {
+  const digestEntries = digestPaused ? [] : Array.from(dueByClient.entries());
+  for (const [clientId, entry] of digestEntries) {
     const lines = entry.lines;
     if (sentToday.has(clientId)) {
       skipped += 1;
@@ -374,7 +392,11 @@ export async function GET(req: Request) {
   let whatsappFallback = 0;
   let whatsappSkipped = 0;
   let whatsappFailed = 0;
-  for (const wa of waEvents) {
+  const waToFire = appointmentPaused
+    ? waEvents.filter((e) => e.event !== "appointment_reminder")
+    : waEvents;
+  const appointmentRemindersHeld = waEvents.length - waToFire.length;
+  for (const wa of waToFire) {
     try {
       const result = await dispatchWhatsAppCaseUpdate(admin, {
         caseId: wa.caseId,
@@ -406,6 +428,11 @@ export async function GET(req: Request) {
     whatsappFallback,
     whatsappSkipped,
     whatsappFailed,
+    vaPaused: {
+      deadlineDigest: digestPaused,
+      appointmentReminders: appointmentPaused,
+      appointmentRemindersHeld,
+    },
     emailConfigured: sesConfigured,
     note: sesConfigured
       ? "Digest sent only where SES returned ok; every other client is counted honestly above."

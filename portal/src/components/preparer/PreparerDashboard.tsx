@@ -38,6 +38,7 @@ import ServiceCatalogFull from "@/components/preparer/ServiceCatalogFull";
 import PathTo20kPanel from "@/components/preparer/PathTo20kPanel";
 import BooksTaxesPanel from "@/components/admin/BooksTaxesPanel";
 import MarketingEnginePanel from "@/components/preparer/MarketingEnginePanel";
+import VirtualAssistantPanel from "@/components/preparer/VirtualAssistantPanel";
 import ShipmentCreateForm from "@/components/preparer/ShipmentCreateForm";
 import MissingItemsTracker from "@/components/preparer/MissingItemsTracker";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
@@ -98,7 +99,8 @@ type TabId =
   | "escalate"
   | "catalog"
   | "revenue"
-  | "marketing";
+  | "marketing"
+  | "assistant";
 
 // Secondary destinations not in the Command Center bar (Dec 11,
 // 2026): the bar carries Pipeline / Cases / Catalog / Leads /
@@ -652,6 +654,8 @@ export default function PreparerDashboard() {
         </div>
       ) : tab === "marketing" ? (
         <MarketingEnginePanel />
+      ) : tab === "assistant" ? (
+        <VirtualAssistantPanel />
       ) : tab === "communicate" ? (
         <div className="space-y-6">
           <CommunicationHubPreparer />

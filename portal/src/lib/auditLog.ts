@@ -83,7 +83,18 @@ export type AuditAction =
   | "complaint_filed"
   | "complaint_status_changed"
   | "case_access_grant_opened"
-  | "owner_data_export";
+  | "owner_data_export"
+  | "va_notice_sent"
+  | "va_notice_queued"
+  | "va_notice_paused"
+  | "va_desk_notice_sent"
+  | "va_desk_notice_queued"
+  | "va_desk_notice_paused"
+  | "va_appointment_confirmation"
+  | "va_automation_toggled"
+  | "va_draft_created"
+  | "va_brief_sent"
+  | "va_brief_queued";
 
 export interface AuditLogInput {
   actorId?: string | null;

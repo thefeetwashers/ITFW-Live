@@ -47,6 +47,11 @@ import { resolveDiyCaller } from "@/lib/diy";
 import { writeAuditLog } from "@/lib/auditLog";
 import { helperMemberForCase } from "@/lib/helperAccess";
 import { sanitizeFileName } from "@/lib/fileNames";
+import {
+  buildVaUploadReceipt,
+  dispatchVaCaseNotice,
+} from "@/lib/virtualAssistant";
+import type { LanguageCode } from "@/lib/i18n";
 
 export const runtime = "nodejs";
 
@@ -135,7 +140,7 @@ export async function POST(req: Request) {
 
   const { data: caseRow, error: caseError } = await admin
     .from("cases")
-    .select("id, client_id, assigned_provider_id")
+    .select("id, client_id, assigned_provider_id, form_code, package_name")
     .eq("id", caseId)
     .maybeSingle();
   if (caseError || !caseRow) {
@@ -260,6 +265,70 @@ export async function POST(req: Request) {
     detail: { viaHelper, vaultCategory },
   });
 
+  // VA hook — upload-received acknowledgment (Office Assistant,
+  // automation "upload_received"). Only a client-side upload earns
+  // a receipt: the client themselves, or a family member / helper
+  // uploading for them. A provider or admin uploading their own
+  // file gets none. The dispatch rides the VA's gates (pause →
+  // preference → suppression → SES) and records its honest state;
+  // it is wrapped so an upload can NEVER fail because the
+  // assistant hiccuped. No assigned provider → no thread sender of
+  // record → no receipt (the upload's own audit row above stands).
+  let vaNotice: string | null = null;
+  const uploaderIsClientSide = isClient || (!isProvider && !isAdmin);
+  const providerId = str(c.assigned_provider_id);
+  if (uploaderIsClientSide && providerId) {
+    try {
+      const { data: clientRow } = await admin
+        .from("accounts")
+        .select("full_name, email, preferred_language, notification_preference")
+        .eq("id", str(c.client_id))
+        .maybeSingle();
+      const { data: providerRow } = await admin
+        .from("accounts")
+        .select("role")
+        .eq("id", providerId)
+        .maybeSingle();
+      const client = (clientRow ?? {}) as Row;
+      const providerRole = providerRow ? str((providerRow as Row).role) : "";
+      const senderRole =
+        providerRole === "attorney"
+          ? "attorney"
+          : providerRole === "nonprofit"
+            ? "nonprofit"
+            : providerRole === "admin"
+              ? "admin"
+              : "preparer";
+      const rawLang = str(client.preferred_language) || "en";
+      const language = (["en", "es", "ht"].includes(rawLang) ? rawLang : "en") as LanguageCode;
+      const firstName = (str(client.full_name).split(" ")[0] || "").trim();
+      const receipt = buildVaUploadReceipt({
+        firstName,
+        formLabel: str(c.form_code) || str(c.package_name) || "your case",
+        language,
+      });
+      if (receipt) {
+        const result = await dispatchVaCaseNotice(admin, {
+          automationId: "upload_received",
+          caseId,
+          clientId: str(c.client_id),
+          senderId: providerId,
+          senderRole,
+          subject: receipt.subject,
+          body: receipt.body,
+          language,
+          clientEmail: str(client.email) || null,
+          clientPreference: str(client.notification_preference) || "all",
+        });
+        vaNotice = result.state;
+      }
+    } catch {
+      // The upload already succeeded; the receipt is best-effort
+      // and its absence is never the client's problem.
+      vaNotice = null;
+    }
+  }
+
   return NextResponse.json(
     {
       ok: true,
@@ -267,6 +336,7 @@ export async function POST(req: Request) {
       fileName,
       reviewStatus: "uploaded",
       note: "Saved. Your preparer reviews it before it counts as accepted.",
+      ...(vaNotice ? { vaNotice } : {}),
     },
     { status: 201 }
   );

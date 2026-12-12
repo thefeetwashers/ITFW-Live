@@ -44,6 +44,10 @@ import {
   resolveStaffShop,
   staffCan,
 } from "@/lib/staffSeat";
+import {
+  dispatchVaDeskNotice,
+  renderVaDeskStatusNotice,
+} from "@/lib/virtualAssistant";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -512,5 +516,47 @@ export async function PATCH(req: Request) {
       { status: 502 },
     );
   }
-  return NextResponse.json({ ok: true, deskCase: shape(data as Row) });
+  const updated = data as Row;
+
+  // VA hook — Desk status-change notice to the attorney (Office
+  // Assistant, automation "desk_status_notice"). Email leg + audit
+  // only: notification_logs.case_id is NOT NULL and a Desk case is
+  // not a platform case, so no log row is faked (the account-keyed
+  // notification store is a Sitting-A candidate). Wrapped: a Desk
+  // update can never fail because the notice hiccuped.
+  let vaNotice: string | null = null;
+  if (typeof patch.status === "string") {
+    try {
+      const { data: attorneyRow } = await admin
+        .from("accounts")
+        .select("full_name, email, notification_preference")
+        .eq("id", str(updated.attorney_id))
+        .maybeSingle();
+      const attorney = (attorneyRow ?? {}) as Row;
+      const notice = renderVaDeskStatusNotice({
+        firstName: (str(attorney.full_name).split(" ")[0] || "").trim(),
+        forms: Array.isArray(updated.forms) ? (updated.forms as string[]) : [],
+        status: str(updated.status),
+        clientReference: str(updated.client_reference),
+      });
+      const result = await dispatchVaDeskNotice(admin, {
+        deskCaseId: id,
+        attorneyId: str(updated.attorney_id),
+        attorneyEmail: str(attorney.email) || null,
+        attorneyPreference: str(attorney.notification_preference) || "all",
+        subject: notice.subject,
+        body: notice.body,
+        deskStatus: str(updated.status),
+        actorId: me.accountId,
+      });
+      vaNotice = result.state;
+    } catch {
+      vaNotice = null;
+    }
+  }
+  return NextResponse.json({
+    ok: true,
+    deskCase: shape(updated),
+    ...(vaNotice ? { vaNotice } : {}),
+  });
 }

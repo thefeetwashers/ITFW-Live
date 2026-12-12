@@ -80,6 +80,11 @@ import { buildBookingConfirmedEmail, emailLang } from "@/lib/emailCopy";
 import { sendEmail } from "@/lib/email";
 import { bookingPriceCents, type ConsultationMode, type TimePreference } from "@/lib/booking";
 import { resolveVideoMeeting } from "@/lib/expertTools";
+import { writeAuditLog } from "@/lib/auditLog";
+import {
+  createSupabaseVaSettingsStore,
+  vaAutomationEnabled,
+} from "@/lib/virtualAssistant";
 import { FOUNDER_ACCOUNT_ID, FOUNDER_BOOKING_NOTE } from "@/lib/founder";
 import { isFounderExempt } from "@/lib/founderExemption";
 import { listingTierForStatus } from "@/lib/trial";
@@ -434,6 +439,7 @@ export async function PATCH(req: Request) {
     reason: string;
     notRecorded?: string;
     emailSent?: boolean;
+    vaPaused?: boolean;
   } | null = null;
   let meetLinkFromEvent: string | null = null;
   if ((decision === "accepted" || decision === "proposed") && startsAtIso) {
@@ -535,7 +541,35 @@ export async function PATCH(req: Request) {
     // when a real event was created, in the client's preferred
     // language. A collected request with no event gets NO
     // "booked" email — that would be a lie.
-    if (appt.requester_email) {
+    //
+    // VA wiring (Office Assistant, automation
+    // "appointment_confirmation"): the founder's pause switch can
+    // hold this confirmation. This send is the direct result of a
+    // human's click just now, so an UNREADABLE settings store does
+    // not block it (the VA lib's documented choice for
+    // human-triggered sends) — only an explicit pause does. The
+    // outcome is audit-recorded either way; no second send exists.
+    let vaPaused = false;
+    try {
+      const vaLoaded = await createSupabaseVaSettingsStore(admin).load();
+      vaPaused =
+        vaLoaded.ok &&
+        !vaAutomationEnabled(vaLoaded.settings, "appointment_confirmation");
+    } catch {
+      vaPaused = false;
+    }
+    if (vaPaused) {
+      calendar.vaPaused = true;
+      calendar.emailSent = false;
+      await writeAuditLog(admin, {
+        actorId: caller.accountId,
+        action: "va_appointment_confirmation",
+        entityType: "appointment",
+        entityId: id,
+        caseId: appt.case_id,
+        detail: { automation: "appointment_confirmation", outcome: "paused" },
+      });
+    } else if (appt.requester_email) {
       try {
         const { data: profRow } = await admin
           .from("accounts")
@@ -575,6 +609,18 @@ export async function PATCH(req: Request) {
       } catch {
         calendar.emailSent = false;
       }
+      await writeAuditLog(admin, {
+        actorId: caller.accountId,
+        action: "va_appointment_confirmation",
+        entityType: "appointment",
+        entityId: id,
+        caseId: appt.case_id,
+        detail: {
+          automation: "appointment_confirmation",
+          outcome: calendar.emailSent ? "sent" : "failed",
+          mail: calendar.emailSent ? "sent" : "failed",
+        },
+      });
     }
   }
   return NextResponse.json({ ok: true, decision, calendar });
