@@ -10,9 +10,9 @@
 //      locked prices, BreadcrumbList is well-formed, and NO
 //      AggregateRating appears anywhere in the builders' output.
 //   4. Page FAQs come from the page's own data: a form with real
-//      checklist items names them; a thin form says so honestly;
-//      the cost FAQ carries the locked prices and the For You
-//      course-entitlement line.
+//      checklist items names them (I-129, thin before Tranche 2,
+//      included); the cost FAQ carries the locked prices and the
+//      For You course-entitlement line.
 //   5. Lead capture records source + language + need: validation
 //      accepts sourcePage / needSummary / nurtureOptIn, rejects a
 //      bad source page, and defaults nurtureOptIn to false.
@@ -119,14 +119,14 @@ ok(
     costFaq.answer.includes("$450") &&
     costFaq.answer.includes("Includes the Guided DIY video course for this form — yours the day it opens, at no extra charge")
 );
-const thin = resolveFormPage("I-129");
-assert.ok(thin);
-const thinDocFaq = formPageFaqs(thin).find((f) => f.question.includes("documents"));
+const i129 = resolveFormPage("I-129");
+assert.ok(i129);
+const i129DocFaq = formPageFaqs(i129).find((f) => f.question.includes("documents"));
 ok(
-  "a thin form's documents FAQ is honest (no invented items)",
-  thin.checklist.source === "none" &&
-    !!thinDocFaq &&
-    thinDocFaq.answer.includes("No checklist items are published for this form yet")
+  "I-129 (thin before Tranche 2) documents FAQ names real checklist items",
+  i129.checklist.source !== "none" &&
+    !!i129DocFaq &&
+    i129.checklist.freeItems.every((item) => i129DocFaq.answer.includes(item))
 );
 
 // --- 5. Lead validation: source + need + opt-in -----------------------------

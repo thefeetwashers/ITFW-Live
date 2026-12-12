@@ -14,7 +14,8 @@
 //   1. Coverage: every CATALOG_FORM_CODES code resolves a page
 //      model; the template / combo codes keep resolving too.
 //   2. Checklist items only ever come from template / bundles data
-//      (spot-checked, incl. a form whose source is "none").
+//      (spot-checked; since Tranche 2 every form resolves a real
+//      checklist and source "none" survives nowhere).
 //   3. AR-11 = 1970 cents, single price, no ladder, no method.
 //   4. Guided DIY is wired but NOT offered and cannot be selected
 //      (no method value).
@@ -140,13 +141,21 @@ check("spot-checks: template, bundles, shared-template and none sources", () => 
   const i765 = resolveFormPage("I-765")!;
   assert.equal(i765.checklist.source, "bundles", "I-765 has a bundles.ts template");
 
-  // A form with no checklist data in any source: honest "none".
+  // Tranche 2 (Dec 12, 2026): EVERY form page now resolves a real
+  // checklist — the honest "none" source survives nowhere. The three
+  // codes spot-checked here carried source "none" before Tranche 2.
   const noneCodes = allFormPageCodes().filter(
     (c) => resolveFormPage(c)!.checklist.source === "none"
   );
-  assert.ok(noneCodes.length > 0, "some forms honestly have no checklist data");
+  assert.equal(
+    noneCodes.length,
+    0,
+    `no form may resolve checklist source "none" (got: ${noneCodes.join(", ")})`
+  );
   for (const c of ["I-956K", "N-644", "G-1041"]) {
-    assert.ok(noneCodes.includes(c), `${c} should have source "none"`);
+    const p = resolveFormPage(c)!;
+    assert.notEqual(p.checklist.source, "none", `${c} now carries a real checklist`);
+    assert.ok(p.checklist.totalItems > 0, `${c} checklist has items`);
   }
 });
 
