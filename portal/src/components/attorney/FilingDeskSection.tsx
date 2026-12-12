@@ -105,6 +105,22 @@ export default function FilingDeskSection() {
   const cleanForms = forms.map((f) => f.trim()).filter(Boolean);
   const feePreview = deskFeeCents(cleanForms);
 
+  // Desk fee totals (Dec 12, 2026, portal elevation Phase 2):
+  // derived from the loaded case list — the attorney sees what the
+  // Desk has charged them in total, what is still unpaid and what
+  // is paid, without a second API. fee_status is "paid" / "unpaid"
+  // (the route's own vocabulary); anything not "paid" counts as
+  // unpaid, matching the founder queue's mark-paid rule.
+  const feeTotals = (cases ?? []).reduce(
+    (acc, c) => {
+      acc.total += c.feeCents;
+      if (c.feeStatus === "paid") acc.paid += c.feeCents;
+      else acc.unpaid += c.feeCents;
+      return acc;
+    },
+    { total: 0, unpaid: 0, paid: 0 },
+  );
+
   const send = async () => {
     setNotice(null);
     setError(null);
@@ -205,8 +221,9 @@ export default function FilingDeskSection() {
             + Add a form
           </button>
           <p className="mt-1 text-slate-600">
-            Desk fee: {cleanForms.length} × {money(FILING_DESK_FEE_PER_FORM_CENTS)} ={" "}
-            <b>{money(feePreview)}</b> — computed again on the server when you send.
+            Desk fee: {cleanForms.length} ×{" "}
+            <span className="cc-num">{money(FILING_DESK_FEE_PER_FORM_CENTS)}</span> ={" "}
+            <b className="cc-num">{money(feePreview)}</b> — computed again on the server when you send.
           </p>
         </div>
         {myCases.length > 0 && (
@@ -257,6 +274,13 @@ export default function FilingDeskSection() {
       )}
 
       <h3 className="mt-5 text-sm font-semibold">Your Desk cases</h3>
+      {cases !== null && cases.length > 0 && (
+        <p className="mt-2 text-sm text-slate-600">
+          Desk fees so far: <span className="cc-num">{money(feeTotals.total)}</span>{" "}
+          total · <span className="cc-num">{money(feeTotals.unpaid)}</span> unpaid ·{" "}
+          <span className="cc-num">{money(feeTotals.paid)}</span> paid.
+        </p>
+      )}
       {cases === null ? (
         <p className="mt-2 text-sm text-slate-500">Loading…</p>
       ) : cases.length === 0 ? (
@@ -269,9 +293,20 @@ export default function FilingDeskSection() {
           {cases.map((c) => (
             <li key={c.id} className="px-3 py-2 text-sm">
               <span className="font-medium">{c.clientReference}</span> — {c.forms.join(", ")} ·{" "}
-              {money(c.feeCents)} ({c.feeStatus}) · {c.documentCount} document
+              <span className="cc-num">{money(c.feeCents)}</span> ({c.feeStatus}) · {c.documentCount} document
               {c.documentCount === 1 ? "" : "s"} ·{" "}
-              <b>{isDeskStatus(c.status) ? DESK_STATUS_LABELS[c.status] : c.status}</b>
+              <span
+                className={
+                  "cc-chip " +
+                  (c.status === "ready"
+                    ? "cc-chip-ready"
+                    : c.status === "returned"
+                      ? "cc-chip-example"
+                      : "cc-chip-pending")
+                }
+              >
+                {isDeskStatus(c.status) ? DESK_STATUS_LABELS[c.status] : c.status}
+              </span>
             </li>
           ))}
         </ul>

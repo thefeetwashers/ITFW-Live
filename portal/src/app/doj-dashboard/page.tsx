@@ -29,10 +29,12 @@ import AccessStatus from "@/components/paywall/AccessStatus";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
 import SupervisorReviewQueue from "@/components/supervisor/SupervisorReviewQueue";
-import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
 import FeeWaiverCheckerSection from "@/components/dashboard/FeeWaiverCheckerSection";
 import TotalCostEstimatorSection from "@/components/dashboard/TotalCostEstimatorSection";
-import VaultExpirySection from "@/components/dashboard/VaultExpirySection";
+import {
+  ProfessionalRenewalRadar,
+  ProfessionalVaultExpiry,
+} from "@/components/dashboard/ProfessionalHomeSections";
 import {
   LeadsPipelineSummary,
   TodayRemindersBanner,
@@ -48,6 +50,9 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 export default function DojDashboardPage() {
   return (
+    // Portal elevation Phase 3 (Dec 12, 2026): the preparer
+    // page's exact cmd-scope pattern, as on the attorney page.
+    <div className="cmd-scope shadow-cmd">
     <ProfessionalDashboardShell
       title="DOJ Nonprofit Dashboard"
       cheatsheetRole="doj"
@@ -60,6 +65,23 @@ export default function DojDashboardPage() {
         </>
       }
     >
+
+      {/* Quick actions (Dec 12, 2026): anchor chips to the
+          section ids on this same page. */}
+      <nav aria-label="Quick actions" className="mt-6 flex flex-wrap gap-2">
+        <a href="#doj-case-pipeline" className="cc-chip cc-chip-pending">
+          Case pipeline
+        </a>
+        <a href="#doj-document-review" className="cc-chip cc-chip-pending">
+          Document review
+        </a>
+        <a href="#doj-signoff-queue" className="cc-chip cc-chip-pending">
+          Sign-off queue
+        </a>
+        <a href="#doj-filing-desk" className="cc-chip cc-chip-founder">
+          Filing Desk
+        </a>
+      </nav>
 
       <section aria-label="Your verified badge" className="mt-6">
         <VerificationBadge />
@@ -122,7 +144,7 @@ export default function DojDashboardPage() {
       </div>
 
       <div className="mt-4">
-        <RenewalRadarSection renewals={[]} audience="professional" />
+        <ProfessionalRenewalRadar />
       </div>
 
       <div className="mt-4">
@@ -130,7 +152,7 @@ export default function DojDashboardPage() {
       </div>
 
       <div className="mt-4">
-        <VaultExpirySection documents={[]} audience="professional" />
+        <ProfessionalVaultExpiry />
       </div>
 
       <section aria-label="EOIR tracker" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
@@ -163,7 +185,7 @@ export default function DojDashboardPage() {
         </Link>
       </section>
 
-      <section aria-label="Case pipeline" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <section id="doj-case-pipeline" aria-label="Case pipeline" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">Your case pipeline</h2>
         <p className="mt-1 text-sm text-slate-600">
           Cases where your organization is the assigned provider
@@ -184,7 +206,7 @@ export default function DojDashboardPage() {
           or asks for a retake with a short note in the client's
           language. Real rows from GET /api/documents/review, never
           examples. */}
-      <section aria-label="Document review queue" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <section id="doj-document-review" aria-label="Document review queue" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <DocumentReviewQueue />
       </section>
 
@@ -193,7 +215,7 @@ export default function DojDashboardPage() {
           sign-off. Approve (unlocks export for that version only) or
           return with notes. Real rows from GET
           /api/supervisor-signoff?queue=submitted, never examples. */}
-      <section aria-label="Student draft review queue" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <section id="doj-signoff-queue" aria-label="Student draft review queue" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <SupervisorReviewQueue />
       </section>
 
@@ -217,7 +239,7 @@ export default function DojDashboardPage() {
       </section>
 
 
-      <section aria-label="Filing Desk" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <section id="doj-filing-desk" aria-label="Filing Desk" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">The Filing Desk — $250 a form, flat</h2>
         <div className="mt-2">
           <FilingDeskSection />
@@ -225,5 +247,6 @@ export default function DojDashboardPage() {
       </section>
 
     </ProfessionalDashboardShell>
+    </div>
   );
 }

@@ -124,7 +124,7 @@ export default function CaseWorkspacePage({
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-4xl p-4">
+      <main className="cmd-scope mx-auto max-w-4xl p-4">
         <h1 className="text-xl font-bold">Case workspace</h1>
         <p className="mt-1 text-sm text-gray-600">Loading this case…</p>
       </main>
@@ -133,7 +133,7 @@ export default function CaseWorkspacePage({
 
   if (error || !summary) {
     return (
-      <main className="mx-auto max-w-4xl p-4">
+      <main className="cmd-scope mx-auto max-w-4xl p-4">
         <h1 className="text-xl font-bold">Case workspace</h1>
         <p className="mt-2 text-sm text-gray-600">{error || "This case could not be loaded."}</p>
         <p className="mt-2 text-sm">
@@ -160,7 +160,7 @@ export default function CaseWorkspacePage({
   const caseLabel = `${summary.forms.join(", ") || "Case"} — ${summary.statusLabel}`;
 
   return (
-    <main className="mx-auto max-w-4xl space-y-6 p-4">
+    <main className="cmd-scope mx-auto max-w-4xl space-y-6 p-4">
       <div>
         <h1 className="text-xl font-bold">Case workspace</h1>
         <p className="mt-1 text-sm text-gray-600">

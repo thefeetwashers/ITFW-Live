@@ -393,13 +393,24 @@ ok(
   preparerHome.includes("ReferralCard")
 );
 const attorneyHome = readFileSync("src/app/attorney-dashboard/page.tsx", "utf8");
+// Dec 12, 2026 (portal elevation Phase 2): the attorney home mounts
+// the cards through ProfessionalReferralCard (ProfessionalHomeSections),
+// which renders ClientInviteCard + ReferralCard with the attorney's
+// real account id, leads, referral code and storefront slug — the
+// invariant (both cards render on the attorney home) is unchanged.
+const professionalHomeSections = readFileSync(
+  "src/components/dashboard/ProfessionalHomeSections.tsx",
+  "utf8"
+);
 ok(
   "attorney home renders the invitation card (ClientInviteCard) — added Nov 28, was missing",
-  attorneyHome.includes("ClientInviteCard")
+  attorneyHome.includes("<ProfessionalReferralCard") &&
+    professionalHomeSections.includes("<ClientInviteCard")
 );
 ok(
   "attorney home renders the tell-a-friend card (ReferralCard) — added Nov 28, was missing",
-  attorneyHome.includes("ReferralCard")
+  attorneyHome.includes("<ProfessionalReferralCard") &&
+    professionalHomeSections.includes("<ReferralCard")
 );
 // ONE client home (Dec 9, 2026): /client-dashboard redirects to
 // /portal, and the sections that lived only there (tell-a-friend,

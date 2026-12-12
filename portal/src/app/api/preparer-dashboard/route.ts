@@ -26,8 +26,10 @@
 // NOTE (Dec 3, 2026): /api/vault-expiry and /api/renewals GET are
 // unauthenticated / unscoped today (flagged to the security build);
 // this route is the authenticated replacement for the dashboard and
-// scopes every read through myCasesScope. Do not call the old
-// unauthenticated routes from this dashboard.
+// scopes every read through myCasesScope — except law_student,
+// whose scope is their case_student_assignments rows (Dec 12,
+// 2026). Do not call the old unauthenticated routes from this
+// dashboard.
 //
 // FIX (Dec 3, 2026, same day): the first version of this file imported
 // @/lib/supabaseServer and @/lib/diyAuth and @/lib/vault — none of
@@ -104,20 +106,56 @@ export async function GET(request: Request) {
     );
   }
 
-  // Scoped case ids (provider scope: assigned_provider_id = me;
-  // law_student scope: client_id = me — same as /api/my-cases).
-  const scope = myCasesScope(role);
-  if (scope.kind === "admin" || scope.kind === "denied" || !scope.column) {
-    return NextResponse.json(
-      { ok: false, error: "Your role has no case scope." },
-      { status: 403 },
-    );
+  // Scoped case ids (provider scope: assigned_provider_id = me).
+  // LAW STUDENT scope (Dec 12, 2026, portal elevation Phase 2):
+  // a student's renewals / vault scope is the cases ASSIGNED to
+  // them in case_student_assignments (migration 0004) — NOT the
+  // myCasesScope client-scope set (client_id = me), which would
+  // scope the radar to cases the student happens to own as a
+  // client and miss the supervised work entirely. The student
+  // dashboard's own rule is the same: assigned cases only.
+  let caseRows: Array<{ id: string; client_id: string; forms: unknown }> | null =
+    null;
+  let caseError: { message: string } | null = null;
+  if (role === "law_student") {
+    const { data: assignments, error: assignmentsError } = await service
+      .from("case_student_assignments")
+      .select("case_id")
+      .eq("student_id", accountId);
+    if (assignmentsError) {
+      caseError = assignmentsError;
+    } else {
+      const assignedCaseIds = Array.from(
+        new Set((assignments ?? []).map((a) => a.case_id as string)),
+      );
+      if (assignedCaseIds.length === 0) {
+        caseRows = [];
+      } else {
+        const res = await service
+          .from("cases")
+          .select("id, client_id, forms")
+          .in("id", assignedCaseIds)
+          .order("created_at", { ascending: false });
+        caseRows = res.data as typeof caseRows;
+        caseError = res.error;
+      }
+    }
+  } else {
+    const scope = myCasesScope(role);
+    if (scope.kind === "admin" || scope.kind === "denied" || !scope.column) {
+      return NextResponse.json(
+        { ok: false, error: "Your role has no case scope." },
+        { status: 403 },
+      );
+    }
+    const res = await service
+      .from("cases")
+      .select("id, client_id, forms")
+      .eq(scope.column, accountId)
+      .order("created_at", { ascending: false });
+    caseRows = res.data as typeof caseRows;
+    caseError = res.error;
   }
-  const { data: caseRows, error: caseError } = await service
-    .from("cases")
-    .select("id, client_id, forms")
-    .eq(scope.column, accountId)
-    .order("created_at", { ascending: false });
   if (caseError) {
     return NextResponse.json(
       { ok: false, error: "Could not read your cases." },

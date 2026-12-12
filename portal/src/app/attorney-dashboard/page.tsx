@@ -23,12 +23,13 @@ import AccessStatus from "@/components/paywall/AccessStatus";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
 import SupervisorReviewQueue from "@/components/supervisor/SupervisorReviewQueue";
-import ClientInviteCard from "@/components/pro/ClientInviteCard";
-import ReferralCard from "@/components/portal/ReferralCard";
-import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
 import FeeWaiverCheckerSection from "@/components/dashboard/FeeWaiverCheckerSection";
 import TotalCostEstimatorSection from "@/components/dashboard/TotalCostEstimatorSection";
-import VaultExpirySection from "@/components/dashboard/VaultExpirySection";
+import {
+  ProfessionalReferralCard,
+  ProfessionalRenewalRadar,
+  ProfessionalVaultExpiry,
+} from "@/components/dashboard/ProfessionalHomeSections";
 import {
   LeadsPipelineSummary,
   TodayRemindersBanner,
@@ -44,6 +45,10 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 export default function AttorneyDashboardPage() {
   return (
+    // Portal elevation Phase 3 (Dec 12, 2026): the page renders
+    // inside the command design scope, the preparer page's exact
+    // pattern — one powerful surface from title to last panel.
+    <div className="cmd-scope shadow-cmd">
     <ProfessionalDashboardShell
       title="Attorney Dashboard"
       cheatsheetRole="attorney"
@@ -55,6 +60,24 @@ export default function AttorneyDashboardPage() {
         </>
       }
     >
+
+      {/* Quick actions (Dec 12, 2026): one tap to the sections an
+          attorney works in — anchor chips to the section ids on
+          this same page. */}
+      <nav aria-label="Quick actions" className="mt-6 flex flex-wrap gap-2">
+        <a href="#attorney-case-pipeline" className="cc-chip cc-chip-pending">
+          Case pipeline
+        </a>
+        <a href="#attorney-document-review" className="cc-chip cc-chip-pending">
+          Document review
+        </a>
+        <a href="#attorney-signoff-queue" className="cc-chip cc-chip-pending">
+          Sign-off queue
+        </a>
+        <a href="#attorney-filing-desk" className="cc-chip cc-chip-founder">
+          Filing Desk
+        </a>
+      </nav>
 
       <section aria-label="Your verified badge" className="mt-6">
         <VerificationBadge />
@@ -104,11 +127,11 @@ export default function AttorneyDashboardPage() {
         </p>
         <div className="mt-3">
           <Empty>
-            No students are assigned to your supervision yet. Students appear
-            here once they name you as their supervising attorney at
-            registration and a founder verifies them — there is no
-            supervision-assignment API yet, so this list cannot be loaded
-            from the database today.
+            No students are assigned to your supervision yet. A student
+            appears here once you — the case&apos;s verified attorney —
+            assign them a case (public.case_student_assignments,
+            migration 0004); every draft they then submit for your
+            sign-off lands in the Student draft review queue below.
           </Empty>
         </div>
         <Link href="/legal-back-office" className="mt-3 inline-block text-sm font-semibold text-blue-700 underline">
@@ -116,7 +139,7 @@ export default function AttorneyDashboardPage() {
         </Link>
       </section>
 
-      <section aria-label="Case pipeline" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <section id="attorney-case-pipeline" aria-label="Case pipeline" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">Your case pipeline</h2>
         <p className="mt-1 text-sm text-slate-600">
           Cases where you are the assigned provider
@@ -136,7 +159,7 @@ export default function AttorneyDashboardPage() {
           dashboards): the attorney accepts client uploads or asks
           for a retake with a short note in the client's language.
           Real rows from GET /api/documents/review, never examples. */}
-      <section aria-label="Document review queue" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <section id="attorney-document-review" aria-label="Document review queue" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <DocumentReviewQueue />
       </section>
 
@@ -145,7 +168,7 @@ export default function AttorneyDashboardPage() {
           sign-off. Approve (unlocks export for that version only) or
           return with notes. Real rows from GET
           /api/supervisor-signoff?queue=submitted, never examples. */}
-      <section aria-label="Student draft review queue" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <section id="attorney-signoff-queue" aria-label="Student draft review queue" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <SupervisorReviewQueue />
       </section>
 
@@ -165,7 +188,7 @@ export default function AttorneyDashboardPage() {
       </div>
 
       <div className="mt-4">
-        <RenewalRadarSection renewals={[]} audience="professional" />
+        <ProfessionalRenewalRadar />
       </div>
 
       <div className="mt-4">
@@ -177,29 +200,20 @@ export default function AttorneyDashboardPage() {
       </div>
 
       <div className="mt-4">
-        <VaultExpirySection documents={[]} audience="professional" />
+        <ProfessionalVaultExpiry />
       </div>
 
       {/* Bring your own clients (Nov 28, 2026) — the invitation card
           and the tell-a-friend card sit on this home page itself, not
           in a tab: the preparer home already had them; the attorney
-          home did not. Same honest empty states as the preparer home:
-          no account id is known on this front-door page, so the
-          invite card shows its signed-in prompt and the referral card
-          shows 0 referred / 0 became clients until real rows exist.
+          home did not. Real rows since Dec 12, 2026 (portal
+          elevation Phase 2): ProfessionalReferralCard loads the
+          attorney's own account id, referral code, storefront slug
+          and referral leads from GET /api/preparer-dashboard —
+          before that, this page mounted both cards with hardcoded
+          empty props and they could only ever show 0 / 0.
           Referral reward: to be announced by the founder. */}
-      <div className="mt-4">
-        <ClientInviteCard invitedBy="" referralCode={null} />
-      </div>
-
-      <div className="mt-4">
-        <ReferralCard
-          leads={[]}
-          referrerAccountId={null}
-          referralCode={null}
-          storefrontSlug={null}
-        />
-      </div>
+      <ProfessionalReferralCard />
 
       <section aria-label="Paid tools" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">Paid tools</h2>
@@ -220,7 +234,7 @@ export default function AttorneyDashboardPage() {
       </section>
 
 
-      <section aria-label="Filing Desk" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <section id="attorney-filing-desk" aria-label="Filing Desk" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">The Filing Desk — $250 a form, flat</h2>
         <div className="mt-2">
           <FilingDeskSection />
@@ -228,5 +242,6 @@ export default function AttorneyDashboardPage() {
       </section>
 
     </ProfessionalDashboardShell>
+    </div>
   );
 }

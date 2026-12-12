@@ -311,20 +311,38 @@ assert.ok(
     clientPage.includes("<CaseTrackerSummarySection"),
   "client home (/portal) must render the retrofit embeds (Today, DIY, interview QOTD, news, family, Packet Rescue, case tracker)"
 );
+// Dec 12, 2026 (portal elevation Phase 2): the renewal radar and the
+// vault expiry section on the attorney + DOJ homes are mounted through
+// the ProfessionalHomeSections wrappers (real /api/preparer-dashboard
+// data) instead of direct mounts with hardcoded empty props — the
+// invariant (all four expert sections render on both homes) is
+// unchanged, so accept either the direct mount or the wrapper mount
+// with the wrapper rendering the section.
+const professionalHomeSections = pageSource(
+  "src/components/dashboard/ProfessionalHomeSections.tsx"
+);
+const radarRendered = (page: string) =>
+  page.includes("<RenewalRadarSection") ||
+  (page.includes("<ProfessionalRenewalRadar") &&
+    professionalHomeSections.includes("<RenewalRadarSection"));
+const vaultRendered = (page: string) =>
+  page.includes("<VaultExpirySection") ||
+  (page.includes("<ProfessionalVaultExpiry") &&
+    professionalHomeSections.includes("<VaultExpirySection"));
 const attorneyPage = pageSource("src/app/attorney-dashboard/page.tsx");
 assert.ok(
-  attorneyPage.includes("<RenewalRadarSection") &&
+  radarRendered(attorneyPage) &&
     attorneyPage.includes("<FeeWaiverCheckerSection") &&
     attorneyPage.includes("<TotalCostEstimatorSection") &&
-    attorneyPage.includes("<VaultExpirySection"),
+    vaultRendered(attorneyPage),
   "attorney dashboard must render all four expert sections"
 );
 const dojPage = pageSource("src/app/doj-dashboard/page.tsx");
 assert.ok(
-  dojPage.includes("<RenewalRadarSection") &&
+  radarRendered(dojPage) &&
     dojPage.includes("<FeeWaiverCheckerSection") &&
     dojPage.includes("<TotalCostEstimatorSection") &&
-    dojPage.includes("<VaultExpirySection"),
+    vaultRendered(dojPage),
   "DOJ dashboard must render all four expert sections"
 );
 console.log("5. Dashboards: client + preparer + attorney + DOJ homes render the four expert sections; client home also renders all seven retrofit embeds.");

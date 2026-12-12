@@ -20,9 +20,11 @@ import Link from "next/link";
 import ProfessionalDashboardShell from "@/components/dashboard/ProfessionalDashboardShell";
 import { getSupabase } from "@/lib/supabase";
 import AccessStatus from "@/components/paywall/AccessStatus";
-import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
 import TotalCostEstimatorSection from "@/components/dashboard/TotalCostEstimatorSection";
-import VaultExpirySection from "@/components/dashboard/VaultExpirySection";
+import {
+  ProfessionalRenewalRadar,
+  ProfessionalVaultExpiry,
+} from "@/components/dashboard/ProfessionalHomeSections";
 import {
   InterviewQuestionSection,
   TodayRemindersBanner,
@@ -114,6 +116,9 @@ export default function StudentDashboardPage() {
   }, []);
 
   return (
+    // Portal elevation Phase 3 (Dec 12, 2026): the preparer
+    // page's exact cmd-scope pattern, as on the attorney page.
+    <div className="cmd-scope shadow-cmd">
     <ProfessionalDashboardShell
       title="Law Student Dashboard"
       cheatsheetRole="law_student"
@@ -268,11 +273,11 @@ export default function StudentDashboardPage() {
       </div>
 
       <div className="mt-4">
-        <RenewalRadarSection renewals={[]} audience="professional" />
+        <ProfessionalRenewalRadar />
       </div>
 
       <div className="mt-4">
-        <VaultExpirySection documents={[]} audience="professional" />
+        <ProfessionalVaultExpiry />
       </div>
 
       <div className="mt-4">
@@ -302,5 +307,6 @@ export default function StudentDashboardPage() {
       </section>
 
     </ProfessionalDashboardShell>
+    </div>
   );
 }

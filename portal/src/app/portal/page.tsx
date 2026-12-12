@@ -66,6 +66,8 @@ import AccessStatus from "@/components/paywall/AccessStatus";
 import EmergencyHelpSection from "@/components/safety/EmergencyHelpSection";
 import JourneyMap from "@/components/journey/JourneyMap";
 import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
+import type { RenewalInput } from "@/lib/renewals";
+import type { VaultDocumentInput } from "@/lib/vaultExpiry";
 import HelperManagerSection from "@/components/family/HelperManagerSection";
 import {
   CaseTrackerSummarySection,
@@ -83,11 +85,83 @@ import {
 // to /portal. Every section shows its honest empty state when the
 // client has no real data — nothing is invented.
 function ClientHomeExtras() {
+  // Real home data (Dec 12, 2026, portal elevation Phase 2): the
+  // radar below used to be mounted with a hardcoded empty renewals
+  // array — it printed
+  // "nothing on file" even when the client's own cases carried real
+  // renewal dates, and the vault section was not mounted here at
+  // all. Both now read GET /api/client-home (Bearer token,
+  // client-role only, scoped server-side to the caller's OWN
+  // cases) when a session token exists. Success → the real radar +
+  // vault section. HTTP ≥500 → the sections' error state. No token
+  // / 403 → the empty rendering is exactly what this page showed
+  // before — nothing is invented either way.
+  const [homeRenewals, setHomeRenewals] = useState<RenewalInput[]>([]);
+  const [homeRenewalsError, setHomeRenewalsError] = useState<string | null>(null);
+  const [homeVaultDocuments, setHomeVaultDocuments] = useState<VaultDocumentInput[]>([]);
+  const [homeVaultError, setHomeVaultError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const sb = getSupabase();
+      if (!sb) return;
+      const { data } = await sb.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return;
+      try {
+        const res = await fetch(apiUrl("/api/client-home"), {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const body = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          renewals?: RenewalInput[];
+          renewalsError?: string | null;
+          vaultDocuments?: VaultDocumentInput[];
+          vaultError?: string | null;
+        } | null;
+        if (cancelled) return;
+        if (res.ok && body?.ok) {
+          setHomeRenewals(Array.isArray(body.renewals) ? body.renewals : []);
+          setHomeRenewalsError(
+            typeof body.renewalsError === "string" ? body.renewalsError : null,
+          );
+          setHomeVaultDocuments(
+            Array.isArray(body.vaultDocuments) ? body.vaultDocuments : [],
+          );
+          setHomeVaultError(
+            typeof body.vaultError === "string" ? body.vaultError : null,
+          );
+        } else if (res.status >= 500) {
+          setHomeRenewalsError("Renewals could not be read. Try again in a moment.");
+          setHomeVaultError("Vault documents could not be read. Try again in a moment.");
+        }
+        // 401 / 403: not a client session — the empty rendering
+        // below stands, unchanged.
+      } catch {
+        if (!cancelled) {
+          setHomeRenewalsError("Renewals could not be read. Try again in a moment.");
+          setHomeVaultError("Vault documents could not be read. Try again in a moment.");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   return (
     <>
       <EmergencyHelpSection />
       <JourneyMap map={null} />
-      <RenewalRadarSection renewals={[]} audience="client" />
+      <RenewalRadarSection
+        renewals={homeRenewals}
+        audience="client"
+        error={homeRenewalsError}
+      />
+      <VaultExpirySection
+        documents={homeVaultDocuments}
+        audience="client"
+        error={homeVaultError}
+      />
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">Your paid tools</h2>
         <div className="mt-2">
@@ -259,6 +333,12 @@ export default function PortalPage() {
       isLive={isLive}
       caseLabel={topCaseLabel}
     >
+      {/* Portal elevation Phase 3 (Dec 12, 2026): the portal's
+          children render inside ONE command-scope div — the same
+          design language as the professional dashboards.
+          PortalShell's own chrome is untouched (the sidebar pass
+          owns it); this wraps the children only. */}
+      <div className="cmd-scope shadow-cmd">
       <RoleNotice />
       {landedCaseId !== null && casesState === "loading" ? (
         <div className="space-y-4">
@@ -1063,6 +1143,7 @@ export default function PortalPage() {
       </div>
         </>
       )}
+      </div>
     </PortalShell>
   );
 }
