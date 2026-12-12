@@ -84,6 +84,27 @@
 //     (the daily cron sends the exact day-21 / day-28 wordings;
 //     this fires only if the cron has not run). Same sentence
 //     shape, honest day count.
+//   * checkout.session.async_payment_succeeded (Dec 12, 2026) —
+//     an async payment (ACH Direct Debit) that settled days
+//     after the session completed unpaid. The session now reads
+//     payment_status 'paid' and runs through the SAME
+//     completed-event pipeline below (record, Pay-in-3 schedule,
+//     receipts, emails) — webhookRecords flips the open invoice
+//     row the unpaid event wrote instead of inserting a second
+//     one. Two deliberate exceptions: the Bundle Monthly stop is
+//     NOT re-applied (applyMonthlyStop creates a new schedule
+//     per call — it already ran on the completed event), and the
+//     storefront / early-payoff early-return blocks keep their
+//     own responses (their fulfillment is claim/transition
+//     idempotent with a manual-office fallback, so a Stripe
+//     retry could not change their outcome).
+//   * checkout.session.async_payment_failed (Dec 12, 2026) —
+//     the async payment did not settle.
+//     recordCheckoutAsyncPaymentFailed voids the checkout's
+//     open invoice row (never a named invoice — that bill is
+//     still owed) and touches nothing else: no unlock exists
+//     pre-settlement, and no Pay-in-3 schedule can exist either
+//     (schedules are created only under payment_status 'paid').
 //   * Everything else: acknowledged, ignored.
 //
 // The database writes live in src/lib/webhookRecords.ts so they can
@@ -94,9 +115,17 @@
 //
 // The 50% missed-payment rule has NO Stripe setting and is NOT enforced
 // here — it is displayed to the client and handled manually.
-// Database writes are best-effort: a DB failure is recorded in the
-// warnings array and logged, but the route still returns 200 so Stripe
-// does not retry the event forever. Signature failures return 400.
+// FAILURE SEMANTICS (Dec 12, 2026): the record functions report
+// writeFailed when a database write was attempted and returned
+// an error. For those events this route now answers 500 so
+// Stripe RETRIES delivery — every write on the record path is
+// guarded or a SET (never an increment), so the retry is
+// absorbed and cannot double-apply (proven by
+// scripts/smoke-webhook-async.ts). Successful processing,
+// replay notices, expected no-matches and deliberately ignored
+// events still return 200; an unconfigured database (warnings,
+// no writes attempted) also stays 200, as before. Signature
+// failures return 400; an unset webhook secret returns 501.
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { applyMonthlyStop, getStripe } from "@/lib/stripeClient";
@@ -104,6 +133,7 @@ import {
   dispatchWhatsAppCaseUpdate,
 } from "@/lib/whatsappCaseUpdates";
 import {
+  recordCheckoutAsyncPaymentFailed,
   recordCheckoutCompleted,
   recordInvoicePaid,
   recordSubscriptionPaymentFailed,
@@ -216,7 +246,10 @@ export async function POST(req: Request) {
   const warnings: string[] = [];
   const admin = getServiceClient();
 
-  if (event.type === "checkout.session.completed") {
+  if (
+    event.type === "checkout.session.completed" ||
+    event.type === "checkout.session.async_payment_succeeded"
+  ) {
     const session = event.data.object as {
       id: string;
       mode?: string;
@@ -229,9 +262,29 @@ export async function POST(req: Request) {
     };
     const meta = session.metadata ?? {};
     const plan = meta.plan ?? "";
+    // ASYNC (Dec 12, 2026): async_payment_succeeded is the same
+    // session, settled — its payment_status reads 'paid', so
+    // every paid gate below opens exactly as it would have for
+    // an instantly-paid completed event. The one block that
+    // must NOT run twice is the monthly stop.
+    const isAsyncSuccess =
+      event.type === "checkout.session.async_payment_succeeded";
+    if (
+      isAsyncSuccess &&
+      (plan === "monthly_6" || plan === "monthly_12") &&
+      session.subscription
+    ) {
+      warnings.push(
+        "Monthly stop is not re-applied on the async success event — it was applied by checkout.session.completed (applyMonthlyStop creates a new schedule per call, so re-applying would double-apply it)."
+      );
+    }
 
     // 1) Bundle Monthly: apply the 6/12-payment stop.
-    if ((plan === "monthly_6" || plan === "monthly_12") && session.subscription) {
+    if (
+      event.type === "checkout.session.completed" &&
+      (plan === "monthly_6" || plan === "monthly_12") &&
+      session.subscription
+    ) {
       const cycles = plan === "monthly_6" ? 6 : 12;
       const result = await applyMonthlyStop(session.subscription, cycles as 6 | 12);
       if ("error" in result) {
@@ -548,6 +601,24 @@ export async function POST(req: Request) {
         }
       }
     }
+    // FAILURE SEMANTICS (Dec 12, 2026): a fulfillment write
+    // failed — answer 500 so Stripe retries. The side-effect
+    // blocks above already ran (their senders are DB-gated or
+    // deduped, so the retry cannot double-send), and every
+    // record write is guarded or a SET, so the retry cannot
+    // double-apply.
+    if (recorded.writeFailed) {
+      return NextResponse.json(
+        {
+          received: false,
+          error:
+            "Fulfillment recording failed — Stripe will retry this event; the record path is idempotent, so the retry writes nothing twice.",
+          event: event.type,
+          warnings,
+        },
+        { status: 500 }
+      );
+    }
     return NextResponse.json({ received: true, event: event.type, warnings });
   }
 
@@ -698,6 +769,22 @@ export async function POST(req: Request) {
         );
       }
     }
+    // FAILURE SEMANTICS (Dec 12, 2026): as in the checkout
+    // branch — a failed record write answers 500 so Stripe
+    // retries; recordInvoicePaid's writes are SETs keyed by
+    // Stripe ids, so the retry cannot double-apply.
+    if (recorded.writeFailed) {
+      return NextResponse.json(
+        {
+          received: false,
+          error:
+            "Fulfillment recording failed — Stripe will retry this event; the record path is idempotent, so the retry writes nothing twice.",
+          event: event.type,
+          warnings,
+        },
+        { status: 500 }
+      );
+    }
     return NextResponse.json({ received: true, event: event.type, warnings });
   }
 
@@ -758,6 +845,21 @@ export async function POST(req: Request) {
         }
       }
     }
+    // FAILURE SEMANTICS (Dec 12, 2026): a failed sync write
+    // answers 500 so Stripe retries; the sync's writes are
+    // SETs keyed by the Stripe subscription id.
+    if (synced.writeFailed) {
+      return NextResponse.json(
+        {
+          received: false,
+          error:
+            "Fulfillment recording failed — Stripe will retry this event; the record path is idempotent, so the retry writes nothing twice.",
+          event: event.type,
+          warnings,
+        },
+        { status: 500 }
+      );
+    }
     return NextResponse.json({ received: true, event: event.type, warnings });
   }
 
@@ -805,6 +907,57 @@ export async function POST(req: Request) {
           );
         }
       }
+    }
+    // FAILURE SEMANTICS (Dec 12, 2026): a failed past_due
+    // write answers 500 so Stripe retries; the writes are
+    // SETs keyed by the Stripe subscription id.
+    if (failed.writeFailed) {
+      return NextResponse.json(
+        {
+          received: false,
+          error:
+            "Fulfillment recording failed — Stripe will retry this event; the record path is idempotent, so the retry writes nothing twice.",
+          event: event.type,
+          warnings,
+        },
+        { status: 500 }
+      );
+    }
+    return NextResponse.json({ received: true, event: event.type, warnings });
+  }
+
+  if (event.type === "checkout.session.async_payment_failed") {
+    const session = event.data.object as {
+      id: string;
+      mode?: string;
+      payment_status?: string;
+      subscription?: string | null;
+      invoice?: string | null;
+      customer?: string | null;
+      metadata?: Record<string, string> | null;
+    };
+    // The async payment did not settle. The record function
+    // voids the checkout's open invoice row (never a named
+    // invoice) and touches nothing else — no unlock or Pay-in-3
+    // schedule can exist before settlement, so there is
+    // nothing to unwind. A recorded failure is a SUCCESSFUL
+    // processing (200); only a failed void write answers 500.
+    const failedAsync = await recordCheckoutAsyncPaymentFailed(
+      admin as unknown as AdminClient | null,
+      session
+    );
+    warnings.push(...failedAsync.warnings);
+    if (failedAsync.writeFailed) {
+      return NextResponse.json(
+        {
+          received: false,
+          error:
+            "Fulfillment recording failed — Stripe will retry this event; the record path is idempotent, so the retry writes nothing twice.",
+          event: event.type,
+          warnings,
+        },
+        { status: 500 }
+      );
     }
     return NextResponse.json({ received: true, event: event.type, warnings });
   }

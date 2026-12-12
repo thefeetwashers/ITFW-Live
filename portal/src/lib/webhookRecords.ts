@@ -55,6 +55,41 @@
 //     (subscription_status 'active', is_published true when
 //     verified) instead. Every other professional keeps the
 //     behaviour above.
+//   * ASYNC PAYMENTS (Dec 12, 2026 — ACH Direct Debit): an async
+//     method (ACH debit) completes the session with
+//     payment_status 'unpaid'. The unpaid completed event writes
+//     the invoice row 'open' and defers every paid effect (DIY
+//     unlock, Instalment-1 marking, translation flip, named-
+//     invoice marking). Days later Stripe sends
+//     checkout.session.async_payment_succeeded (the session now
+//     reads payment_status 'paid') or
+//     checkout.session.async_payment_failed. The route runs the
+//     succeeded session through recordCheckoutCompleted EXACTLY
+//     like a paid completed event; step 1 below FLIPS this
+//     checkout's open invoice row to 'paid' instead of inserting
+//     a second row, so the whole sequence — completed(unpaid) →
+//     succeeded → succeeded again → completed again — lands on
+//     ONE invoice row, ONE unlock, ONE schedule (every write on
+//     the path is guarded or a SET, never an increment).
+//     recordCheckoutAsyncPaymentFailed closes the failed side:
+//     the checkout's open invoice row is voided (the platform's
+//     dead-invoice state — never 'paid', never left 'open' as a
+//     false pending). An invoice the session NAMES (invoice_id,
+//     rail (a)) is never voided — that bill is still owed; only
+//     the payment attempt failed. No Pay-in-3 schedule can exist
+//     before settlement (the route creates schedules only under
+//     payment_status 'paid', and maybeSchedulePayIn3 self-gates),
+//     and Instalment-1 marking is paid-gated, so a failure has
+//     no schedule to cancel and payment_plans is never touched.
+//   * WRITE-FAILURE SIGNAL (Dec 12, 2026): every record function
+//     returns writeFailed — true ONLY when a database write was
+//     attempted and returned an error. Replay notices ("already
+//     recorded"), expected no-matches ("no row was invented")
+//     and an unconfigured database (admin null — a deployment
+//     state, warned loudly, unchanged from the original design)
+//     are NOT write failures. The route returns 500 when
+//     writeFailed is set so Stripe retries delivery; the
+//     idempotency guards above absorb the retry.
 
 //
 // What is NOT written here: the monthly 6/12 stop (that needs the
@@ -206,6 +241,15 @@ export interface CheckoutRecordResult {
   wroteInvoice: boolean;
   wroteDiyUnlock: boolean;
   wroteSubscription: boolean;
+  /** True when a database write was attempted and returned an
+   *  error (Dec 12, 2026). The route answers 500 so Stripe
+   *  retries; replay notices and expected no-matches leave this
+   *  false. See the module header. */
+  writeFailed: boolean;
+  /** True when step 1 flipped THIS checkout's open invoice row
+   *  (written by the unpaid completed event of an async payment)
+   *  to 'paid' instead of inserting a second row. */
+  flippedOpenInvoice: boolean;
   formCode: string | null;
   /** True when a checkout for a specific invoice (metadata
    *  invoice_id, rail (a)) marked THAT invoices row paid. */
@@ -224,12 +268,16 @@ export interface CheckoutRecordResult {
 }
 
 /**
- * Record a verified checkout.session.completed in the database.
- * Best-effort per write: a failed write adds a warning and is
- * logged by the caller, but never throws — the route still
- * returns 200 so Stripe does not retry the event forever.
- * When admin is null (Supabase not configured) nothing is
- * written and the warning says so.
+ * Record a verified checkout.session.completed in the database —
+ * and, since Dec 12, 2026, a verified
+ * checkout.session.async_payment_succeeded, which the route
+ * passes through this SAME function with the session's
+ * payment_status now 'paid' (never a forked fulfillment path).
+ * Best-effort per write: a failed write adds a warning, sets
+ * writeFailed and never throws — the route turns writeFailed
+ * into a 500 so Stripe retries, and the idempotency guards make
+ * the retry safe. When admin is null (Supabase not configured)
+ * nothing is written and the warning says so.
  */
 export async function recordCheckoutCompleted(
   admin: AdminClient | null,
@@ -240,6 +288,8 @@ export async function recordCheckoutCompleted(
     wroteInvoice: false,
     wroteDiyUnlock: false,
     wroteSubscription: false,
+    writeFailed: false,
+    flippedOpenInvoice: false,
     formCode: null,
     markedInvoicePaid: false,
     invoiceId: null,
@@ -299,6 +349,11 @@ export async function recordCheckoutCompleted(
   if (caseId && accountId && !invoiceId) {
     const description = `${priceKeys.join(",") || "service"} — ${plan}`;
     let alreadyRecorded = false;
+    // ASYNC (Dec 12, 2026): the open invoice row THIS checkout's
+    // unpaid completed event wrote (an async payment, e.g. ACH,
+    // settling later). Matched on the guard keys PLUS the amount,
+    // so only this checkout's own pending row can ever be flipped.
+    let openInvoiceId: string | null = null;
     try {
       const { data: existing } = await admin
         .from("invoices")
@@ -317,12 +372,56 @@ export async function recordCheckoutCompleted(
           .limit(1);
         alreadyRecorded = Array.isArray(byStripeId) && byStripeId.length > 0;
       }
+      if (!alreadyRecorded) {
+        const { data: openRows } = await admin
+          .from("invoices")
+          .select("id")
+          .eq("case_id", caseId)
+          .eq("client_id", accountId)
+          .eq("description", description)
+          .eq("status", "open")
+          .eq("service_fee_cents", totalCents)
+          .limit(1);
+        if (Array.isArray(openRows) && openRows.length > 0) {
+          const first = openRows[0] as { id?: unknown };
+          openInvoiceId = typeof first.id === "string" ? first.id : null;
+        }
+      }
     } catch {
       alreadyRecorded = false;
+      openInvoiceId = null;
     }
     if (alreadyRecorded) {
       result.warnings.push(
         "Invoice was already recorded for this checkout — the replayed event wrote nothing twice."
+      );
+    } else if (paid && openInvoiceId) {
+      // The async payment settled: flip THIS checkout's open row
+      // to paid — never insert a second row for the same payment.
+      const { error } = await admin
+        .from("invoices")
+        .update({
+          status: "paid",
+          paid_at: new Date().toISOString(),
+          ...(session.invoice
+            ? { stripe_invoice_id: session.invoice }
+            : {}),
+        })
+        .eq("id", openInvoiceId);
+      if (error) {
+        result.warnings.push(
+          `Invoice could not be marked paid: ${error.message}.`
+        );
+        result.writeFailed = true;
+      } else {
+        result.wroteInvoice = true;
+        result.flippedOpenInvoice = true;
+      }
+    } else if (!paid && openInvoiceId) {
+      // A replayed UNPAID completed event: the pending row this
+      // checkout already wrote is its record — write nothing twice.
+      result.warnings.push(
+        "Invoice is already recorded as awaiting this checkout's payment — the replayed event wrote nothing twice."
       );
     } else {
       const { error } = await admin.from("invoices").insert({
@@ -341,6 +440,7 @@ export async function recordCheckoutCompleted(
       });
       if (error) {
         result.warnings.push(`Invoice could not be recorded: ${error.message}.`);
+        result.writeFailed = true;
       } else {
         result.wroteInvoice = true;
       }
@@ -359,6 +459,7 @@ export async function recordCheckoutCompleted(
         .eq("status", "active");
       if (planError) {
         result.warnings.push(`Instalment 1 could not be marked paid: ${planError.message}.`);
+        result.writeFailed = true;
       }
     }
   } else if (!caseId) {
@@ -403,6 +504,7 @@ export async function recordCheckoutCompleted(
         result.warnings.push(
           `Invoice ${invoiceId} could not be marked paid: ${error.message}.`
         );
+        result.writeFailed = true;
       } else {
         result.markedInvoicePaid = true;
       }
@@ -428,6 +530,7 @@ export async function recordCheckoutCompleted(
       .eq("status", "active");
     if (planError) {
       result.warnings.push(`Instalment 1 could not be marked paid: ${planError.message}.`);
+      result.writeFailed = true;
     }
   }
 
@@ -441,6 +544,7 @@ export async function recordCheckoutCompleted(
       result.warnings.push(
         `Translation order ${meta.translation_order_id} could not be marked paid: ${trError.message}.`
       );
+      result.writeFailed = true;
     }
   }
 
@@ -482,6 +586,7 @@ export async function recordCheckoutCompleted(
       });
       if (error) {
         result.warnings.push(`DIY unlock could not be recorded: ${error.message}.`);
+        result.writeFailed = true;
       } else {
         result.wroteDiyUnlock = true;
       }
@@ -562,6 +667,7 @@ export async function recordCheckoutCompleted(
         result.warnings.push(
           `Subscription could not be re-confirmed: ${updateError.message}.`
         );
+        result.writeFailed = true;
       } else {
         result.wroteSubscription = true;
       }
@@ -580,6 +686,7 @@ export async function recordCheckoutCompleted(
       });
       if (error) {
         result.warnings.push(`Subscription could not be recorded: ${error.message}.`);
+        result.writeFailed = true;
       } else {
         result.wroteSubscription = true;
         // A NEW trial row: the route sends the trial-started
@@ -598,7 +705,10 @@ export async function recordCheckoutCompleted(
     // exact behaviour below.
     if (isFounderExempt(accountId)) {
       const asserted = await assertFounderListingActive(admin);
-      if (asserted.warning) result.warnings.push(asserted.warning);
+      if (asserted.warning) {
+        result.warnings.push(asserted.warning);
+        result.writeFailed = true;
+      }
     } else {
       // Professional profile: plan + status. is_published flips to
       // true ONLY when the account is already verified — payment
@@ -628,6 +738,7 @@ export async function recordCheckoutCompleted(
           result.warnings.push(
             `Subscription status could not be recorded: ${error.message}.`
           );
+          result.writeFailed = true;
         } else if (!verified) {
           result.warnings.push(
             subStatus === "trialing"
@@ -651,10 +762,157 @@ export async function recordCheckoutCompleted(
         result.warnings.push(
           `Law Student subscription status could not be recorded: ${studentError.message}.`
         );
+        result.writeFailed = true;
       }
     }
   }
 
+  return result;
+}
+
+export interface CheckoutAsyncFailedResult {
+  warnings: string[];
+  /** True when a database write was attempted and returned an
+   *  error — the route answers 500 so Stripe retries. */
+  writeFailed: boolean;
+  /** True when THIS checkout's open invoice row was voided. */
+  voidedInvoice: boolean;
+  /** The invoice_id from the session metadata, or null. For a
+   *  named invoice the row is NEVER voided (see below). */
+  invoiceId: string | null;
+}
+
+/**
+ * Record a verified checkout.session.async_payment_failed —
+ * an async payment (e.g. an ACH debit) that did not settle.
+ * The honest end state, per surface:
+ *   * Generic session (no invoice_id): the open invoice row the
+ *     unpaid completed event wrote is VOIDED — invoice_status
+ *     'void' is the platform's dead-invoice state (excluded from
+ *     what a case owes and from what it has paid), so the client
+ *     portal shows neither 'paid' nor a false 'open' pending.
+ *     A row already 'paid' is never touched (a failure can only
+ *     follow an unpaid completion for the same session, but the
+ *     guard holds even if events arrive out of order).
+ *   * Invoice-named session (invoice_id, rail (a)): the named
+ *     invoices row is NOT touched — that bill predates the
+ *     checkout attempt and is still owed; only the attempt
+ *     failed. No row is voided, none invented.
+ *   * DIY unlocks: none can exist (they are written only for a
+ *     paid session), and none is written here.
+ *   * Pay in 3: Instalment-1 marking is paid-gated and schedules
+ *     are created by the route only under payment_status
+ *     'paid' (maybeSchedulePayIn3 self-gates on top of that),
+ *     so NO schedule can exist before settlement — there is
+ *     nothing to cancel, and payment_plans is never touched.
+ *   * Subscription-mode sessions: no subscription row is
+ *     touched here — a failed first subscription payment is
+ *     owned by the invoice.payment_failed / subscription-sync
+ *     lane (past_due), which already exists.
+ * Idempotent: a replayed failure finds no open row and changes
+ * nothing. Returns warnings only — never throws.
+ */
+export async function recordCheckoutAsyncPaymentFailed(
+  admin: AdminClient | null,
+  session: WebhookSession
+): Promise<CheckoutAsyncFailedResult> {
+  const result: CheckoutAsyncFailedResult = {
+    warnings: [],
+    writeFailed: false,
+    voidedInvoice: false,
+    invoiceId: null,
+  };
+  if (!admin) {
+    result.warnings.push(
+      "Supabase is not configured — the failed payment was not recorded in the database."
+    );
+    return result;
+  }
+  const meta = session.metadata ?? {};
+  const invoiceId = (meta.invoice_id ?? "").trim();
+  result.invoiceId = invoiceId || null;
+  if (invoiceId) {
+    result.warnings.push(
+      `The payment attempt for invoice ${invoiceId} did not go through — the invoice itself is unchanged and is still owed. No row was voided.`
+    );
+    return result;
+  }
+  if (session.mode === "subscription") {
+    result.warnings.push(
+      "Async payment failed for a subscription checkout — no subscription row was changed here; the failed first payment is recorded by the invoice.payment_failed lane (past_due)."
+    );
+    return result;
+  }
+  const priceKeys = (meta.price_key ?? "")
+    .split(",")
+    .map((k) => k.trim())
+    .filter(Boolean);
+  const plan = meta.plan ?? "";
+  const caseId = meta.case_id ?? "";
+  const accountId = meta.account_id ?? "";
+  const totalCents = Number(meta.total_cents ?? "0") || 0;
+  if (!caseId || !accountId) {
+    result.warnings.push(
+      "Async payment failed for a checkout with no case or account in its metadata — no invoice row was waiting on it, so nothing was changed."
+    );
+    return result;
+  }
+  const description = `${priceKeys.join(",") || "service"} — ${plan}`;
+  let paidExists = false;
+  let openInvoiceId: string | null = null;
+  try {
+    const { data: paidRows } = await admin
+      .from("invoices")
+      .select("id")
+      .eq("case_id", caseId)
+      .eq("client_id", accountId)
+      .eq("description", description)
+      .eq("status", "paid")
+      .limit(1);
+    paidExists = Array.isArray(paidRows) && paidRows.length > 0;
+    if (!paidExists) {
+      const { data: openRows } = await admin
+        .from("invoices")
+        .select("id")
+        .eq("case_id", caseId)
+        .eq("client_id", accountId)
+        .eq("description", description)
+        .eq("status", "open")
+        .eq("service_fee_cents", totalCents)
+        .limit(1);
+      if (Array.isArray(openRows) && openRows.length > 0) {
+        const first = openRows[0] as { id?: unknown };
+        openInvoiceId = typeof first.id === "string" ? first.id : null;
+      }
+    }
+  } catch {
+    paidExists = false;
+    openInvoiceId = null;
+  }
+  if (paidExists) {
+    result.warnings.push(
+      "This checkout is already recorded as paid — the failure notice changed nothing."
+    );
+    return result;
+  }
+  if (!openInvoiceId) {
+    result.warnings.push(
+      "Async payment failed, and no open invoice row was waiting on this checkout — nothing was changed."
+    );
+    return result;
+  }
+  const { error } = await admin
+    .from("invoices")
+    .update({ status: "void" })
+    .eq("id", openInvoiceId);
+  if (error) {
+    result.warnings.push(
+      `The unpaid invoice for this checkout could not be closed: ${error.message}.`
+    );
+    result.writeFailed = true;
+  } else {
+    result.voidedInvoice = true;
+  }
   return result;
 }
 
@@ -675,6 +933,12 @@ export async function recordInvoicePaid(
   invoice: WebhookInvoice
 ): Promise<{
   warnings: string[];
+  /** True when a database write was attempted and returned an
+   *  error — the route answers 500 so Stripe retries (the
+   *  updates here are SETs keyed by Stripe ids, so a retry
+   *  cannot double-apply). A paid invoice with NO matching row
+   *  is an expected no-match, not a write failure. */
+  writeFailed: boolean;
   markedPaid: boolean;
   trialActivated: boolean;
   trialAccountId: string | null;
@@ -683,6 +947,7 @@ export async function recordInvoicePaid(
   const warnings: string[] = [];
   const out = {
     warnings,
+    writeFailed: false,
     markedPaid: false,
     trialActivated: false,
     trialAccountId: null as string | null,
@@ -701,6 +966,7 @@ export async function recordInvoicePaid(
     .select("id");
   if (error) {
     warnings.push(`Invoice ${invoice.id} could not be marked paid: ${error.message}.`);
+    out.writeFailed = true;
   } else if (!data || (Array.isArray(data) && data.length === 0)) {
     warnings.push(
       `Invoice ${invoice.id} was paid in Stripe but has no matching public.invoices row — no row was invented.`
@@ -744,6 +1010,7 @@ export async function recordInvoicePaid(
       warnings.push(
         `Subscription ${invoice.subscription} could not be re-confirmed: ${subError.message}.`
       );
+      out.writeFailed = true;
     } else if (subRow) {
       if (subRow.status === "trialing") {
         out.trialActivated = true;
@@ -771,6 +1038,7 @@ export async function recordInvoicePaid(
           warnings.push(
             `Professional subscription status could not be re-confirmed: ${profileError.message}.`
           );
+          out.writeFailed = true;
         }
         if (priceKey === "subscription_law_student") {
           const { error: studentError } = await admin
@@ -781,11 +1049,15 @@ export async function recordInvoicePaid(
             warnings.push(
               `Law Student subscription status could not be re-confirmed: ${studentError.message}.`
             );
+            out.writeFailed = true;
           }
         }
       } else if (accountId) {
         const asserted = await assertFounderListingActive(admin);
-        if (asserted.warning) warnings.push(asserted.warning);
+        if (asserted.warning) {
+          warnings.push(asserted.warning);
+          out.writeFailed = true;
+        }
       }
     }
   }
@@ -824,6 +1096,11 @@ export function mapStripeSubscriptionStatus(
 
 export interface SubscriptionSyncResult {
   warnings: string[];
+  /** True when a database write was attempted and returned an
+   *  error — the route answers 500 so Stripe retries (every
+   *  write here is a SET keyed by the Stripe subscription id,
+   *  so a retry cannot double-apply). */
+  writeFailed: boolean;
   /** True when a subscriptions row was found and synced. */
   matched: boolean;
   /** The platform status the row was set to, or null. */
@@ -853,6 +1130,7 @@ export async function recordSubscriptionUpdated(
 ): Promise<SubscriptionSyncResult> {
   const out: SubscriptionSyncResult = {
     warnings: [],
+    writeFailed: false,
     matched: false,
     status: null,
     accountId: null,
@@ -912,12 +1190,16 @@ export async function recordSubscriptionUpdated(
     out.warnings.push(
       `Subscription ${sub.id} could not be synced: ${subError.message}.`
     );
+    out.writeFailed = true;
     return out;
   }
   if (!accountId) return out;
   if (isFounderExempt(accountId)) {
     const asserted = await assertFounderListingActive(admin);
-    if (asserted.warning) out.warnings.push(asserted.warning);
+    if (asserted.warning) {
+      out.warnings.push(asserted.warning);
+      out.writeFailed = true;
+    }
     return out;
   }
   const { error: profileError } = await admin
@@ -931,6 +1213,7 @@ export async function recordSubscriptionUpdated(
     out.warnings.push(
       `Professional subscription status could not be synced: ${profileError.message}.`
     );
+    out.writeFailed = true;
   }
   if (priceKey === "subscription_law_student") {
     const { error: studentError } = await admin
@@ -941,6 +1224,7 @@ export async function recordSubscriptionUpdated(
       out.warnings.push(
         `Law Student subscription status could not be synced: ${studentError.message}.`
       );
+      out.writeFailed = true;
     }
   }
   return out;
@@ -964,6 +1248,7 @@ export async function recordSubscriptionPaymentFailed(
 ): Promise<SubscriptionSyncResult> {
   const out: SubscriptionSyncResult = {
     warnings: [],
+    writeFailed: false,
     matched: false,
     status: "past_due",
     accountId: null,
@@ -1014,12 +1299,16 @@ export async function recordSubscriptionPaymentFailed(
     out.warnings.push(
       `Subscription ${invoice.subscription} could not be marked past_due: ${subError.message}.`
     );
+    out.writeFailed = true;
     return out;
   }
   if (!accountId) return out;
   if (isFounderExempt(accountId)) {
     const asserted = await assertFounderListingActive(admin);
-    if (asserted.warning) out.warnings.push(asserted.warning);
+    if (asserted.warning) {
+      out.warnings.push(asserted.warning);
+      out.writeFailed = true;
+    }
     return out;
   }
   const { error: profileError } = await admin
@@ -1030,6 +1319,7 @@ export async function recordSubscriptionPaymentFailed(
     out.warnings.push(
       `Professional subscription status could not be marked past_due: ${profileError.message}.`
     );
+    out.writeFailed = true;
   }
   if (priceKey === "subscription_law_student") {
     const { error: studentError } = await admin
@@ -1040,6 +1330,7 @@ export async function recordSubscriptionPaymentFailed(
       out.warnings.push(
         `Law Student subscription status could not be marked past_due: ${studentError.message}.`
       );
+      out.writeFailed = true;
     }
   }
   return out;
