@@ -7803,10 +7803,38 @@ var ff=$("ffSave");if(ff)ff.onclick=function(){showR("ffResult","ok","Your fee m
 var pp=$("ppSave");if(pp)pp.onclick=function(){var slug=(V("ppSlug")||"the-feet-washers").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");var link=$("prepProfileLink");if(link){link.textContent="immigration.thefeetwashers.com/p/"+slug;link.href="https://immigration.thefeetwashers.com/p/"+slug;}var cn=$("prepCoName");showR("ppResult","ok","Public page updated for this session. Your profile link is now <b>immigration.thefeetwashers.com/p/"+E(slug)+"</b> (sidebar pill updated too). Publishing live needs the $49/month PRO plan on the live back-end.");};
 })();
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
+/* Phone-first performance (Dec 12, 2026): the PDF library (jsPDF,
+   ~117 KB compressed) and the OCR library (Tesseract) used to
+   download on EVERY homepage visit, although both are only used
+   inside click / file-pick flows — and every call site already
+   checks window.jspdf / window.Tesseract first and falls back
+   honestly when a library is absent. They now load off the
+   critical path: on the visitor's first touch or key press, or
+   when the browser goes idle shortly after the page loads. The
+   QR library stays eager: it is ~7 KB compressed and the
+   storefront QR is drawn during the page's first render. This
+   loader lives inside this existing script block on purpose —
+   the page's inline-block count is a guarded invariant. */
+(function(){
+  var libs=[
+    "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
+    "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"
+  ];
+  var started=false;
+  function loadLibs(){
+    if(started)return;started=true;
+    libs.forEach(function(src){
+      var s=document.createElement("script");
+      s.src=src;s.async=true;document.head.appendChild(s);
+    });
+  }
+  window.addEventListener("pointerdown",loadLibs,{once:true});
+  window.addEventListener("keydown",loadLibs,{once:true});
+  if("requestIdleCallback" in window){requestIdleCallback(loadLibs,{timeout:2500});}
+  else{window.addEventListener("load",function(){setTimeout(loadLibs,1200);});}
+})();
 (function(){
 function $(id){return document.getElementById(id);}
 function E(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
