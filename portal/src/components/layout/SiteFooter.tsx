@@ -57,6 +57,7 @@ export const SITE_FOOTER_COLUMNS: FooterColumn[] = [
       { label: "Packet Health Check", href: "/diy" },
       { label: "Visa Bulletin", href: "/free-tools/visa-bulletin" },
       { label: "Official USCIS Tools", href: "/free-tools/uscis-tools" },
+      { label: "Can I File It Myself? — the Honest Grader", href: "/do-it-yourself" },
       { label: "Practice Filing Studio", href: "/practice-studio" },
       { label: "News & Deadlines", href: "/news" },
     ],

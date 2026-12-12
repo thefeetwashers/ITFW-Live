@@ -267,6 +267,7 @@ export const PUBLIC_SITEMAP_PATHS: string[] = [
   "/practice-studio/i-90-paper",
   "/practice-studio/i-765-online",
   "/practice-studio/i-765-paper",
+  "/do-it-yourself",
   "/scanner",
   "/case-status",
   "/professionals",
@@ -788,6 +789,11 @@ export const PUBLIC_PAGE_META: Record<string, PublicPageMeta> = {
     title: "Do it yourself — guided filing, questions free | Immigration with NIPTEI",
     description:
       "Guided do-it-yourself filing, one form at a time. The questions are free; print, save, and email unlock only after the server confirms payment.",
+  },
+  "/do-it-yourself": {
+    title: "Can you file it yourself? The Honest Difficulty Grader — free | Immigration with NIPTEI",
+    description:
+      "Most people can file their own immigration form. Pick your form, answer a few plain questions about your situation, and get one of three honest grades — green, yellow, or red — with the trap or danger named. Difficulty only, never an eligibility decision, and no answer is saved. Then practice free in the Practice Filing Studio: Lesson 0 and the I-90 and I-765 lessons, no account, no email.",
   },
   "/interview-prep": {
     title: "Interview preparation — Immigration with NIPTEI",

@@ -189,6 +189,14 @@ export default function HomePage() {
             </li>
           ))}
           <li>
+            <Link href="/do-it-yourself" className={cardClass}>
+              <span className="text-base font-semibold">Can I file it myself? — the Honest Difficulty Grader →</span>
+              <span className="mt-1 block text-sm text-slate-700">
+                Most people can. Pick your form, answer a few plain questions, and get an honest grade — green, yellow, or red — with the trap or danger named. No answer is saved.
+              </span>
+            </Link>
+          </li>
+          <li>
             <Link href="/fee-waiver" className={cardClass}>
               <span className="text-base font-semibold">Fee waiver check (Form I-912) →</span>
               <span className="mt-1 block text-sm text-slate-700">

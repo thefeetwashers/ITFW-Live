@@ -58,6 +58,21 @@ export default function PracticeStudioIndexPage() {
         </p>
       </div>
 
+      <section className="mt-8 rounded-lg border border-slate-200 bg-slate-50 p-4">
+        <h2 className="text-base font-bold text-niptei-navy">
+          Not sure whether you should file this one yourself at all?
+        </h2>
+        <p className="mt-2 text-sm text-slate-700">
+          Grade your form first — honestly. The Honest Difficulty Grader asks a
+          few plain questions about your situation and answers green, yellow, or
+          red, with the trap or danger named. It never decides whether you
+          qualify, and no answer is saved.{" "}
+          <Link href="/do-it-yourself" className="font-semibold text-blue-700 underline">
+            Can I file it myself? — take the free grader →
+          </Link>
+        </p>
+      </section>
+
       <h2 className="mt-8 text-xl font-bold text-niptei-navy">Lessons ready now</h2>
       <div className="mt-3 space-y-3">
         {STUDIO_LESSONS.map((lesson) => (

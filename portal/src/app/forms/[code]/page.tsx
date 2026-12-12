@@ -590,6 +590,16 @@ export default function FormLandingPage({ params }: { params: { code: string } }
               </Link>
             </li>
           )}
+          {["I-90", "I-765", "N-400", "I-130", "I-485", "I-589"].includes(page.code) && (
+            <li>
+              <Link
+                href={`/do-it-yourself?form=${page.code}`}
+                className="font-semibold text-blue-700 underline"
+              >
+                Can you file Form {page.code} yourself? Take the free Honest Difficulty Grader →
+              </Link>
+            </li>
+          )}
           {page.code === "I-864" && (
             <li>
               <Link
