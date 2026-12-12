@@ -25,6 +25,11 @@ export interface MessagingProviderField {
   placeholder: string;
   /** Stored in the non-secret config column (never a key). */
   configOnly?: boolean;
+  /** Not required to connect. An optional SECRET still goes to
+   *  the encrypted blob (splitConnectValues only diverts
+   *  configOnly fields to plain config). Used by the inbound
+   *  webhook verification fields (Dec 12, 2026). */
+  optional?: boolean;
 }
 
 export interface MessagingProviderDef {
@@ -66,6 +71,7 @@ export const MESSAGING_PROVIDER_DEFS: Record<MessagingProvider, MessagingProvide
     connectFields: [
       { id: "username", label: "SMSGate username (from the app Home screen)", secret: false, placeholder: "username" },
       { id: "password", label: "SMSGate password (from the app Home screen)", secret: true, placeholder: "••••" },
+      { id: "webhook_secret", label: "Webhook secret for inbound replies (optional — set the same value in SMSGate's webhook settings; without it, inbound replies are refused, never guessed)", secret: true, placeholder: "••••", optional: true },
       { id: "device_id", label: "Device ID (optional — leave blank for any active device)", secret: false, placeholder: "", configOnly: true },
       { id: "sim_number", label: "SIM slot 1–3 (optional — leave blank for the default SIM)", secret: false, placeholder: "", configOnly: true },
     ],
@@ -81,6 +87,7 @@ export const MESSAGING_PROVIDER_DEFS: Record<MessagingProvider, MessagingProvide
     connectFields: [
       { id: "api_key", label: "TextBee API key", secret: true, placeholder: "••••" },
       { id: "device_id", label: "Device ID (optional — leave blank for the default device)", secret: false, placeholder: "", configOnly: true },
+      { id: "webhook_secret", label: "Webhook secret for inbound replies (optional — set the same value in TextBee's webhook settings; without it, inbound replies are refused, never guessed)", secret: true, placeholder: "••••", optional: true },
     ],
   },
   whatsapp: {
@@ -97,6 +104,8 @@ export const MESSAGING_PROVIDER_DEFS: Record<MessagingProvider, MessagingProvide
       { id: "business_number", label: "Your WhatsApp Business number", secret: false, placeholder: "+1…" },
       { id: "template_name", label: "Approved template name (required to send)", secret: false, placeholder: "e.g. document_ready", configOnly: true },
       { id: "template_language", label: "Template language (e.g. en_US)", secret: false, placeholder: "en_US", configOnly: true },
+      { id: "app_secret", label: "Meta app secret (optional — required to RECEIVE replies: it verifies inbound webhooks; without it, inbound replies are refused, never guessed)", secret: true, placeholder: "••••", optional: true },
+      { id: "webhook_verify_token", label: "Webhook verify token (optional — invent a phrase, paste the same phrase in Meta's webhook setup)", secret: false, placeholder: "e.g. niptei-verify-2026", configOnly: true, optional: true },
     ],
   },
 };

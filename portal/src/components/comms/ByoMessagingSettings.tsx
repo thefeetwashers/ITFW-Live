@@ -52,6 +52,7 @@ export default function ByoMessagingSettings(props: {
 }) {
   const [token, setToken] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [accountId, setAccountId] = useState<string | null>(null);
   const [conns, setConns] = useState<Record<string, MessagingConnectionStatus> | null>(null);
   const [drafts, setDrafts] = useState<Partial<Record<string, string>>>({});
   const [ownPhone, setOwnPhone] = useState("");
@@ -83,12 +84,14 @@ export default function ByoMessagingSettings(props: {
       });
       const data = (await res.json()) as {
         connections?: MessagingConnectionStatus[];
+        accountId?: string;
         error?: string;
       };
       if (!res.ok) {
         setNotice(data.error ?? "Connection status could not be read.");
         return;
       }
+      if (data.accountId) setAccountId(data.accountId);
       const next: Record<string, MessagingConnectionStatus> = {};
       for (const c of data.connections ?? []) next[c.provider] = c;
       setConns(next);
@@ -241,6 +244,55 @@ export default function ByoMessagingSettings(props: {
                     />
                   </label>
                 ))}
+              </div>
+              {/* Inbound replies (back-office #5, Dec 12, 2026) —
+                  two-way messaging: the client replies to THIS
+                  house's number and the reply lands in the case's
+                  thread. The webhook URL is per-house (it carries
+                  this account's id) and every delivery is verified
+                  against this house's own credentials before it is
+                  read. Until the provider is connected AND the
+                  webhook is set at the provider, this honestly
+                  reads "not connected". */}
+              <div className="mt-2 rounded border border-slate-200 bg-slate-50 px-2 py-2">
+                <p className="text-xs font-bold text-slate-700">Inbound replies — client texts back to your number</p>
+                {!connected || !accountId ? (
+                  <p className="mt-1 text-xs font-semibold text-amber-800">
+                    Not connected — connect this provider first; then set its webhook to the address shown here and client replies will land in their case threads.
+                  </p>
+                ) : (
+                  <>
+                    <p className="mt-1 break-all font-mono text-[11px] text-slate-800">
+                      {typeof window !== "undefined" ? window.location.origin : ""}/app/api/messaging/inbound/{key}/{accountId}
+                    </p>
+                    {key === "twilio" && (
+                      <p className="mt-1 text-xs text-slate-600">
+                        In Twilio: Phone Numbers → your number → Messaging → “A message comes in” → Webhook → paste this URL (HTTP POST).
+                        Deliveries are verified with your auth token&apos;s signature automatically.
+                      </p>
+                    )}
+                    {key === "whatsapp" && (
+                      <p className="mt-1 text-xs text-slate-600">
+                        In your Meta app: WhatsApp → Configuration → Webhook → paste this URL as the Callback URL, use the
+                        webhook verify token you invented at connect time, and subscribe to the “messages” field. Add your Meta
+                        app secret in the connect fields above — without it, inbound replies are refused, never guessed.
+                      </p>
+                    )}
+                    {(key === "textbee" || key === "smsgate") && (
+                      <p className="mt-1 text-xs text-slate-600">
+                        In {def.name}: set the incoming-message webhook to this URL and append{" "}
+                        <span className="font-mono">?key=YOUR_WEBHOOK_SECRET</span> — the same secret you entered at connect
+                        time (or send it as the x-webhook-secret header). Without the secret on file, inbound replies are
+                        refused, never guessed.
+                      </p>
+                    )}
+                    <p className="mt-1 text-xs text-slate-600">
+                      A reply lands only when the sender&apos;s number belongs to a client with an open case here. A photo is
+                      offered against the case&apos;s open document requests — you confirm the match; the system never
+                      auto-files it.
+                    </p>
+                  </>
+                )}
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
                 {!connected ? (

@@ -754,6 +754,7 @@ export function validateConnectFields(
     const value = values[field.id];
     const text = typeof value === "string" ? value.trim() : "";
     if (field.configOnly) continue; // optional config, never required
+    if (field.optional) continue; // optional (e.g. inbound webhook verification), never required
     if (!text) return `${field.label} is required to connect ${def.name}.`;
   }
   if (provider === "smsgate") {
