@@ -244,6 +244,9 @@ export default async function ProfessionalsPage({
           DOJ-Accredited Representative gives legal advice (8 CFR 292.1).{" "}
           <Link href="/for-professionals" className="text-blue-700 underline">
             Are you a professional? See why to join →
+          </Link>{" "}
+          <Link href="/for-attorneys" className="text-blue-700 underline">
+            Attorneys: the Filing Desk — $250 a form, flat →
           </Link>
         </p>
 

@@ -16,6 +16,10 @@ import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { checkCronAuth } from "@/lib/cronAuth";
 import { sendTrialReminders } from "@/lib/trialReminders";
+import {
+  runNurtureDispatch,
+  type NurtureDispatchResult,
+} from "@/lib/leadNurtureSending";
 
 export const runtime = "nodejs";
 
@@ -52,12 +56,36 @@ export async function GET(req: Request) {
     );
   }
   const result = await sendTrialReminders(admin);
+  // Magnet Engine piggyback (Dec 12, 2026): vercel.json already
+  // carries the two daily crons the Hobby limit allows, so the
+  // armed nurture dispatcher rides THIS daily run, best-effort,
+  // AFTER the trial reminders — the same pattern the deadline
+  // digest uses for WhatsApp. It can never block or break the
+  // trial reminders: a dispatcher failure is reported as null,
+  // never as a failed run. The dispatcher itself is fail-closed
+  // (lib/leadNurtureSending.ts): with the founder's gates shut it
+  // sends nothing and reports why.
+  let nurture: NurtureDispatchResult | null = null;
+  try {
+    nurture = await runNurtureDispatch(admin);
+  } catch {
+    nurture = null;
+  }
   return NextResponse.json({
     ok: true,
     checked: result.checked,
     sent: result.sent,
     skipped: result.skipped,
     errors: result.errors,
-    note: "One SES email per trialing professional whose trial ends in exactly 9 days (day 21) or 2 days (day 28); already-sent trials are skipped via the migration-0059 dedup columns. The dashboard trial banner shows the same words in-app.",
+    nurture: nurture
+      ? {
+          armed: nurture.armed,
+          gateReasons: nurture.gateReasons,
+          sent: nurture.sent,
+          suppressed: nurture.suppressed,
+          heldTranslation: nurture.heldTranslation,
+        }
+      : null,
+    note: "One SES email per trialing professional whose trial ends in exactly 9 days (day 21) or 2 days (day 28); already-sent trials are skipped via the migration-0059 dedup columns. The dashboard trial banner shows the same words in-app. The nurture field reports the Magnet Engine dispatch that rode this run (armed only when the SES sender is connected and the opt-out storage probe passes; otherwise it sent nothing and says why).",
   });
 }

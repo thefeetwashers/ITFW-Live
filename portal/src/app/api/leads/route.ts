@@ -49,6 +49,11 @@ import {
   FOUNDER_ROUTED_NOTE,
   FOUNDER_SLUG,
 } from "@/lib/founder";
+import {
+  deliverLeadFirstResponse,
+  formCodeFromSourcePage,
+  type LeadFirstResponseResult,
+} from "@/lib/leadFirstResponse";
 
 export const runtime = "nodejs";
 
@@ -422,11 +427,42 @@ export async function POST(req: Request) {
     });
   }
 
+  // Instant first response (Magnet Engine, Dec 12, 2026): the lead
+  // is answered the moment it is saved — an in-platform audit
+  // record plus the acknowledgment email leg through the platform
+  // SES sender behind the opt-out suppression law
+  // (lib/leadFirstResponse.ts). It never blocks or un-saves the
+  // lead, and it never claims a send that did not happen: with the
+  // sender unconnected the recorded state is "not_configured". A
+  // deduplicated re-submit is NOT answered twice — the first
+  // submission already got the response.
+  let firstResponse: LeadFirstResponseResult;
+  if (leadId && !duplicateLeadId) {
+    firstResponse = await deliverLeadFirstResponse(admin, {
+      leadId,
+      preparerId: resolved.preparerId,
+      fullName: input.fullName,
+      email: input.email,
+      preferredLanguage: input.preferredLanguage,
+      serviceRequested: input.serviceRequested,
+      formCode: formCodeFromSourcePage(input.sourcePage),
+    });
+  } else {
+    firstResponse = {
+      status: "skipped_duplicate",
+      language: input.preferredLanguage,
+      detail:
+        "This enquiry matched a lead saved minutes ago — the first submission already received the instant response, so nothing was sent twice.",
+      recorded: false,
+    };
+  }
+
   return NextResponse.json(
     {
       ok: true,
       leadId,
       deduplicated: duplicateLeadId !== null,
+      firstResponse,
       preparerId: resolved.preparerId,
       routedToFounder,
       pipelineStage: "new_lead",

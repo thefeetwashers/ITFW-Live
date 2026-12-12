@@ -68,6 +68,8 @@ export const SITE_FOOTER_COLUMNS: FooterColumn[] = [
       { label: "Client — register", href: "/join#door-client" },
       { label: "Document Preparer — register", href: "/join#door-preparer" },
       { label: "Attorney / DOJ — register", href: "/join#door-attorney" },
+      { label: "For Attorneys — the Filing Desk", href: "/for-attorneys" },
+      { label: "For Professionals", href: "/for-professionals" },
       { label: "Our Promise", href: "/promise" },
       { label: "Verify a Preparer", href: "/professionals" },
     ],

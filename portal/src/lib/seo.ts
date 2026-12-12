@@ -280,6 +280,7 @@ export const PUBLIC_SITEMAP_PATHS: string[] = [
   "/case-status",
   "/professionals",
   "/for-professionals",
+  "/for-attorneys",
   "/glossary",
   "/journey",
   "/your-rights",
@@ -737,6 +738,11 @@ export const PUBLIC_PAGE_META: Record<string, PublicPageMeta> = {
     title: "For professionals — bring your own clients | Immigration with NIPTEI",
     description:
       "Document preparers, attorneys, and DOJ-accredited nonprofits: invite your own clients, publish a storefront, and follow up every lead. Clerical help only — not a law firm.",
+  },
+  "/for-attorneys": {
+    title: "For attorneys — the Filing Desk, $250 a form flat | Immigration with NIPTEI",
+    description:
+      "Immigration attorneys and law firms: send a case to the Filing Desk and we prepare the complete packet clerically for $250 a form, flat — you review, sign, and file it, and the G-28 stays yours. Flat $99/mo dashboard rent after a 30-day free trial; you keep 100% of your fees and the platform never holds your client money. Verified badge after bar verification; supervised law-student work cannot be exported until you approve it.",
   },
   "/glossary": {
     title: "Immigration glossary — plain-language definitions | Immigration with NIPTEI",

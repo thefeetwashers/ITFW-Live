@@ -82,10 +82,6 @@ export default function JoinPage() {
           <p className="mt-2 text-sm text-slate-600">
             We rent the shop and the system — never a percentage of your fees.
           </p>
-          <p className="mt-2 text-sm text-slate-600">
-            One staff seat included — your helper works in your shop, under
-            your name.
-          </p>
           <Link href="/register?role=preparer" className={doorCtaClass}>
             Register as a preparer →
           </Link>
@@ -103,12 +99,7 @@ export default function JoinPage() {
           </h2>
           <p className="mt-1 text-sm text-slate-700">
             Your dashboard, verified badge, and the Filing Desk — send us a
-            case and we prepare it, $250 a form, flat. We return it Ready;
-            you review it, sign the G-28, and file it.
-          </p>
-          <p className="mt-2 text-sm text-slate-600">
-            One staff seat included — your assistant works in your office,
-            under your name.
+            case and we prepare and file it, $250 a form, flat.
           </p>
           <p className="mt-2 text-sm text-slate-600">
             Attorneys: free to register · 30-day free trial, then $99/mo.
@@ -116,6 +107,11 @@ export default function JoinPage() {
           <Link href="/register?role=attorney" className={doorCtaClass}>
             Register as an attorney →
           </Link>
+          <p className="mt-3 text-sm">
+            <Link href="/for-attorneys" className="text-blue-600 underline">
+              See the Filing Desk for attorneys →
+            </Link>
+          </p>
           <p className="mt-3 border-t border-slate-200 pt-3 text-sm text-slate-700">
             DOJ-accredited nonprofit? Same desk, half-price rent — $24.50 to
             $49.50/mo after your free trial.{" "}
