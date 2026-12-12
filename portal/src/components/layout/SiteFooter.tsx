@@ -56,6 +56,7 @@ export const SITE_FOOTER_COLUMNS: FooterColumn[] = [
       { label: "2026 Changes Check", href: "/free-tools/2026-changes" },
       { label: "Packet Health Check", href: "/diy" },
       { label: "Visa Bulletin", href: "/free-tools/visa-bulletin" },
+      { label: "Official USCIS Tools", href: "/free-tools/uscis-tools" },
       { label: "News & Deadlines", href: "/news" },
     ],
   },

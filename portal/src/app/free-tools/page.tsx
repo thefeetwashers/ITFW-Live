@@ -83,6 +83,29 @@ export default function FreeToolsPage({
         ))}
       </ul>
 
+      <section className="mt-6 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+        <h2 className="text-base font-semibold">
+          Not ours — the government&apos;s own tools, taught
+        </h2>
+        <p className="mt-1 text-sm text-slate-700">
+          USCIS runs its own free tools that no preparer can replace: the
+          civil-surgeon locator for your medical exam, the class locator,
+          the office locator, processing times, the e-Request service
+          desk, and the new-immigrant guide. Our Official USCIS Tools
+          page teaches each one in plain language — what you will need,
+          what you will get — and walks you to the real tool at
+          uscis.gov.
+        </p>
+        <p className="mt-3">
+          <Link
+            href="/free-tools/uscis-tools"
+            className="inline-block rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Official USCIS tools — the guided tour →
+          </Link>
+        </p>
+      </section>
+
       <p className="mt-6 text-sm text-slate-700">
         Finished a tool and want help with the next step?{" "}
         <Link href={withRouting("/leads", ref, provider)} className="text-blue-700 underline">

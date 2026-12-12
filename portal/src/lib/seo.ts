@@ -260,6 +260,7 @@ export const PUBLIC_SITEMAP_PATHS: string[] = [
   "/free-tools/checklists/beneficiary-assets",
   "/free-tools/visa-bulletin",
   "/free-tools/2026-changes",
+  "/free-tools/uscis-tools",
   "/scanner",
   "/case-status",
   "/professionals",
@@ -666,6 +667,11 @@ export const PUBLIC_PAGE_META: Record<string, PublicPageMeta> = {
     title: "2026 changed the rules. Your 2025 packet will be rejected. | Immigration with NIPTEI",
     description:
       "Check your form's edition and fee against the locked 2026 data — PA-2026-05, new I-131 / I-485 / I-864 editions, H.R. 1 fees — with the 3-step system and six scenario examples. Educational information, not legal advice.",
+  },
+  "/free-tools/uscis-tools": {
+    title: "Official USCIS tools — doctor, class & office locators, e-Request, processing times | Immigration with NIPTEI",
+    description:
+      "The U.S. government's own free tools, taught in plain language: Find a Doctor (civil surgeon), Find a Class, office locator, processing times and how to read them, the six e-Request types, appointment rescheduling, the 180-day asylum EAD clock, the new-immigrant guide (M-618), USCIS in your language, and the scams USCIS warns about. Every fact sourced to the official USCIS page it was checked against.",
   },
   "/scanner": {
     title: "Free USCIS Eligibility & Savings Scanner | Immigration with NIPTEI",

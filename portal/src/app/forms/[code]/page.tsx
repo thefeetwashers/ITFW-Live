@@ -610,6 +610,46 @@ export default function FormLandingPage({ params }: { params: { code: string } }
               </Link>
             </li>
           )}
+          {(page.code === "I-693" || page.code === "I-485") && (
+            <li>
+              <Link
+                href="/free-tools/uscis-tools#find-a-doctor"
+                className="font-semibold text-blue-700 underline"
+              >
+                Find a USCIS civil surgeon — the official doctor locator for the medical exam →
+              </Link>
+            </li>
+          )}
+          {page.code === "I-589" && (
+            <li>
+              <Link
+                href="/free-tools/uscis-tools#asylum-ead-clock"
+                className="font-semibold text-blue-700 underline"
+              >
+                The asylum work-permit clock — 150 days to apply, 180 days to be eligible →
+              </Link>
+            </li>
+          )}
+          {page.code === "I-765" && (
+            <li>
+              <Link
+                href="/free-tools/uscis-tools#asylum-ead-clock"
+                className="font-semibold text-blue-700 underline"
+              >
+                Filing on a pending asylum case? The 180-day asylum EAD clock, explained →
+              </Link>
+            </li>
+          )}
+          {page.code === "N-400" && (
+            <li>
+              <Link
+                href="/free-tools/uscis-tools#find-a-class"
+                className="font-semibold text-blue-700 underline"
+              >
+                Find a free English or citizenship class near you — USCIS&apos;s class locator →
+              </Link>
+            </li>
+          )}
           {relatedNews.map((n) => (
             <li key={n.id}>
               <Link href="/news" className="font-semibold text-blue-700 underline">
