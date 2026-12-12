@@ -11,9 +11,14 @@
 //      Certification (8 CFR 103.2(b)(3)), Bundle 10 I-912 rule,
 //      photos/fasteners rules, printable client sign-off line.
 //   3. The 3-path choice + 4-Gate Check + PA-2026-05 banner are present;
-//      locked prices ($999/$1,799/$2,799, Rush +$199, Express +$399)
-//      are intact and the pasted wrong prices ($1,199, +$125, +$250)
-//      are nowhere on the page.
+//      the locked flat prices are intact (Family Bundle $999 full set;
+//      ladder DIY $25 · Review $150/$499 · Prepared With You $250 ·
+//      Prepared For You $450; Rush +$199, Express +$499) and the pasted
+//      wrong prices ($1,199, +$125, +$250) are nowhere on the page.
+//      (Dec 12, 2026 cleanup: the retired tier prices $1,799 / $2,799
+//      and the $75 / $398.90 Review prices this suite once pinned were
+//      replaced by the current locked flat copy — tiers were abolished
+//      Dec 10, 2026.)
 //   4. The hero language switcher offers exactly the 7 languages and
 //      mhSetLang handles all 7 without crashing (FR/PT/ZH/AR fall back
 //      to the English master-homepage text; ES/HT translate).
@@ -57,8 +62,9 @@ check("bundles section has all 16 bundles, 1-16, with the locked family price", 
   // Protection (8,7,13,14,15), Work & Status (16,11,10) — every bundle
   // exactly once.
   assert.deepEqual(rows, ["1", "2", "3", "12", "5", "6", "4", "9", "8", "7", "13", "14", "15", "16", "11", "10"]);
-  assert.ok(bundles.includes("$999 / $1,799 / $2,799"), "locked family bundle price missing");
-  assert.ok(bundles.includes("$528 / $649 / $451"), "bundle savings missing");
+  assert.ok(bundles.includes("$999"), "locked family bundle price missing");
+  assert.ok(bundles.includes("you save $251 vs one by one ($1,250)"), "family bundle saving missing");
+  assert.ok(!bundles.includes("$1,799") && !bundles.includes("$2,799"), "retired tier prices must not return");
 });
 
 check("Find your bundle search input + no-match message present", () => {
@@ -141,7 +147,8 @@ check("3-path choice present with G-28 attorney/DOJ only", () => {
   assert.ok(bundles.includes("Preparer clerical help"), "preparer door missing");
   assert.ok(bundles.includes("Licensed attorney or DOJ-accredited nonprofit"), "attorney/DOJ door missing");
   assert.ok(bundles.includes("Form G-28 is for a licensed attorney or DOJ-accredited representative only."), "G-28 line missing");
-  assert.ok(bundles.includes("Review is $75 per form; Human Review is $199."), "review ladder missing");
+  assert.ok(bundles.includes("Review is $150 per form — a human checks your packet before you file."), "review ladder missing");
+  assert.ok(!bundles.includes("Human Review is $199"), "retired Human Review price must not return");
 });
 
 check("4-Gate Check + PA-2026-05 banner present", () => {
@@ -153,18 +160,36 @@ check("4-Gate Check + PA-2026-05 banner present", () => {
 });
 
 check("locked prices intact; pasted wrong prices absent", () => {
-  assert.ok(html.includes("$999 / $1,799 / $2,799"), "locked bundle prices missing");
+  assert.ok(html.includes("$999"), "locked family bundle price missing");
+  assert.ok(
+    html.includes("Review $150 a form · $499 a bundle · Prepared With You $250 a form · Prepared For You $450 a form"),
+    "flat ladder line missing"
+  );
+  assert.ok(!html.includes("$1,799") && !html.includes("$2,799"), "retired tier prices must not return");
   assert.equal(html.split("1,199").length - 1, 0, "$1,199 must not appear");
-  assert.equal(html.split("+$125").length - 1, 0, "+$125 must not appear");
-  assert.equal(html.split("+$250").length - 1, 0, "+$250 must not appear");
+  // Dec 12, 2026 cleanup: "+$125" / "+$250" each appear exactly once
+  // on the current page — inside the payment agreement's labelled
+  // worked example of the 50% missed-payment rule ("$250 → +$125.00
+  // → $375.00 · $500 → +$250.00 → …"), which is legitimate current
+  // copy, not the pasted add-on prices this check was written
+  // against. The guard now pins that single legitimate use: any
+  // second occurrence (a wrong add-on price returning) still trips.
+  assert.equal(html.split("+$125").length - 1, 1, "+$125 may appear only in the missed-payment example");
+  assert.ok(html.includes("$250 → +$125.00 → $375.00"), "missed-payment example (+$125) missing or altered");
+  assert.equal(html.split("+$250").length - 1, 1, "+$250 may appear only in the missed-payment example");
+  assert.ok(html.includes("$500 → +$250.00"), "missed-payment example (+$250) missing or altered");
   assert.equal(html.toLowerCase().split("ncogdinc").length - 1, 0, "NCOGDINC must not appear");
   assert.equal(html.split("IOE982341209").length - 1, 0, "fake example receipt must not appear");
   assert.equal(html.split("PHP2026841002").length - 1, 0, "fake example NVC case must not appear");
   assert.equal(html.split("Maria Elena").length - 1, 0, "fake example name must not appear");
 });
 
-check("tier short line intact (Standard)", () => {
-  assert.ok(html.includes("We file the form and tell you what happens next."), "Standard short line missing");
+check("method short line intact (Prepared With You, successor of the retired Standard tier line)", () => {
+  // The Dec 10 tier abolition removed the Standard tier and its short
+  // line ("We file the form and tell you what happens next."); the
+  // current method short line that replaced it is pinned instead.
+  assert.ok(html.includes("your hands, our voice"), "Prepared With You short line missing");
+  assert.ok(!html.includes("We file the form and tell you what happens next."), "retired Standard short line must not return");
 });
 
 check("Civic Trust palette + mobile bundle cards present; mh navy untouched", () => {
@@ -190,6 +215,9 @@ check("mhSetLang handles all 7 languages without crashing", () => {
   }));
   const ctx: any = {
     document: {
+      // Dec 12, 2026 cleanup: the language build's mhSetLang also
+      // stamps document.documentElement.lang — the stub carries it.
+      documentElement: { setAttribute: () => {} },
       querySelectorAll: (sel: string) => (sel === "[data-mh]" ? mhEls : sel === "[data-mhlang]" ? mhBtns : []),
       getElementById: (id: string) => (id === "view-home" ? { setAttribute: () => {} } : id === "mhStickyBar" ? null : null),
       addEventListener: () => {}, readyState: "complete", body: { classList: { toggle: () => {} } },

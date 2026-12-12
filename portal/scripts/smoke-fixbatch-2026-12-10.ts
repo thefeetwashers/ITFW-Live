@@ -75,17 +75,20 @@ check("static cart checkout builds item=<kind>:<form>:<tier> for /app/buy", () =
   assert.match(html, /\["basic","standard","premium"\]\[tier\]/);
   assert.match(html, /window\.open\("https:\/\/immigration\.niptei\.com\/app\/buy\?"/);
 });
-check("buy page consumes the exact bundle handoff (Standard $1,799)", () => {
+check("buy page consumes the bundle handoff at the flat $999 (tiers retired Dec 10, 2026)", () => {
+  // Dec 12, 2026 cleanup: the tier model was abolished Dec 10, 2026.
+  // parseBuyItem no longer carries a tier — a bundle handoff resolves
+  // to the one locked bundle price, $999, whatever legacy tier word
+  // the third segment holds.
   const item = parseBuyItem("bundle:BUNDLE:standard");
   assert.ok(item);
   assert.equal(item.kind, "bundle");
-  assert.equal(item.tier, "standard");
-  assert.equal(buyItemPrepPriceDollars(item), 1799);
+  assert.equal(buyItemPrepPriceDollars(item), 999);
   assert.equal(isBuyableServiceItem(item), true);
 });
-check("buy page consumes Basic $999 and Premium $2,799 handoffs", () => {
+check("legacy Basic / Premium handoff words resolve to the same flat $999 (never $1,799 / $2,799)", () => {
   assert.equal(buyItemPrepPriceDollars(parseBuyItem("bundle:BUNDLE:basic")!), 999);
-  assert.equal(buyItemPrepPriceDollars(parseBuyItem("bundle:BUNDLE:premium")!), 2799);
+  assert.equal(buyItemPrepPriceDollars(parseBuyItem("bundle:BUNDLE:premium")!), 999);
 });
 check("plan mapping: pay3 -> installments_3 on both static ends", () => {
   assert.match(html, /if\(plan==="pay3"\)planParam="installments_3"/);
@@ -131,8 +134,8 @@ check("stacking: sticky bar (60) below cart drawer (100) below modal (110)", () 
 });
 
 // ---- Locked prices untouched ----
-check("locked Stripe prices still 132", () => {
-  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 132);
+check("locked Stripe prices still 59 (flat model + method ladder)", () => {
+  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 59);
 });
 
 console.log(`\nsmoke-fixbatch-2026-12-10: ${passed}/${passed} passed`);

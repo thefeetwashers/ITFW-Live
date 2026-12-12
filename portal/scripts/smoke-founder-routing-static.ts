@@ -17,13 +17,16 @@
 //      it is simply no longer the sales funnel.
 //   2. The portal-move URL shape IS used: every portal link is
 //      immigration.niptei.com/app/... (portal moved Dec 3, 2026).
-//   3. No other v33 content changed: the locked prices $999 / $1,799 /
-//      $2,799 are still present, the /p/niptei sample copy is untouched,
-//      and no invented content was added.
+//   3. No other v33 content changed: the locked flat price $999 is
+//      still present (the retired tier prices $1,799 / $2,799 are
+//      gone — tiers abolished Dec 10, 2026), the /p/niptei sample
+//      copy is untouched, and no invented content was added.
 //   4. The founder storefront content pack (Step 8) invents nothing:
-//      the locked per-form fees and locked add-on prices used in the
-//      pack match the locked lists in src/lib/bundles.ts and
-//      src/lib/storefront.ts exactly.
+//      the locked per-form fees (flat $250) and locked add-on prices
+//      used in the pack match the locked lists in src/lib/bundles.ts
+//      and src/lib/storefront.ts exactly.
+//      (Dec 12, 2026 cleanup: CTA table + price assertions updated to
+//      the current page and flat model — see the notes inline.)
 //   5. Owner-platform retargeting (Dec 4, 2026) + Fee Calculator
 //      purchase (Dec 3, 2026): the storefront checkout
 //      (#sfCheckoutBtn, second handler) now opens the portal buy page
@@ -83,9 +86,17 @@ function check(name: string, fn: () => void): void {
 // "Open the full Path Finder" is one of them). Service labels -> #forms
 // (11 anchors). "Choose a Form" is a substring of two other labels, so
 // its counted occurrences (4) exceed its anchor count (1).
+// Dec 12, 2026 cleanup removals from this table (CTAs that no longer
+// exist on the page — removed, not weakened):
+//   - "Start here — 5 questions, 2 minutes, free": the Dec 10, 2026
+//     homepage redesign replaced that hero CTA with the on-page
+//     question block (guarded by smoke-homepage-redesign-2026-12-10).
+//   - "Open the Path Finder": survives only as an APP_I18N dictionary
+//     key (a translatable nav string), no longer an in-page CTA.
+//   - "See the bundle & pick a tier": tiers were abolished Dec 10,
+//     2026; its successor CTA "See the bundle & its one price" is
+//     pinned in its place below (same anchor, data-bundle="1").
 const EXPECTED_CTAS: Array<[string, number, "pathfinder" | "forms", boolean?]> = [
-  ["Start here — 5 questions, 2 minutes, free", 1, "pathfinder"],
-  ["Open the Path Finder", 1, "pathfinder"],
   ["Start with the Path Finder", 2, "pathfinder"],
   ["Choose a Form", 2, "forms"],
   ["File Online — All 50 States", 1, "forms"],
@@ -93,7 +104,7 @@ const EXPECTED_CTAS: Array<[string, number, "pathfinder" | "forms", boolean?]> =
   ["Order a Service — Choose a Form", 1, "forms"],
   ["Order on a Professional's Storefront", 1, "forms"],
   ["Choose a form — see our fee and the USCIS fee side by side", 1, "forms"],
-  ["See the bundle &amp; pick a tier", 1, "forms", true],
+  ["See the bundle &amp; its one price", 1, "forms", true],
   ["Find your family route — Path Finder", 1, "pathfinder"],
   ["Start here — free Path Finder", 1, "pathfinder"],
   ["Choose My Help &amp; Form", 1, "forms"],
@@ -239,9 +250,10 @@ check("portal links use the /app shape; no vercel.app portal link remains", () =
 });
 
 // --- 3. No other v33 content changed (spot checks) -----------------------
-check("locked prices $999 / $1,799 / $2,799 still present", () => {
-  for (const price of ["$999", "$1,799", "$2,799"]) {
-    assert.ok(html.includes(price), `locked price missing: ${price}`);
+check("locked flat price $999 still present; retired tier prices gone", () => {
+  assert.ok(html.includes("$999"), "locked price missing: $999");
+  for (const price of ["$1,799", "$2,799"]) {
+    assert.ok(!html.includes(price), `retired tier price returned: ${price}`);
   }
 });
 
@@ -271,36 +283,36 @@ check("/p/niptei sample copy untouched (example, not a CTA)", () => {
 });
 
 // --- 4. Step 8 content pack uses only locked prices ----------------------
-// The pack's form-fee rows use each form's locked Standard tier from
+// The pack's form-fee rows use each form's locked flat fee from
 // BUNDLE_TEMPLATES; its add-on row uses the locked Consultation price.
-check("Step 8 pack: Family Adjustment Bundle is $999 / $1,799 / $2,799", () => {
-  assert.deepEqual(FAMILY_ADJUSTMENT_BUNDLE.price, { basic: 999, standard: 1799, premium: 2799 });
+// (Dec 12, 2026 cleanup: the tier-shaped fees this section once read —
+// FAMILY_ADJUSTMENT_BUNDLE.price {basic, standard, premium} and
+// per-form serviceFee.standard — were abolished with the tiers on
+// Dec 10, 2026. The guards now pin the flat model that replaced them.)
+check("Step 8 pack: Family Adjustment Bundle is one flat $999", () => {
+  assert.equal(FAMILY_ADJUSTMENT_BUNDLE.priceCents, 99900);
+  assert.ok(!("price" in FAMILY_ADJUSTMENT_BUNDLE), "retired tier price object must not return");
 });
 
-check("Step 8 pack: locked Standard tier per form (founder form-fee rows)", () => {
-  const expected: Record<string, number> = {
-    "I-130": 499,
-    "I-485": 1200,
-    "N-400": 400,
-    "I-589": 1050,
-    "I-821": 295,
-  };
-  for (const [formCode, standard] of Object.entries(expected)) {
+check("Step 8 pack: locked flat $250 per form (founder form-fee rows)", () => {
+  for (const formCode of ["I-130", "I-485", "N-400", "I-589", "I-821"]) {
     const tpl = BUNDLE_TEMPLATES.find((b) => b.formCode === formCode);
-    assert.ok(tpl?.serviceFee && "standard" in tpl.serviceFee, `no locked service fee for ${formCode}`);
+    assert.ok(tpl?.serviceFee && "flat" in tpl.serviceFee, `no locked service fee for ${formCode}`);
     assert.equal(
-      (tpl.serviceFee as { standard: number }).standard,
-      standard,
-      `${formCode} Standard tier is not $${standard}`
+      (tpl.serviceFee as { flat: number }).flat,
+      250,
+      `${formCode} flat fee is not $250`
     );
   }
 });
 
-check("Step 8 pack: locked add-on prices (Consultation $99, Packet Rescue $199)", () => {
+check("Step 8 pack: locked add-on prices (Consultation $99, Packet Rescue $199, Translation $60)", () => {
   const byName = new Map(LOCKED_ADDONS.map((a) => [a.name, a.priceCents]));
   assert.equal(byName.get("Consultation — 30 min"), 9900);
   assert.equal(byName.get("Packet Rescue"), 19900);
-  assert.equal(byName.get("Certified Translation (per page)"), 4500);
+  // Certified translation was re-locked at $60/page on Dec 10, 2026
+  // (was $45 in the tier era).
+  assert.equal(byName.get("Certified Translation (per page)"), 6000);
 });
 
 console.log(`\nAll ${passed} founder-routing static checks passed.`);

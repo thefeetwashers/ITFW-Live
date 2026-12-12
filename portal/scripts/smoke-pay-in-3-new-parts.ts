@@ -8,15 +8,20 @@
 // ever succeeds, no Supabase call is made, nothing is charged,
 // no real key is used, nothing is written to a real database:
 //   1. Static cheatsheet homepage Add to Cart: 16 rows each have
-//      a tier pick (nothing pre-selected) + an Add button; bundle
-//      1 adds the whole bundle at the locked $999 / $1,799 /
-//      $2,799; other bundles add ONLY the forms the portal Buy
-//      flow can sell alone (the BUYABLE map is a subset of the
+//      a service pick (nothing pre-selected) + an Add button;
+//      bundle 1 adds the whole bundle at the one locked price
+//      ($999, Pay in Full only); other bundles add ONLY the forms
+//      the portal Buy flow can sell alone, each at the flat $250
+//      Prepared With You price (the BUYABLE map is a subset of the
 //      portal's FEE_CALCULATOR_GOAL_FOR_FORM keys); bundle-only
 //      forms (I-130 / I-485 / I-864 / I-730) are never added
 //      alone — the refusal uses the Buy flow's own words,
 //      verbatim. The table handler is run for real in node:vm
 //      with stubbed DOM/globals.
+//      (Dec 12, 2026 cleanup: the tier picks — Basic / Standard /
+//      Premium at $999 / $1,799 / $2,799 — were abolished Dec 10,
+//      2026; this section was rewritten to guard the current flat
+//      service-pick model instead of the retired tier model.)
 //   2. Pay Remaining Balance Early: the pure helpers pick the
 //      unpaid instalment invoices and build a Checkout Session
 //      whose metadata carries early_payoff=true (and never a
@@ -41,7 +46,7 @@
 //   5. Guards: no pasted prices ($1,199), no Twilio platform
 //      send, no daily charge-installments cron, no invented
 //      filing_unlocked / case_payments, no writes to profiles /
-//      cases; locked Stripe prices still 132.
+//      cases; locked Stripe prices still 59 (flat model).
 import { strict as assert } from "node:assert";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -185,19 +190,24 @@ async function main() {
   assert.ok(html.includes("<th>Order</th>"), "table header has an Order column");
   const rowCount = (html.match(/<tr><td><b>\d+ ·/g) ?? []).length;
   assert.equal(rowCount, 16, "exactly 16 bundle rows");
-  assert.equal((html.match(/class="mh-tier"/g) ?? []).length, 16, "16 tier selects");
+  assert.equal((html.match(/class="mh-tier"/g) ?? []).length, 16, "16 service selects");
   assert.equal((html.match(/class="btn btn-gold mh-add"/g) ?? []).length, 16, "16 Add buttons");
-  ok("cheatsheet table: 16 rows, each with a tier select + Add button");
+  ok("cheatsheet table: 16 rows, each with a service select + Add button");
 
-  // Bundle 1 tier options carry the locked combined prices.
+  // Bundle 1's select carries the one locked bundle price — and no
+  // select anywhere may offer the retired tiers again.
   const bundle1Select = html.match(
     /<select class="mh-tier" data-bundle="1"[^>]*>([\s\S]*?)<\/select>/
   );
   assert.ok(bundle1Select, "bundle 1 select exists");
-  assert.ok(bundle1Select[1].includes("Basic — $999"), "bundle 1 Basic $999");
-  assert.ok(bundle1Select[1].includes("Standard — $1,799"), "bundle 1 Standard $1,799");
-  assert.ok(bundle1Select[1].includes("Premium — $2,799"), "bundle 1 Premium $2,799");
-  ok("bundle 1 tier options carry locked $999 / $1,799 / $2,799");
+  assert.ok(bundle1Select[1].includes("Pick the bundle"), "bundle 1 select starts unpicked");
+  assert.ok(bundle1Select[1].includes("Family Bundle — $999 · Pay in Full only"), "bundle 1 flat $999 option");
+  for (const m of html.matchAll(/<select class="mh-tier"[^>]*>([\s\S]*?)<\/select>/g)) {
+    for (const retired of ["Basic", "Standard", "Premium", "$1,799", "$2,799"]) {
+      assert.ok(!m[1].includes(retired), `retired tier copy returned to a bundle select: ${retired}`);
+    }
+  }
+  ok("bundle 1 option is the flat $999 (Pay in Full only); no tier options anywhere");
 
   // The BUYABLE map in the table handler: only forms the portal
   // Buy flow can sell alone, and never a bundle-only form.
@@ -252,6 +262,19 @@ async function main() {
         querySelectorAll: (sel: string) =>
           sel === "button.mh-add" ? fakeButtons : [],
       },
+      // Dec 12, 2026 cleanup: the language-residuals build routes the
+      // handler's toasts through mhDyn(key, english, {vars}), defined
+      // in the language script block. This stub reproduces mhDyn's
+      // English path exactly (MH_LANG "en" returns the English source
+      // with {vars} substituted); the ES/HT dictionary entries are
+      // guarded by smoke-master-homepage-static, not here.
+      mhDyn: (_key: string, en: string, vars?: Record<string, string>) => {
+        let s = en;
+        if (vars) {
+          for (const k of Object.keys(vars)) s = s.split(`{${k}}`).join(vars[k]);
+        }
+        return s;
+      },
       toast: (m: string) => {
         toasts.push(m);
       },
@@ -261,25 +284,31 @@ async function main() {
       },
       selTier,
       cart,
-      TIER_NAMES: ["Basic", "Standard", "Premium"],
     };
     runInNewContext(iife, sandbox);
     assert.equal(handlers.length, 16, "16 click handlers bound");
-    const click = (bundle: number, tier: string) => {
-      selects[`select.mh-tier[data-bundle="${bundle}"]`].value = tier;
+    const click = (bundle: number, pick: string) => {
+      selects[`select.mh-tier[data-bundle="${bundle}"]`].value = pick;
       toasts.length = 0;
       added.length = 0;
       handlers[bundle - 1]();
     };
     click(1, "");
-    assert.deepEqual(added, [], "bundle 1 with no tier adds nothing");
-    assert.ok(/pick Basic/i.test(toasts[0] ?? ""), "no-tier toast names the tier pick");
-    click(1, "2");
-    assert.deepEqual(added, ["BUNDLE"], "bundle 1 Premium adds the whole bundle");
-    assert.equal(selTier.BUNDLE, 2, "bundle 1 sets selTier.BUNDLE");
-    click(3, "1");
+    assert.deepEqual(added, [], "bundle 1 with no pick adds nothing");
+    assert.ok(
+      /Please pick an option for this bundle first/.test(toasts[0] ?? ""),
+      "no-pick toast asks for the service pick"
+    );
+    click(1, "0");
+    assert.deepEqual(added, ["BUNDLE"], "bundle 1 adds the whole bundle at its one price");
+    assert.equal(selTier.BUNDLE, 0, "bundle 1 records the pick");
+    click(3, "0");
     assert.deepEqual(added, ["I-129F", "I-765", "I-131"], "bundle 3 adds only its buyable forms");
-    assert.equal(selTier["I-129F"], 1, "bundle 3 sets the tier on each form");
+    assert.equal(selTier["I-129F"], 0, "bundle 3 records the pick on each form");
+    assert.ok(
+      (toasts[0] ?? "").includes("Prepared With You, flat $250 per form"),
+      "bundle 3 toast names the flat $250 Prepared With You price"
+    );
     click(2, "0");
     assert.deepEqual(added, [], "bundle 2 adds nothing (no buyable-alone forms)");
     assert.ok(
@@ -289,13 +318,13 @@ async function main() {
     click(15, "0");
     assert.deepEqual(added, [], "bundle 15 adds nothing (waivers not sold alone)");
     assert.ok(/Waivers are not sold alone online/.test(toasts[0] ?? ""), "bundle 15 toast is honest");
-    click(5, "1");
+    click(5, "0");
     assert.deepEqual(added, ["N-400"], "bundle 5 adds only N-400");
     assert.ok(
       /I-912, N-648 and N-600 are not sold alone online/.test(toasts[0] ?? ""),
       "bundle 5 toast names the forms it did NOT add"
     );
-    ok("table handler runs in vm: tier gate, bundle add, buyable-only adds, honest refusals");
+    ok("table handler runs in vm: pick gate, bundle add at $999, buyable-only adds at flat $250, honest refusals");
   }
 
   // --- 2. Pay Remaining Balance Early ------------------------------
@@ -601,7 +630,7 @@ async function main() {
 
   // --- 5. Guards -------------------------------------------------------
   {
-    assert.equal(LOCKED_STRIPE_PRICE_COUNT, 132, "locked Stripe prices still 132");
+    assert.equal(LOCKED_STRIPE_PRICE_COUNT, 59, "locked Stripe prices still 59 (flat model + method ladder)");
     const newFiles = [
       "src/lib/payIn3EarlyPayoff.ts",
       "src/lib/payIn3Reminders.ts",
@@ -631,7 +660,7 @@ async function main() {
       );
     }
     assert.ok(!html.includes("1,199"), "static homepage still has no $1,199");
-    ok("guards: no pasted prices / Twilio / charge cron / invented schema; locked prices 132");
+    ok("guards: no pasted prices / Twilio / charge cron / invented schema; locked prices 59");
   }
 
   console.log(`\nPASS ${passed}/${passed} — smoke-pay-in-3-new-parts`);

@@ -20,7 +20,8 @@
 //      still lists preparer / attorney / nonprofit.
 //   7. No tax-preparer / non-immigration role exists in registration.
 //   8. The duplicate all-roles /back-office demo page is a redirect.
-//   9. Locked prices untouched: the Stripe price map still counts 132.
+//   9. Locked prices untouched: the Stripe price map still counts
+//      59 locked prices (flat model; was 132 in the retired tier era).
 //  10. VAWA teaching content untouched: the portal safety page still
 //      signposts to the public VAWA page, and the static site still
 //      carries the VAWA teaching page (examples on public learning
@@ -128,7 +129,12 @@ check("/back-office is a redirect, not the demo page", read("app/back-office/pag
 // 9. Locked prices untouched
 const prices = read("lib/stripePrices.ts");
 const priceCount = (prices.match(/price_1[ A-Za-z0-9]{10,}/g) ?? []).length;
-check(`locked Stripe price map still counts 132 (found ${priceCount})`, priceCount >= 132);
+// Dec 12, 2026 cleanup: the flat-model price map holds 59 locked
+// prices (the source file carries 60 price_1 strings — 59 entries
+// plus the doc-comment example ID), replacing the retired 132-count
+// tier map. The floor guard keeps its purpose: a silent price
+// deletion still trips this check.
+check(`locked Stripe price map still counts 59 locked prices (found ${priceCount} price_1 strings)`, priceCount >= 60);
 
 // 10. VAWA teaching content intact
 check("portal safety page still signposts to the VAWA teaching page", read("app/safety/page.tsx").includes("Domestic Violence — How to Get a Green Card on Your Own (VAWA)"));

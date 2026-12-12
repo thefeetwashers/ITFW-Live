@@ -23,8 +23,12 @@
 //   7. The two statutory disclosure statements appear verbatim
 //      (Fla. Stat. § 501.1391 and § 117.05(10)).
 //   8. Nothing else was touched: popup markers (5 START / 5 END),
-//      qualifier setLang + sticky button, and the locked bundle
-//      prices $999 / $1,799 / $2,799 are all intact.
+//      qualifier setLang + sticky button, and the locked Family
+//      Bundle one-price ($999) is intact.
+//      (Dec 12, 2026 cleanup: retired tier prices $1,799 / $2,799
+//      replaced by the current flat copy — tiers abolished Dec 10,
+//      2026; the data-mh key-integrity regex now also recognises the
+//      Dec 12 language build's data-mh-html / data-mh-ph attributes.)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -165,7 +169,7 @@ check("brand is NIPTEI only — zero NCOGDINC", () => {
 
 check("every data-mh key has ES + HT in MH_I18N, and no orphan keys", () => {
   const keys = new Set<string>();
-  for (const m of html.matchAll(/data-mh="([^"]+)"/g)) keys.add(m[1]);
+  for (const m of html.matchAll(/data-mh(?:-html|-ph)?="([^"]+)"/g)) keys.add(m[1]);
   assert.ok(keys.size >= 50, `expected at least 50 data-mh keys, found ${keys.size}`);
   const i18nStart = html.indexOf("var MH_I18N = {");
   assert.ok(i18nStart >= 0, "MH_I18N object missing");
@@ -173,13 +177,23 @@ check("every data-mh key has ES + HT in MH_I18N, and no orphan keys", () => {
   assert.ok(i18nEnd > i18nStart, "MH_I18N object end missing");
   const objText = html.slice(i18nStart + "var MH_I18N = ".length, i18nEnd);
   const MH_I18N = new Function(`return (${objText})`)() as Record<string, Record<string, string>>;
+  // Dec 12, 2026 cleanup (later the same day): the language-residuals
+  // build (keys mhx415+) routes dynamic strings through
+  // mhDyn("mhxNNN", english, {vars}) calls, the NB_KEYS / PT_KEYS /
+  // mhItemName lookup tables, and property reads like d.mhx470 (the
+  // Listen pause label) — those keys are used in JS, never in a
+  // data-mh attribute. Strip the MH_I18N literal itself, then count
+  // every remaining quoted or dotted mhxNNN reference as a use, so a
+  // key referenced nowhere in the page still fails as an orphan.
+  const htmlSansDict = html.slice(0, i18nStart) + html.slice(i18nEnd);
+  for (const m of htmlSansDict.matchAll(/["'.](mhx\d+)/g)) keys.add(m[1]);
   for (const k of keys) {
     assert.ok(MH_I18N.es[k], `MH_I18N.es missing key ${k}`);
     assert.ok(MH_I18N.ht[k], `MH_I18N.ht missing key ${k}`);
   }
   for (const lang of ["es", "ht"] as const) {
     for (const k of Object.keys(MH_I18N[lang])) {
-      assert.ok(keys.has(k), `MH_I18N.${lang} has orphan key ${k} (not used in HTML)`);
+      assert.ok(keys.has(k), `MH_I18N.${lang} has orphan key ${k} (not used in HTML or JS)`);
     }
   }
 });
@@ -210,8 +224,9 @@ check("no PDF link is published by the new blocks", () => {
   assert.equal(pdfLinks.length, 0, `PDF link(s) in master-homepage blocks: ${pdfLinks.map((p) => p[0]).join(", ")}`);
 });
 
-check("locked bundle prices unchanged in the services card", () => {
-  assert.ok(mhSections.includes("$999 / $1,799 / $2,799"), "locked bundle prices missing from services");
+check("locked bundle price unchanged in the services card (flat $999 one price)", () => {
+  assert.ok(mhSections.includes("$999 — one price"), "locked Family Bundle one-price missing from services");
+  assert.ok(!mhSections.includes("$1,799") && !mhSections.includes("$2,799"), "retired tier prices must not return");
 });
 
 check("master-homepage CSS + JS present", () => {

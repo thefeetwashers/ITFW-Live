@@ -52,13 +52,18 @@ function check(name: string, fn: () => void) {
 }
 
 // ---- Fix 1: the choice lives on the bundle row ----
-check("bundle row 1 carries its own mhPayChoice radios (full + pay3)", () => {
+check("bundle row 1 carries its own mhPayChoice block — Pay in Full only (bundles never offer Pay in 3)", () => {
+  // Dec 12, 2026 cleanup: bundles became Pay-in-Full-only in the
+  // Dec 10/11 flat-model rebuild, so the row's payment block now
+  // carries exactly one radio (full); the pay3 radio was removed on
+  // purpose and must not return.
   assert.match(html, /id="mhPayChoice"/);
   assert.match(html, /name="mhPayChoice" value="full"/);
-  assert.match(html, /name="mhPayChoice" value="pay3"/);
+  const blockStart = html.indexOf('id="mhPayChoice"');
+  const blockEnd = html.indexOf("</td>", blockStart);
+  assert.ok(!html.slice(blockStart, blockEnd).includes('value="pay3"'), "bundle row must not offer Pay in 3");
   const row = html.indexOf('data-bundle="1"');
-  const block = html.indexOf('id="mhPayChoice"');
-  assert.ok(block > row, "payment block must sit in the bundle row, after the tier select");
+  assert.ok(blockStart > row, "payment block must sit in the bundle row, after the service select");
 });
 check("no mhPayChoice radio is pre-checked in the markup", () => {
   assert.ok(!/name="mhPayChoice"[^>]*checked/.test(html));
@@ -71,10 +76,12 @@ check("mh / bd / ct are synced as one selection state", () => {
 check("bundle card re-render re-applies the shared choice (MutationObserver)", () => {
   assert.match(html, /new MutationObserver\(function\(\)\{if\(PAY_CHOICE\)payApply\("bdPayChoice",PAY_CHOICE\)/);
 });
-check("row payment block shows the picked tier's amounts", () => {
+check("row payment block shows the picked bundle's amount", () => {
   assert.match(html, /id="mhFullAmt"/);
-  assert.match(html, /id="mhP3Amt"/);
   assert.match(html, /function mhPayRefresh\(\)/);
+  // mhP3Amt went away with Pay-in-3-for-bundles (Dec 10/11); the
+  // block shows the single Pay-in-Full amount only.
+  assert.ok(!html.includes('id="mhP3Amt"'), "mhP3Amt must not return while bundles are Pay in Full only");
 });
 check("add guard also scrolls the on-row choice into view", () => {
   assert.match(html, /var mp=document\.getElementById\("mhPayChoice"\)/);
@@ -99,14 +106,21 @@ check("/app/bundles route exists and redirects to the real bundles location /buy
   const src = readFileSync(p, "utf8");
   assert.match(src, /redirect\("\/buy"\)/);
 });
-check("portal nav 'Bundles & Prices' door target is /buy (same destination)", () => {
-  const layout = readFileSync(join(ROOT, "src", "app", "layout.tsx"), "utf8");
-  assert.match(layout, /\{ href: "\/buy", label: "Bundles & Prices" \}/);
+check("portal nav carries the Prices door (SiteNav, Dec 11 header redesign); bundles live at /buy", () => {
+  // Dec 12, 2026 cleanup: the Dec 11 Header/Nav redesign replaced the
+  // old layout nav (whose "Bundles & Prices" door pointed at /buy)
+  // with the SiteNav Menu (Find your form / Prices / Ways to work /
+  // Your case / Our promise). The bundles themselves still live at
+  // /buy, linked from the portal home.
+  const nav = readFileSync(join(ROOT, "src", "components", "SiteNav.tsx"), "utf8");
+  assert.match(nav, /\{ href: "\/pricing", label: "Prices" \}/);
+  const home = readFileSync(join(ROOT, "src", "app", "page.tsx"), "utf8");
+  assert.match(home, /href="\/buy"/);
 });
 
 // ---- Locked prices untouched ----
-check("locked Stripe price count still 132", () => {
-  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 132);
+check("locked Stripe price count still 59 (flat model + method ladder)", () => {
+  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 59);
 });
 
 console.log(`\n${passed} checks passed — smoke-fixbatch2-2026-12-10`);

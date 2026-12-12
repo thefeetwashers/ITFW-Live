@@ -35,8 +35,10 @@
 //      intake, /free-tools/checklists + i-130 / n-400 / i-90 / i-765 /
 //      i-131 / i-485 / beneficiary-assets) and the intake + checklists +
 //      hub views exist with the router ids.
-//  11. The v33 guardrails still hold: locked prices $999 / $1,799 /
-//      $2,799 present; portal links use the /app shape (portal moved);
+//  11. The v33 guardrails still hold: locked flat price $999 present
+//      (retired tier prices $1,799 / $2,799 gone — tiers abolished
+//      Dec 10, 2026; assertion updated in the Dec 12, 2026 cleanup);
+//      portal links use the /app shape (portal moved);
 //      the money-ladder example stays absent ("17,812" not present).
 //
 // The shipped qualifier JS is executed, not copied: the script block
@@ -478,8 +480,9 @@ check("hero card + pricing link point at the qualifier", () => {
 });
 
 // --- 9. v33 guardrails -------------------------------------------------------
-check("locked prices $999 / $1,799 / $2,799 still present; portal links use the /app shape", () => {
-  for (const price of ["$999", "$1,799", "$2,799"]) assert.ok(html.includes(price), `locked price missing: ${price}`);
+check("locked flat price $999 still present (retired tier prices gone); portal links use the /app shape", () => {
+  assert.ok(html.includes("$999"), "locked price missing: $999");
+  for (const price of ["$1,799", "$2,799"]) assert.ok(!html.includes(price), `retired tier price returned: ${price}`);
   assert.ok(html.includes("immigration.niptei.com/app"), "portal-move /app shape missing from index.html");
   assert.ok(!html.includes("immigration-niptei.vercel.app"), "a vercel.app portal link remains in index.html");
 });

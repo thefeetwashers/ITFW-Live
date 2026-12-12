@@ -25,6 +25,15 @@
 //   showing $1,874 ("5 of 7 forms") for a client who had picked
 //   the COMPLETE Family Bundle (Standard, $1,799) on the
 //   homepage. Root cause: BuyForm's default bundle selection was
+//   (Historical note, Dec 12, 2026 cleanup: the tier model this
+//   header describes was abolished Dec 10, 2026. The bundle now
+//   prices on the flat model — complete selection = $999, a true
+//   subset prices form-by-form at $250 — and the tier-era checks
+//   below were rewritten to pin that model. The redesign-shape
+//   checks were likewise updated to the current locked copy: flat
+//   ladder line, $250 single-form strip, All 112 forms, the
+//   Dec 11 powerful footer, Review $150 / $499 with Human Review
+//   retired, AR-11 one flat $19.70, 59 locked Stripe prices.)
 //   FAMILY_BUNDLE_PRIMARY_FORMS (5 forms — I-765/I-131 only
 //   joined on a Yes answer), so a complete-bundle arrival was
 //   priced as a subset. Fix: the default selection is now
@@ -79,7 +88,7 @@ check("home order: hero -> 16 bundles -> single forms -> 3 steps", () => {
   assert.ok(idx[0] < idx[1] && idx[1] < idx[2]);
 });
 check("hero: ladder line + one quiet free-checks line + call line (Start Here button replaced by the question block)", () => {
-  assert.ok(home.includes("Start at $25 doing it yourself. Add help only where you need it: Review $75 a form · $398.90 a bundle · or we prepare it for you."));
+  assert.ok(home.includes("Start at $25 doing it yourself. Add help only where you need it: Review $150 a form · $499 a bundle · Prepared With You $250 a form · Prepared For You $450 a form."));
   assert.ok(!home.includes("Start Here — 5 questions, free"), "the lone Start Here button should be gone from the hero");
   assert.ok(home.includes("2026 Changes Check") && home.includes("Sponsor Qualifier") && home.includes("Packet Health Check"));
   assert.ok(home.includes("free 15-minute call") && home.includes("(772) 971-6129"));
@@ -102,8 +111,8 @@ check("moved content is intact in the explore view (nothing deleted)", () => {
     assert.ok(explore.includes(s), `missing from explore: ${s}`);
   }
 });
-check("single-form strip shows the locked from-prices + All 107 forms", () => {
-  for (const s of ["I-485 · from $750", "N-400 · from $199", "I-765 · from $129", "I-90 · from $129", "All 107 forms"]) {
+check("single-form strip shows the locked flat $250 prices + All 112 forms", () => {
+  for (const s of ["I-485 · $250", "N-400 · $250", "I-765 · $250", "I-90 · $250", "All 112 forms"]) {
     assert.ok(home.includes(s), `missing: ${s}`);
   }
   assert.ok(home.includes("Government fees are always shown separately"));
@@ -135,30 +144,38 @@ check("menu is exactly the 12 approved doors, in order", () => {
     "Interview & After", "Help & Crisis", "Find a Professional", "Learn", "For Professionals", "Log In",
   ]);
 });
-check("footer is the hub: Services / Help / Company, and every footer data-go lands on a real view", () => {
+check("footer is the hub: the five powerful-footer columns (Dec 11), and every footer data-go lands on a real view", () => {
+  // Dec 12, 2026 cleanup: the Dec 11 powerful footer replaced the
+  // Services / Help / Company hub this check was written against.
+  // The guard now pins the current footer: five columns, the
+  // All-112-forms door, the safety column with the DV Hotline, the
+  // not-USCIS strip, and resolvable in-page targets.
   const foot = html.slice(html.indexOf("<footer>"), html.indexOf("</footer>"));
-  for (const s of ["<b>Services</b>", "<b>Help</b>", "<b>Company</b>", "All 16 Bundles", "All 107 Forms", "Fee Calculator", "Membership", "Case Tracker", "Interview Prep", "VAWA &amp; Safety", "Find an Attorney / DOJ", "How We Are Real", "Privacy", "Terms", "Contact"]) {
+  for (const s of ["Find your form", "Bundles", "Free tools", "The three doors", "Help &amp; safety", "All 112 forms A–Z", "Safety information is always free", "National Domestic Violence Hotline", "1-800-799-7233", "Free 15-minute call — (772) 971-6129", "The Feet Washers, Inc. dba NIPTEI", "Fort Pierce, Florida"]) {
     assert.ok(foot.includes(s), `footer missing: ${s}`);
   }
   for (const m of foot.matchAll(/data-go="([^"]+)"/g)) {
     assert.ok(html.includes(`id="view-${m[1]}"`), `footer link target is not a view: ${m[1]}`);
   }
-  assert.ok(foot.includes("Government fees change. Confirm the current fee at uscis.gov/fees before you pay."));
-  for (const l of ["English", "Español", "Kreyòl Ayisyen", "Français", "Português", "中文", "العربية"]) {
-    assert.ok(foot.includes(l), `footer missing language: ${l}`);
-  }
+  assert.ok(foot.includes("not USCIS"), "footer not-USCIS line missing");
+  assert.ok(!foot.includes("$"), "footer must state no prices (links, not restatements)");
 });
-check("VAWA view is byte-identical except the founder-ordered Review price token ($99 -> $75, Dec 10)", () => {
+check("VAWA view is byte-identical except the founder-ordered Review price token (now $150)", () => {
   const i = html.indexOf('id="view-vawa"');
   const seg = html.slice(i, html.indexOf("</section>", i));
-  // The Dec 10 founder price change (Review $99 -> $75, EVERYWHERE)
-  // touched exactly one token inside the VAWA view. Normalizing that
-  // token back must reproduce the pre-redesign bytes exactly — the
-  // teaching content, examples and safety box are untouched.
-  const normalized = seg.replace("Review $75 per form", "Review $99 per form");
+  // The Review price inside the VAWA view moved with the locked
+  // ladder ($99 -> $75 on Dec 10, then $150 in the Dec 10/11 flat
+  // restructure). Normalizing the current token back to $99 must
+  // reproduce the pinned bytes exactly — the teaching content,
+  // examples and safety box are untouched. Hash re-pinned in the
+  // Dec 12, 2026 cleanup: since the original pin, the only VAWA
+  // content change was the verified Dec 11 prima facie sentence
+  // (1 year / 180-day renewals, USCIS Policy Manual Vol. 3 Pt. D
+  // Ch. 5), which is part of the bytes now pinned.
+  const normalized = seg.replace("Review $150 per form", "Review $99 per form");
   assert.equal(
     createHash("sha256").update(normalized, "utf8").digest("hex"),
-    "bb2bfa15e9e2f0e44dc8a5956b1e7d46c36a0786c40818a6321dc4730d2d05f5",
+    "b4dda1b26b2934360be9659b8410a825ee8c8504ab182cc7ca3ec9206f9099ec",
   );
 });
 check("no street address anywhere (JSON-LD stays clean)", () => {
@@ -170,23 +187,27 @@ check("FAMILY_BUNDLE_ALL_FORMS is all 7 picker forms in filing order", () => {
   assert.deepEqual(FAMILY_BUNDLE_ALL_FORMS, ["I-130", "I-485", "I-130A", "I-864", "I-765", "I-131", "I-693"]);
   assert.deepEqual(FAMILY_BUNDLE_ALL_FORMS, FAMILY_BUNDLE_PICKER_FORMS.map((f) => f.code));
 });
-check("complete bundle selection prices at the LOCKED bundle price on every tier (button total)", () => {
-  assert.equal(priceBundleSelection(FAMILY_BUNDLE_ALL_FORMS, "basic").tierTotalCents, 99900);
-  assert.equal(priceBundleSelection(FAMILY_BUNDLE_ALL_FORMS, "standard").tierTotalCents, 179900);
-  assert.equal(priceBundleSelection(FAMILY_BUNDLE_ALL_FORMS, "premium").tierTotalCents, 279900);
-  assert.equal(priceBundleSelection(FAMILY_BUNDLE_ALL_FORMS, "standard").isFullBundle, true);
+check("complete bundle selection prices at the LOCKED $999 on the flat model (button total)", () => {
+  // Dec 12, 2026 cleanup: priceBundleSelection now takes a method,
+  // not a tier, and returns totalCents — the complete set is the
+  // $999 bundle price, not its $1,250 form-by-form sum.
+  const full = priceBundleSelection(FAMILY_BUNDLE_ALL_FORMS, "with_you");
+  assert.equal(full.isFullBundle, true);
+  assert.equal(full.totalCents, 99900);
+  assert.equal(full.formByFormCents, 125000);
 });
-check("complete bundle resolves to ONE bundle tier selection at checkout (never form-by-form)", () => {
-  const m = resolveBuyItemOrder({ form: "BUNDLE", tier: "standard", bundleSelectedForms: FAMILY_BUNDLE_ALL_FORMS });
-  assert.deepEqual(m.tierSelections, [{ key: "family-adjustment-bundle", tier: "standard" }]);
+check("complete bundle stays ONE bundle selection at checkout (never priced form-by-form)", () => {
+  const m = resolveBuyItemOrder({ form: "BUNDLE", method: "with_you", bundleSelectedForms: FAMILY_BUNDLE_ALL_FORMS });
+  assert.deepEqual(m.bundleSelectedForms, FAMILY_BUNDLE_ALL_FORMS);
 });
-check("a true subset still prices form-by-form (the old $1,874 is a subset price, not the bundle)", () => {
-  const subset = priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS, "standard");
+check("a true subset still prices form-by-form (flat $250 a form, no bundle saving)", () => {
+  // The tier-era subset total was $1,874 (Standard); on the flat
+  // model the same 5-form subset is 3 billable forms x $250 = $750.
+  const subset = priceBundleSelection(FAMILY_BUNDLE_PRIMARY_FORMS, "with_you");
   assert.equal(subset.isFullBundle, false);
-  assert.equal(subset.tierTotalCents, 187400);
-  const m = resolveBuyItemOrder({ form: "BUNDLE", tier: "standard", bundleSelectedForms: FAMILY_BUNDLE_PRIMARY_FORMS });
-  assert.equal(m.tierSelections.length, 5);
-  assert.ok(m.tierSelections.every((s) => s.key !== "family-adjustment-bundle"));
+  assert.equal(subset.totalCents, 75000);
+  const m = resolveBuyItemOrder({ form: "BUNDLE", method: "with_you", bundleSelectedForms: FAMILY_BUNDLE_PRIMARY_FORMS });
+  assert.deepEqual(m.bundleSelectedForms, FAMILY_BUNDLE_PRIMARY_FORMS);
 });
 check("BuyForm defaults to the complete bundle and the questions take a form OUT on No", () => {
   assert.ok(buyFormSrc.includes("bundleForms[item.key] ?? FAMILY_BUNDLE_ALL_FORMS"), "selectedFormsFor fallback is not the complete bundle");
@@ -195,14 +216,15 @@ check("BuyForm defaults to the complete bundle and the questions take a form OUT
   assert.ok(buyFormSrc.includes('travelAnswer[item.key] === "no"'), "travel No does not remove I-131");
   assert.ok(buyFormSrc.includes("Yes — keep I-765") && buyFormSrc.includes("Yes — keep I-131"), "question labels not updated to keep semantics");
 });
-check("AR-11 Basic is $20 (founder note Dec 10); Standard / Premium unchanged; DIY stays $25", () => {
-  assert.equal(LOCKED_STRIPE_PRICES.find((p) => p.key === "ar-11_basic")?.amountCents, 2000);
-  assert.equal(LOCKED_STRIPE_PRICES.find((p) => p.key === "ar-11_standard")?.amountCents, 4000);
-  assert.equal(LOCKED_STRIPE_PRICES.find((p) => p.key === "ar-11_premium")?.amountCents, 6000);
-  assert.ok(html.includes('[20,40,60],25,"Tell USCIS your new address'), "static AR-11 tiers / DIY field wrong");
+check("AR-11 is one flat $19.70 (its tier keys were retired Dec 10, 2026)", () => {
+  // The tier-era AR-11 keys (ar-11_basic / _standard / _premium at
+  // $20 / $40 / $60) no longer exist; AR-11 is a single locked price.
+  assert.equal(LOCKED_STRIPE_PRICES.find((p) => p.key === "ar11")?.amountCents, 1970);
+  assert.ok(!LOCKED_STRIPE_PRICES.some((p) => p.key.startsWith("ar-11_")), "retired AR-11 tier keys must not return");
+  assert.ok(html.includes("$19.70"), "static AR-11 flat price missing");
 });
-check("locked Stripe prices still 132", () => {
-  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 132);
+check("locked Stripe prices still 59 (flat model + method ladder)", () => {
+  assert.equal(LOCKED_STRIPE_PRICE_COUNT, 59);
 });
 
 // ---- Founder additions (Dec 10, ~5:39 AM) + confirmed Review price change ----
@@ -228,26 +250,30 @@ check("home view carries the DIY self-service message with the RFE truth", () =>
   assert.ok(diy.includes("You can file it yourself — DIY is $25 per form ($99 for a DIY bundle)"), "DIY wording missing");
   assert.ok(diy.includes("checklist and the filing guide"), "checklist/guide promise missing");
   assert.ok(diy.includes("answering it is <b>NOT</b> included in self-service"), "RFE truth missing");
-  assert.ok(diy.includes("Review — $75 per form") && diy.includes("Human Review — $199"), "DIY strip must sit beside Review / Human Review");
+  assert.ok(diy.includes("Review — $150 per form"), "DIY strip must sit beside Review $150");
+  assert.ok(!diy.includes("Human Review"), "retired Human Review must not return");
 });
 check("BuyForm Step-2 explanation carries the DIY message with the RFE truth", () => {
   assert.ok(buyFormSrc.includes("we give you the checklist and the filing guide"), "BuyForm DIY checklist/guide line missing");
   assert.ok(buyFormSrc.includes("answering it is NOT included in self-service"), "BuyForm RFE truth missing");
 });
-check("Review price change: $75 / $398.90 in the ladder data, cart, and storefront card", () => {
+check("Review price: $150 / $499 in the ladder data, cart, and storefront card (Human Review retired)", () => {
+  // Dec 12, 2026 cleanup: Review was re-locked at $150 / $499 in the
+  // Dec 10 restructure and Human Review ($199) was retired into it;
+  // the $75 / $398.90 figures this check once pinned are gone.
   const review = LOCKED_STRIPE_PRICES.find((p) => p.key === "review_form");
   const reviewBundle = LOCKED_STRIPE_PRICES.find((p) => p.key === "review_bundle");
-  assert.equal(review?.amountCents, 7500);
-  assert.equal(reviewBundle?.amountCents, 39890);
-  // Untouched neighbours: DIY $25 / DIY Bundle $99 / Review + Human Review $199.
+  assert.equal(review?.amountCents, 15000);
+  assert.equal(reviewBundle?.amountCents, 49900);
+  // Untouched neighbours: DIY $25 / DIY Bundle $99.
   assert.equal(LOCKED_STRIPE_PRICES.find((p) => p.key === "diy_form")?.amountCents, 2500);
   assert.equal(LOCKED_STRIPE_PRICES.find((p) => p.key === "diy_bundle")?.amountCents, 9900);
-  assert.equal(LOCKED_STRIPE_PRICES.find((p) => p.key === "review_human")?.amountCents, 19900);
-  assert.ok(html.includes('price:75,kind:"review"'), "static cart single-review price is not $75");
-  assert.ok(html.includes('price:398.90,save:51.10,kind:"review"'), "static cart bundle-review price is not $398.90");
+  assert.ok(!LOCKED_STRIPE_PRICES.some((p) => p.key === "review_human"), "retired Human Review price must not return");
+  assert.ok(html.includes('price:150,kind:"review"'), "static cart single-review price is not $150");
+  assert.ok(html.includes('price:499,save:0,kind:"review"'), "static cart bundle-review price is not $499");
   const storefront = readFileSync(join(ROOT, "src", "app", "p", "[slug]", "page.tsx"), "utf8");
   assert.ok(storefront.includes("Your options on every service"), "storefront options card missing");
-  assert.ok(storefront.includes("Review — $75 per form · Review Bundle $398.90 · Human Review — $199"), "storefront ladder line missing");
+  assert.ok(storefront.includes("Review — $150 per form · Review Bundle $499"), "storefront ladder line missing");
   assert.ok(storefront.includes("answering\n                it is NOT included in self-service") || storefront.includes("is NOT included in self-service"), "storefront RFE truth missing");
 });
 
@@ -266,7 +292,11 @@ check("question block: What do you need? with the four answers wired to pfGo", (
 });
 check("bundles grouped under the 4 plain headings, every bundle exactly once, in group order", () => {
   const tbl = home.slice(home.indexOf('id="mh-bundles"'), home.indexOf('id="mh-diy"'));
-  const groups = [...tbl.matchAll(/<tr class="mh-group"><td colspan="5"[^>]*>([^<]+)<\/td><\/tr>/g)].map((m) => m[1]);
+  // Dec 12, 2026 cleanup: the language build put data-mh keys on the
+  // group cells (<td data-mh="mhx…" colspan="5" …>), so the cell
+  // pattern no longer pins the attribute order — the headings and
+  // their order are what this check guards.
+  const groups = [...tbl.matchAll(/<tr class="mh-group"><td[^>]*>([^<]+)<\/td><\/tr>/g)].map((m) => m[1]);
   assert.deepEqual(groups, ["Family", "Citizenship &amp; Renewals", "Protection", "Work &amp; Status"]);
   const nums = [...tbl.matchAll(/<b>(\d+) · /g)].map((m) => Number(m[1]));
   assert.deepEqual(nums, [1, 2, 3, 12, 5, 6, 4, 9, 8, 7, 13, 14, 15, 16, 11, 10]);
