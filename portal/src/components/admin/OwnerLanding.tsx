@@ -344,6 +344,31 @@ export default function OwnerLanding() {
                 Example only — not real records, not a promise.
               </li>
               <li>
+                <Link href="/admin/launch-readiness" className="font-semibold text-blue-700 underline">
+                  Launch Readiness
+                </Link>{" "}
+                — the pre-flight board: can the platform take and fulfil
+                money today? Every link probed live, and the links only
+                the Stripe Dashboard can prove are labelled as such.
+              </li>
+              <li>
+                <Link href="/admin/shop-scorecard" className="font-semibold text-blue-700 underline">
+                  Shop Quality Scorecard
+                </Link>{" "}
+                — how each shop is doing: verification, rent, cases,
+                paid orders, document retake rate — real tallies only,
+                and &ldquo;collecting&rdquo; wherever the records cannot
+                defend a number yet.
+              </li>
+              <li>
+                <Link href="/admin/privacy-requests" className="font-semibold text-blue-700 underline">
+                  Privacy Requests
+                </Link>{" "}
+                — clients asking for a copy of their file, or for their
+                account and file to be deleted. You decide each one by
+                hand; the answer you record is the answer they read.
+              </li>
+              <li>
                 <Link href="/admin/books" className="font-semibold text-blue-700 underline">
                   Books &amp; Taxes
                 </Link>{" "}

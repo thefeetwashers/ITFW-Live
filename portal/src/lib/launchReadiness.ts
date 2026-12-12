@@ -245,10 +245,10 @@ export async function getLaunchReadiness(
     {
       key: "two_house_rls",
       label: "Two-House Law — database enforcement",
-      state: "missing",
+      state: "gated",
       evidence: "code",
       detail:
-        "A fact about the shipped code, not a probe: no database-level Two-House RLS migration exists in the migrations this build carries — tenant isolation is enforced in the application layer only (src/lib/isolation.ts). This line stays red until the database-teeth build lands and its migration runs.",
+        "A fact about the shipped code, not a probe: the database-teeth migration now EXISTS in this build — 0068_itfw_two_house_admin_frame.sql (back-office #9) replaces the old blanket admin read with main-house-or-logged-grant reads. But a drafted migration is not an applied one: until the founder runs 0068 in Sitting A, the database still carries the old blanket read and tenant isolation rests on the application layer (src/lib/isolation.ts). This line turns ready only when 0068 has actually run — and only Sitting A can prove that; nothing here can probe it (the platform's own database client bypasses row-level security by design).",
     },
   ];
 

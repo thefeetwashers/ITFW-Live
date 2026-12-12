@@ -20,7 +20,8 @@
 //      they fall honestly and the money verdict says NOT ready.
 //   4. The lines no code can prove stay "unprobeable" (webhook
 //      endpoint registration, Dashboard payment methods), the
-//      Two-House RLS line stays "missing" (a code fact), and the
+//      Two-House RLS line stays "gated" (a code fact: migration
+//      0068 is drafted in the tree, Sitting A applies it), and the
 //      Guided DIY line is "gated" while the form list is empty.
 //   5. Route level: GET /api/admin/launch-readiness with Supabase
 //      env cleared -> 501. Source guards: the page is noindex, the
@@ -198,9 +199,10 @@ async function main() {
       line(body, "payment_methods").state === "unprobeable"
     );
     check(
-      "two-house RLS missing (code fact)",
-      line(body, "two_house_rls").state === "missing" &&
-        line(body, "two_house_rls").evidence === "code"
+      "two-house RLS gated on Sitting A (code fact)",
+      line(body, "two_house_rls").state === "gated" &&
+        line(body, "two_house_rls").evidence === "code" &&
+        line(body, "two_house_rls").detail.includes("0068")
     );
     const readiness = body.readiness as LaunchReadiness;
     check(
