@@ -274,7 +274,7 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-8">
+    <main className="mx-auto max-w-xl px-4 py-8 cmd-scope rounded-2xl shadow-cmd">
       <RoleNotice />
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>

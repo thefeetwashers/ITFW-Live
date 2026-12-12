@@ -96,7 +96,7 @@ export default function RegisterPage() {
   const selected = ROLES.find((r) => r.id === role);
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
+    <main className="mx-auto max-w-4xl px-4 py-8 cmd-scope rounded-2xl shadow-cmd">
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">

@@ -65,7 +65,7 @@ const SLUG_FOR: Record<string, string> = {
 
 export default function ChecklistsIndexPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 pb-24">
+    <main className="mx-auto max-w-3xl px-4 py-10 pb-24 cmd-scope rounded-2xl shadow-cmd">
       <p className="text-sm font-semibold text-niptei-blue">
         <Tri text={T.kicker} />
       </p>

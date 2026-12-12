@@ -136,7 +136,7 @@ export default function TodayPage() {
   }, []);
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8" dir={dir}>
+    <main className="mx-auto max-w-4xl px-4 py-8 cmd-scope rounded-2xl shadow-cmd" dir={dir}>
       {loading ? (
         <p className="text-sm text-slate-600">Loading your Today page…</p>
       ) : (

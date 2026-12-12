@@ -33,7 +33,7 @@ export default function UnsubscribePage({
     typeof searchParams.email === "string" ? searchParams.email : "";
   const lang = parseUnsubscribeLang(searchParams.lang);
   return (
-    <main className="mx-auto max-w-2xl px-4 py-10">
+    <main className="mx-auto max-w-2xl px-4 py-10 cmd-scope rounded-2xl shadow-cmd">
       <UnsubscribeForm initialEmail={email} lang={lang} />
     </main>
   );

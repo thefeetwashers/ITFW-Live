@@ -92,7 +92,7 @@ export default function HomePage() {
   );
   const bundlePriceDollars = FAMILY_ADJUSTMENT_BUNDLE.priceCents / 100;
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:py-10">
+    <main className="mx-auto max-w-3xl px-4 py-8 sm:py-10 cmd-scope rounded-2xl shadow-cmd">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}

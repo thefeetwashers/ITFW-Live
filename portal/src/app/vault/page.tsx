@@ -13,7 +13,7 @@ export const metadata = {
 
 export default function VaultPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
+    <main className="mx-auto max-w-3xl px-4 py-8 cmd-scope rounded-2xl shadow-cmd">
       <h1 className="text-xl font-bold">Keep-Your-Copy Vault</h1>
       <p className="mt-1 text-sm text-slate-600">
         Only you can see this page&apos;s contents — it lists documents and receipts from your own cases only.

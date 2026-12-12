@@ -64,7 +64,7 @@ const PROMISES: { title: string; text: string }[] = [
 
 export default function PromisePage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:py-10">
+    <main className="mx-auto max-w-3xl px-4 py-8 sm:py-10 cmd-scope rounded-2xl shadow-cmd">
       <p className="text-base font-semibold text-niptei-blue">Our Promise</p>
       <h1 className="mt-1 text-4xl font-bold leading-tight text-niptei-navy sm:text-5xl">
         How we work, in plain words

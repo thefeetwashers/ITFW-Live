@@ -43,7 +43,7 @@ export default function TopicPage({ params }: { params: { slug: string } }) {
   const howToJsonLd = topic.slug === "getting-started" ? buildHowToJsonLd() : null;
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
+    <main className="mx-auto max-w-3xl px-4 py-10 cmd-scope rounded-2xl shadow-cmd">
       {howToJsonLd && (
         <script
           type="application/ld+json"

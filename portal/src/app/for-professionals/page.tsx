@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 export default function ForProfessionalsPage() {
   const prices = proSubscriptionPrices();
   return (
-    <div className="min-h-screen bg-slate-50 p-4 text-slate-900">
+    <div className="cmd-scope min-h-screen p-4">
       <div className="mx-auto max-w-3xl">
         <h1 className="text-xl font-bold">{PRO_LANDING_HEADLINE}</h1>
         <p className="mt-1 text-sm text-slate-600">{PRO_LANDING_SUBHEAD}</p>

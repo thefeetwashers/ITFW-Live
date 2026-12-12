@@ -38,7 +38,7 @@ const TRACK_LABEL: Record<string, string> = {
 
 export default function PracticeStudioIndexPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
+    <main className="mx-auto max-w-3xl px-4 py-10 cmd-scope rounded-2xl shadow-cmd">
       <p className="text-sm font-semibold text-niptei-blue">Immigration with NIPTEI — Free to learn</p>
       <h1 className="mt-2 text-3xl font-bold text-niptei-navy">Practice Filing Studio</h1>
       <p className="mt-3 text-slate-700">

@@ -52,7 +52,7 @@ function PickBundleLink({ href }: { href: string }) {
 export default function Changes2026Page() {
   const packetHealthCheck = freeToolById("packet_health_check");
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 pb-24">
+    <main className="mx-auto max-w-3xl px-4 py-10 pb-24 cmd-scope rounded-2xl shadow-cmd">
       <p className="text-sm font-semibold text-niptei-blue">Immigration with NIPTEI — Free tool</p>
       <h1 className="mt-2 text-3xl font-bold text-niptei-navy">
         2026 changed the rules. Your 2025 packet will be rejected.

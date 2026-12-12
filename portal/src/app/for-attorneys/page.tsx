@@ -107,7 +107,7 @@ export default function ForAttorneysPage() {
   const faqJsonLd = buildFaqJsonLd(FAQS);
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 text-slate-900">
+    <div className="cmd-scope min-h-screen p-4">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceJsonLd) }}

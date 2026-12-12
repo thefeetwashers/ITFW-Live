@@ -248,3 +248,17 @@ body { @apply bg-slate-50 text-slate-900 antialiased; }
   outline: 2px solid #38bdf8;
   outline-offset: 1px;
 }
+
+/* Power parity (Dec 12, 2026): the portal's brand utilities were never
+   mapped by the flagship re-skin — text-niptei-navy (#0b1f3a) and
+   text-niptei-blue (#1d4ed8) are unreadable on the command ground.
+   Inside .cmd-scope they now read in the command language, so every
+   public page that opts into the scope (pricing, join, free tools,
+   form landings, bundles…) is fully in the system. */
+.cmd-scope .text-niptei-navy { color: var(--cmd-text); }
+.cmd-scope .text-niptei-blue { color: var(--cmd-sky); }
+.cmd-scope .bg-niptei-blue { background-color: #0369a1; }
+.cmd-scope .bg-niptei-navy { background-color: var(--cmd-card3); }
+.cmd-scope .border-niptei-blue { border-color: var(--cmd-sky); }
+.cmd-scope .border-niptei-navy { border-color: var(--cmd-line2); }
+.cmd-scope .hover\:border-niptei-blue:hover { border-color: var(--cmd-sky); }

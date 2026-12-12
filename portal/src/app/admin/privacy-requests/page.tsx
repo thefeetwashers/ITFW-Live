@@ -13,5 +13,9 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyRequestsPage() {
-  return <PrivacyRequestQueue />;
+  return (
+    <main className="cmd-scope mx-auto max-w-5xl rounded-2xl px-4 py-8 shadow-cmd">
+      <PrivacyRequestQueue />
+    </main>
+  );
 }

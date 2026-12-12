@@ -135,7 +135,7 @@ function AcceptView() {
   const unusable = revoked || (invite?.expired && !alreadyAccepted);
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-8">
+    <main className="mx-auto max-w-xl px-4 py-8 cmd-scope rounded-2xl shadow-cmd">
       <header>
         <h1 className="text-2xl font-bold">Work as staff in a shop</h1>
         <p className="mt-1 text-sm text-slate-600">
@@ -295,7 +295,7 @@ export default function StaffAcceptPage() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto max-w-xl px-4 py-8">
+        <main className="mx-auto max-w-xl px-4 py-8 cmd-scope rounded-2xl shadow-cmd">
           <p role="status" className="text-sm text-slate-600">
             Checking your invite…
           </p>

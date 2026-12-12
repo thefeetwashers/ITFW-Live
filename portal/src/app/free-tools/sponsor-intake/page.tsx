@@ -76,7 +76,7 @@ function Tri({ text }: { text: { en: string; es: string; ht: string } }) {
 
 export default function SponsorIntakePage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
+    <main className="mx-auto max-w-3xl px-4 py-10 cmd-scope rounded-2xl shadow-cmd">
       <p className="text-sm font-semibold text-niptei-blue">
         <Tri text={T.kicker} />
       </p>

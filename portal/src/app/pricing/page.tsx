@@ -241,7 +241,7 @@ function Section({
 
 export default function PricingPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
+    <main className="mx-auto max-w-3xl px-4 py-10 cmd-scope rounded-2xl shadow-cmd">
       <p className="text-sm font-semibold text-niptei-blue">
         Immigration with NIPTEI
       </p>

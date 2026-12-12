@@ -335,7 +335,7 @@ export default function AdminCheatsheetPage() {
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col lg:flex-row">
       <BackOfficeSidebar />
-      <main className="min-w-0 flex-1 px-4 py-8">
+      <main className="cmd-scope min-w-0 flex-1 px-4 py-8">
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">
           Filing Bundles Cheatsheet — Owner

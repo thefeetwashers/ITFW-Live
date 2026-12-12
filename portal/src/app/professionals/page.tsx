@@ -231,7 +231,7 @@ export default async function ProfessionalsPage({
       });
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 text-slate-900">
+    <div className="cmd-scope min-h-screen p-4">
       <div className="mx-auto max-w-3xl">
         <h1 className="text-xl font-bold">
           Find a Verified Professional — Flat Prices Only

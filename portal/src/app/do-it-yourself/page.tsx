@@ -50,7 +50,7 @@ const FREE_LESSON_IDS = [
 export default function DoItYourselfPage() {
   const freeLessons = STUDIO_LESSONS.filter((l) => FREE_LESSON_IDS.includes(l.id));
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
+    <main className="mx-auto max-w-3xl px-4 py-10 cmd-scope rounded-2xl shadow-cmd">
       <p className="text-sm font-semibold text-niptei-blue">Immigration with NIPTEI — Free to check</p>
       <h1 className="mt-2 text-3xl font-bold text-niptei-navy">
         Can you file it yourself? Find out honestly.
