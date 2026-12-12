@@ -101,6 +101,7 @@
 
 import { getLockedPriceById, getLockedPriceByKey } from "./stripePrices";
 import { DIY_FORM_CODES } from "./diy";
+import { isFullRefund, refundDeltaCents } from "./books";
 import {
   assertFounderListingActive,
   isFounderExempt,
@@ -1334,4 +1335,195 @@ export async function recordSubscriptionPaymentFailed(
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// charge.refunded (back-office #4, Dec 12, 2026): a refund issued at
+// Stripe — including one the founder issues by hand in the Stripe
+// Dashboard — reaches the books the day it happens.
+//
+// Stripe reports amount_refunded CUMULATIVELY on the charge. The
+// ledger (refund_records, migration 0065) stores the DELTA this
+// event added plus the cumulative after it, keyed unique on
+// (stripe_charge_id, cumulative): a replayed event computes delta
+// 0 and writes nothing; a partial refund followed by the rest
+// writes two honest rows. When the cumulative reaches the full
+// charge amount, the matched platform invoice (by
+// stripe_invoice_id, when the charge carries one) flips to
+// 'refunded' — the status that has existed since migration 0001
+// and that nothing wrote until now.
+//
+// A charge with no matching platform invoice is still recorded
+// (invoice_id null): the money left the business either way, and
+// the books say so with the match honestly missing. Until
+// migration 0065 runs, the write fails and the route answers 500
+// so Stripe keeps retrying inside its delivery window — the
+// refund is never silently dropped.
+// ---------------------------------------------------------------------------
+
+export interface WebhookCharge {
+  id: string;
+  invoice?: string | null;
+  payment_intent?: string | null;
+  amount?: number | null;
+  amount_refunded?: number | null;
+  created?: number | null;
+}
+
+export interface ChargeRefundResult {
+  warnings: string[];
+  writeFailed: boolean;
+  /** True when a NEW refund_records row was written by this event. */
+  recorded: boolean;
+  /** The platform invoices row matched (and possibly flipped). */
+  invoiceId: string | null;
+  /** True when the invoice flipped to 'refunded' on a full refund. */
+  flippedInvoice: boolean;
+}
+
+export async function recordChargeRefunded(
+  admin: AdminClient | null,
+  charge: WebhookCharge
+): Promise<ChargeRefundResult> {
+  const result: ChargeRefundResult = {
+    warnings: [],
+    writeFailed: false,
+    recorded: false,
+    invoiceId: null,
+    flippedInvoice: false,
+  };
+  if (!admin) {
+    result.warnings.push(
+      "Supabase is not configured — the refund was not recorded in the books."
+    );
+    return result;
+  }
+  const cumulative = charge.amount_refunded ?? 0;
+  const chargeAmount = charge.amount ?? 0;
+  if (!charge.id || cumulative <= 0 || chargeAmount <= 0) {
+    result.warnings.push(
+      "charge.refunded carried no refund amount — nothing was recorded."
+    );
+    return result;
+  }
+
+  // Previous cumulative for this charge (the ledger's own rows).
+  let previousCumulative = 0;
+  {
+    const { data, error } = await admin
+      .from("refund_records")
+      .select("cumulative_refunded_cents")
+      .eq("stripe_charge_id", charge.id);
+    if (error) {
+      result.warnings.push(
+        `The refund could not be recorded: ${error.message}. If migration 0065 (refund_records) has not been run yet, the refund is real at Stripe but the books cannot see it until it is.`
+      );
+      result.writeFailed = true;
+      return result;
+    }
+    const rows = (data ?? []) as Array<{ cumulative_refunded_cents?: unknown }>;
+    previousCumulative = rows.reduce<number>(
+      (max, r) =>
+        typeof r.cumulative_refunded_cents === "number"
+          ? Math.max(max, r.cumulative_refunded_cents)
+          : max,
+      0
+    );
+  }
+
+  const delta = refundDeltaCents(previousCumulative, cumulative);
+  if (delta <= 0) {
+    result.warnings.push(
+      "This refund event adds nothing new (a replay, or an older cumulative than the books already hold) — nothing was written twice."
+    );
+    return result;
+  }
+
+  // Match the platform invoice when the charge names a Stripe
+  // invoice — the books keep the refund beside the money it reverses.
+  let invoiceRow: {
+    id: string;
+    case_id: string | null;
+    provider_id: string | null;
+    status: string;
+  } | null = null;
+  if (charge.invoice) {
+    const { data } = await admin
+      .from("invoices")
+      .select("id, case_id, provider_id, status")
+      .eq("stripe_invoice_id", charge.invoice)
+      .limit(1);
+    const rows = (data ?? []) as Array<{
+      id?: unknown;
+      case_id?: unknown;
+      provider_id?: unknown;
+      status?: unknown;
+    }>;
+    const first = rows[0];
+    if (first && typeof first.id === "string") {
+      invoiceRow = {
+        id: first.id,
+        case_id: typeof first.case_id === "string" ? first.case_id : null,
+        provider_id: typeof first.provider_id === "string" ? first.provider_id : null,
+        status: typeof first.status === "string" ? first.status : "",
+      };
+      result.invoiceId = invoiceRow.id;
+    }
+  }
+
+  const full = isFullRefund(cumulative, chargeAmount);
+  const { error: insertError } = await admin.from("refund_records").insert({
+    invoice_id: invoiceRow?.id ?? null,
+    case_id: invoiceRow?.case_id ?? null,
+    provider_id: invoiceRow?.provider_id ?? null,
+    stripe_charge_id: charge.id,
+    stripe_payment_intent_id: charge.payment_intent ?? null,
+    stripe_invoice_id: charge.invoice ?? null,
+    amount_refunded_cents: delta,
+    cumulative_refunded_cents: cumulative,
+    charge_amount_cents: chargeAmount,
+    full_refund: full,
+    refunded_at: charge.created
+      ? new Date(charge.created * 1000).toISOString()
+      : new Date().toISOString(),
+  });
+  if (insertError) {
+    // 23505 = the (charge, cumulative) unique key: a concurrent
+    // delivery wrote this exact snapshot first. That is a replay,
+    // not a failure.
+    const code = (insertError as { code?: unknown }).code;
+    if (code === "23505") {
+      result.warnings.push(
+        "This refund snapshot was already recorded by a concurrent delivery — nothing was written twice."
+      );
+      return result;
+    }
+    result.warnings.push(
+      `The refund could not be recorded: ${insertError.message}.`
+    );
+    result.writeFailed = true;
+    return result;
+  }
+  result.recorded = true;
+
+  if (full && invoiceRow && invoiceRow.status === "paid") {
+    const { error: flipError } = await admin
+      .from("invoices")
+      .update({ status: "refunded" })
+      .eq("id", invoiceRow.id);
+    if (flipError) {
+      result.warnings.push(
+        `The refund was recorded, but the invoice could not be marked refunded: ${flipError.message}.`
+      );
+      result.writeFailed = true;
+    } else {
+      result.flippedInvoice = true;
+    }
+  }
+  if (!invoiceRow) {
+    result.warnings.push(
+      "The refund was recorded without a matching platform invoice (the charge names no Stripe invoice we hold) — it stands in the books as an unmatched refund, never hidden."
+    );
+  }
+  return result;
 }

@@ -105,6 +105,11 @@
 //     still owed) and touches nothing else: no unlock exists
 //     pre-settlement, and no Pay-in-3 schedule can exist either
 //     (schedules are created only under payment_status 'paid').
+//   * charge.refunded (Dec 12, 2026, back-office #4) — a refund
+//     reaches the books the day it happens: recordChargeRefunded
+//     writes the refund DELTA to refund_records (migration 0065)
+//     and flips the matched invoice to 'refunded' on a full
+//     refund. Delta-keyed and replay-safe.
 //   * Everything else: acknowledged, ignored.
 //
 // The database writes live in src/lib/webhookRecords.ts so they can
@@ -133,12 +138,14 @@ import {
   dispatchWhatsAppCaseUpdate,
 } from "@/lib/whatsappCaseUpdates";
 import {
+  recordChargeRefunded,
   recordCheckoutAsyncPaymentFailed,
   recordCheckoutCompleted,
   recordInvoicePaid,
   recordSubscriptionPaymentFailed,
   recordSubscriptionUpdated,
   type AdminClient,
+  type WebhookCharge,
 } from "@/lib/webhookRecords";
 import { sendBundleSelectionEmail } from "@/lib/bundleSelectionEmail";
 import { sendInvoicePaidEmail } from "@/lib/invoiceEmails";
@@ -953,6 +960,36 @@ export async function POST(req: Request) {
           received: false,
           error:
             "Fulfillment recording failed — Stripe will retry this event; the record path is idempotent, so the retry writes nothing twice.",
+          event: event.type,
+          warnings,
+        },
+        { status: 500 }
+      );
+    }
+    return NextResponse.json({ received: true, event: event.type, warnings });
+  }
+
+  if (event.type === "charge.refunded") {
+    // A refund (back-office #4, Dec 12, 2026) — including one the
+    // founder issues by hand in the Stripe Dashboard — is recorded
+    // in the refund ledger the day it happens; a full refund also
+    // flips the matched platform invoice to 'refunded'. The
+    // record path is delta-based and idempotent (see
+    // recordChargeRefunded): a replay writes nothing twice. Only
+    // a failed ledger write answers 500, so Stripe retries inside
+    // its delivery window instead of the refund vanishing.
+    const charge = event.data.object as WebhookCharge;
+    const refund = await recordChargeRefunded(
+      admin as unknown as AdminClient | null,
+      charge
+    );
+    warnings.push(...refund.warnings);
+    if (refund.writeFailed) {
+      return NextResponse.json(
+        {
+          received: false,
+          error:
+            "Refund recording failed — Stripe will retry this event; the record path is idempotent, so the retry writes nothing twice.",
           event: event.type,
           warnings,
         },
