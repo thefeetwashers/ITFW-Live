@@ -53,21 +53,6 @@ export interface OwnerMarketing {
     byService: OwnerLeadGroup[];
     nurtureOptIns: number;
   };
-  /** Magnet scoreboard: professional registrations (grouped by
-   *  role — registrations carry no marketing-source tag). */
-  registrations: {
-    total: number;
-    thisMonth: number;
-    byRole: OwnerLeadGroup[];
-  };
-  /** Magnet scoreboard: the instant first response, from the
-   *  audit_log records the response itself writes. */
-  firstResponse: {
-    responded: number;
-    sent: number;
-    lastStatus: string | null;
-    lastAt: string | null;
-  };
   nurture: {
     sequenceSteps: string[];
     draftsReady: boolean;
@@ -75,14 +60,6 @@ export interface OwnerMarketing {
     /** The blocker text when sendingBlocked is true; null when the
      *  opt-out probe passed and no blocker stands. */
     blocker: string | null;
-    /** The single sending switch (Magnet Engine): true only when
-     *  the SES sender is connected AND the opt-out storage probe
-     *  passes. */
-    armed: boolean;
-    /** Every reason the switch is off, in plain language. */
-    gateReasons: string[];
-    /** Nurture steps actually sent, from the audit log. */
-    stepsSent: number;
     /** The one real unsubscribe address (lib/seo UNSUBSCRIBE_URL). */
     unsubscribeUrl: string;
     /** Opt-outs recorded so far (count only, never addresses);
@@ -90,6 +67,17 @@ export interface OwnerMarketing {
     optOutsRecorded: number | null;
     honestyLine: string;
   };
+  /** The latest USCIS Fee & Edition Drift Watch run, from the
+   *  audit_log summary line the weekly cron writes (counts only).
+   *  Null when the watch has never run. The watch reports drift —
+   *  it never changes a fee or an edition. */
+  driftWatch: {
+    lastRunAt: string;
+    matchCount: number;
+    driftCount: number;
+    unverifiedCount: number;
+    driftedCodes: string | null;
+  } | null;
 }
 
 /** State coverage (Dec 12, 2026 — the state geo-gate): real

@@ -96,30 +96,6 @@ export default function MarketingEnginePanel() {
           </div>
 
           <div className="mt-4 rounded border border-slate-200 bg-slate-50 px-3 py-2">
-            <h3 className="text-sm font-semibold">Magnet scoreboard</h3>
-            <p className="mt-1 text-sm text-slate-700">
-              <span className="cc-num font-semibold text-slate-900">{state.data.marketing.registrations.total}</span>{" "}
-              professional registrations ·{" "}
-              <span className="cc-num font-semibold text-slate-900">{state.data.marketing.registrations.thisMonth}</span>{" "}
-              this month (registrations carry no marketing-source tag, so they are
-              grouped by role — the honest grouping the records support)
-            </p>
-            <div className="mt-2">
-              <GroupList title="Registrations by role" groups={state.data.marketing.registrations.byRole} />
-            </div>
-            <p className="mt-3 text-sm text-slate-700">
-              First response:{" "}
-              <span className="cc-num font-semibold text-slate-900">{state.data.marketing.firstResponse.responded}</span>{" "}
-              lead(s) answered the moment they were saved ·{" "}
-              <span className="cc-num font-semibold text-slate-900">{state.data.marketing.firstResponse.sent}</span>{" "}
-              acknowledgment(s) actually emailed
-              {state.data.marketing.firstResponse.lastStatus
-                ? ` · latest state: ${state.data.marketing.firstResponse.lastStatus}`
-                : " · no lead has been answered yet"}
-            </p>
-          </div>
-
-          <div className="mt-4 rounded border border-slate-200 bg-slate-50 px-3 py-2">
             <h3 className="text-sm font-semibold">Follow-up (nurture)</h3>
             {state.data.marketing.nurture.draftsReady ? (
               <p className="mt-1 text-sm text-slate-700">
@@ -128,34 +104,19 @@ export default function MarketingEnginePanel() {
             ) : (
               <p className="mt-1 text-sm text-slate-700">No nurture drafts are ready yet.</p>
             )}
-            <p className="mt-1 text-sm text-slate-700">
-              <span className="cc-num font-semibold text-slate-900">{state.data.marketing.nurture.stepsSent}</span>{" "}
-              nurture step(s) actually sent so far
-            </p>
-            {state.data.marketing.nurture.armed ? (
+            {state.data.marketing.nurture.sendingBlocked ? (
+              <p role="alert" className="mt-2 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+                {state.data.marketing.nurture.blocker}
+              </p>
+            ) : (
               <p className="mt-2 text-sm text-emerald-800">
-                Follow-up is ON: the sending switch is armed — the SES sender is
-                connected and the opt-out check passes, so the timed sequence
-                sends itself and stops on opt-out, reply-STOP, booking, or
-                conversion. Unsubscribe is live: {state.data.marketing.nurture.unsubscribeUrl}
+                Unsubscribe is live: {state.data.marketing.nurture.unsubscribeUrl}
                 {state.data.marketing.nurture.optOutsRecorded !== null
                   ? ` · ${state.data.marketing.nurture.optOutsRecorded} opt-out(s) recorded so far`
                   : ""}
-                .
+                . The opt-out check passes, so the unsubscribe blocker is lifted —
+                sending itself still stays behind the platform&apos;s approval mechanics.
               </p>
-            ) : (
-              <>
-                <p role="alert" className="mt-2 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
-                  {state.data.marketing.nurture.blocker}
-                </p>
-                {state.data.marketing.nurture.gateReasons.length > 1 ? (
-                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-900">
-                    {state.data.marketing.nurture.gateReasons.map((r) => (
-                      <li key={r}>{r}</li>
-                    ))}
-                  </ul>
-                ) : null}
-              </>
             )}
             <p className="mt-2 text-sm italic text-slate-600">{state.data.marketing.nurture.honestyLine}</p>
           </div>
@@ -193,6 +154,29 @@ export default function MarketingEnginePanel() {
                   ))}
                 </ul>
               </>
+            )}
+          </div>
+
+          <div className="mt-4 rounded border border-slate-200 bg-slate-50 px-3 py-2">
+            <h3 className="text-sm font-semibold">USCIS drift watch</h3>
+            {state.data.marketing.driftWatch ? (
+              <p className="mt-1 text-sm text-slate-700">
+                USCIS drift watch: last run{" "}
+                {new Date(state.data.marketing.driftWatch.lastRunAt).toLocaleDateString("en-US")},{" "}
+                {state.data.marketing.driftWatch.driftCount} drift,{" "}
+                {state.data.marketing.driftWatch.unverifiedCount} unverified,{" "}
+                {state.data.marketing.driftWatch.matchCount} matching.
+                {state.data.marketing.driftWatch.driftedCodes
+                  ? ` Drifted: ${state.data.marketing.driftWatch.driftedCodes}.`
+                  : ""}{" "}
+                Drift is reported, never auto-applied — the founder decides.
+              </p>
+            ) : (
+              <p className="mt-1 text-sm text-slate-700">
+                USCIS drift watch: has not run yet. The weekly check compares the stored USCIS
+                fees and edition dates against the live USCIS pages and reports drift — it never
+                changes a fee or an edition on its own.
+              </p>
             )}
           </div>
         </>

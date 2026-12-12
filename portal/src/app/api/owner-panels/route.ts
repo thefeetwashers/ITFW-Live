@@ -27,11 +27,6 @@ import { LOCKED_PRICE_BY_KEY } from "@/lib/stripePrices";
 import { computePathTo20k, type PathTo20kActuals } from "@/lib/pathTo20k";
 import { sitemapEntries, UNSUBSCRIBE_URL } from "@/lib/seo";
 import { probeEmailOptOutStorage } from "@/lib/emailOptOut";
-import { isEmailConfigured } from "@/lib/email";
-import {
-  evaluateNurtureSendingGate,
-  NURTURE_GATE_REASON_SES,
-} from "@/lib/leadNurtureSending";
 import { readReconcileWarnings } from "@/lib/stripeReconcile";
 
 export const runtime = "nodejs";
@@ -261,76 +256,6 @@ export async function GET(request: Request) {
         ? "Sending is blocked: the /unsubscribe page is built and live, but its opt-out storage is not — migration 0063 (email_opt_outs) has not been run yet, so an opt-out cannot be recorded or checked. No nurture email may send until the storage probe passes."
         : "Sending is blocked: the email opt-out storage could not be checked, so suppression cannot be proven. No nurture email may send until the check passes.";
 
-  // --- Magnet scoreboard (Dec 12, 2026): registrations, first
-  // response, and the nurture switch — real records only. -------
-  // Registrations: professional_profiles rows (the three
-  // professional roles). Registrations carry no marketing-source
-  // tag in the schema, so they are grouped BY ROLE — the panel
-  // says so rather than inventing a source.
-  const { data: profileRows } = await service
-    .from("professional_profiles")
-    .select("role, created_at")
-    .order("created_at", { ascending: false })
-    .limit(5000);
-  const roleCounts = new Map<string, number>();
-  let registrationsThisMonth = 0;
-  for (const row of profileRows ?? []) {
-    const r = row as Record<string, unknown>;
-    const roleKey = typeof r.role === "string" && r.role ? r.role : "Not stated";
-    roleCounts.set(roleKey, (roleCounts.get(roleKey) ?? 0) + 1);
-    if (typeof r.created_at === "string" && r.created_at >= monthStartIso) {
-      registrationsThisMonth += 1;
-    }
-  }
-
-  // First response + nurture sends: the audit_log rows the
-  // Magnet Engine writes (actions lead_first_response /
-  // nurture_step_sent; detail carries status / step only — never
-  // an address). "Sent" counts a lead once, by its LATEST record.
-  const { data: responseRows } = await service
-    .from("audit_log")
-    .select("entity_id, detail, created_at")
-    .eq("action", "lead_first_response")
-    .order("created_at", { ascending: false })
-    .limit(5000);
-  const latestResponseByLead = new Map<string, string>();
-  let firstResponseLastStatus: string | null = null;
-  let firstResponseLastAt: string | null = null;
-  for (const row of responseRows ?? []) {
-    const r = row as Record<string, unknown>;
-    const detail = (r.detail ?? {}) as Record<string, unknown>;
-    const status = typeof detail.status === "string" ? detail.status : "unknown";
-    const entityId = String(r.entity_id);
-    if (!latestResponseByLead.has(entityId)) {
-      latestResponseByLead.set(entityId, status);
-    }
-    if (firstResponseLastAt === null && typeof r.created_at === "string") {
-      firstResponseLastAt = r.created_at;
-      firstResponseLastStatus = status;
-    }
-  }
-  let firstResponsesSent = 0;
-  for (const status of Array.from(latestResponseByLead.values())) {
-    if (status === "sent") firstResponsesSent += 1;
-  }
-  const { count: nurtureStepsSent } = await service
-    .from("audit_log")
-    .select("id", { count: "exact", head: true })
-    .eq("action", "nurture_step_sent");
-
-  // The single nurture sending switch, evaluated live: armed
-  // only when the SES sender is connected AND the opt-out
-  // storage probe passes. The blocker keeps its probe wording
-  // (the panel's standing text); when storage is ready but the
-  // sender is not, the SES reason is the blocker.
-  const nurtureGate = await evaluateNurtureSendingGate({
-    isEmailConfigured,
-    probeOptOutStorage: async () => optOutProbe,
-  });
-  const magnetBlocker = nurtureGate.armed
-    ? null
-    : (nurtureBlocker ?? NURTURE_GATE_REASON_SES);
-
   // --- State coverage (Dec 12, 2026 — the state geo-gate) ---------------
   // Real checkout state decisions only (public.checkout_state_log,
   // migration 0064): every paid preparer-service checkout records
@@ -392,6 +317,46 @@ export async function GET(request: Request) {
     };
   }
 
+  // --- USCIS drift watch: the latest run's summary line, read from
+  // the audit_log entry the weekly cron writes (action
+  // uscis_drift_watch_run — counts + drifted codes only, never
+  // amounts). No entry yet → null, and the panel says the watch has
+  // not run; a failed read also stays null rather than inventing a
+  // run. The watch REPORTS drift only — nothing here changes a fee
+  // or an edition.
+  let driftWatch: {
+    lastRunAt: string;
+    matchCount: number;
+    driftCount: number;
+    unverifiedCount: number;
+    driftedCodes: string | null;
+  } | null = null;
+  try {
+    const { data: driftRows } = await service
+      .from("audit_log")
+      .select("created_at, detail")
+      .eq("action", "uscis_drift_watch_run")
+      .order("created_at", { ascending: false })
+      .limit(1);
+    const row = driftRows?.[0] as
+      | { created_at: string; detail: Record<string, unknown> | null }
+      | undefined;
+    if (row) {
+      const detail = row.detail ?? {};
+      const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+      driftWatch = {
+        lastRunAt: row.created_at,
+        matchCount: num(detail.match_count),
+        driftCount: num(detail.drift_count),
+        unverifiedCount: num(detail.unverified_count),
+        driftedCodes:
+          typeof detail.drifted_codes === "string" ? detail.drifted_codes : null,
+      };
+    }
+  } catch {
+    driftWatch = null;
+  }
+
   // --- Stripe reconciliation warnings (Dec 12, 2026) ----------------
   // The daily sweep (GET /api/cron/reconcile-stripe, lib/
   // stripeReconcile) records every Stripe/platform mismatch as a
@@ -422,17 +387,6 @@ export async function GET(request: Request) {
         byService: topBuckets(serviceCounts, 10),
       },
       nurtureOptIns,
-      registrations: {
-        total: (profileRows ?? []).length,
-        thisMonth: registrationsThisMonth,
-        byRole: topBuckets(roleCounts, roleCounts.size),
-      },
-      firstResponse: {
-        responded: latestResponseByLead.size,
-        sent: firstResponsesSent,
-        lastStatus: firstResponseLastStatus,
-        lastAt: firstResponseLastAt,
-      },
       nurture: {
         sequenceSteps: [
           "Their form's checklist",
@@ -440,16 +394,14 @@ export async function GET(request: Request) {
           "The free 15-minute call",
         ],
         draftsReady: true,
-        sendingBlocked: !nurtureGate.armed,
-        blocker: magnetBlocker,
-        armed: nurtureGate.armed,
-        gateReasons: nurtureGate.reasons,
-        stepsSent: nurtureStepsSent ?? 0,
+        sendingBlocked: optOutProbe !== "ready",
+        blocker: nurtureBlocker,
         unsubscribeUrl: UNSUBSCRIBE_URL,
         optOutsRecorded,
         honestyLine:
           "Search engines compound — this grows with every checklist and news post published.",
       },
+      driftWatch,
     },
     stateCoverage,
     reconcile: {
