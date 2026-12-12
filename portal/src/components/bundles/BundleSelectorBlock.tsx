@@ -248,6 +248,7 @@ export default function BundleSelectorBlock({
 
       <div className="mt-4">
         <CheckoutButton
+          needsClientState
           bundleSelection={{
             slug: model.slug,
             forms: derived.selectedBillable,

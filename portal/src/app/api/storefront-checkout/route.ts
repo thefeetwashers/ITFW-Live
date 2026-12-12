@@ -571,6 +571,11 @@ export async function POST(req: Request) {
   const checkout = await createCheckoutSession({
     email: clientEmail,
     accountId,
+    // State geo-gate (Dec 12, 2026): the client's stated state —
+    // an explicit clientState in the body (the /buy page asks it
+    // once) wins; otherwise the mailing address this cart
+    // collects carries it (lib/stateGate.ts).
+    clientState: asString(body.clientState) || mailingAddress?.state || "",
     items:
       singlePriceKey || resolution.stripeItems.length === 0
         ? undefined

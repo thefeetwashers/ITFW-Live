@@ -69,9 +69,23 @@ export interface OwnerMarketing {
   };
 }
 
+/** State coverage (Dec 12, 2026 — the state geo-gate): real
+ *  checkout state decisions by state vs research tier, from
+ *  public.checkout_state_log (migration 0064). loggingActive is
+ *  false until that migration runs — the panel says so plainly
+ *  instead of showing an empty map as if it were complete. */
+export interface OwnerStateCoverage {
+  loggingActive: boolean;
+  note: string;
+  byState: { state: string; tier: string; proceeded: number; blocked: number }[];
+  unresearchedStates: string[];
+  totalDecisions: number;
+}
+
 export interface OwnerPanelsData {
   revenue: OwnerRevenue;
   marketing: OwnerMarketing;
+  stateCoverage?: OwnerStateCoverage;
 }
 
 export type OwnerPanelsState =
@@ -96,11 +110,11 @@ export async function fetchOwnerPanels(): Promise<OwnerPanelsState> {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (res.status === 403) return { status: "forbidden" };
-    const body = (await res.json()) as { ok?: boolean; revenue?: OwnerRevenue; marketing?: OwnerMarketing };
+    const body = (await res.json()) as { ok?: boolean; revenue?: OwnerRevenue; marketing?: OwnerMarketing; stateCoverage?: OwnerStateCoverage };
     if (!res.ok || !body.ok || !body.revenue || !body.marketing) {
       return { status: "error", message: "The owner panels could not be read. Nothing is shown as if it were real — try again in a moment." };
     }
-    return { status: "ready", data: { revenue: body.revenue, marketing: body.marketing } };
+    return { status: "ready", data: { revenue: body.revenue, marketing: body.marketing, stateCoverage: body.stateCoverage } };
   } catch {
     return { status: "error", message: "The owner panels could not be read. Nothing is shown as if it were real — try again in a moment." };
   }

@@ -59,6 +59,14 @@ import Link from "next/link";
 import { LEVEL_MEANING } from "@/lib/tierDescriptions";
 import { splitInvoices } from "@/lib/stripe";
 import { apiUrl, appPath } from "@/lib/apiPath";
+import ClientStateField, {
+  stateBlocksPreparer,
+} from "@/components/ClientStateField";
+import {
+  MISSING_STATE_MESSAGE,
+  blockMessageForState,
+  normalizeStateCode,
+} from "@/lib/stateGate";
 
 interface BuyFormProps {
   items: BuyPageItem[];
@@ -105,6 +113,10 @@ export default function BuyForm({
   const [filingMethod, setFilingMethod] = useState<"" | "online" | "paper">("");
   const [spouseMedical, setSpouseMedical] = useState(false);
   const [userDirection, setUserDirection] = useState(false);
+  // State geo-gate (Dec 12, 2026): the client's own stated state
+  // — every service on this page is a preparer service, so the
+  // question is asked once for both the single buy and the cart.
+  const [clientState, setClientState] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Flat model (Dec 10, 2026): there is NO tier to pick — We File
@@ -358,6 +370,16 @@ export default function BuyForm({
       setError("To continue, check the box that says you direct us to prepare your forms.");
       return;
     }
+    // State geo-gate (Dec 12, 2026): mirrored client-side; the
+    // server enforces the same tiers on the resolved prices.
+    if (!normalizeStateCode(clientState)) {
+      setError(MISSING_STATE_MESSAGE);
+      return;
+    }
+    if (stateBlocksPreparer(clientState)) {
+      setError(blockMessageForState(normalizeStateCode(clientState) ?? ""));
+      return;
+    }
     // Fix 2: the chosen days must be valid before anything is
     // created — the route re-validates, this is the early message.
     if (plan === "installments_3" && !installmentDatesValidation.ok) {
@@ -392,6 +414,7 @@ export default function BuyForm({
           providerSlug,
           spouseMedicalFlag: spouseMedical,
           userDirection: "yes",
+          clientState,
           // Fix 3: the forms the client checked off (bundle only —
           // the route re-validates the subset and prices it
           // form-by-form; absent = the whole bundle).
@@ -461,6 +484,15 @@ export default function BuyForm({
       setError("To continue, check the box that says you direct us to prepare your forms.");
       return;
     }
+    // State geo-gate (Dec 12, 2026): same mirror as buy().
+    if (!normalizeStateCode(clientState)) {
+      setError(MISSING_STATE_MESSAGE);
+      return;
+    }
+    if (stateBlocksPreparer(clientState)) {
+      setError(blockMessageForState(normalizeStateCode(clientState) ?? ""));
+      return;
+    }
     if (buyableItems.some((i) => !i.form)) {
       setError("A service in your cart is missing its form — pick it again on the Fee Calculator.");
       return;
@@ -489,6 +521,7 @@ export default function BuyForm({
           clientEmail: accountEmail,
           spouseMedicalFlag: spouseMedical,
           userDirection: "yes",
+          clientState,
         }),
       });
       const body = (await res.json()) as { error?: string; checkoutUrl?: string | null; leadId?: string };
@@ -755,6 +788,12 @@ export default function BuyForm({
         <p className="mt-4 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-900">
           Our service fee is non-refundable. You will see this again before you pay on Stripe.
         </p>
+
+        <ClientStateField
+          id="buy-form"
+          value={clientState}
+          onChange={setClientState}
+        />
 
         <label className="mt-4 flex cursor-pointer items-start gap-2 rounded border-2 border-slate-900 p-3 text-sm text-slate-900">
           <input

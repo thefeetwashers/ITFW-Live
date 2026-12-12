@@ -11,8 +11,17 @@
 import { useState } from "react";
 
 import { apiUrl } from "@/lib/apiPath";
+import ClientStateField, {
+  stateBlocksPreparer,
+} from "@/components/ClientStateField";
+import {
+  MISSING_STATE_MESSAGE,
+  blockMessageForState,
+  normalizeStateCode,
+} from "@/lib/stateGate";
 export default function CheckoutButton({
   priceId,
+  priceKey,
   items,
   plan,
   email,
@@ -24,8 +33,13 @@ export default function CheckoutButton({
   expectedTotalCents,
   label,
   disabled,
+  needsClientState,
 }: {
   priceId?: string;
+  /** Locked Price KEY (Dec 12, 2026): sent instead of a raw Price
+   *  ID when the surface names the service, not the Stripe id —
+   *  /api/checkout resolves it through the locked map. */
+  priceKey?: string;
   items?: { priceId: string; quantity?: number }[];
   plan?: "full" | "installments_3";
   /** Bundle form selection (Dec 11, 2026): the bundle slug + the
@@ -47,19 +61,39 @@ export default function CheckoutButton({
   trial?: boolean;
   label: string;
   disabled?: boolean;
+  /** State geo-gate (Dec 12, 2026): true when this button sells
+   *  a paid PREPARER service (bundle preparation) — renders the
+   *  one state question, sends clientState with the checkout,
+   *  and mirrors the server gate (Tier 3 routes to the
+   *  attorney/DOJ door instead of checkout). Surfaces that sell
+   *  open services (subscriptions, DIY) never set it. */
+  needsClientState?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [clientState, setClientState] = useState("");
 
   const startCheckout = async () => {
     if (busy || disabled) return;
+    if (needsClientState) {
+      if (!normalizeStateCode(clientState)) {
+        setMessage(MISSING_STATE_MESSAGE);
+        return;
+      }
+      if (stateBlocksPreparer(clientState)) {
+        setMessage(
+          blockMessageForState(normalizeStateCode(clientState) ?? "")
+        );
+        return;
+      }
+    }
     setBusy(true);
     setMessage(null);
     try {
       const res = await fetch(apiUrl("/api/checkout"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ priceId, items, plan, email, accountId, caseId, formCode, trial: trial === true, bundleSelection, expectedTotalCents }),
+        body: JSON.stringify({ priceId, priceKey, items, plan, email, accountId, caseId, formCode, trial: trial === true, bundleSelection, expectedTotalCents, ...(clientState ? { clientState } : {}) }),
       });
       const data = (await res.json()) as { url?: string; error?: string; note?: string };
       if (!res.ok || !data.url) {
@@ -80,9 +114,20 @@ export default function CheckoutButton({
 
   return (
     <div>
+      {needsClientState && (
+        <ClientStateField
+          id="checkout-button"
+          value={clientState}
+          onChange={setClientState}
+        />
+      )}
       <button
         type="button"
-        disabled={disabled || busy}
+        disabled={
+          disabled ||
+          busy ||
+          (needsClientState === true && stateBlocksPreparer(clientState))
+        }
         onClick={() => void startCheckout()}
         className="w-full rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
       >

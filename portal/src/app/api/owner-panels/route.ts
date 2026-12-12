@@ -255,6 +255,67 @@ export async function GET(request: Request) {
         ? "Sending is blocked: the /unsubscribe page is built and live, but its opt-out storage is not — migration 0063 (email_opt_outs) has not been run yet, so an opt-out cannot be recorded or checked. No nurture email may send until the storage probe passes."
         : "Sending is blocked: the email opt-out storage could not be checked, so suppression cannot be proven. No nurture email may send until the check passes.";
 
+  // --- State coverage (Dec 12, 2026 — the state geo-gate) ---------------
+  // Real checkout state decisions only (public.checkout_state_log,
+  // migration 0064): every paid preparer-service checkout records
+  // the client's OWN stated state + its research tier + the gate's
+  // outcome. The report's job is the map completing itself: which
+  // states real clients arrive from, and above all which
+  // UNRESEARCHED states need research next. Counts only — no
+  // names, no emails, no order detail. Until migration 0064 runs,
+  // the probe answers honestly that logging has not started (the
+  // gate itself already decides and refuses; only the log waits).
+  const { data: stateRows, error: stateError } = await service
+    .from("checkout_state_log")
+    .select("client_state, geo_tier, outcome")
+    .order("created_at", { ascending: false })
+    .limit(5000);
+  let stateCoverage: {
+    loggingActive: boolean;
+    note: string;
+    byState: { state: string; tier: string; proceeded: number; blocked: number }[];
+    unresearchedStates: string[];
+    totalDecisions: number;
+  };
+  if (stateError || !stateRows) {
+    stateCoverage = {
+      loggingActive: false,
+      note: "State logging has not started: migration 0064 (checkout_state_log) has not been run yet (Sitting A). The state gate itself is live — Tier 3 preparer checkouts are refused and every order's session metadata carries the client's state — but the per-state counts begin only when the log table exists.",
+      byState: [],
+      unresearchedStates: [],
+      totalDecisions: 0,
+    };
+  } else {
+    const byStateMap = new Map<
+      string,
+      { state: string; tier: string; proceeded: number; blocked: number }
+    >();
+    for (const row of stateRows) {
+      const st = typeof row.client_state === "string" ? row.client_state : "";
+      if (!st) continue;
+      const tier = typeof row.geo_tier === "string" ? row.geo_tier : "";
+      const entry =
+        byStateMap.get(st) ?? { state: st, tier, proceeded: 0, blocked: 0 };
+      if (row.outcome === "blocked_tier3") entry.blocked += 1;
+      else entry.proceeded += 1;
+      byStateMap.set(st, entry);
+    }
+    const byState = Array.from(byStateMap.values()).sort(
+      (a, b) =>
+        b.proceeded + b.blocked - (a.proceeded + a.blocked) ||
+        a.state.localeCompare(b.state)
+    );
+    stateCoverage = {
+      loggingActive: true,
+      note: "Counts are gate decisions at checkout (a preparer-service checkout that passed the gate, or a Tier 3 refusal) — the client's own stated state each time, never an IP guess.",
+      byState,
+      unresearchedStates: byState
+        .filter((s) => s.tier === "unresearched")
+        .map((s) => s.state),
+      totalDecisions: stateRows.length,
+    };
+  }
+
   return NextResponse.json({
     ok: true,
     revenue: {
@@ -291,5 +352,6 @@ export async function GET(request: Request) {
           "Search engines compound — this grows with every checklist and news post published.",
       },
     },
+    stateCoverage,
   });
 }

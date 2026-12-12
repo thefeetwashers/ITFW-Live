@@ -103,6 +103,11 @@ import {
   diyAlreadyPaidNotice,
   getDiyUnlockForCase,
 } from "./diy";
+import {
+  classifyCheckoutService,
+  geoGateDecision,
+  type GeoGateDecision,
+} from "./stateGate";
 
 // FLAT MODEL (Dec 10, 2026): Checkout offers Pay in Full and
 // Pay in 3 only. Monthly 6 / 12 are retired from sale — their
@@ -152,6 +157,17 @@ export interface CreateCheckoutSessionInput {
    *  (for_you on the $250 Price, with_you on the $450 Price) is
    *  also a 400 — the named service and the charge must agree. */
   method?: string;
+  /** The client's OWN stated state (Dec 12, 2026 — the state
+   *  geo-gate, lib/stateGate.ts). Asked once at checkout for
+   *  service orders; never inferred. Required for a paid
+   *  PREPARER-service checkout (Tier 3 refuses, Tier 2 proceeds
+   *  with the rider notice, Tier 1 / unresearched proceed and
+   *  are logged); ignored by the gate for open services (DIY,
+   *  Guided DIY, membership, rent — the unlock rule), where it
+   *  is recorded only when valid. Server-side wizard routes pass
+   *  the state the client already gave that flow (the storefront
+   *  mailing address, the popup form's state field). */
+  clientState?: string;
   /** 30-day free trial (Dec 4, 2026, founder approved): start the
    *  professional subscription with trial_period_days = 30 and the
    *  card saved at checkout. Only for a single locked professional
@@ -212,6 +228,10 @@ export interface CheckoutSessionSuccess {
   paymentPlanSkipped: boolean;
   /** True when this call inserted a payment_plans row. */
   paymentPlanRecorded: boolean;
+  /** Tier 2 state-rider notice (Dec 12, 2026): present when a
+   *  preparer-service checkout proceeded from a Tier 2 state —
+   *  the buy surface shows it in the agreement step. */
+  stateNotice?: string;
 }
 
 export interface CheckoutSessionFailure {
@@ -224,6 +244,10 @@ export interface CheckoutSessionFailure {
   /** True when the trial was refused because this account already
    *  used its one free trial (or already has a subscription). */
   trialAlreadyUsed?: boolean;
+  /** State geo-gate detail (Dec 12, 2026): present when the gate
+   *  refused or asked — the state the client stated (null when
+   *  none was), its research tier, and the gate's action. */
+  geoGate?: { state: string | null; tier: string | null; action: string };
 }
 
 export type CreateCheckoutSessionResult =
@@ -708,6 +732,66 @@ export async function createCheckoutSession(
       error: "Guided DIY is the $75 video course — this checkout names a different method for it. No checkout session was created and nothing was charged.",
     };
   }
+
+  // --- STATE GEO-GATE (Dec 12, 2026 — lib/stateGate.ts) ------------------
+  // Paid PREPARER services are regulated by the CLIENT's state.
+  // The decision comes from what the server resolved (method +
+  // locked Price keys + bundle selection + professional custom
+  // items), never from a client-supplied flag. OPEN services
+  // (DIY, Guided DIY, membership, rent, translation…) proceed in
+  // every state with or without a stated state — the unlock rule.
+  // A PREPARER service needs the client's own stated state:
+  // Tier 3 refuses (attorney/DOJ door), Tier 2 proceeds with the
+  // rider notice, Tier 1 / unresearched proceed. The state is
+  // logged best-effort (migration 0064) and rides the session
+  // metadata — the gate decides identically whether or not the
+  // log table exists yet.
+  const gate: GeoGateDecision = geoGateDecision({
+    serviceClass: classifyCheckoutService({
+      method: method || null,
+      priceKeys: prices.map((p) => p.key),
+      bundleSelection: bundleSel != null,
+      customItemCount: customItems.length,
+    }),
+    clientState: input.clientState,
+  });
+  if (gate.serviceClass === "preparer" && gate.state) {
+    try {
+      const logClient = input.admin ?? getServiceClient();
+      if (logClient) {
+        await logClient.from("checkout_state_log").insert({
+          client_state: gate.state,
+          geo_tier: String(gate.tier),
+          service_class: gate.serviceClass,
+          outcome: gate.action === "proceed" ? "proceed" : "blocked_tier3",
+          price_keys: prices.map((p) => p.key).join(",") || null,
+          source:
+            typeof input.metadataExtra?.source === "string"
+              ? input.metadataExtra.source
+              : "api_checkout",
+          account_id: accountId || null,
+          case_id: caseId || null,
+        });
+      }
+    } catch {
+      // The log is a report feed, never a gate dependency: a
+      // missing table (migration 0064 not yet run) or a failed
+      // insert changes nothing about the decision above.
+    }
+  }
+  if (gate.action !== "proceed") {
+    return {
+      ok: false,
+      status: 400,
+      error: gate.message ?? "This checkout cannot proceed. Nothing was charged.",
+      geoGate: {
+        state: gate.state,
+        tier: gate.tier == null ? null : String(gate.tier),
+        action: gate.action,
+      },
+    };
+  }
+
   const effectivePlan: CheckoutPlan =
     plan && PLANS.includes(plan) ? plan : "full";
   if (prices.length > 1 && effectivePlan !== "full") {
@@ -836,6 +920,16 @@ export async function createCheckoutSession(
   // webhook / case record can show how this form is being prepared
   // ("I-765 — Prepared For You — $450").
   if (method) metadata.method = method;
+  // The client's stated state + its research tier ride with the
+  // order (Dec 12, 2026 — the state geo-gate): the case record
+  // can show which regime the order was taken under. Tier 2
+  // carries the rider state honestly: pending_signature — the
+  // riders addendum is drafted, not adopted.
+  if (gate.state) {
+    metadata.client_state = gate.state;
+    metadata.geo_tier = String(gate.tier);
+    if (gate.tier === 2) metadata.state_rider_status = "pending_signature";
+  }
 
   try {
     // --- Pay in 3: charge Instalment 1 only, as a custom amount ---------
@@ -934,6 +1028,7 @@ export async function createCheckoutSession(
         warnings,
         paymentPlanSkipped: Boolean(input.skipPaymentPlanInsert),
         paymentPlanRecorded,
+        ...(gate.notice ? { stateNotice: gate.notice } : {}),
       };
     }
 
@@ -1001,6 +1096,7 @@ export async function createCheckoutSession(
       paymentPlanSkipped: false,
       paymentPlanRecorded: false,
       ...(trialRequested ? { trial: true as const } : {}),
+      ...(gate.notice ? { stateNotice: gate.notice } : {}),
     };
   } catch (err) {
     return {

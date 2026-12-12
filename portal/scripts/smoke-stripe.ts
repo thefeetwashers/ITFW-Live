@@ -127,13 +127,17 @@ process.env.STRIPE_SECRET_KEY = "sk_test_FAKE_000000000000000000000000";
 }
 
 // 4) Checkout with a FAKE key: locked one-time Price → 502 (reaches Stripe, fake key rejected).
+// (Dec 12, 2026 — the state geo-gate: this Price is a bundle, a
+// PREPARER service, so the request now carries the client's stated
+// state like every real buy surface sends. FL is Tier 1 — the gate
+// proceeds and the Stripe plumbing below is exercised unchanged.)
 console.log("checkout — fake key, locked Price");
 {
   const res = await checkoutPost(
     new Request("http://localhost/api/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ priceId: "price_1UfROkPfd9SRUcvhACVlMQdq", plan: "full" }),
+      body: JSON.stringify({ priceId: "price_1UfROkPfd9SRUcvhACVlMQdq", plan: "full", clientState: "FL" }),
     })
   );
   ok("locked Price with fake key returns 502 (Stripe call attempted, rejected)", res.status === 502);
@@ -149,7 +153,7 @@ console.log("checkout — flat-model plan rules");
     new Request("http://localhost/api/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ priceId: "price_1Ul9khPfd9SRUcvhFq9MLk9V", plan: "installments_3" }),
+      body: JSON.stringify({ priceId: "price_1Ul9khPfd9SRUcvhFq9MLk9V", plan: "installments_3", clientState: "FL" }),
     })
   );
   ok("Pay in 3 on a single form passes validation (502 with fake key)", res.status === 502);

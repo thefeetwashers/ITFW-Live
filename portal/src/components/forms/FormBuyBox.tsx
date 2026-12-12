@@ -28,6 +28,15 @@ import type {
   FormMethodKey,
   FormMethodOption,
 } from "@/lib/formPages";
+import ClientStateField, {
+  stateBlocksPreparer,
+} from "@/components/ClientStateField";
+import {
+  MISSING_STATE_MESSAGE,
+  PREPARER_METHODS,
+  blockMessageForState,
+  normalizeStateCode,
+} from "@/lib/stateGate";
 
 function formatCents(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US", {
@@ -72,6 +81,14 @@ export default function FormBuyBox({
   const [plan, setPlan] = useState<"full" | "installments_3">("full");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // State geo-gate (Dec 12, 2026): the client's own stated state,
+  // asked once here for preparer methods (the flat price is
+  // preparation too). DIY / Guided DIY never need it — the
+  // unlock rule — and the server enforces the same tiers.
+  const [clientState, setClientState] = useState("");
+  const isPreparerChoice = (m?: FormMethodOption): boolean =>
+    buyKind === "flat" ||
+    (isLadder && !!m?.method && PREPARER_METHODS.includes(m.method));
 
   if (!isLadder && buyKind !== "ar11" && buyKind !== "flat") return null;
 
@@ -87,6 +104,20 @@ export default function FormBuyBox({
   const startCheckout = async (methodOption?: FormMethodOption) => {
     const chosen = methodOption ?? selected;
     if (busy) return;
+    // State geo-gate, mirrored client-side (the server enforces
+    // it regardless): a preparer method needs the client's
+    // state; a Tier 3 state routes to the attorney/DOJ door
+    // instead of checkout. DIY / Guided DIY skip both checks.
+    if (isPreparerChoice(chosen)) {
+      if (!normalizeStateCode(clientState)) {
+        setError(MISSING_STATE_MESSAGE);
+        return;
+      }
+      if (stateBlocksPreparer(clientState)) {
+        setError(blockMessageForState(normalizeStateCode(clientState) ?? ""));
+        return;
+      }
+    }
     setBusyKey(methodOption ? methodOption.key : "single");
     setError(null);
     const body: Record<string, unknown> = {
@@ -94,6 +125,7 @@ export default function FormBuyBox({
       formCode,
       plan,
     };
+    if (clientState) body.clientState = clientState;
     // AR-11 and the I-140G flat price send NO method field.
     if (isLadder && chosen?.method) body.method = chosen.method;
     try {
@@ -183,7 +215,11 @@ export default function FormBuyBox({
                 )}
                 <button
                   type="button"
-                  disabled={!m.offered || busy}
+                  disabled={
+                    !m.offered ||
+                    busy ||
+                    (isPreparerChoice(m) && stateBlocksPreparer(clientState))
+                  }
                   onClick={() => void startCheckout(m)}
                   className="mt-2 w-full rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -262,6 +298,14 @@ export default function FormBuyBox({
         </div>
       </div>
 
+      {(isLadder || buyKind === "flat") && (
+        <ClientStateField
+          id={`buybox-${formCode}`}
+          value={clientState}
+          onChange={setClientState}
+        />
+      )}
+
       <fieldset className="mt-4">
         <legend className="text-sm font-semibold">How you pay our fee</legend>
         <div className="mt-2 flex flex-wrap gap-4 text-sm">
@@ -291,7 +335,10 @@ export default function FormBuyBox({
       {!(isLadder && perMethodButtons) && (
         <button
           type="button"
-          disabled={busy}
+          disabled={
+            busy ||
+            (isPreparerChoice(selected) && stateBlocksPreparer(clientState))
+          }
           onClick={() => void startCheckout()}
           className="mt-4 w-full rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
         >

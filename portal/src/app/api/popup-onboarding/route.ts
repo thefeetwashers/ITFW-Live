@@ -402,6 +402,12 @@ export async function POST(req: Request) {
     email,
     accountId: order.clientAccountId,
     caseId: order.caseId,
+    // State geo-gate (Dec 12, 2026): the popup form asks the
+    // client's state once (the poForm clientState field); the
+    // shared lib enforces the tiers. A Tier 3 refusal lands in
+    // the existing branch below — the order is kept and the
+    // office sends a payment link / routes the client onward.
+    clientState: asString(form.get("clientState")),
     items: aggregatedItems.length > 1 || (aggregatedItems[0]?.quantity ?? 1) > 1 ? aggregatedItems : undefined,
     priceKey: aggregatedItems.length === 1 && (aggregatedItems[0]?.quantity ?? 1) === 1 ? resolution.prices[0].key : undefined,
     plan: resolution.plan,

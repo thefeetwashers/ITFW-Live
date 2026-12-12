@@ -27,6 +27,7 @@ import { getSupabase } from "@/lib/supabase";
 import { apiUrl, appPath } from "@/lib/apiPath";
 import type { ShopFrameRow } from "@/lib/adminVerifications";
 import OwnerViewSwitch from "@/components/owner/OwnerViewSwitch";
+import StateCoveragePanel from "@/components/preparer/StateCoveragePanel";
 
 type LoadState =
   | { kind: "loading" }
@@ -301,6 +302,8 @@ export default function OwnerLanding() {
               </p>
             )}
           </section>
+
+          <StateCoveragePanel />
 
           <section aria-label="Owner tools">
             <h2 className="text-lg font-semibold text-slate-900">

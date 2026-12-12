@@ -119,6 +119,19 @@ export default function ForProfessionalsPage() {
               <span className="font-medium">Employer: </span>
               {formatFlatPrice(getLockedPriceByKey("subscription_employer"))}{" "}
               after your 30-day free trial — $0 today.
+              {/* Honesty note (Dec 12, 2026 — Sweep B employer
+                  audit): employer registration is NOT open yet —
+                  there is no employer role at registration and no
+                  employer back office today, so the trial sentence
+                  above must not stand alone for this row. The rent
+                  and the trial start when the employer door opens;
+                  until then an employer works with us per case. */}
+              <span className="mt-1 block text-slate-600">
+                Employer registration is not open yet — the rent and the
+                trial start when it opens. Today, an employer works with
+                us per case: Sponsor Handling ($75/case) from the sponsor
+                intake page, or call (772) 971-6129.
+              </span>
             </li>
           </ul>
           <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">

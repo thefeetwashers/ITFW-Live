@@ -88,6 +88,12 @@ export async function POST(req: Request) {
       : undefined,
     plan: asString(body.plan),
     method: asString(body.method),
+    // State geo-gate (Dec 12, 2026): the client's OWN stated
+    // state, asked once at checkout for service orders. The
+    // shared lib decides (lib/stateGate.ts) — a Tier 3 state
+    // refuses a paid preparer service, Tier 2 proceeds with the
+    // rider notice, open services are never gated.
+    clientState: asString(body.clientState),
     // Bundle form selection (Dec 11, 2026): slug + ticked form
     // codes; the total is recomputed server-side and the client's
     // displayed total is only compared against it.
@@ -123,6 +129,7 @@ export async function POST(req: Request) {
   if (!result.ok) {
     const failure: Record<string, unknown> = { error: result.error };
     if (result.founderExempt) failure.founderExempt = true;
+    if (result.geoGate) failure.geoGate = result.geoGate;
     if (result.trialAlreadyUsed) failure.trialAlreadyUsed = true;
     if (result.alreadyPaid) {
       failure.alreadyPaid = true;
@@ -144,6 +151,7 @@ export async function POST(req: Request) {
       remainingInstalments: result.remainingInstalments,
       note: result.note,
       warnings: result.warnings,
+      ...(result.stateNotice ? { stateNotice: result.stateNotice } : {}),
     });
   }
 
@@ -157,5 +165,6 @@ export async function POST(req: Request) {
     totalCents: result.totalCents,
     note: result.note,
     ...(result.trial ? { trial: true as const } : {}),
+    ...(result.stateNotice ? { stateNotice: result.stateNotice } : {}),
   });
 }

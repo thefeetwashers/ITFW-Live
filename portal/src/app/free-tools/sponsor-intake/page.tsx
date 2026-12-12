@@ -14,6 +14,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { INTAKE_STEPS, INTAKE_FREE_PAID_BOUNDARY } from "@/lib/finalSweep";
 import { qs } from "@/lib/sponsorQualifier";
+import CheckoutButton from "@/components/CheckoutButton";
 
 export const metadata: Metadata = {
   title: "Start intake & upload documents — Sponsor Qualifier | Immigration with NIPTEI",
@@ -46,6 +47,19 @@ const T = {
   },
   uploadButton: { en: "Open the Document Vault (sign in first) →", es: "Abrir el Baúl de Documentos (inicie sesión primero) →", ht: "Louvri Vout Dokiman an (konekte anvan) →" },
   intakeButton: { en: "Start the guided intake →", es: "Iniciar la admisión guiada →", ht: "Kòmanse admisyon gide a →" },
+  // Sponsor Handling (Dec 12, 2026 — Sweep B employer/sponsor
+  // audit): the $75/case service has been on the public pricing
+  // page since the Dec 10 price lock, but no page could sell it.
+  // This section is that door. The ES/HT strings below are
+  // DRAFTS pending native-speaker review (the same flag the
+  // portal i18n framework uses) — the English is the reference.
+  handlingTitle: { en: "Or hand the sponsor paperwork to us — $75 per case", es: "O déjenos el papeleo del patrocinador a nosotros — $75 por caso", ht: "Oswa kite papye patwon an pou nou — $75 pa ka" },
+  handlingBody: {
+    en: "Sponsor Handling — “Do It For Me”: for one I-864 case, we prepare the sponsor's side of the paperwork with you — the affidavit-of-support forms and the evidence packet from your checklist — for a flat $75. It is a preparation service, so state law applies: the checkout asks for your state once, and in a few states it will point you to an attorney or DOJ-accredited representative instead. You can always do the sponsor paperwork yourself, free, through the guided intake above.",
+    es: "Sponsor Handling — «Hágalo por mí»: para un caso I-864, preparamos con usted la parte del patrocinador — los formularios de la declaración jurada de patrocinio y el paquete de pruebas de su lista — por un precio fijo de $75. Es un servicio de preparación, así que aplica la ley estatal: el pago pregunta su estado una vez, y en algunos estados le indicará un abogado o representante acreditado por el DOJ. Usted siempre puede hacer el papeleo del patrocinador usted mismo, gratis, con la admisión guiada de arriba.",
+    ht: "Sponsor Handling — «Fè l pou mwen»: pou yon ka I-864, nou prepare bò patwon an avèk ou — fòmilè deklarasyon sipò yo ak pakè prèv ki nan lis ou a — pou yon pri fiks $75. Se yon sèvis preparasyon, kidonk lwa eta a aplike: peman an mande eta ou yon sèl fwa, epi nan kèk eta l ap mennen ou bay yon avoka oswa yon reprezantan DOJ akredite. Ou toujou ka fè papye patwon an ou menm, gratis, nan admisyon gide anwo a.",
+  },
+  handlingButton: { en: "Buy Sponsor Handling — $75", es: "Comprar Sponsor Handling — $75", ht: "Achte Sponsor Handling — $75" },
 } as const;
 
 type Lang = "en" | "es" | "ht";
@@ -153,6 +167,22 @@ export default function SponsorIntakePage() {
             <Tri text={T.uploadButton} />
           </Link>
         </p>
+      </section>
+
+      <section aria-labelledby="intake-handling" className="mt-8 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+        <h2 id="intake-handling" className="text-xl font-bold text-niptei-navy">
+          <Tri text={T.handlingTitle} />
+        </h2>
+        <p className="mt-2 text-sm text-slate-700">
+          <Tri text={T.handlingBody} />
+        </p>
+        <div className="mt-3 max-w-md">
+          <CheckoutButton
+            priceKey="addon_sponsor_handling"
+            needsClientState
+            label="Buy Sponsor Handling — $75"
+          />
+        </div>
       </section>
 
       <section aria-labelledby="intake-contact" className="mt-8 rounded-lg border border-slate-900 bg-slate-900 p-4 text-white">

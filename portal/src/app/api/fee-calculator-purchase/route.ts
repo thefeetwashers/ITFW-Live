@@ -514,6 +514,9 @@ export async function POST(req: Request) {
     email: clientEmail,
     accountId: order.clientAccountId,
     caseId: order.caseId,
+    // State geo-gate (Dec 12, 2026): the /buy form asks the
+    // client's state once; the shared lib enforces the tiers.
+    clientState: asString(body.clientState),
     items:
       resolution.prices.length > 1
         ? resolution.prices.map((p) => ({ priceId: p.priceId }))
