@@ -36,7 +36,11 @@ import {
   getTemplate,
 } from "./formChecklists";
 import { diyTemplateIdForForm } from "./diyFees";
-import { LOCKED_PRICE_BY_KEY } from "./stripePrices";
+import {
+  GUIDED_DIY_AVAILABLE_FORM_CODES,
+  LOCKED_PRICE_BY_KEY,
+  isGuidedDiyAvailableForForm,
+} from "./stripePrices";
 import { PREPARED_FOR_YOU_COURSE_LINE } from "./tierDescriptions";
 import { unpricedForm, type UnpricedForm } from "./quotedForms";
 import { BUNDLE_PRICES } from "./bundlePrices";
@@ -409,22 +413,44 @@ export interface FormMethodOption {
   /** The method value /api/checkout expects, or null. */
   method: string | null;
   cents: number;
-  /** False = wired but NOT offered (Guided DIY — its teaching
-   *  videos do not exist yet; it cannot be selected). */
+  /** False = wired but NOT offered for THIS form (Guided DIY —
+   *  offered per form through the gate in stripePrices.ts: only
+   *  when this form's teaching video exists; it cannot be
+   *  selected while false). */
   offered: boolean;
   note?: string;
 }
 
-export const PREPARED_FOR_YOU_NOTE =
+const PREPARED_FOR_YOU_NOTE_BASE =
   "First hour included, +$75 per extra half hour — we tell you at 45 minutes where we stand. " +
-  PREPARED_FOR_YOU_COURSE_LINE +
-  " No course exists for any form yet.";
+  PREPARED_FOR_YOU_COURSE_LINE;
+
+/** The For You note with today's course tail (no course exists for
+ *  any form yet). resolveMethods swaps the tail per form through
+ *  the Guided DIY gate, so the day one form's course opens, this
+ *  note stops claiming none exists — with no copy edit here. */
+export const PREPARED_FOR_YOU_NOTE =
+  PREPARED_FOR_YOU_NOTE_BASE + " No course exists for any form yet.";
 
 export const GUIDED_DIY_NOT_OFFERED_NOTE =
   "Not yet available: the video course for this form is not ready yet";
 
-function resolveMethods(): FormMethodOption[] {
+export const GUIDED_DIY_AVAILABLE_NOTE =
+  "The video course for this form is ready — section by section, at your pace";
+
+function resolveMethods(code: string): FormMethodOption[] {
   const p = LOCKED_PRICE_BY_KEY;
+  // Guided DIY is gated PER FORM (stripePrices.ts —
+  // GUIDED_DIY_AVAILABLE_FORM_CODES): offered only for a form
+  // whose teaching video exists. The list is empty today, so
+  // every form resolves exactly as before this gate existed.
+  const guidedOffered = isGuidedDiyAvailableForForm(code);
+  const forYouNote = guidedOffered
+    ? PREPARED_FOR_YOU_NOTE_BASE + " This form's course is ready now."
+    : GUIDED_DIY_AVAILABLE_FORM_CODES.length > 0
+      ? PREPARED_FOR_YOU_NOTE_BASE +
+        " This form's course is not ready yet — yours the day it opens."
+      : PREPARED_FOR_YOU_NOTE;
   return [
     {
       key: "diy",
@@ -438,10 +464,14 @@ function resolveMethods(): FormMethodOption[] {
       key: "guided_diy",
       label: "Guided DIY",
       priceKey: "guided_diy_form",
-      method: null,
+      // Sends its method only when this form's gate is open — a
+      // closed form's Guided DIY can never be selected or sent.
+      method: guidedOffered ? "guided_diy" : null,
       cents: p.guided_diy_form.amountCents,
-      offered: p.guided_diy_form.offered !== false,
-      note: GUIDED_DIY_NOT_OFFERED_NOTE,
+      offered: guidedOffered,
+      note: guidedOffered
+        ? GUIDED_DIY_AVAILABLE_NOTE
+        : GUIDED_DIY_NOT_OFFERED_NOTE,
     },
     {
       key: "review",
@@ -466,7 +496,7 @@ function resolveMethods(): FormMethodOption[] {
       method: "for_you",
       cents: p.prepared_for_you_form.amountCents,
       offered: p.prepared_for_you_form.offered !== false,
-      note: PREPARED_FOR_YOU_NOTE,
+      note: forYouNote,
     },
   ];
 }
@@ -746,7 +776,7 @@ export function resolveFormPage(code: string): FormPageModel | null {
     landing,
     guide,
     checklist: resolveChecklist(code, template),
-    methods: resolveMethods(),
+    methods: resolveMethods(code),
     buyKind,
     buyPriceKey,
     buyPriceCents,

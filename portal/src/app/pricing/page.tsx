@@ -10,14 +10,18 @@
 // sheet and this page change together, in the same commit.
 //
 // Guided DIY is listed with its honest note and is NOT linked to any
-// purchase: it opens when the teaching videos are ready (it is not
-// purchasable at launch). The Florida § 501.1391 notice is NOT
-// duplicated here — the root layout renders it in the site footer on
-// every page, including this one.
+// purchase: it opens PER FORM when that form's teaching videos are
+// ready — its row below reads the per-form gate in stripePrices.ts
+// (GUIDED_DIY_AVAILABLE_FORM_CODES), so the day a form's video
+// verifies, this page names it with no copy edit here. The list is
+// empty today, so the row keeps its launch wording. The Florida
+// § 501.1391 notice is NOT duplicated here — the root layout renders
+// it in the site footer on every page, including this one.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { publicMetadata, PUBLIC_PAGE_META } from "@/lib/seo";
 import { formPageExists } from "@/lib/formPages";
+import { GUIDED_DIY_AVAILABLE_FORM_CODES } from "@/lib/stripePrices";
 
 export const metadata: Metadata = publicMetadata("/pricing") ?? {
   title: PUBLIC_PAGE_META["/pricing"].title,
@@ -33,7 +37,10 @@ const LEVELS: { service: string; price: string; what: string }[] = [
   {
     service: "Guided DIY",
     price: "$75 / form",
-    what: "Section-by-section teaching + filing walkthrough — opens when the teaching videos are ready. Not available to buy yet.",
+    what:
+      GUIDED_DIY_AVAILABLE_FORM_CODES.length === 0
+        ? "Section-by-section teaching + filing walkthrough — opens when the teaching videos are ready. Not available to buy yet."
+        : `Section-by-section teaching + filing walkthrough — available now for ${GUIDED_DIY_AVAILABLE_FORM_CODES.map((c) => `Form ${c}`).join(", ")}; every other form opens when its own teaching videos are ready.`,
   },
   {
     service: "Document Review",

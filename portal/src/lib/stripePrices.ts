@@ -54,9 +54,13 @@
 //     3 instalments (first instalment at checkout, see
 //     /api/checkout). It is NEVER offered on bundle Prices (bundles
 //     are Pay in Full only — enforced in lib/checkoutSession.ts).
-//   * A Price with `offered: false` is wired but NOT sold (Guided
-//     DIY $75 — its teaching videos do not exist yet, so the tier
-//     stays closed at launch; Checkout rejects it).
+//   * A Price with `offered: false` is wired but NOT sold on the
+//     Price's own say-so (Checkout rejects it). Guided DIY $75 is
+//     the one such Price — since Dec 12, 2026 its sale is decided
+//     PER FORM by the gate below (GUIDED_DIY_AVAILABLE_FORM_CODES):
+//     a form's Guided DIY opens only when that form's teaching
+//     video actually exists. The gate list is EMPTY today, so
+//     Guided DIY cannot be bought for any form.
 
 export type StripePriceKind = "one_time" | "recurring_monthly" | "recurring_yearly";
 
@@ -74,8 +78,12 @@ export interface LockedStripePrice {
   formCode?: string;
   /** True for bundle Prices — Pay in Full only, never Pay in 3. */
   bundle?: boolean;
-  /** False = wired in the map but NOT offered for sale yet
-   *  (Checkout rejects it). Absent = offered. */
+  /** False = wired in the map but NOT offered for sale on this
+   *  Price's own say-so (Checkout rejects it). Absent = offered.
+   *  For guided_diy_form the flag stays false FOREVER: that Price
+   *  is sold only per form, through the Guided DIY gate below
+   *  (isGuidedDiyAvailableForForm) — never flip this flag to open
+   *  it, or Guided DIY would open for every form at once. */
   offered?: boolean;
 }
 
@@ -103,11 +111,13 @@ export const LOCKED_STRIPE_PRICES: LockedStripePrice[] = [
   { key: "review_form", priceId: "price_1Ul9mWPfd9SRUcvh6MoDHVvf", label: "Document Review — per form", amountCents: 15000, kind: "one_time" },
   { key: "review_bundle", priceId: "price_1Ul9mWPfd9SRUcvhVfM3fWcw", label: "Document Review — Bundle", amountCents: 49900, kind: "one_time", bundle: true },
 
-  // --- Guided DIY — wired, NOT OFFERED at launch -------------------------
-  // The $75 Price exists (price book #11) but the tier's teaching
-  // videos do not exist yet, so nothing may sell it: no UI surfaces
-  // it and Checkout rejects `offered: false` Prices. Open the tier
-  // by flipping this flag when the videos are real.
+  // --- Guided DIY — wired, sold PER FORM through the gate below ---------
+  // The $75 Price exists (price book #11). `offered: false` here is
+  // PERMANENT: it means "never sold on the Price's own say-so".
+  // Since Dec 12, 2026 the sale decision is per form — see
+  // GUIDED_DIY_AVAILABLE_FORM_CODES below. A form not on that list
+  // cannot buy this Price (its teaching video does not exist yet);
+  // a form on the list buys it at exactly this Price.
   { key: "guided_diy_form", priceId: "price_1Ul9yQPfd9SRUcvhTbcJ7vlf", label: "Guided DIY — per form", amountCents: 7500, kind: "one_time", offered: false },
 
   // --- Family Bundle — the one bundle with an approved saving -----------
@@ -223,6 +233,65 @@ export function isLockedPriceId(priceId: string): boolean {
  *  recognised, but Checkout must refuse them until the flag flips. */
 export function isOfferedPrice(price: LockedStripePrice): boolean {
   return price.offered !== false;
+}
+
+// ---------------------------------------------------------------------------
+// Guided DIY — the PER-FORM gate (Dec 12, 2026)
+// ---------------------------------------------------------------------------
+// Guided DIY is the video course ALONE ($75, the guided_diy_form
+// Price above). The locked rule is PER FORM: a form's Guided DIY
+// opens only when THAT form's teaching video actually exists —
+// recorded, published on the form's page, and verified playing
+// end-to-end (the flip checklist lives in
+// portal/docs/practice-studio-video-pack-i90-i765.md).
+//
+// This list is the single source of truth for that rule. It ships
+// EMPTY: no form's video exists yet, so no form's Guided DIY can
+// be bought — every surface shows the honest "not yet available"
+// state and Checkout refuses the Price, exactly as before this
+// gate existed. Every surface that renders or validates Guided
+// DIY availability (formPages.ts method ladder, the pricing page,
+// the Command Center catalog, lib/checkoutSession.ts) reads THIS
+// list through the helpers below — there is no second switch.
+//
+// THE FLIP — one form, three steps, no other code change:
+//   (a) the form's teaching video is recorded and verified
+//       (Practice Studio pack checklist, items 1–4);
+//   (b) add the form's code to the list below — one line;
+//   (c) push. The form's page then offers Guided DIY at the locked
+//       $75 Price and Checkout accepts it for that form only;
+//       every other form stays closed.
+// NEVER flip `offered` on the guided_diy_form Price itself: that
+// flag is the Price-level lock and opening it would offer Guided
+// DIY for all 112 forms at once, video or no video.
+export const GUIDED_DIY_AVAILABLE_FORM_CODES: readonly string[] = [
+  // No form's teaching video exists yet — this list is empty on
+  // purpose. Add one form code per line when its video verifies.
+];
+
+/** True only when THIS form's Guided DIY may be sold today —
+ *  i.e. the form is on the verified-video list above. A missing
+ *  or unknown form code is never available (fail closed). */
+export function isGuidedDiyAvailableForForm(
+  formCode?: string | null
+): boolean {
+  return (
+    typeof formCode === "string" &&
+    GUIDED_DIY_AVAILABLE_FORM_CODES.includes(formCode)
+  );
+}
+
+/** The offered check Checkout and the surfaces use: every Price
+ *  answers for itself EXCEPT guided_diy_form, which answers per
+ *  form through the gate above. */
+export function isOfferedPriceForForm(
+  price: LockedStripePrice,
+  formCode?: string | null
+): boolean {
+  if (price.key === "guided_diy_form") {
+    return isGuidedDiyAvailableForForm(formCode);
+  }
+  return isOfferedPrice(price);
 }
 
 /** The shared Prepared With You Price key — every form is prepared

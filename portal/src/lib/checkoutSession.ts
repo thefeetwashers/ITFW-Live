@@ -21,7 +21,13 @@
 //     setup_future_usage "off_session"; when no card can be saved,
 //     payment links are emailed instead). BUNDLE Prices are Pay in
 //     Full ONLY — installments_3 on a bundle Price is rejected.
-//     Prices flagged `offered: false` (Guided DIY) are rejected.
+//     Prices flagged `offered: false` are rejected — Guided DIY
+//     included, EXCEPT per form through its gate: the Guided DIY
+//     Price may be sold only for a form on
+//     GUIDED_DIY_AVAILABLE_FORM_CODES (stripePrices.ts), as a
+//     single-form checkout carrying that form code and the
+//     guided_diy method. The list is empty today, so Guided DIY
+//     is rejected for every form, exactly as before the gate.
 //   * Founder exemption: the founder's own preparer account is
 //     never charged the $49/mo preparer subscription.
 //   * DIY already-paid check: a DIY checkout with case + account
@@ -82,6 +88,7 @@ import {
 import {
   getLockedPriceById,
   getLockedPriceByKey,
+  isGuidedDiyAvailableForForm,
   isOfferedPrice,
   type LockedStripePrice,
 } from "./stripePrices";
@@ -598,8 +605,39 @@ export async function createCheckoutSession(
   }
 
   // --- Validate the plan against the Price kind ---------------------------
-  // A wired-but-not-offered Price (Guided DIY) can never be sold.
-  const notOffered = prices.find((pr) => !isOfferedPrice(pr));
+  // Guided DIY is gated PER FORM (Dec 12, 2026 — stripePrices.ts,
+  // GUIDED_DIY_AVAILABLE_FORM_CODES): the Price may be sold only
+  // as a single-form checkout, for a form on the verified-video
+  // list, carrying that form code. Anything else — a form not on
+  // the list, no form code, or the Price riding inside a
+  // multi-item cart where no per-form code can be checked — is a
+  // 400. The list is empty today, so every Guided DIY attempt is
+  // refused here, exactly as the old global flag refused it.
+  const guidedDiyPrice = prices.find((pr) => pr.key === "guided_diy_form");
+  if (guidedDiyPrice) {
+    if (!single || single.key !== "guided_diy_form") {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "Guided DIY is bought one form at a time, from that form's own page — it cannot ride inside a multi-item checkout. No checkout session was created and nothing was charged.",
+      };
+    }
+    if (!isGuidedDiyAvailableForForm(input.formCode)) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          typeof input.formCode === "string" && input.formCode
+            ? `Guided DIY is not available for Form ${input.formCode} yet — its teaching video is not ready. No checkout session was created and nothing was charged.`
+            : "Guided DIY is sold per form — this checkout does not name a form whose teaching video is ready. No checkout session was created and nothing was charged.",
+      };
+    }
+  }
+  // Any OTHER wired-but-not-offered Price can never be sold.
+  const notOffered = prices.find(
+    (pr) => pr.key !== "guided_diy_form" && !isOfferedPrice(pr)
+  );
   if (notOffered) {
     return {
       ok: false,
@@ -644,6 +682,23 @@ export async function createCheckoutSession(
       ok: false,
       status: 400,
       error: "Prepared With You is the $250 per-form Price — this checkout carries the $450 Prepared For You Price. No checkout session was created and nothing was charged.",
+    };
+  }
+  // Guided DIY method/Price agreement (Dec 12, 2026) — the same
+  // fail-closed rule as the two checks above: the named method
+  // and the charged Price must be the same service.
+  if (single && method === "guided_diy" && single.key !== "guided_diy_form") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Guided DIY is the $75 per-form Price — this checkout does not carry it. No checkout session was created and nothing was charged.",
+    };
+  }
+  if (single && single.key === "guided_diy_form" && method && method !== "guided_diy") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Guided DIY is the $75 video course — this checkout names a different method for it. No checkout session was created and nothing was charged.",
     };
   }
   const effectivePlan: CheckoutPlan =

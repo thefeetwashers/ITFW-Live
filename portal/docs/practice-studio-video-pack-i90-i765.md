@@ -31,12 +31,17 @@ for online and paper filing.
    machine translation. Until the ES/HT scripts clear that
    pipeline, the videos ship in English with the Studio's written
    lessons carrying the teaching.
-6. **What flips what:** a form's Guided DIY ($75) stays
-   `offered: false` (lib/stripePrices.ts) until that form's video
-   is recorded, published on the form's page, and verified playing
-   end-to-end. The Studio walkthrough alone flips nothing. When a
-   video clears, the founder flips the flag per form and the flip
-   is reported built / pushed / verified like everything else.
+6. **What flips what:** a form's Guided DIY ($75) stays closed
+   until that form's video is recorded, published on the form's
+   page, and verified playing end-to-end. The Studio walkthrough
+   alone flips nothing. The switch is the PER-FORM GATE in
+   lib/stripePrices.ts (`GUIDED_DIY_AVAILABLE_FORM_CODES`, built
+   Dec 12, 2026): when a video clears, the founder adds that
+   form's code to the list — one line — and pushes; the flip is
+   reported built / pushed / verified like everything else. The
+   `guided_diy_form` Price's own `offered: false` is PERMANENT
+   and is never the switch: flipping it would open Guided DIY
+   for all 112 forms at once.
 7. Format: 1080p screen capture, calm pace, captions burned from
    the narration text (the narration IS the caption script — no
    paraphrase), chapter markers at each step title.
@@ -162,13 +167,15 @@ verbatim. "On-screen text" is the lower-third / caption emphasis.
    A form's Guided DIY may open in English when the EN video
    verifies; ES/HT video lessons follow their pipeline and are
    never announced before they exist.
-5. The flip itself is founder-gated, per form — and it needs one
-   small build first: today `guided_diy_form.offered` is a single
-   global flag (formPages.ts reads it for every form), so turning
-   it on would open Guided DIY for ALL forms at once, including
-   forms with no video. Before any flip, build the per-form gate
-   (a form's Guided DIY is offered only when that form is on the
-   verified-video list), so I-90's video can never open Guided
-   DIY for a form that has none. That gate build is part of the
-   flip task, not this pack — this pack flips nothing.
+5. The flip itself is founder-gated, per form. The
+   per-form gate it needed is BUILT (Dec 12, 2026): Guided DIY
+   is offered only for forms on the verified-video list
+   `GUIDED_DIY_AVAILABLE_FORM_CODES` in lib/stripePrices.ts, and
+   every surface (form-page ladder, pricing, catalog) plus
+   Checkout reads that list — so I-90's video can never open
+   Guided DIY for a form that has none. The flip is now exactly
+   three steps: (a) the form's video is recorded and verified
+   (items 1–4 above); (b) add the form's code to
+   `GUIDED_DIY_AVAILABLE_FORM_CODES` — one line, no other code
+   change; (c) push. This pack flips nothing.
 6. Report the flip built / pushed / verified, per form.

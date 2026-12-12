@@ -7,6 +7,7 @@
 // catalog can never disagree with what Checkout charges.
 
 import {
+  GUIDED_DIY_AVAILABLE_FORM_CODES,
   LOCKED_STRIPE_PRICES,
   LOCKED_PRICE_BY_KEY,
   type LockedStripePrice,
@@ -119,9 +120,30 @@ function toRow(entry: LockedStripePrice): CatalogPriceRow {
   };
 }
 
+/** Guided DIY's catalog note follows the per-form gate
+ *  (stripePrices.ts — GUIDED_DIY_AVAILABLE_FORM_CODES): closed
+ *  while the verified-video list is empty, naming the open forms
+ *  once it is not. (METHOD_NOTES keeps a static entry for this
+ *  key, but toMethod overrides it with this gate-driven note.) */
+function guidedDiyCatalogNote(): string {
+  return GUIDED_DIY_AVAILABLE_FORM_CODES.length === 0
+    ? "The video course, section by section. Not yet available — the lessons are being recorded."
+    : `The video course, section by section. Available now for ${GUIDED_DIY_AVAILABLE_FORM_CODES.map((c) => `Form ${c}`).join(", ")} — every other form opens as its own video is published.`;
+}
+
 function toMethod(key: string, note: string): CatalogMethod | null {
   const entry = LOCKED_PRICE_BY_KEY[key];
   if (!entry) return null;
+  if (key === "guided_diy_form") {
+    // The Price-level flag stays false forever (the gate decides
+    // per form), so the row's offered state comes from the gate:
+    // open once at least one form's video is verified.
+    return {
+      ...toRow(entry),
+      offered: GUIDED_DIY_AVAILABLE_FORM_CODES.length > 0,
+      note: guidedDiyCatalogNote(),
+    };
+  }
   return { ...toRow(entry), note };
 }
 

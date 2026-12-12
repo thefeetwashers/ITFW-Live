@@ -32,6 +32,7 @@ import {
   resolveFormPage,
 } from "@/lib/formPages";
 import { UNLOCK_G28 } from "@/lib/uscisFilingGuides";
+import { GUIDED_DIY_AVAILABLE_FORM_CODES } from "@/lib/stripePrices";
 import { BUILT_IN_NEWS } from "@/lib/immigrationNews";
 import type { ServiceRequested } from "@/lib/lifecycle";
 import FormBuyBox from "@/components/forms/FormBuyBox";
@@ -88,6 +89,14 @@ export default function FormLandingPage({ params }: { params: { code: string } }
   if (!page) notFound();
   const landing = page.landing;
   const guide = page.guide;
+  // Guided DIY availability for THIS form, from the per-form gate
+  // (stripePrices.ts) as resolved into the page model — the prose
+  // below follows it, so a form whose video verifies never needs a
+  // copy edit here. The gate list is empty today: both flags are
+  // false and the prose renders exactly as before the gate.
+  const guidedDiyOffered =
+    page.methods.find((m) => m.key === "guided_diy")?.offered === true;
+  const anyGuidedDiyAvailable = GUIDED_DIY_AVAILABLE_FORM_CODES.length > 0;
   // Page-specific structured data (Dec 11, 2026, "Nothing Missing"
   // pass): the FAQ JSON-LD is built from THIS page's FAQs (rendered
   // visibly below), the breadcrumb is the page's real hierarchy,
@@ -470,14 +479,30 @@ export default function FormLandingPage({ params }: { params: { code: string } }
               hour is $75, the same for every form, and we tell you at
               45 minutes where we stand. Prepared For You also includes
               the Guided DIY video course for this form — yours the day
-              it opens, at no extra charge; no course exists for any
-              form yet. Prepared With You ($250) does not include the
+              it opens, at no extra charge;{" "}
+              {guidedDiyOffered
+                ? "this form's course is ready now."
+                : anyGuidedDiyAvailable
+                  ? "this form's course is not ready yet — it opens the day its own teaching videos are published."
+                  : "no course exists for any form yet."}{" "}
+              Prepared With You ($250) does not include the
               course — a client may buy both. DIY ($25) and Review ($150)
               stay as choices on every form — the method is yours to
-              pick, never forced. Guided DIY ($75) — the video course
-              alone, no live human — is not available yet: it opens for
-              a form only when that form&apos;s teaching videos are
-              ready.
+              pick, never forced.{" "}
+              {guidedDiyOffered ? (
+                <>
+                  Guided DIY ($75) — the video course alone, no live
+                  human — is available for this form: its teaching
+                  videos are ready, in the buy box above.
+                </>
+              ) : (
+                <>
+                  Guided DIY ($75) — the video course alone, no live
+                  human — is not available yet: it opens for a form
+                  only when that form&apos;s teaching videos are
+                  ready.
+                </>
+              )}
             </p>
           ) : (
             <p className="mt-2 text-sm">

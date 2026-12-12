@@ -32,14 +32,16 @@
 //     through POST /api/case-status into case_watch). The Studio
 //     builds no copy of that field.
 //
-// GUIDED DIY HONESTY: a form's Guided DIY level stays
-// offered:false (lib/stripePrices.ts — guided_diy_form) until that
-// form's teaching VIDEO actually exists. The Studio walkthrough is
+// GUIDED DIY HONESTY: a form's Guided DIY level stays closed
+// until that form's teaching VIDEO actually exists. The gate is
+// per form (lib/stripePrices.ts — GUIDED_DIY_AVAILABLE_FORM_CODES,
+// Dec 12, 2026); the guided_diy_form Price's own offered:false is
+// permanent and is never the switch. The Studio walkthrough is
 // not a video and flips nothing. The video production pack for
 // I-90 + I-765 lives at portal/docs/practice-studio-video-pack-
 // i90-i765.md; when a video is recorded, published, and verified,
-// the founder flips that form's flag in the price lib — never
-// from here.
+// the founder adds that form's code to the gate list in the price
+// lib — never from here.
 
 export const PRACTICE_BANNER =
   "PRACTICE — this is NIPTEI's training copy, not USCIS";

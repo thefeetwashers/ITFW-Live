@@ -178,7 +178,7 @@ export const SERVICE_LEVELS: ServiceLevelDef[] = [
   },
   {
     id: "guided_diy", label: "Guided DIY — $75", priceUsd: 75,
-    priceNote: "Locked Stripe price (stripePrices.ts — guided_diy_form) — wired but NOT OFFERED at launch: the section-by-section teaching videos do not exist yet. Nothing may sell this level until the videos are real.",
+    priceNote: "Locked Stripe price (stripePrices.ts — guided_diy_form) — sold PER FORM through the gate in stripePrices.ts (GUIDED_DIY_AVAILABLE_FORM_CODES, Dec 12, 2026): a form's Guided DIY opens only when that form's section-by-section teaching video exists. The list is empty today, so nothing sells this level yet; this catalogue's level flag stays false — the gate, not this flag, opens individual forms.",
     kind: "self_serve",
     features: ["self_serve_forms", "document_checklist", "packet_audit"],
     notIncluded: [

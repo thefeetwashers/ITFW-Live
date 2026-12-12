@@ -1,10 +1,11 @@
 // Form buy box — the method ladder + calculation + checkout for
 // /forms/<code> (Dec 11, 2026, Part 1). Client component.
 //
-// The client picks a method (DIY $25 · Guided DIY $75 — NOT offered:
-// its teaching videos are not ready, so it renders disabled and can
-// never be selected · Review $150 · Prepared With You $250 ·
-// Prepared For You $450), sees the calculation with our fee and the
+// The client picks a method (DIY $25 · Guided DIY $75 — offered
+// PER FORM through the gate in stripePrices.ts: it renders
+// disabled and can never be selected until this form's teaching
+// video exists (no form's does yet) · Review $150 · Prepared With
+// You $250 · Prepared For You $450), sees the calculation with our fee and the
 // USCIS fee on SEPARATE lines, picks Pay in Full or Pay in 3
 // (single forms only), and checks out through /api/checkout with
 // the LOCKED price key — display = charge, because the amounts here
