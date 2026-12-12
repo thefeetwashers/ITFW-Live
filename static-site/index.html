@@ -8270,5 +8270,94 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-bundle-open]"),fun
 .nx-mopt.nx-off { opacity: .92; }
 .nx-mopt.nx-off .nx-mdesc { color: #3d4b5c; }
 </style>
+
+<style id="ax-parity-css">
+/* ===== Power parity (Dec 12, 2026) — founder: "each page as powerful as the homepage."
+   The artifact design system, extended from #view-home to every kept view.
+   Presentation only. Safety reds untouched. ===== */
+
+/* 1. Re-point the legacy tokens at the artifact palette inside the
+      non-home views — components and inline styles follow at once. */
+section.view:not(#view-home){
+  --navy:#0b3d2c; --navy2:#0e4d37; --gold:#c9962e; --gold-d:#8a6410;
+  --bg:#f4f6f3; --card:#ffffff; --ink:#12211a; --muted:#54645a;
+  --line:#d5ddd3; --green:#1c7a4d; --green-bg:#e9efe9;
+  --amber-bg:#f3e5c3; --radius:16px;
+  background:var(--ax-bg);
+  font-family:"Libre Franklin","Helvetica Neue",Arial,sans-serif;
+  color:var(--ax-ink);
+}
+
+/* 2. Type: Libre Franklin heads at homepage weight; Newsreader italic
+      accents in the text-safe dark gold on light grounds. */
+section.view:not(#view-home) h1,
+section.view:not(#view-home) h2,
+section.view:not(#view-home) h3,
+section.view:not(#view-home) h4{font-family:"Libre Franklin","Helvetica Neue",Arial,sans-serif;color:var(--ax-ink)}
+section.view:not(#view-home) h1 em,
+section.view:not(#view-home) h2 em,
+section.view:not(#view-home) h3 em{font-family:"Newsreader",Georgia,serif;font-style:italic;font-weight:500;color:#8a6410}
+section.view:not(#view-home)>.wrap>h2{font-size:clamp(1.7rem,3.4vw,2.4rem);font-weight:900;letter-spacing:-.01em;line-height:1.12}
+section.view:not(#view-home) h3{font-weight:800}
+
+/* 3. Links and small print */
+section.view:not(#view-home) a{color:var(--ax-brand)}
+section.view:not(#view-home) a:hover{color:var(--ax-brand2)}
+section.view:not(#view-home) .small{color:var(--ax-muted)}
+
+/* 4. Cards and boxes: white, artifact line, artifact radius */
+section.view:not(#view-home) .card{background:#fff;border:1.5px solid var(--ax-line);border-radius:16px;padding:20px}
+section.view:not(#view-home) .formcard{background:#fff;border:1.5px solid var(--ax-line);border-radius:16px;padding:20px}
+section.view:not(#view-home) .formcode{font-family:"Libre Franklin","Helvetica Neue",Arial,sans-serif;font-weight:900;color:var(--ax-ink)}
+section.view:not(#view-home) .feebox,
+section.view:not(#view-home) .pricevary{background:var(--ax-bg);border:1.5px solid var(--ax-line);border-radius:12px}
+section.view:not(#view-home) .step{background:#fff;border:1.5px solid var(--ax-line);border-radius:12px}
+section.view:not(#view-home) .tier{background:#fff;border:2px solid var(--ax-line);border-radius:12px;color:var(--ax-ink)}
+section.view:not(#view-home) .homebox{border:3px solid var(--ax-brand);background:var(--ax-surface2);border-radius:16px}
+section.view:not(#view-home) .honest{background:var(--ax-goldsoft);border:2px solid var(--ax-gold);border-radius:16px}
+section.view:not(#view-home) .result{border-radius:14px}
+section.view:not(#view-home) .result.ok{background:var(--ax-surface2);border:1.5px solid var(--ax-good)}
+section.view:not(#view-home) .result.info{background:#fff;border:1.5px solid var(--ax-gold)}
+
+/* 5. Buttons: artifact shapes — gold primary, deep-green navy, ghost */
+section.view:not(#view-home) .btn{border-radius:12px;font-weight:700}
+section.view:not(#view-home) .btn-gold{background:var(--ax-gold);color:var(--ax-golddark);font-weight:800}
+section.view:not(#view-home) .btn-navy{background:var(--ax-brand);color:var(--ax-onbrand);font-weight:800}
+section.view:not(#view-home) .btn-ghost{background:transparent;border:1.5px solid var(--ax-brand);color:var(--ax-brand);font-weight:700}
+section.view:not(#view-home) .btn-ghost:hover{border-color:var(--ax-gold);background:var(--ax-goldsoft)}
+section.view:not(#view-home) .pill{background:var(--ax-brand);color:var(--ax-onbrand)}
+section.view:not(#view-home) .kicker{color:#8a6410}
+
+/* 6. Form controls */
+section.view:not(#view-home) input[type="text"],
+section.view:not(#view-home) input[type="email"],
+section.view:not(#view-home) input[type="tel"],
+section.view:not(#view-home) input[type="number"],
+section.view:not(#view-home) input[type="search"],
+section.view:not(#view-home) select,
+section.view:not(#view-home) textarea{border:1.5px solid var(--ax-line);border-radius:10px;background:#fff;color:var(--ax-ink);font-family:inherit;padding:10px 12px}
+section.view:not(#view-home) .toolbar label{font-weight:700;color:var(--ax-ink)}
+section.view:not(#view-home) label{color:var(--ax-ink)}
+
+/* 7. Tables (sponsor tables and friends) */
+section.view:not(#view-home) table{border-collapse:collapse}
+section.view:not(#view-home) th{background:var(--ax-surface2);color:var(--ax-ink);font-weight:800;border:1px solid var(--ax-line);padding:8px 10px;text-align:left}
+section.view:not(#view-home) td{border:1px solid var(--ax-line);padding:8px 10px}
+
+/* 8. The per-section Listen button, in family */
+section.view:not(#view-home) .sec-listen{background:#fff;border:1.5px solid var(--ax-line);color:var(--ax-brand);border-radius:999px;font-family:inherit}
+
+/* 9. Global chrome that floats over every view — chat + popup onboarding */
+#lcBtn{background:var(--ax-brand);border:2px solid var(--ax-gold);font-family:"Libre Franklin","Helvetica Neue",Arial,sans-serif}
+#lcHead{background:var(--ax-brand)}
+#lcHead b{font-family:"Libre Franklin","Helvetica Neue",Arial,sans-serif;font-weight:800}
+#lcClose{border-color:var(--ax-gold)}
+#lcBody .lcmsg.me{background:var(--ax-surface2);border-color:var(--ax-brand)}
+.po-modal{border:2px solid var(--ax-gold);border-radius:18px;font-family:"Libre Franklin","Helvetica Neue",Arial,sans-serif}
+.po-modal h2{font-family:"Libre Franklin","Helvetica Neue",Arial,sans-serif}
+.po-close{background:var(--ax-brand)}
+.po-steps span.on{background:var(--ax-brand);border-color:var(--ax-brand)}
+.po-goal.sel,.po-choice button.sel{border-color:var(--ax-gold);background:var(--ax-goldsoft);box-shadow:0 0 0 2px var(--ax-gold)}
+</style>
 </body>
 </html>
