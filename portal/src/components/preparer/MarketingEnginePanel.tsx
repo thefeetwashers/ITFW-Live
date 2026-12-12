@@ -120,6 +120,42 @@ export default function MarketingEnginePanel() {
             )}
             <p className="mt-2 text-sm italic text-slate-600">{state.data.marketing.nurture.honestyLine}</p>
           </div>
+
+          <div className="mt-4 rounded border border-slate-200 bg-slate-50 px-3 py-2">
+            <h3 className="text-sm font-semibold">Stripe payment reconciliation</h3>
+            <p className="mt-1 text-sm text-slate-700">
+              The daily sweep compares what Stripe says was paid against what the platform
+              recorded. Every mismatch is written to the audit log — nothing is silent.
+            </p>
+            {state.data.reconcile.warningCount === null ? (
+              <p role="alert" className="mt-2 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+                The reconciliation warnings could not be read just now, so the count is
+                unknown — it is not shown as zero.
+              </p>
+            ) : state.data.reconcile.warningCount === 0 ? (
+              <p className="mt-2 text-sm text-emerald-800">
+                No mismatches on record — Stripe and the platform agree on every payment
+                the sweep has checked.
+              </p>
+            ) : (
+              <>
+                <p className="mt-2 text-sm text-slate-700">
+                  <span className="cc-num font-semibold text-slate-900">{state.data.reconcile.warningCount}</span>{" "}
+                  mismatch warning(s) on record. Most recent:
+                </p>
+                <ul className="mt-1 space-y-1 text-sm text-slate-700">
+                  {state.data.reconcile.recent.map((w, i) => (
+                    <li key={`${w.sessionId ?? w.invoiceId ?? "row"}-${w.kind}-${i}`} className="flex flex-wrap justify-between gap-2 border-b border-slate-100 py-1 last:border-0">
+                      <span>
+                        {w.kind} · {w.repaired ? "repaired by the sweep" : "not repaired — needs a look"}
+                      </span>
+                      <span className="text-slate-500">{w.at ? w.at.slice(0, 10) : ""}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
         </>
       )}
     </section>

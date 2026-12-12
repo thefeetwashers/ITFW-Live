@@ -82,10 +82,26 @@ export interface OwnerStateCoverage {
   totalDecisions: number;
 }
 
+export interface OwnerReconcileWarning {
+  kind: string;
+  sessionId: string | null;
+  invoiceId: string | null;
+  repaired: boolean;
+  at: string | null;
+}
+
+export interface OwnerReconcile {
+  /** Total stripe_reconcile_warning rows in audit_log; null when
+   *  the read failed — shown as unknown, never as zero. */
+  warningCount: number | null;
+  recent: OwnerReconcileWarning[];
+}
+
 export interface OwnerPanelsData {
   revenue: OwnerRevenue;
   marketing: OwnerMarketing;
   stateCoverage?: OwnerStateCoverage;
+  reconcile: OwnerReconcile;
 }
 
 export type OwnerPanelsState =
@@ -110,11 +126,19 @@ export async function fetchOwnerPanels(): Promise<OwnerPanelsState> {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (res.status === 403) return { status: "forbidden" };
-    const body = (await res.json()) as { ok?: boolean; revenue?: OwnerRevenue; marketing?: OwnerMarketing; stateCoverage?: OwnerStateCoverage };
+    const body = (await res.json()) as { ok?: boolean; revenue?: OwnerRevenue; marketing?: OwnerMarketing; stateCoverage?: OwnerStateCoverage; reconcile?: OwnerReconcile };
     if (!res.ok || !body.ok || !body.revenue || !body.marketing) {
       return { status: "error", message: "The owner panels could not be read. Nothing is shown as if it were real — try again in a moment." };
     }
-    return { status: "ready", data: { revenue: body.revenue, marketing: body.marketing, stateCoverage: body.stateCoverage } };
+    return {
+      status: "ready",
+      data: {
+        revenue: body.revenue,
+        marketing: body.marketing,
+        stateCoverage: body.stateCoverage,
+        reconcile: body.reconcile ?? { warningCount: null, recent: [] },
+      },
+    };
   } catch {
     return { status: "error", message: "The owner panels could not be read. Nothing is shown as if it were real — try again in a moment." };
   }

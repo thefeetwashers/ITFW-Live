@@ -27,6 +27,7 @@ import { LOCKED_PRICE_BY_KEY } from "@/lib/stripePrices";
 import { computePathTo20k, type PathTo20kActuals } from "@/lib/pathTo20k";
 import { sitemapEntries, UNSUBSCRIBE_URL } from "@/lib/seo";
 import { probeEmailOptOutStorage } from "@/lib/emailOptOut";
+import { readReconcileWarnings } from "@/lib/stripeReconcile";
 
 export const runtime = "nodejs";
 
@@ -316,6 +317,15 @@ export async function GET(request: Request) {
     };
   }
 
+  // --- Stripe reconciliation warnings (Dec 12, 2026) ----------------
+  // The daily sweep (GET /api/cron/reconcile-stripe, lib/
+  // stripeReconcile) records every Stripe/platform mismatch as a
+  // stripe_reconcile_warning in audit_log. The owner sees the
+  // count + the most recent entries here — ids and kinds only,
+  // never client data. A failed read answers count null (unknown),
+  // never a fake zero.
+  const reconcile = await readReconcileWarnings(service);
+
   return NextResponse.json({
     ok: true,
     revenue: {
@@ -353,5 +363,9 @@ export async function GET(request: Request) {
       },
     },
     stateCoverage,
+    reconcile: {
+      warningCount: reconcile.count,
+      recent: reconcile.recent,
+    },
   });
 }

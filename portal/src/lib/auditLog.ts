@@ -64,7 +64,8 @@ export type AuditAction =
   | "supervisor_signoff_submitted"
   | "supervisor_signoff_approved"
   | "supervisor_signoff_returned"
-  | "email_opt_out_recorded";
+  | "email_opt_out_recorded"
+  | "stripe_reconcile_warning";
 
 export interface AuditLogInput {
   actorId?: string | null;
