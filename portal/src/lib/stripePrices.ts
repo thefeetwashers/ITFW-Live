@@ -85,6 +85,14 @@ export interface LockedStripePrice {
    *  (isGuidedDiyAvailableForForm) — never flip this flag to open
    *  it, or Guided DIY would open for every form at once. */
   offered?: boolean;
+  /** Optional truthful Checkout refusal for an `offered: false`
+   *  Price, used INSTEAD of the generic "<label> is not offered
+   *  yet" sentence when that sentence would misstate reality —
+   *  e.g. VAWA, where the service IS offered (by selection) and
+   *  only this one retired flat Price is not. The override is the
+   *  complete client-facing refusal, including the closing
+   *  no-session / nothing-charged truth. */
+  notOfferedMessage?: string;
 }
 
 export const LOCKED_STRIPE_PRICES: LockedStripePrice[] = [
@@ -145,8 +153,11 @@ export const LOCKED_STRIPE_PRICES: LockedStripePrice[] = [
   // or riding inside an items[] cart). Do NOT remove the entry —
   // the locked map and the Command Center catalog resolve this
   // Price ID for display — and do NOT flip the flag: there is no
-  // flat VAWA price.
-  { key: "bundle_humanitarian_vawa", priceId: "price_1UlAy2Pfd9SRUcvh4mUYd2Tl", label: "Bundle — Humanitarian VAWA", amountCents: 75000, kind: "one_time", bundle: true, offered: false },
+  // flat VAWA price. The refusal wording is overridden on the
+  // entry itself: the generic "<label> is not offered yet" would
+  // be FALSE here — VAWA is offered, priced by selection from
+  // $250 — so Checkout returns the entry's own truthful refusal.
+  { key: "bundle_humanitarian_vawa", priceId: "price_1UlAy2Pfd9SRUcvh4mUYd2Tl", label: "Bundle — Humanitarian VAWA", amountCents: 75000, kind: "one_time", bundle: true, offered: false, notOfferedMessage: "There is no flat VAWA price — VAWA is priced by the forms you select, starting at $250. Start from the VAWA bundle page: /app/bundles/humanitarian-vawa. No checkout session was created and nothing was charged." },
   { key: "bundle_daca_renewal", priceId: "price_1UlAybPfd9SRUcvh0Ct2saIl", label: "Bundle — DACA Renewal", amountCents: 50000, kind: "one_time", bundle: true },
   { key: "bundle_extend_change_status", priceId: "price_1UlAz0Pfd9SRUcvhlSJoCXzi", label: "Bundle — Extend / Change Status", amountCents: 25000, kind: "one_time", bundle: true },
   { key: "bundle_cuban_adjustment", priceId: "price_1UlAzPPfd9SRUcvhXpbzaX2h", label: "Bundle — Cuban Adjustment", amountCents: 75000, kind: "one_time", bundle: true },

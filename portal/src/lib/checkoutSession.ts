@@ -635,6 +635,11 @@ export async function createCheckoutSession(
     }
   }
   // Any OTHER wired-but-not-offered Price can never be sold.
+  // An entry may carry its own truthful refusal
+  // (`notOfferedMessage`, stripePrices.ts) when the generic
+  // "is not offered yet" sentence would misstate reality —
+  // VAWA is the standing example: the service IS offered, priced
+  // by selection; only its retired flat Price is not.
   const notOffered = prices.find(
     (pr) => pr.key !== "guided_diy_form" && !isOfferedPrice(pr)
   );
@@ -642,7 +647,9 @@ export async function createCheckoutSession(
     return {
       ok: false,
       status: 400,
-      error: `${notOffered.label} is not offered yet — no checkout session was created and nothing was charged.`,
+      error:
+        notOffered.notOfferedMessage ??
+        `${notOffered.label} is not offered yet — no checkout session was created and nothing was charged.`,
     };
   }
   // An unrecognised plan is REJECTED, never silently converted to

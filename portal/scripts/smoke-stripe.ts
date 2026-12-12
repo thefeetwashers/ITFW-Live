@@ -21,6 +21,8 @@ process.env.STRIPE_SECRET_KEY = "";
 process.env.STRIPE_WEBHOOK_SECRET = "";
 
 async function main() {
+const VAWA_NOT_OFFERED_MESSAGE =
+  "There is no flat VAWA price — VAWA is priced by the forms you select, starting at $250. Start from the VAWA bundle page: /app/bundles/humanitarian-vawa. No checkout session was created and nothing was charged.";
 let passed = 0;
 function ok(name: string, cond: boolean) {
   assert.equal(cond, true, name);
@@ -79,6 +81,7 @@ ok(
   getLockedPriceByKey("bundle_humanitarian_vawa")?.priceId === "price_1UlAy2Pfd9SRUcvh4mUYd2Tl" &&
     getLockedPriceByKey("bundle_humanitarian_vawa")?.amountCents === 75000 &&
     getLockedPriceByKey("bundle_humanitarian_vawa")?.offered === false &&
+    getLockedPriceByKey("bundle_humanitarian_vawa")?.notOfferedMessage === VAWA_NOT_OFFERED_MESSAGE &&
     getLockedPriceById("price_1UlAy2Pfd9SRUcvh4mUYd2Tl")?.key === "bundle_humanitarian_vawa"
 );
 ok(
@@ -182,6 +185,11 @@ console.log("checkout — flat-model plan rules");
 // entry now carries `offered: false` and every crafted shape —
 // priceKey, Price ID, or the Price riding inside an items[] cart,
 // all at Pay in Full — must be refused 400 BEFORE any Stripe call.
+// The refusal itself must tell the truth (founder, Dec 12, 2026):
+// VAWA IS offered — priced by selection from $250 — so the entry
+// carries its own refusal message and the generic "is not offered
+// yet" sentence must never be returned for it. All three shapes
+// assert the EXACT override message.
 console.log("checkout — VAWA flat $750 hole closed in every shape");
 {
   const post = (body: unknown) =>
@@ -196,16 +204,26 @@ console.log("checkout — VAWA flat $750 hole closed in every shape");
   ok("VAWA by priceKey is rejected — no flat VAWA price exists (400)", resKey.status === 400);
   const dataKey = (await resKey.json()) as { error?: string };
   ok(
-    "priceKey refusal names the not-offered reason",
-    (dataKey.error ?? "").includes("Bundle — Humanitarian VAWA is not offered yet")
+    "priceKey refusal is the exact truthful VAWA message",
+    dataKey.error === VAWA_NOT_OFFERED_MESSAGE
   );
   const resId = await post({ priceId: "price_1UlAy2Pfd9SRUcvh4mUYd2Tl", plan: "full" });
   ok("VAWA by Price ID is rejected — no flat VAWA price exists (400)", resId.status === 400);
+  const dataId = (await resId.json()) as { error?: string };
+  ok(
+    "Price ID refusal is the exact truthful VAWA message",
+    dataId.error === VAWA_NOT_OFFERED_MESSAGE
+  );
   const resItems = await post({
     items: [{ priceId: "price_1UlAy2Pfd9SRUcvh4mUYd2Tl" }],
     plan: "full",
   });
   ok("VAWA inside an items[] cart is rejected — no flat VAWA price exists (400)", resItems.status === 400);
+  const dataItems = (await resItems.json()) as { error?: string };
+  ok(
+    "items[] refusal is the exact truthful VAWA message",
+    dataItems.error === VAWA_NOT_OFFERED_MESSAGE
+  );
 }
 
 // 6) Webhook without a secret → 501; with a bad signature → 400.
