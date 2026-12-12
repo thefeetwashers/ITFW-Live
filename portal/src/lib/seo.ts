@@ -261,6 +261,12 @@ export const PUBLIC_SITEMAP_PATHS: string[] = [
   "/free-tools/visa-bulletin",
   "/free-tools/2026-changes",
   "/free-tools/uscis-tools",
+  "/practice-studio",
+  "/practice-studio/lesson-0-account-setup",
+  "/practice-studio/i-90-online",
+  "/practice-studio/i-90-paper",
+  "/practice-studio/i-765-online",
+  "/practice-studio/i-765-paper",
   "/scanner",
   "/case-status",
   "/professionals",
@@ -672,6 +678,36 @@ export const PUBLIC_PAGE_META: Record<string, PublicPageMeta> = {
     title: "Official USCIS tools — doctor, class & office locators, e-Request, processing times | Immigration with NIPTEI",
     description:
       "The U.S. government's own free tools, taught in plain language: Find a Doctor (civil surgeon), Find a Class, office locator, processing times and how to read them, the six e-Request types, appointment rescheduling, the 180-day asylum EAD clock, the new-immigrant guide (M-618), USCIS in your language, and the scams USCIS warns about. Every fact sourced to the official USCIS page it was checked against.",
+  },
+  "/practice-studio": {
+    title: "Practice Filing Studio — rehearse your USCIS filing step by step, free | Immigration with NIPTEI",
+    description:
+      "NIPTEI's training copy of the filing flow — not USCIS. Walk Form I-90 and Form I-765 online and on paper, screen by screen and Part by Part, with a fictional example person: where every answer goes, what to upload, where you sign, where the payment step stops, and how your receipt number comes home to your tracker. Lesson 0 teaches you to create your OWN USCIS account safely — we never create one for you and never ask for your password.",
+  },
+  "/practice-studio/lesson-0-account-setup": {
+    title: "Lesson 0 — Create your OWN USCIS account, safely | Practice Filing Studio — Immigration with NIPTEI",
+    description:
+      "Guided setup, the safe way: you create your USCIS account yourself, on your own phone, with your own email and password — NIPTEI never creates it, never logs in, and never sees your password. A PRACTICE lesson on NIPTEI's training screens, not USCIS.",
+  },
+  "/practice-studio/i-90-online": {
+    title: "Form I-90 online, rehearsed step by step | Practice Filing Studio — Immigration with NIPTEI",
+    description:
+      "Walk the whole I-90 online filing on NIPTEI training screens (not USCIS) with a fictional example person: name and A-Number, the replacement reason, evidence uploads, review, signature, the payment stop point, and bringing your IOE receipt number home to your tracker. Conditional residents: you need Form I-751, not I-90.",
+  },
+  "/practice-studio/i-90-paper": {
+    title: "Form I-90 on paper, Part by Part | Practice Filing Studio — Immigration with NIPTEI",
+    description:
+      "Fill a training copy of Form I-90 Part by Part (not USCIS) with a fictional example person: Parts 1–7 including where additional information goes, the 4-Gate packet check, G-1450/G-1650 payment, mailing to the verified lockbox, and entering your I-797C receipt number in NIPTEI.",
+  },
+  "/practice-studio/i-765-online": {
+    title: "Form I-765 online, rehearsed step by step | Practice Filing Studio — Immigration with NIPTEI",
+    description:
+      "Walk the whole I-765 work-permit filing online on NIPTEI training screens (not USCIS) with a fictional example person: choosing your eligibility category ((c)(9), (c)(8), (a)(12), (c)(3)), evidence uploads, the Social Security card question, the payment stop point, and your receipt number. Each person files their own I-765 — no children or spouse on yours.",
+  },
+  "/practice-studio/i-765-paper": {
+    title: "Form I-765 on paper, Part by Part — Item 27 taught | Practice Filing Studio — Immigration with NIPTEI",
+    description:
+      "Fill a training copy of Form I-765 Part by Part (not USCIS) with a fictional example person: Part 1 reasons, Item 27 — the eligibility category box that routes the case — Parts 3–6 including Additional Information, photos, the 4-Gate check, your category's mailing address, and your I-797C receipt number.",
   },
   "/scanner": {
     title: "Free USCIS Eligibility & Savings Scanner | Immigration with NIPTEI",
