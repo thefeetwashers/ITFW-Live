@@ -519,7 +519,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       {
         title: "Asylum — I-589",
         forms: [
-          { code: "I-589", label: "Application for Asylum and for Withholding of Removal", requirement: "required", clericalOnly: true, note: "Generally must file within 1 year of U.S. arrival.", uscisFee: "$100 + $105/year annual asylum fee (H.R. 1, Oct 16, 2026)" },
+          { code: "I-589", label: "Application for Asylum and for Withholding of Removal", requirement: "required", clericalOnly: true, note: "Generally must file within 1 year of U.S. arrival.", uscisFee: "$100 + annual asylum fee (H.R. 1; yearly amount not yet confirmed — check Form G-1055)" },
           { code: "I-765", label: "Work permit, category (c)(8) — only after the asylum waiting period", requirement: "conditional", condition: "after the waiting period — timing rules change; ask before filing" },
         ],
       },

@@ -1866,7 +1866,7 @@ const RAW_REGISTRY_SCHEMAS: RawRegistrySchema[] = [
           rNoteField(
             "i589_where_to_file",
             "Where your application goes",
-            "USCIS or the immigration court, and Dallas or Chicago lockbox, is decided by your answers above — never by an address from memory. The exact address is on the USCIS Form I-589 page and in the Filing Instructions Tool. Form I-589 edition 07/28/26. Filing fee $100 plus $105 per year Asylum Application Fee while the case is pending (H.R. 1 fees paused Feb 5, 2026 — confirm on the USCIS Fee Schedule). See the free filing guide at /free-tools/filing-guide/I-589."
+            "USCIS or the immigration court, and Dallas or Chicago lockbox, is decided by your answers above — never by an address from memory. The exact address is on the USCIS Form I-589 page and in the Filing Instructions Tool. Form I-589 edition 07/28/26. Filing fee $100 plus an annual Asylum Application Fee while the case is pending (the yearly amount is not yet confirmed — confirm on the USCIS Fee Schedule / Form G-1055). See the free filing guide at /free-tools/filing-guide/I-589."
           ),
         ],
       },

@@ -659,11 +659,11 @@ export function determineIntake(
     ],
     govFees: [
       { label: "USCIS fee — I-589", amountCents: 10000, locked: true, note: "$100 — locked." },
-      { label: "USCIS fee — I-589 annual fee", amountCents: 10500, locked: true, recurring: true, note: "$105/year, in addition to the $100 filing fee — locked. Shown as its own line so it is never hidden inside a total." },
+      { label: "USCIS fee — I-589 annual fee", amountCents: 10500, locked: false, recurring: true, note: "An annual asylum fee applies in addition to the $100 filing fee (H.R. 1). The yearly amount is not yet confirmed on the official fee schedule — $105/year is the widely published figure; check Form G-1055. Shown as its own line so it is never hidden inside a total." },
     ],
     premiumProcessingEligible: false,
     notes: [
-      "Reconciliation: a pasted draft listed the I-589 annual fee as $102/year. That CONFLICTS with the locked $105/year in this repo — $105/year is used here and $102 is unverified, so it is not shown as a fee.",
+      "Reconciliation: a pasted draft listed the I-589 annual fee as $102/year. That figure is unverified and is not shown as a fee. The yearly amount of the annual asylum fee is not yet confirmed on the official fee schedule (Dec 12, 2026 audit, S-14) — $105/year is the widely published figure and is used here only as an unconfirmed working figure; check Form G-1055.",
       "Clerical preparation only — this is not legal advice and not a guarantee of any outcome. The one-year filing deadline check is part of the checklist.",
       "Premium Processing (Form I-907) is not offered for I-589.",
     ],

@@ -680,18 +680,18 @@ const I589_TEMPLATE: FormChecklistTemplate = {
       label: "USCIS fee — I-589",
       amountCents: 10000,
       locked: true,
-      note: "$100 + $105/year — locked. The paste's \"$0 USCIS Filing Fee\" was WRONG.",
+      note: "$100 filing fee. The paste's \"$0 USCIS Filing Fee\" was WRONG.",
     },
     {
       label: "USCIS fee — I-589 annual fee",
       amountCents: 10500,
-      locked: true,
+      locked: false,
       recurring: true,
-      note: "$105/year, in addition to the $100 filing fee — locked. Shown as its own line so it is never hidden inside a total.",
+      note: "An annual asylum fee applies in addition to the $100 filing fee (H.R. 1). The yearly amount is not yet confirmed on the official fee schedule — $105/year is the widely published figure; check Form G-1055. Shown as its own line so it is never hidden inside a total.",
     },
   ],
   govTotalNote:
-    "Locked gov fee: $100 filing + $105/year. The $105 is an annual fee, so it is shown as its own line and NOT folded into a one-off total.",
+    "Gov fees: $100 filing + an annual asylum fee (yearly amount not yet confirmed — check Form G-1055). The annual fee is shown as its own line and NOT folded into a one-off total.",
   checklist: [
     { id: "i589-passport", title: "Passport / identity documents", assignedTo: "Primary Client", translationRequired: false, vaultCategory: "Identity", formCode: "I-589", auditRule: "missing_document", blocking: true },
     { id: "i589-statement", title: "Detailed asylum statement (plain-language questionnaire)", assignedTo: "Primary Client", translationRequired: true, vaultCategory: "Relationship Proof", formCode: "I-589", auditRule: "incomplete_form_section", blocking: true },

@@ -219,9 +219,10 @@ export default function Changes2026Page() {
             $570, in addition to the regular fee.
           </li>
           <li>
-            <strong>Annual asylum fee</strong> — $105 per year. (A
-            pasted draft once listed $102 per year — that figure is
-            unverified and is not used here.)
+            <strong>Annual asylum fee</strong> — an annual fee applies
+            while an asylum case is pending (H.R. 1). The yearly amount
+            is not yet confirmed on the official fee schedule — check
+            Form G-1055 before you file.
           </li>
           <li>
             <strong>Parole fee</strong> — $1,050.

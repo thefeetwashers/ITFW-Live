@@ -303,14 +303,16 @@ function resolveGovFeeLines(
     ];
   }
   if (code === "I-589") {
-    // bundles.ts I-589 template (locked): "$100 + $105/year"; the
-    // filing guide's feeNote states the same figures and is shown
-    // verbatim in the guide-facts section.
+    // The $100 filing fee is the H.R. 1 I-589 fee. An annual asylum
+    // fee also applies while the case is pending, but its yearly
+    // amount is NOT yet confirmed on the official fee schedule
+    // (Dec 12, 2026 audit, item S-14) — never present it as locked.
     return [
       { label: "USCIS fee — I-589", feeText: "$100", feeCents: 10000 },
       {
         label: "Annual asylum fee — I-589",
-        feeText: "$105/year — annual asylum fee (non-waivable)",
+        feeText:
+          "Annual asylum fee while the case is pending (H.R. 1) — the yearly amount is not yet confirmed; check the current amount on Form G-1055 before you file",
         feeCents: null,
       },
     ];

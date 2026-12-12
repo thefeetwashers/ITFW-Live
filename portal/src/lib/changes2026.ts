@@ -180,7 +180,7 @@ export const CHANGES_2026_FORMS: readonly Changes2026Form[] = [
     olderEditions: [],
     lockedFees: [100],
     feeLabel:
-      "$100 filing fee + $105/year annual asylum fee (H.R. 1, Oct 16, 2026)",
+      "$100 filing fee + an annual asylum fee while the case is pending (H.R. 1) — the yearly amount is not yet confirmed; check Form G-1055",
     editionLabel: "Confirm the current edition at uscis.gov",
     buyHref: "/buy?item=form:I-589:standard",
     formHref: "/forms/I-589",
@@ -408,7 +408,7 @@ export const CHANGES_2026_SCENARIOS: readonly Changes2026Scenario[] = [
     sentences: [
       "A woman fled her country after threats, arrived in the U.S. eight months ago, and has not filed anything yet.",
       "Asylum (Form I-589) generally must be filed within 1 year of U.S. arrival — the 1-year filing deadline — so she should ask an attorney before the deadline passes.",
-      "The I-589 fee is $100 plus a $105-per-year annual asylum fee, and a work permit (Form I-765) comes only after the asylum waiting period.",
+      "The I-589 fee is $100 plus an annual asylum fee while the case is pending (the yearly amount is not yet confirmed — check Form G-1055), and a work permit (Form I-765) comes only after the asylum waiting period.",
       "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $150 (a human check) before you mail anything.",
     ],
     buyHref: "/buy?item=form:I-589:standard",

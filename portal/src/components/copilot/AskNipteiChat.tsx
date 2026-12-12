@@ -181,6 +181,12 @@ export default function AskNipteiChat(props: {
         (locked prices only). I never decide eligibility, never give
         legal advice, never represent you, and never file anything.
       </p>
+      {context === "storefront" && (
+        <p className="mt-2 text-xs text-slate-500">
+          The live assistant is being switched on. Until it answers
+          here, a human answers free — call or text (772) 971-6129.
+        </p>
+      )}
       {aiStatus && (
         <p className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
           AI not configured — non-AI answer from the locked FAQ / form
@@ -446,10 +452,10 @@ export default function AskNipteiChat(props: {
 
       <p className="mt-3 text-xs text-slate-500">
         Filing help: the copilot never files anything. It helps you
-        complete the form — then you generate the DRAFT packet (blocked
-        until the audit score is 100%), review it, E-Sign it, and submit
-        it yourself (or via your attorney). Your packet is ready for
-        review — never “filed” by the copilot.
+        complete the form and understand your packet. Preparing and
+        filing stay with you (or your attorney): inside your portal
+        case, your packet is assembled for your review — nothing is
+        submitted by the copilot, and no approval is ever promised.
         {auditItems
           ? ` Packet audit items supplied: ${auditItems.length}.`
           : ""}{" "}

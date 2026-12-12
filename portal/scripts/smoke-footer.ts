@@ -48,7 +48,7 @@ function assertLinksResolve(links: string[], surface: string) {
       );
       continue;
     }
-    const pathname = href.startsWith(APP) ? href.slice(APP.length) : href;
+    const pathname = (href.startsWith(APP) ? href.slice(APP.length) : href).split("?")[0];
     assert.ok(
       routeExists(pathname),
       `${surface}: footer link ${href} must resolve to a real route`,
@@ -98,19 +98,24 @@ check("layout: footer mounted once, the § 501.1391 notice block unchanged besid
 
 // --- Static homepage footer ----------------------------------------------------
 const home = read("../static-site/index.html");
-const blockStart = home.indexOf('aria-label="The full platform"');
+// Frontend replacement (Dec 12, 2026): the static footer now carries the
+// artifact's five-column grid (nx-foot-grid). Per the approved design
+// (A-16) the only prices in the footer are the three anchors — Family
+// $999, Asylum $850, preparer $49/mo.
+const blockStart = home.indexOf('<div class="nx-foot-grid">');
 assert.ok(blockStart > -1, "the static footer carries the platform columns");
-const blockEnd = home.indexOf('<p class="small">Everything else', blockStart);
-assert.ok(blockEnd > blockStart, "the static footer columns end where the next block begins");
+const blockEnd = home.indexOf('<!-- MASTER-HOMEPAGE:FOOTER-DISCLOSURE -->', blockStart);
+assert.ok(blockEnd > blockStart, "the static footer columns end where the disclosure block begins");
 const block = home.slice(blockStart, blockEnd);
 const staticLinks = [...block.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
 
 check("static footer: the same five columns, every link resolves", () => {
-  for (const heading of ["Find your form", "Bundles", "Free tools", "The three doors", "Help &amp; safety"]) {
-    assert.ok(block.includes(`<b>${heading}</b>`), `static footer missing column: ${heading}`);
+  for (const heading of ["Find Your Form", "Bundles", "Free Tools", "The Three Doors", "Help &amp; Safety"]) {
+    assert.ok(block.includes(heading), `static footer missing column: ${heading}`);
   }
   assertLinksResolve(staticLinks, "static footer");
-  assert.ok(!block.includes("$"), "the static footer columns restate no price");
+  const prices = [...new Set([...block.matchAll(/\$\d[\d,]*/g)].map((m) => m[0]))].sort();
+  assert.deepEqual(prices, ["$49", "$850", "$999"], "the footer carries only the three anchor prices");
 });
 check("static footer: bottom strip added; the § 501.1391 disclosure block untouched", () => {
   assert.ok(home.includes("Immigration with NIPTEI is not USCIS and is not affiliated with the U.S. government. · The Feet Washers, Inc. dba NIPTEI · Fort Pierce, Florida"));

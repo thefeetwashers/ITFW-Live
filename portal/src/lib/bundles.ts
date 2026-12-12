@@ -118,7 +118,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     formCode: "I-589",
     name: "Application for Asylum and for Withholding of Removal — Clerical Prep",
     serviceFee: { flat: 250 },
-    uscisFeeNote: "USCIS fee $100 + $105/year (locked).",
+    uscisFeeNote: "USCIS fee $100 + an annual asylum fee while the case is pending (H.R. 1) — the annual amount is not yet confirmed; check Form G-1055.",
     note: "The client always chooses: file it themselves (DIY $25, always unlocked), get clerical help from a preparer (typing, translating, assembling only — the preparer does NOT choose the form, does NOT advise whether the client qualifies, and does NOT write the legal claim), or hand it to a licensed attorney / DOJ-accredited representative (recommended). Asylum warning: generally file within 1 year of U.S. arrival. Form I-765 (c)(8) work permit comes only after the asylum waiting period — the timing rules have changed repeatedly; ask before filing. The I-589 trilingual checklist (I-751 / I-129F / I-589 file) covers the documents for this bundle.",
     checklist: [
       { label: "Passport / identity documents", status: "locked" },
@@ -130,7 +130,7 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     familySlots: "Principal applicant + derivatives (spouse / unmarried children — confirm eligibility; clerical help only, not legal advice).",
     feeBreakdown: [
       { label: "Clerical prep fee (I-589)", amount: "$250 flat — Prepared With You (one price per form)", locked: true },
-      { label: "USCIS fee — I-589", amount: "$100 + $105/year", locked: true },
+      { label: "USCIS fee — I-589", amount: "$100 + annual asylum fee (yearly amount not yet confirmed)", locked: true },
     ],
   },
   {

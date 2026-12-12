@@ -121,6 +121,7 @@ const AFTER_FILING: { service: string; price: string }[] = [
   { service: "Packet Rescue", price: "$199" },
   { service: "Letter to USCIS", price: "$120 / letter" },
   { service: "Notice Explainer (human-checked)", price: "$39 / notice" },
+  { service: "Mock Interview", price: "$199" },
   {
     service: "Consultation (30 min — credited in full toward an order within 7 days)",
     price: "$99",
@@ -135,6 +136,14 @@ const DOCUMENTS: { service: string; price: string }[] = [
     price: "$49 / submission",
   },
   { service: "Extra Printed Packet Copy", price: "$35 + actual postage" },
+  { service: "I-864A — household member contract add-on", price: "$150" },
+  { service: "I-864 Household Member Add-on", price: "$350" },
+  { service: "FBI Rap Sheet Preparation", price: "$149" },
+  { service: "FOIA Request Preparation", price: "$149" },
+  { service: "Disposition Retrieval — Basic", price: "$199" },
+  { service: "Disposition Retrieval — Complex", price: "$599" },
+  { service: "Disposition Retrieval — Deep Search and Archival", price: "$1,050" },
+  { service: "Foreign Police Clearance", price: "$179" },
   { service: "Sponsor Qualifier + document list", price: "FREE" },
   { service: "Sponsor's own uploads via secure link", price: "FREE" },
 ];
@@ -142,6 +151,8 @@ const DOCUMENTS: { service: string; price: string }[] = [
 const RENT: { who: string; monthly: string; yearly: string }[] = [
   { who: "Document Preparer", monthly: "$49", yearly: "$490" },
   { who: "Attorney", monthly: "$99", yearly: "$990" },
+  { who: "Law Student", monthly: "$35", yearly: "$350" },
+  { who: "Employer", monthly: "$49", yearly: "$490" },
   {
     who: "DOJ accredited representative (nonprofit)",
     monthly: "half — $49.50 / $24.50",
@@ -400,6 +411,18 @@ export default function PricingPage() {
           own clients through their own Stripe — the platform never
           holds their client money and never takes a share of what they
           earn.
+        </p>
+        <p className="mt-3 text-sm text-slate-700">
+          Document Preparer:{" "}
+          <strong>
+            One staff seat included — your helper works in your shop,
+            under your name.
+          </strong>{" "}
+          Attorney:{" "}
+          <strong>
+            One staff seat included — your assistant works in your
+            office, under your name.
+          </strong>
         </p>
       </Section>
 

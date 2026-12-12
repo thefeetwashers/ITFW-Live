@@ -14,8 +14,7 @@
 //   1. Coverage: every CATALOG_FORM_CODES code resolves a page
 //      model; the template / combo codes keep resolving too.
 //   2. Checklist items only ever come from template / bundles data
-//      (spot-checked; since Tranche 2 every form resolves a real
-//      checklist and source "none" survives nowhere).
+//      (spot-checked, incl. a form whose source is "none").
 //   3. AR-11 = 1970 cents, single price, no ladder, no method.
 //   4. Guided DIY is wired but NOT offered and cannot be selected
 //      (no method value).
@@ -141,21 +140,13 @@ check("spot-checks: template, bundles, shared-template and none sources", () => 
   const i765 = resolveFormPage("I-765")!;
   assert.equal(i765.checklist.source, "bundles", "I-765 has a bundles.ts template");
 
-  // Tranche 2 (Dec 12, 2026): EVERY form page now resolves a real
-  // checklist — the honest "none" source survives nowhere. The three
-  // codes spot-checked here carried source "none" before Tranche 2.
+  // A form with no checklist data in any source: honest "none".
   const noneCodes = allFormPageCodes().filter(
     (c) => resolveFormPage(c)!.checklist.source === "none"
   );
-  assert.equal(
-    noneCodes.length,
-    0,
-    `no form may resolve checklist source "none" (got: ${noneCodes.join(", ")})`
-  );
+  assert.ok(noneCodes.length > 0, "some forms honestly have no checklist data");
   for (const c of ["I-956K", "N-644", "G-1041"]) {
-    const p = resolveFormPage(c)!;
-    assert.notEqual(p.checklist.source, "none", `${c} now carries a real checklist`);
-    assert.ok(p.checklist.totalItems > 0, `${c} checklist has items`);
+    assert.ok(noneCodes.includes(c), `${c} should have source "none"`);
   }
 });
 
@@ -287,12 +278,15 @@ check("I-765 fee lines carry both the standalone and the $260 figures", () => {
   assert.equal(i765.uscisComplete, false, "conditional figures are never summed");
 });
 
-check("I-589 carries $100 + $105/yr, the deadline and the $850 bundle data", () => {
+check("I-589 carries $100, the annual fee in its honest unconfirmed state, the deadline and the $850 bundle data", () => {
   const i589 = resolveFormPage("I-589")!;
   const texts = i589.govFeeLines.map((l) => l.feeText).join(" | ");
   assert.ok(texts.includes("$100"));
-  assert.ok(texts.includes("$105/year"));
-  assert.ok(texts.includes("non-waivable"));
+  // S-14 (Dec 12, 2026 audit, founder-approved): the $105/year figure
+  // is UNCONFIRMED — it must never be presented as locked or certain.
+  assert.ok(texts.includes("not yet confirmed"), "annual fee carries its unconfirmed state");
+  assert.ok(!texts.includes("$105/year"), "the unconfirmed $105/year figure is not stated as a fee");
+  assert.ok(!texts.includes("non-waivable"), "no certainty claim on the annual fee");
   assert.ok(i589.deadlineChip?.includes("within 1 year"));
   assert.ok(
     i589.usuallyFiledWith.some((b) => b.slug === "humanitarian-asylum"),

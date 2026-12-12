@@ -88,7 +88,8 @@ check("join page has the three doors with the locked one-liners", () => {
   const text = flat(joinPage);
   assert.ok(text.includes("File your own form, learn with the video course, or have it prepared with you or for you."));
   assert.ok(text.includes("Your own storefront and back office — $49/mo after a 30-day free trial; you keep 100% of what you earn."));
-  assert.ok(text.includes("Your dashboard, verified badge, and the Filing Desk — send us a case and we prepare and file it, $250 a form, flat."));
+  assert.ok(text.includes("Your dashboard, verified badge, and the Filing Desk — send us a case and we prepare it, $250 a form, flat. We return it Ready; you review it, sign the G-28, and file it."), "S-15: the Desk prepares only — the attorney reviews, signs and files");
+  assert.ok(!text.includes("we prepare and file it"), "S-15: the retired prepare-and-file claim is gone");
 });
 check("each door carries the visitor's own role choice into /register", () => {
   for (const href of [
@@ -141,22 +142,30 @@ check("static header has the five-door Menu dropdown in the .lt-menu pattern", (
     assert.ok(header.includes(s), `static dropdown missing: ${s}`);
   }
 });
-check("static Register opens the door-picker; Log In unchanged; 12-door nav untouched", () => {
-  assert.ok(header.includes('href="https://immigration.niptei.com/app/join"'));
+check("static Register opens the three-door modal (A-15); Log In unchanged; nav rebuilt to the kept doors", () => {
+  // Frontend replacement (Dec 12, 2026, A-15): Register is the gold
+  // modal trigger; the modal's three doors carry the role links.
+  assert.ok(header.includes('id="nxRegOpen"'), "Register is the modal trigger");
   assert.ok(header.includes('href="https://immigration.niptei.com/app/login"'));
+  assert.ok(STATIC_HTML.includes('id="nxRegModal"'), "the three-door Register modal is on the page");
+  assert.ok(STATIC_HTML.includes('href="https://immigration.niptei.com/app/register?role=preparer"'));
+  assert.ok(STATIC_HTML.includes('href="https://immigration.niptei.com/app/register?role=attorney"'));
   const nav = STATIC_HTML.slice(
     STATIC_HTML.indexOf('id="mainNav"'),
     STATIC_HTML.indexOf("</nav>", STATIC_HTML.indexOf('id="mainNav"'))
   );
   const labels = [...nav.matchAll(/>([^<>]+)<\/a>/g)].map((m) => m[1].trim());
-  assert.equal(labels.length, 12);
+  assert.equal(labels.length, 10);
   assert.equal(labels[0], "Home");
-  assert.equal(labels[11], "Log In");
+  assert.equal(labels[9], "Log In");
 });
-check("static dropdown is wired inside an existing script block (34 inline blocks, unchanged)", () => {
+check("static dropdown is wired inside an existing script block (33 inline blocks after the swap)", () => {
   assert.ok(STATIC_HTML.includes('getElementById("navMenuBtn")'));
   const blocks = [...STATIC_HTML.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)];
-  assert.equal(blocks.length, 34);
+  // 34 at HEAD; the swap removed the two blocks that belonged to the
+  // removed views (bundle-search + one legacy block) and added the
+  // single nx-frontend block: 33.
+  assert.equal(blocks.length, 33);
   for (const b of blocks) {
     const type = /type="([^"]+)"/.exec(b[0])?.[1];
     if (type === "application/ld+json") JSON.parse(b[1]);
