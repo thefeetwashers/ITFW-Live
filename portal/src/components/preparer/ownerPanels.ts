@@ -57,7 +57,14 @@ export interface OwnerMarketing {
     sequenceSteps: string[];
     draftsReady: boolean;
     sendingBlocked: boolean;
-    blocker: string;
+    /** The blocker text when sendingBlocked is true; null when the
+     *  opt-out probe passed and no blocker stands. */
+    blocker: string | null;
+    /** The one real unsubscribe address (lib/seo UNSUBSCRIBE_URL). */
+    unsubscribeUrl: string;
+    /** Opt-outs recorded so far (count only, never addresses);
+     *  null when the storage probe did not pass. */
+    optOutsRecorded: number | null;
     honestyLine: string;
   };
 }

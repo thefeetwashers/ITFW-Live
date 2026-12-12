@@ -108,7 +108,16 @@ export default function MarketingEnginePanel() {
               <p role="alert" className="mt-2 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
                 {state.data.marketing.nurture.blocker}
               </p>
-            ) : null}
+            ) : (
+              <p className="mt-2 text-sm text-emerald-800">
+                Unsubscribe is live: {state.data.marketing.nurture.unsubscribeUrl}
+                {state.data.marketing.nurture.optOutsRecorded !== null
+                  ? ` · ${state.data.marketing.nurture.optOutsRecorded} opt-out(s) recorded so far`
+                  : ""}
+                . The opt-out check passes, so the unsubscribe blocker is lifted —
+                sending itself still stays behind the platform&apos;s approval mechanics.
+              </p>
+            )}
             <p className="mt-2 text-sm italic text-slate-600">{state.data.marketing.nurture.honestyLine}</p>
           </div>
         </>

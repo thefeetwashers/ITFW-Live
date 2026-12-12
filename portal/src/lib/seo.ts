@@ -40,6 +40,14 @@ import { allFilingGuideCodes, getFilingGuide } from "./uscisFilingGuides";
 export const SITE_URL = "https://immigration.niptei.com";
 export const SITE_NAME = "Immigration with NIPTEI";
 
+/** The one real unsubscribe address (Dec 12, 2026): the public,
+ *  no-login /unsubscribe page in the portal (basePath /app), backed
+ *  by the email_opt_outs table (migration 0063). Every nurture draft
+ *  prints this URL and the static site's bulk-message preview prints
+ *  it too — one home for the opt-out, never a placeholder and never
+ *  a second address (no-duplicate rule). */
+export const UNSUBSCRIBE_URL = `${SITE_URL}/app/unsubscribe`;
+
 /** Service area (Dec 9, 2026 redesign): the service is remote and
  *  serves the whole United States — NOT Florida-only. Used as
  *  `areaServed` in JSON-LD. No street address is ever published in

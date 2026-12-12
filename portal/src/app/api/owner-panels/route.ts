@@ -25,7 +25,8 @@ import { resolveDiyCaller } from "@/lib/diy";
 import { isFounderAccountId } from "@/lib/founder";
 import { LOCKED_PRICE_BY_KEY } from "@/lib/stripePrices";
 import { computePathTo20k, type PathTo20kActuals } from "@/lib/pathTo20k";
-import { sitemapEntries } from "@/lib/seo";
+import { sitemapEntries, UNSUBSCRIBE_URL } from "@/lib/seo";
+import { probeEmailOptOutStorage } from "@/lib/emailOptOut";
 
 export const runtime = "nodejs";
 
@@ -231,6 +232,29 @@ export async function GET(request: Request) {
     bySourcePage.push({ key: "(no source page recorded)", count: noSourcePageCount });
   }
 
+  // --- Nurture sending blocker: a REAL probe, not a hard-coded
+  // string (Dec 12, 2026). The blocker stands until the opt-out
+  // storage (email_opt_outs, migration 0063) actually answers:
+  // "missing" = the migration has not run yet; "error" = the check
+  // itself failed, so suppression cannot be proven. Only "ready"
+  // lifts it. The /unsubscribe page + route are in the deployed
+  // code (src/app/unsubscribe, src/app/api/unsubscribe); what this
+  // probe verifies is the live storage behind them.
+  const optOutProbe = await probeEmailOptOutStorage(service);
+  let optOutsRecorded: number | null = null;
+  if (optOutProbe === "ready") {
+    const { count } = await service
+      .from("email_opt_outs")
+      .select("id", { count: "exact", head: true });
+    optOutsRecorded = count ?? 0;
+  }
+  const nurtureBlocker =
+    optOutProbe === "ready"
+      ? null
+      : optOutProbe === "missing"
+        ? "Sending is blocked: the /unsubscribe page is built and live, but its opt-out storage is not — migration 0063 (email_opt_outs) has not been run yet, so an opt-out cannot be recorded or checked. No nurture email may send until the storage probe passes."
+        : "Sending is blocked: the email opt-out storage could not be checked, so suppression cannot be proven. No nurture email may send until the check passes.";
+
   return NextResponse.json({
     ok: true,
     revenue: {
@@ -259,9 +283,10 @@ export async function GET(request: Request) {
           "The free 15-minute call",
         ],
         draftsReady: true,
-        sendingBlocked: true,
-        blocker:
-          "Sending is blocked: the platform has no working /unsubscribe page yet, and every draft promises one. The unsubscribe route must be built before any nurture email sends.",
+        sendingBlocked: optOutProbe !== "ready",
+        blocker: nurtureBlocker,
+        unsubscribeUrl: UNSUBSCRIBE_URL,
+        optOutsRecorded,
         honestyLine:
           "Search engines compound — this grows with every checklist and news post published.",
       },

@@ -60,7 +60,8 @@ export type AuditAction =
   | "letter_explanation_sent"
   | "popup_user_direction"
   | "fee_calculator_purchase_user_direction"
-  | "storefront_checkout_user_direction";
+  | "storefront_checkout_user_direction"
+  | "email_opt_out_recorded";
 
 export interface AuditLogInput {
   actorId?: string | null;
