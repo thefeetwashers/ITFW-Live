@@ -495,6 +495,97 @@ export function buildTrialCancelledEmail(input: TrialEmailInput): {
   };
 }
 
+export interface AbandonedCheckoutEmailInput {
+  firstName: string;
+  lang: EmailLang;
+  pendingNote: string | null;
+  /** The session's OWN line items (description + amount), read back
+   *  from the Stripe Checkout Session — never invented, never
+   *  re-priced. */
+  items: { label: string; amountCents: number }[];
+  /** The session's own amount_total, in cents. */
+  totalCents: number;
+  /** Live resume link (the session's own Stripe URL) when the
+   *  session is still open; null when it has expired — the body
+   *  then points at the portal instead of a dead link. */
+  resumeUrl: string | null;
+  portalUrl: string;
+  /** The one real unsubscribe URL (lib/seo.ts UNSUBSCRIBE_URL). */
+  unsubscribeUrl: string;
+}
+
+/** The ONE abandoned-checkout follow-up (Dec 12, 2026 — Expert
+ *  Additions #3). Sent exactly once per started-but-unpaid Stripe
+ *  Checkout Session, by lib/abandonedCheckout.ts. Copy rules, by
+ *  founder law: no pressure, no fake discount, no fake urgency —
+ *  the cart is simply still there when the person is ready. The
+ *  items and total are the session's own, inserted verbatim in
+ *  every language. The subject carries no money (house rule). */
+export function buildAbandonedCheckoutEmail(
+  input: AbandonedCheckoutEmailInput
+): { subject: string; text: string } {
+  const itemLines = input.items.map(
+    (item) => `- ${item.label} — ${formatUsdCents(item.amountCents)}`
+  );
+  const totalLine: Record<EmailLang, string> = {
+    en: `Total: ${formatUsdCents(input.totalCents)}`,
+    es: `Total: ${formatUsdCents(input.totalCents)}`,
+    ht: `Total: ${formatUsdCents(input.totalCents)}`,
+  };
+  const resumeLine: Record<EmailLang, string> = input.resumeUrl
+    ? {
+        en: `You can finish it here, whenever you are ready: ${input.resumeUrl}`,
+        es: `Puede terminarlo aquí, cuando esté listo: ${input.resumeUrl}`,
+        ht: `Ou ka fini li isit la, lè w pare: ${input.resumeUrl}`,
+      }
+    : {
+        en: `That checkout link has closed, but you can start again any time from your portal: ${input.portalUrl}`,
+        es: `Ese enlace de pago ya cerró, pero puede empezar de nuevo en cualquier momento desde su portal: ${input.portalUrl}`,
+        ht: `Lyen peman sa a fèmen deja, men ou ka rekòmanse nenpòt lè nan pòtal ou a: ${input.portalUrl}`,
+      };
+  const body: Record<EmailLang, string[]> = {
+    en: [
+      "You started a checkout with us and did not finish it. Nothing was charged.",
+      "Here is what was in it:",
+      ...itemLines,
+      totalLine.en,
+      resumeLine.en,
+      "No rush — your cart is still here when you're ready.",
+      "Questions? Book a free 15-minute call with us: (772) 971-6129.",
+      `Don't want emails like this? Unsubscribe here: ${input.unsubscribeUrl}`,
+    ],
+    es: [
+      "Usted empezó un pago con nosotros y no lo terminó. No se hizo ningún cargo.",
+      "Esto es lo que incluía:",
+      ...itemLines,
+      totalLine.es,
+      resumeLine.es,
+      "Sin prisa — su carrito sigue aquí cuando usted esté listo.",
+      "¿Preguntas? Reserve una llamada gratuita de 15 minutos con nosotros: (772) 971-6129.",
+      `¿No quiere correos como este? Cancele la suscripción aquí: ${input.unsubscribeUrl}`,
+    ],
+    ht: [
+      "Ou te kòmanse yon peman avèk nou epi ou pa t fini li. Nou pa chaje anyen.",
+      "Men sa ki te ladan li:",
+      ...itemLines,
+      totalLine.ht,
+      resumeLine.ht,
+      "Pa prese — panyen ou toujou la lè w pare.",
+      "Kesyon? Pran yon apèl gratis 15 minit avèk nou: (772) 971-6129.",
+      `Ou pa vle imèl konsa? Dezabòne isit la: ${input.unsubscribeUrl}`,
+    ],
+  };
+  return {
+    subject: "Your checkout is still here when you're ready",
+    text: emailBody(
+      input.lang,
+      input.firstName,
+      body[input.lang].filter((l) => l !== ""),
+      input.pendingNote
+    ),
+  };
+}
+
 export interface TrialPaymentFailedEmailInput {
   firstName: string;
   lang: EmailLang;
