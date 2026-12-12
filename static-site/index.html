@@ -810,18 +810,19 @@ var BUYABLE={3:["I-129F","I-765","I-131"],4:["I-751"],5:["N-400"],6:["I-90"],7:[
 var BUNDLE_ONLY="This form is part of the Family Adjustment Bundle — buy the bundle below, or start the guided intake and your preparer will price the single form for you.";
 var NOT_BUYABLE={2:BUNDLE_ONLY,10:"These supporting forms are filed with a case, not sold alone online — start the guided intake and your preparer will price them with your case.",15:"Waivers are not sold alone online — DIY is always $25 per form, and a preparer gives clerical help only. Start the guided intake and your preparer will price the single form for you."};
 var PARTIAL={3:"DS-160, I-134, I-485, I-864 and I-693 are not sold alone online — your preparer will price them with your case.",5:"I-912, N-648 and N-600 are not sold alone online — your preparer will price them with your case.",6:"I-912 is a fee waiver — your preparer will add it to your case if you qualify.",7:"I-601 is only filed if it applies — your preparer will price it with your case.",8:"I-918, I-360, I-192 and I-864W are not sold alone online — your preparer will price them with your case.",9:"I-821D and I-765WS are not sold alone online yet — your preparer will price them with your case.",11:"I-539A and I-134 are not sold alone online — your preparer will price them with your case.",12:"I-485 is part of the Family Adjustment Bundle and is never added alone; I-693 is a sealed medical exam — your preparer will add both to your case.",13:"I-134 is not sold alone online — your preparer will price it with your case.",14:"I-914 and I-192 are not sold alone online — your preparer will price them with your case.",16:"I-485 and I-693 are not sold alone online — your preparer will price them with your case. In the guided intake, I-140 is part of the Employment bundle ($1,000) and I-907 premium processing counts $0 in it."};
+var NB_KEYS={2:"mhx416",10:"mhx417",15:"mhx418"};var PT_KEYS={3:"mhx419",5:"mhx420",6:"mhx421",7:"mhx422",8:"mhx423",9:"mhx424",11:"mhx425",12:"mhx426",13:"mhx427",14:"mhx428",16:"mhx429"};
 function tierOf(n){var s=document.querySelector('select.mh-tier[data-bundle="'+n+'"]');return s?s.value:"";}
 function addBundle(n){
 var t=tierOf(n);
-if(t===""){toast("Please pick an option for this bundle first — nothing is pre-selected.");return;}
+if(t===""){toast(mhDyn("mhx415","Please pick an option for this bundle first — nothing is pre-selected."));return;}
 var ti=parseInt(t,10);
 if(n===1){selTier["BUNDLE"]=ti;addToCart("BUNDLE");return;}
 var forms=BUYABLE[n]||[];
-if(!forms.length){toast(NOT_BUYABLE[n]||BUNDLE_ONLY);return;}
+if(!forms.length){toast(mhDyn(NB_KEYS[n]||"mhx416",NOT_BUYABLE[n]||BUNDLE_ONLY));return;}
 var added=[];
 forms.forEach(function(code){selTier[code]=ti;var before=cart.length;addToCart(code);if(cart.length>before)added.push(code);});
-if(!added.length){toast("Nothing was added — the forms in this bundle are not sold alone online. Start the guided intake and your preparer will price them with your case.");return;}
-toast("Added "+added.join(", ")+" — Prepared With You, flat $250 per form, no combined bundle price."+(PARTIAL[n]?" "+PARTIAL[n]:""));
+if(!added.length){toast(mhDyn("mhx430","Nothing was added — the forms in this bundle are not sold alone online. Start the guided intake and your preparer will price them with your case."));return;}
+toast(mhDyn("mhx431","Added {codes} — Prepared With You, flat $250 per form, no combined bundle price.",{codes:added.join(", ")})+(PARTIAL[n]?" "+mhDyn(PT_KEYS[n],PARTIAL[n]):""));
 }
 document.querySelectorAll("button.mh-add").forEach(function(b){b.addEventListener("click",function(){addBundle(parseInt(b.getAttribute("data-bundle"),10));});});
 })();
@@ -5578,24 +5579,34 @@ document.querySelectorAll("[data-add]").forEach(function(b){b.onclick=function()
 document.querySelectorAll("[data-diy]").forEach(function(b){b.onclick=function(){addDIY(b.getAttribute("data-diy"));};});
 document.querySelectorAll("[data-review]").forEach(function(b){b.onclick=function(){addReview(b.getAttribute("data-review"));};});
 document.querySelectorAll("[data-compare]").forEach(function(b){b.onclick=function(){openCompare(b.getAttribute("data-compare"));};});}
+/* Dynamic cart strings (Dec 12, 2026): JS-generated cart messages follow
+   the selected language through the same MH_I18N dictionary as the static
+   page. mhDyn(key, english, {vars}) returns the ES/HT entry for the
+   current MH_LANG, or the English source when English is selected or no
+   entry exists (the Sponsor Qualifier pattern: English lives at the call
+   site, the dictionary carries ES/HT). Prices, numbers and form codes
+   pass through {vars} unchanged. */
+function mhDyn(key,en,vars){var s=en;var lang=(typeof MH_LANG!=="undefined")?MH_LANG:"en";if(lang!=="en"&&typeof MH_I18N!=="undefined"&&MH_I18N[lang]&&MH_I18N[lang][key])s=MH_I18N[lang][key];if(vars){for(var k in vars){s=s.split("{"+k+"}").join(vars[k]);}}return s;}
+function mhItemName(name){var map={"Green Card Bundle — Prepared With You":"mhx461","DIY Bundle":"mhx462","Review Bundle — all 6 Adjustment forms":"mhx463","RFE response — Simple":"mhx464","RFE response — Mid":"mhx465","RFE response — Complex":"mhx466"};if(map[name])return mhDyn(map[name],name);var suf=" — quoted individually";if(name.slice(-suf.length)===suf)return name.slice(0,-suf.length)+mhDyn("mhx467",suf);return name;}
+function mhPayLabel(lbl){if(!lbl)return lbl;var m;if((m=lbl.match(/^Pay in Full — (.+) (?:kounye a|ahora|now)$/)))return mhDyn("mhx468","Pay in Full — {m} now",{m:m[1]});if((m=lbl.match(/^Pay in 3 — (.+) \(total (.+), (?:no extra fee|sin cargo extra|san frè anplis)\)$/)))return mhDyn("mhx469","Pay in 3 — {s} (total {m}, no extra fee)",{s:m[1],m:m[2]});return lbl;}
 function toast(msg){var t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");setTimeout(function(){t.classList.remove("show");},3400);}
 function addToCart(code){
-if(code==="BUNDLE"){if(selTier["BUNDLE"]==null){toast("Please tap the bundle price above first — nothing is pre-selected.");return;}var prices=[999],one=[1250];var i=selTier["BUNDLE"];
-if(typeof pcPlan==="function"&&!pcPlan("bd")){toast("Please choose how you want to pay");var be=document.getElementById("bdPayErr");if(be){be.className="result show stop";be.innerHTML="<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b> in the Payment Choice section on this bundle card (bundles are Pay in Full only) — nothing is pre-selected.</p>";}var bp=document.getElementById("bdPayChoice");if(bp)bp.scrollIntoView({behavior:"smooth",block:"center"});var mp=document.getElementById("mhPayChoice");if(mp&&mp.style.display!=="none")mp.scrollIntoView({behavior:"smooth",block:"center"});return;}
+if(code==="BUNDLE"){if(selTier["BUNDLE"]==null){toast(mhDyn("mhx432","Please tap the bundle price above first — nothing is pre-selected."));return;}var prices=[999],one=[1250];var i=selTier["BUNDLE"];
+if(typeof pcPlan==="function"&&!pcPlan("bd")){toast(mhDyn("mhx433","Please choose how you want to pay"));var be=document.getElementById("bdPayErr");if(be){be.className="result show stop";be.innerHTML=mhDyn("mhx434","<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b> in the Payment Choice section on this bundle card (bundles are Pay in Full only) — nothing is pre-selected.</p>");}var bp=document.getElementById("bdPayChoice");if(bp)bp.scrollIntoView({behavior:"smooth",block:"center"});var mp=document.getElementById("mhPayChoice");if(mp&&mp.style.display!=="none")mp.scrollIntoView({behavior:"smooth",block:"center"});return;}
 var be3=document.getElementById("bdPayErr");if(be3){be3.className="result";be3.innerHTML="";}
 var payLbl=(typeof payLabelFor==="function")?payLabelFor("bd",prices[i]):"";
-cart.push({name:"Green Card Bundle — Prepared With You",price:prices[i],save:one[i]-prices[i],kind:"bundle",form:"BUNDLE",tier:i,payPlan:(typeof pcPlan==="function"?pcPlan("bd"):""),payLabel:payLbl});renderCart();toast("Bundle added — "+money(prices[i])+", you save "+money(one[i]-prices[i])+(payLbl?". Payment choice: "+payLbl:"")+".");return;}
+cart.push({name:"Green Card Bundle — Prepared With You",price:prices[i],save:one[i]-prices[i],kind:"bundle",form:"BUNDLE",tier:i,payPlan:(typeof pcPlan==="function"?pcPlan("bd"):""),payLabel:payLbl});renderCart();toast(mhDyn("mhx435","Bundle added — {m1}, you save {m2}",{m1:money(prices[i]),m2:money(one[i]-prices[i])})+(payLbl?mhDyn("mhx436",". Payment choice: {label}",{label:mhPayLabel(payLbl)}):"")+".");return;}
 var f=FORMS.filter(function(x){return x.code===code;})[0];if(!f)return;
 if(f.tiers){cart.push({name:code+" — Prepared With You",price:250,kind:"form",form:code,tier:null});}
 else cart.push({name:code+" — quoted individually",price:0,quoted:true,kind:"quoted",form:code,tier:null});
-renderCart();toast(code+" added to your cart (information only — no charge on this page).");}
-function addDIY(code){if(code==="BUNDLE"){cart.push({name:"DIY Bundle",price:99,save:51,kind:"diy",form:"BUNDLE",tier:null});}else{var f=FORMS.filter(function(x){return x.code===code;})[0];cart.push({name:"DIY — "+code,price:f.diy,kind:"diy",form:code,tier:null});}renderCart();toast("DIY added to your cart (information only — no charge on this page).");}
-function addReview(code){if(code==="BUNDLE"){cart.push({name:"Review Bundle — all 6 Adjustment forms",price:499,save:0,kind:"review",form:"BUNDLE",tier:null});renderCart();toast("Review Bundle added — all 6 forms reviewed before mailing, $499. Information only — no charge on this page.");return;}cart.push({name:"Review — "+code,price:150,kind:"review",form:code,tier:null});renderCart();toast("Review added for "+code+" — $150. We check the edition, fee, signatures, blank fields, checklist items, name/date/address consistency, and signed translations before you mail it. Information only — no charge on this page.");}
+renderCart();toast(mhDyn("mhx437","{code} added to your cart (information only — no charge on this page).",{code:code}));}
+function addDIY(code){if(code==="BUNDLE"){cart.push({name:"DIY Bundle",price:99,save:51,kind:"diy",form:"BUNDLE",tier:null});}else{var f=FORMS.filter(function(x){return x.code===code;})[0];cart.push({name:"DIY — "+code,price:f.diy,kind:"diy",form:code,tier:null});}renderCart();toast(mhDyn("mhx438","DIY added to your cart (information only — no charge on this page)."));}
+function addReview(code){if(code==="BUNDLE"){cart.push({name:"Review Bundle — all 6 Adjustment forms",price:499,save:0,kind:"review",form:"BUNDLE",tier:null});renderCart();toast(mhDyn("mhx439","Review Bundle added — all 6 forms reviewed before mailing, $499. Information only — no charge on this page."));return;}cart.push({name:"Review — "+code,price:150,kind:"review",form:code,tier:null});renderCart();toast(mhDyn("mhx440","Review added for {code} — $150. We check the edition, fee, signatures, blank fields, checklist items, name/date/address consistency, and signed translations before you mail it. Information only — no charge on this page.",{code:code}));}
 function renderCart(){var cartCountEl=document.getElementById("cartCount");if(cartCountEl)cartCountEl.textContent=cart.length;
-var box=document.getElementById("cartItems");if(!cart.length){box.innerHTML='<p class="small">Your cart is empty.</p>';document.getElementById("cartTotals").innerHTML="";return;}
-box.innerHTML=cart.map(function(it,i){return '<div class="cartitem"><b>'+esc(it.name)+'</b>'+(it.payLabel?'<br><b>Payment choice:</b> '+esc(it.payLabel):'')+'<br>'+(it.quoted?"Quoted individually":money(it.price)+(it.save?" · Pay in 3: "+pay3(it.price):" · Pay in 3: "+pay3(it.price)))+(it.save?'<br><span style="color:var(--green)"><b>You save '+money(it.save)+' on the bundle</b></span>':"")+'<br><button type="button" class="btn btn-ghost" data-remove="'+i+'" style="min-height:36px;padding:4px 10px">Remove</button></div>';}).join("");
+var box=document.getElementById("cartItems");if(!cart.length){box.innerHTML='<p class="small">'+mhDyn("mhx451","Your cart is empty.")+'</p>';document.getElementById("cartTotals").innerHTML="";return;}
+box.innerHTML=cart.map(function(it,i){return '<div class="cartitem"><b>'+esc(mhItemName(it.name))+'</b>'+(it.payLabel?'<br><b>'+mhDyn("mhx452","Payment choice:")+'</b> '+esc(mhPayLabel(it.payLabel)):'')+'<br>'+(it.quoted?mhDyn("mhx453","Quoted individually"):money(it.price)+(it.save?" · Pay in 3: "+pay3(it.price):" · Pay in 3: "+pay3(it.price)))+(it.save?'<br><span style="color:var(--green)"><b>'+mhDyn("mhx454","You save {m} on the bundle",{m:money(it.save)})+'</b></span>':"")+'<br><button type="button" class="btn btn-ghost" data-remove="'+i+'" style="min-height:36px;padding:4px 10px">'+mhDyn("mhx455","Remove")+'</button></div>';}).join("");
 var total=cart.reduce(function(s,it){return s+(it.price||0);},0);var save=cart.reduce(function(s,it){return s+(it.save||0);},0);
-document.getElementById("cartTotals").innerHTML='<p><b>Our fees total: '+money(total)+'</b>'+(save?'<br><span style="color:var(--green)"><b>Bundle savings: '+money(save)+'</b></span>':"")+'<br><span class="small">Pay in 3 on the total: '+pay3(total)+' — first payment to start, remaining before we file.'+(total>0&&total<99?' <b>Orders under $99 are Pay in Full only.</b>':'')+' USCIS government fees are separate, paid to USCIS, and are not in this total.</span></p>';
+document.getElementById("cartTotals").innerHTML='<p><b>'+mhDyn("mhx456","Our fees total: {m}",{m:money(total)})+'</b>'+(save?'<br><span style="color:var(--green)"><b>'+mhDyn("mhx457","Bundle savings: {m}",{m:money(save)})+'</b></span>':"")+'<br><span class="small">'+mhDyn("mhx458","Pay in 3 on the total: {split} — first payment to start, remaining before we file.",{split:pay3(total)})+(total>0&&total<99?' <b>'+mhDyn("mhx459","Orders under $99 are Pay in Full only.")+'</b>':'')+' '+mhDyn("mhx460","USCIS government fees are separate, paid to USCIS, and are not in this total.")+'</span></p>';
 box.querySelectorAll("[data-remove]").forEach(function(b){b.onclick=function(){cart.splice(parseInt(b.getAttribute("data-remove"),10),1);renderCart();};});}
 function openCompare(code){var f=FORMS.filter(function(x){return x.code===code;})[0];document.getElementById("cmpTitle").textContent="Compare options — "+code;document.getElementById("cmpDiy").textContent=(f&&f.diy?money(f.diy):"$25")+" per form · Review $150";document.getElementById("cmpPrepDesc").textContent="We type it from your exact answers for one flat fee — we tell you every document needed, gather and check them with you, and submit them for you. No legal advice.";document.getElementById("cmpPrep").textContent=f&&f.code==="I-730"?"$250 flat (USCIS fee $0)":"$250 flat";document.getElementById("compareModal").classList.add("open");}
 document.getElementById("cmpClose").onclick=function(){document.getElementById("compareModal").classList.remove("open");};
@@ -6791,7 +6802,64 @@ var MH_I18N = {
     mhx411: "Iniciar sesión",
     mhx412: "Registrarse / Crear cuenta",
     mhx413: "🛒 Carrito (",
-    mhx414: "<a href=\"#home\" data-go=\"home\">Inicio</a><a href=\"#pathfinder\" data-go=\"pathfinder\">Empiece aquí</a><a href=\"#home\" data-go=\"home\">Paquetes y precios</a><a href=\"#tools\" data-go=\"tools\">Verificaciones gratuitas</a><a href=\"#forms\" data-go=\"forms\">Formularios y presentación</a><a href=\"#tracker\" data-go=\"tracker\">Rastrear mi caso</a><a href=\"#interviewprep\" data-go=\"interviewprep\">Entrevista y después</a><a href=\"#help\" data-go=\"help\">Ayuda y crisis</a><a href=\"#directory\" data-go=\"directory\">Encontrar un profesional</a><a href=\"#learn\" data-go=\"learn\">Aprender</a><a href=\"#forpros\" data-go=\"forpros\">Para profesionales</a><a href=\"/app/login\">Iniciar sesión</a>"
+    mhx414: "<a href=\"#home\" data-go=\"home\">Inicio</a><a href=\"#pathfinder\" data-go=\"pathfinder\">Empiece aquí</a><a href=\"#home\" data-go=\"home\">Paquetes y precios</a><a href=\"#tools\" data-go=\"tools\">Verificaciones gratuitas</a><a href=\"#forms\" data-go=\"forms\">Formularios y presentación</a><a href=\"#tracker\" data-go=\"tracker\">Rastrear mi caso</a><a href=\"#interviewprep\" data-go=\"interviewprep\">Entrevista y después</a><a href=\"#help\" data-go=\"help\">Ayuda y crisis</a><a href=\"#directory\" data-go=\"directory\">Encontrar un profesional</a><a href=\"#learn\" data-go=\"learn\">Aprender</a><a href=\"#forpros\" data-go=\"forpros\">Para profesionales</a><a href=\"/app/login\">Iniciar sesión</a>",
+    mhx415: "Primero elija una opción para este paquete — nada está preseleccionado.",
+    mhx416: "Este formulario forma parte del Family Adjustment Bundle — compre el paquete abajo, o inicie el registro guiado y su preparador pondrá precio al formulario individual con su caso.",
+    mhx417: "Estos formularios de apoyo se presentan con un caso, no se venden solos en línea — inicie el registro guiado y su preparador les pondrá precio con su caso.",
+    mhx418: "Los waivers no se venden solos en línea — DIY siempre cuesta $25 por formulario, y un preparador solo brinda ayuda administrativa. Inicie el registro guiado y su preparador pondrá precio al formulario individual con su caso.",
+    mhx419: "DS-160, I-134, I-485, I-864 e I-693 no se venden solos en línea — su preparador les pondrá precio con su caso.",
+    mhx420: "I-912, N-648 y N-600 no se venden solos en línea — su preparador les pondrá precio con su caso.",
+    mhx421: "I-912 es una exención de tarifas (fee waiver) — su preparador lo agregará a su caso si usted califica.",
+    mhx422: "I-601 solo se presenta si aplica a su caso — su preparador le pondrá precio con su caso.",
+    mhx423: "I-918, I-360, I-192 e I-864W no se venden solos en línea — su preparador les pondrá precio con su caso.",
+    mhx424: "I-821D e I-765WS aún no se venden solos en línea — su preparador les pondrá precio con su caso.",
+    mhx425: "I-539A e I-134 no se venden solos en línea — su preparador les pondrá precio con su caso.",
+    mhx426: "I-485 forma parte del Family Adjustment Bundle y nunca se agrega solo; I-693 es un examen médico sellado — su preparador agregará ambos a su caso.",
+    mhx427: "I-134 no se vende solo en línea — su preparador le pondrá precio con su caso.",
+    mhx428: "I-914 e I-192 no se venden solos en línea — su preparador les pondrá precio con su caso.",
+    mhx429: "I-485 e I-693 no se venden solos en línea — su preparador les pondrá precio con su caso. En el registro guiado, I-140 forma parte del paquete de Empleo ($1,000) e I-907 (procesamiento prioritario) cuenta $0 en él.",
+    mhx430: "No se agregó nada — los formularios de este paquete no se venden solos en línea. Inicie el registro guiado y su preparador les pondrá precio con su caso.",
+    mhx431: "Agregado: {codes} — Prepared With You, $250 fijos por formulario, sin precio combinado de paquete.",
+    mhx432: "Primero toque el precio del paquete arriba — nada está preseleccionado.",
+    mhx433: "Por favor elija cómo quiere pagar",
+    mhx434: "<h3>Por favor elija cómo quiere pagar</h3><p>Toque <b>Pay in Full</b> en la sección Opción de pago de esta tarjeta del paquete (los paquetes son solo Pay in Full) — nada está preseleccionado.</p>",
+    mhx435: "Paquete agregado — {m1}, usted ahorra {m2}",
+    mhx436: ". Opción de pago: {label}",
+    mhx437: "{code} se agregó a su carrito (solo información — no hay ningún cargo en esta página).",
+    mhx438: "DIY se agregó a su carrito (solo información — no hay ningún cargo en esta página).",
+    mhx439: "Paquete Review agregado — los 6 formularios revisados antes de enviarlos por correo, $499. Solo información — no hay ningún cargo en esta página.",
+    mhx440: "Review agregado para {code} — $150. Revisamos la edición, la tarifa, las firmas, los campos en blanco, los elementos de la lista de verificación, la consistencia de nombre/fecha/dirección y las traducciones firmadas antes de que usted lo envíe por correo. Solo información — no hay ningún cargo en esta página.",
+    mhx441: "{name} se eliminó de su carrito.",
+    mhx442: "{name} — {money} se agregó a su carrito real. Abra «Choose a Form» o el botón del Carrito para verlo.",
+    mhx443: "Las cargas están en pausa — su caso necesita primero un abogado o una organización sin fines de lucro acreditada por el DOJ.",
+    mhx444: "Review está en pausa — su caso necesita primero un abogado o una organización sin fines de lucro acreditada por el DOJ.",
+    mhx445: "DIY está en pausa para su protección — sus respuestas de la evaluación necesitan primero un abogado con licencia o una organización sin fines de lucro acreditada por el DOJ.",
+    mhx446: "Review está en pausa para su protección — sus respuestas de la evaluación necesitan primero un abogado con licencia o una organización sin fines de lucro acreditada por el DOJ.",
+    mhx447: "Abriendo el pago seguro en el portal — su selección del carrito va con usted. Inicie sesión allí y su caso se agregará a su cuenta.",
+    mhx448: "<h3>Por favor elija cómo quiere pagar</h3><p>Toque <b>Pay in Full</b> o <b>Pay in 3</b> — nada está preseleccionado.</p>",
+    mhx449: "<h3>Su carrito está vacío</h3><p>Primero agregue un formulario o el Paquete de Tarjeta de Residencia (Green Card Bundle), y luego finalice la compra.</p>",
+    mhx450: "<h3>Esa velocidad la cotiza su profesional</h3><p>Same-Day Review y Weekend Completion no tienen un precio en línea fijo — envíe un texto al (772) 971-6129 y su preparador le pondrá precio. Elija Standard, Rush o 24-Hour Express para comprar en línea.</p>",
+    mhx451: "Su carrito está vacío.",
+    mhx452: "Opción de pago:",
+    mhx453: "Cotizado individualmente",
+    mhx454: "Usted ahorra {m} con el paquete",
+    mhx455: "Eliminar",
+    mhx456: "Total de nuestras tarifas: {m}",
+    mhx457: "Ahorro del paquete: {m}",
+    mhx458: "Pay in 3 sobre el total: {split} — el primer pago para empezar, el resto antes de que presentemos.",
+    mhx459: "Los pedidos menores de $99 son solo Pay in Full.",
+    mhx460: "Las tarifas del gobierno de USCIS van por separado, se pagan a USCIS y no están en este total.",
+    mhx461: "Paquete de tarjeta de residencia — Prepared With You",
+    mhx462: "Paquete DIY",
+    mhx463: "Paquete Review — los 6 formularios de ajuste",
+    mhx464: "Respuesta a RFE — Simple",
+    mhx465: "Respuesta a RFE — Media",
+    mhx466: "Respuesta a RFE — Compleja",
+    mhx467: " — cotizado individualmente",
+    mhx468: "Pay in Full — {m} ahora",
+    mhx469: "Pay in 3 — {s} (total {m}, sin cargo extra)",
+    mhx470: "▶ Reanudar",
+    mhx471: "🔊 Escuchar no está disponible en este navegador"
   },
   ht: {
     mhNotice: "AVI — Immigration with NIPTEI pa yon kabinè avoka. Nou pa avoka e nou pa bay konsèy legal. MWEN PA YON AVOKA KI GEN LISANS POU M PRATIKE LALWA, E MWEN PA GEN DWA BAY KONSÈY LEGAL NI AKSEPTE PÈMAN POU KONSÈY LEGAL. MWEN PA AKREDITE POU M REPREZANTE OU NAN AFÈ IMIGRASYON. (Lwa Florid — Fla. Stat. § 501.1391)",
@@ -7268,7 +7336,64 @@ var MH_I18N = {
     mhx411: "Konekte",
     mhx412: "Enskri / Kreye kont",
     mhx413: "🛒 Panye (",
-    mhx414: "<a href=\"#home\" data-go=\"home\">Akèy</a><a href=\"#pathfinder\" data-go=\"pathfinder\">Kòmanse isit la</a><a href=\"#home\" data-go=\"home\">Pake ak pri</a><a href=\"#tools\" data-go=\"tools\">Verifikasyon gratis</a><a href=\"#forms\" data-go=\"forms\">Fòm ak depo</a><a href=\"#tracker\" data-go=\"tracker\">Swiv ka mwen</a><a href=\"#interviewprep\" data-go=\"interviewprep\">Entèvyou ak apre</a><a href=\"#help\" data-go=\"help\">Èd ak kriz</a><a href=\"#directory\" data-go=\"directory\">Jwenn yon pwofesyonèl</a><a href=\"#learn\" data-go=\"learn\">Aprann</a><a href=\"#forpros\" data-go=\"forpros\">Pou pwofesyonèl</a><a href=\"/app/login\">Konekte</a>"
+    mhx414: "<a href=\"#home\" data-go=\"home\">Akèy</a><a href=\"#pathfinder\" data-go=\"pathfinder\">Kòmanse isit la</a><a href=\"#home\" data-go=\"home\">Pake ak pri</a><a href=\"#tools\" data-go=\"tools\">Verifikasyon gratis</a><a href=\"#forms\" data-go=\"forms\">Fòm ak depo</a><a href=\"#tracker\" data-go=\"tracker\">Swiv ka mwen</a><a href=\"#interviewprep\" data-go=\"interviewprep\">Entèvyou ak apre</a><a href=\"#help\" data-go=\"help\">Èd ak kriz</a><a href=\"#directory\" data-go=\"directory\">Jwenn yon pwofesyonèl</a><a href=\"#learn\" data-go=\"learn\">Aprann</a><a href=\"#forpros\" data-go=\"forpros\">Pou pwofesyonèl</a><a href=\"/app/login\">Konekte</a>",
+    mhx415: "Tanpri chwazi yon opsyon pou pake sa a anvan — pa gen anyen ki chwazi davans.",
+    mhx416: "Fòm sa a fè pati Family Adjustment Bundle la — achte pake a anba a, oswa kòmanse enskripsyon gide a epi preparatè ou a ap mete pri sou fòm nan apa ak ka ou a.",
+    mhx417: "Fòm sipò sa yo depoze ansanm ak yon ka, yo pa vann yo apa sou entènèt — kòmanse enskripsyon gide a epi preparatè ou a ap ba yo pri ansanm ak ka ou a.",
+    mhx418: "Waivers yo pa vann yo apa sou entènèt — DIY toujou $25 pa fòm, epi yon preparatè bay èd administratif sèlman. Kòmanse enskripsyon gide a epi preparatè ou a ap mete pri sou fòm nan apa ak ka ou a.",
+    mhx419: "DS-160, I-134, I-485, I-864 ak I-693 pa vann yo apa sou entènèt — preparatè ou a ap ba yo pri ansanm ak ka ou a.",
+    mhx420: "I-912, N-648 ak N-600 pa vann yo apa sou entènèt — preparatè ou a ap ba yo pri ansanm ak ka ou a.",
+    mhx421: "I-912 se yon egzanpsyon frè (fee waiver) — preparatè ou a ap ajoute l nan ka ou a si ou kalifye.",
+    mhx422: "I-601 depoze sèlman si li konsène ka ou a — preparatè ou a ap ba li pri ansanm ak ka ou a.",
+    mhx423: "I-918, I-360, I-192 ak I-864W pa vann yo apa sou entènèt — preparatè ou a ap ba yo pri ansanm ak ka ou a.",
+    mhx424: "I-821D ak I-765WS poko vann yo apa sou entènèt — preparatè ou a ap ba yo pri ansanm ak ka ou a.",
+    mhx425: "I-539A ak I-134 pa vann yo apa sou entènèt — preparatè ou a ap ba yo pri ansanm ak ka ou a.",
+    mhx426: "I-485 fè pati Family Adjustment Bundle la epi yo pa janm ajoute li apa; I-693 se yon egzamen medikal sele — preparatè ou a ap ajoute toude nan ka ou a.",
+    mhx427: "I-134 pa vann li apa sou entènèt — preparatè ou a ap ba li pri ansanm ak ka ou a.",
+    mhx428: "I-914 ak I-192 pa vann yo apa sou entènèt — preparatè ou a ap ba yo pri ansanm ak ka ou a.",
+    mhx429: "I-485 ak I-693 pa vann yo apa sou entènèt — preparatè ou a ap ba yo pri ansanm ak ka ou a. Nan enskripsyon gide a, I-140 fè pati pake Travay la ($1,000) epi I-907 (premium processing) konte $0 ladan li.",
+    mhx430: "Anyen pa ajoute — fòm ki nan pake sa a pa vann yo apa sou entènèt. Kòmanse enskripsyon gide a epi preparatè ou a ap ba yo pri ansanm ak ka ou a.",
+    mhx431: "Ajoute: {codes} — Prepared With You, $250 fiks pa fòm, san pri pake konbine.",
+    mhx432: "Tanpri tape pri pake a anwo a anvan — pa gen anyen ki chwazi davans.",
+    mhx433: "Tanpri chwazi kijan ou vle peye",
+    mhx434: "<h3>Tanpri chwazi kijan ou vle peye</h3><p>Tape <b>Pay in Full</b> nan seksyon Chwa Peman an sou kat pake sa a (pake yo se Pay in Full sèlman) — pa gen anyen ki chwazi davans.</p>",
+    mhx435: "Pake ajoute — {m1}, ou ekonomize {m2}",
+    mhx436: ". Chwa peman: {label}",
+    mhx437: "{code} ajoute nan panye ou a (enfòmasyon sèlman — pa gen okenn chaj sou paj sa a).",
+    mhx438: "DIY ajoute nan panye ou a (enfòmasyon sèlman — pa gen okenn chaj sou paj sa a).",
+    mhx439: "Pake Review ajoute — tout 6 fòm yo revize anvan ou voye yo pa lapòs, $499. Enfòmasyon sèlman — pa gen okenn chaj sou paj sa a.",
+    mhx440: "Review ajoute pou {code} — $150. Nou verifye edisyon an, frè a, siyati yo, chan vid yo, eleman lis verifikasyon an, si non/dat/adrès yo koresponn, ak tradiksyon ki siyen yo anvan ou voye li pa lapòs. Enfòmasyon sèlman — pa gen okenn chaj sou paj sa a.",
+    mhx441: "{name} retire nan panye ou a.",
+    mhx442: "{name} — {money} ajoute nan vrè panye ou a. Ouvri «Choose a Form» oswa bouton Panye a pou w wè li.",
+    mhx443: "Telechajman yo an poz — ka ou a bezwen yon avoka oswa yon òganizasyon san bi likratif DOJ anvan.",
+    mhx444: "Review an poz — ka ou a bezwen yon avoka oswa yon òganizasyon san bi likratif DOJ anvan.",
+    mhx445: "DIY an poz pou pwoteksyon ou — repons evalyasyon ou yo bezwen yon avoka ki gen lisans oswa yon òganizasyon san bi likratif DOJ anvan.",
+    mhx446: "Review an poz pou pwoteksyon ou — repons evalyasyon ou yo bezwen yon avoka ki gen lisans oswa yon òganizasyon san bi likratif DOJ anvan.",
+    mhx447: "N ap ouvri peman an sekirite sou pòtal la — seleksyon panye ou a ale avèk ou. Konekte la epi ka ou a ap ajoute nan kont ou.",
+    mhx448: "<h3>Tanpri chwazi kijan ou vle peye</h3><p>Tape <b>Pay in Full</b> oswa <b>Pay in 3</b> — pa gen anyen ki chwazi davans.</p>",
+    mhx449: "<h3>Panye ou a vid</h3><p>Ajoute yon fòm oswa Pake Kat Rezidans la (Green Card Bundle) anvan, apre finalize acha a.</p>",
+    mhx450: "<h3>Se pwofesyonèl ou a ki bay pri pou vitès sa a</h3><p>Same-Day Review ak Weekend Completion pa gen pri fiks sou entènèt — voye yon tèks bay (772) 971-6129 epi preparatè ou a ap ba ou pri a. Chwazi Standard, Rush, oswa 24-Hour Express pou achte sou entènèt.</p>",
+    mhx451: "Panye ou a vid.",
+    mhx452: "Chwa peman:",
+    mhx453: "Pri apa",
+    mhx454: "Ou ekonomize {m} ak pake a",
+    mhx455: "Retire",
+    mhx456: "Total frè nou yo: {m}",
+    mhx457: "Ekonomi pake a: {m}",
+    mhx458: "Pay in 3 sou total la: {split} — premye peman an pou kòmanse, rès la anvan nou depoze.",
+    mhx459: "Kòmand ki anba $99 yo se Pay in Full sèlman.",
+    mhx460: "Frè gouvènman USCIS yo apa, yo peye bay USCIS, epi yo pa nan total sa a.",
+    mhx461: "Pake kat rezidans — Prepared With You",
+    mhx462: "Pake DIY",
+    mhx463: "Pake Review — tout 6 fòm ajisteman yo",
+    mhx464: "Repons RFE — Senp",
+    mhx465: "Repons RFE — Mwayen",
+    mhx466: "Repons RFE — Konplike",
+    mhx467: " — pri apa",
+    mhx468: "Pay in Full — {m} kounye a",
+    mhx469: "Pay in 3 — {s} (total {m}, san frè anplis)",
+    mhx470: "▶ Kontinye",
+    mhx471: "🔊 Koute pa disponib nan navigatè sa a"
   }
 };
 var MH_EN = null, MH_EN_HTML = null, MH_EN_PH = null, MH_LANG = 'en';
@@ -7320,6 +7445,10 @@ function mhSetLang(lang) {
   if (home) home.setAttribute('lang', MH_LANG);
   var disc = document.getElementById('mhDisc');
   if (disc) disc.setAttribute('lang', MH_LANG);
+  /* JS-generated cart strings and the Listen pause label are re-rendered
+     in the newly selected language (Dec 12, 2026 residuals). */
+  if (typeof renderCart === 'function') { try { renderCart(); } catch (e) {} }
+  if (typeof window.__listenUpdPause === 'function') { try { window.__listenUpdPause(); } catch (e) {} }
 }
 /* Sticky mobile bottom bar: homepage only (mirrors the qualifier sqStickyUpdate
    pattern). Shown when #view-home is the visible view; CSS hides it above
@@ -7374,7 +7503,7 @@ var rfeFile=$("rfeFile");if(rfeFile)rfeFile.addEventListener("change",function()
 var RFE_ITEMS={income:["Sponsor's most recent federal tax return or IRS transcript","Sponsor's W-2s and 1099s for the same year","Recent pay stubs (usually the last 6 months)","Employer letter confirming job, pay, and start date","Proof of the sponsor's status and U.S. domicile","If using assets: statements showing net value convertible to cash within 12 months"],marriage:["Joint lease or mortgage in both names","Joint bank / account statements across time","Joint tax returns","Photos together across time, with dates","Children's birth certificates, if any","Affidavits from people who know you as a couple"],identity:["Birth certificate with certified English translation","Marriage certificate with certified English translation","Government-issued photo ID","Divorce / death certificates ending prior marriages, with translations"],medical:["Sealed Form I-693 from a USCIS-designated civil surgeon (do not open the envelope)","Vaccination record, if the surgeon asks for it"],entry:["Copy of the I-94 arrival/departure record","Passport page with the entry stamp and the visa used","If the I-94 is missing: the official CBP I-94 record from cbp.gov"],feesig:["A signed form — every signature line the notice names","The correct current form edition","The correct fee, paid the way the notice instructs"],other:["The exact document the letter names — typed in your own item below"]};
 var rfeB=$("rfeBtn");if(rfeB)rfeB.onclick=function(){var reason=$("rfeReason").value,r=$("rfeResult");if(!reason){show(r,"info","Pick the closest reason on the letter first — the checklist is built from what USCIS actually asked for.");return;}var items=(RFE_ITEMS[reason]||[]).slice();var custom=$("rfeCustom").value.trim();if(custom)items.push(custom);var dl=$("rfeDeadline").value;var head="";if(dl){var d=new Date(dl+"T12:00:00");var days=Math.ceil((d-new Date())/86400000);head='<p style="font-size:1.15rem"><b>Deadline on your notice: '+d.toLocaleDateString("en-US",{year:"numeric",month:"long",day:"numeric"})+'</b>'+(days>=0?' — about '+days+' day(s) left.':' — this date has passed; call an attorney today.')+'</p>';}else{head='<p><b>Enter the deadline printed on your notice above</b> — an RFE deadline is the one date you cannot miss.</p>';}
 show(r,"info",'<h3>Your RFE checklist — the fix, item by item</h3>'+head+'<ul class="checklist">'+items.map(function(it){return '<li><label><input type="checkbox" style="width:20px;height:20px;vertical-align:middle"> '+esc(it)+'</label></li>';}).join("")+'</ul><p class="small">Check each item off as you gather it. This checklist organizes what USCIS asked for — it is not legal advice and it does not judge whether your evidence is strong enough. Mail the response with tracking, keep a full copy, and send everything in one packet before the deadline.</p>');};
-document.querySelectorAll("[data-rfe-tier]").forEach(function(b){b.addEventListener("click",function(){var tiers=[["RFE response — Simple",50],["RFE response — Mid",150],["RFE response — Complex",250]];var t=tiers[parseInt(b.getAttribute("data-rfe-tier"),10)];var ix=-1;cart.forEach(function(it,i){if(it.name.indexOf("RFE response")===0)ix=i;});if(ix>=0){if(cart[ix].name===t[0]){cart.splice(ix,1);toast(t[0]+" removed from your cart.");renderCart();return;}cart.splice(ix,1);}cart.push({name:t[0],price:t[1],kind:"rfe",form:null,tier:null});renderCart();toast(t[0]+" — "+money(t[1])+" added to your real cart. Open Choose a Form or the Cart button to see it.");});});
+document.querySelectorAll("[data-rfe-tier]").forEach(function(b){b.addEventListener("click",function(){var tiers=[["RFE response — Simple",50],["RFE response — Mid",150],["RFE response — Complex",250]];var t=tiers[parseInt(b.getAttribute("data-rfe-tier"),10)];var ix=-1;cart.forEach(function(it,i){if(it.name.indexOf("RFE response")===0)ix=i;});if(ix>=0){if(cart[ix].name===t[0]){cart.splice(ix,1);toast(mhDyn("mhx441","{name} removed from your cart.",{name:mhItemName(t[0])}));renderCart();return;}cart.splice(ix,1);}cart.push({name:t[0],price:t[1],kind:"rfe",form:null,tier:null});renderCart();toast(mhDyn("mhx442","{name} — {money} added to your real cart. Open Choose a Form or the Cart button to see it.",{name:mhItemName(t[0]),money:money(t[1])}));});});
 /* Travel Check */
 var tvB=$("tvBtn");if(tvB)tvB.onclick=function(){var s=$("tvStatus").value,days=parseInt($("tvDays").value,10)||0,r=$("tvResult");var stop=function(h,b){show(r,"stop","<h3>STOP — "+h+"</h3><p>"+b+"</p>");};var ok=function(h,b){show(r,"ok","<h3>"+h+"</h3><p>"+b+"</p>");};
 if(s==="i485")stop("Do not leave — your I-485 would be abandoned","USCIS instructions state that leaving the U.S. with a pending Form I-485 without an approved Form I-131 Advance Parole document abandons the application. There are narrow exceptions (for example some H/L/K/V workers) — those are lawyer questions. Wait for the physical Advance Parole document in your hand, not just an approval notice.");
@@ -8935,19 +9064,19 @@ initBundlePay();
 /* ===== Payment Choice enforcement — helpers + cart checkout (nothing pre-selected, choice saved with the order) ===== */
 function payLabelFor(p,total){
  var plan=(typeof pcPlan==="function")?pcPlan(p):"";if(!plan)return "";
- if(plan==="full")return "Pay in Full — "+pcMoney(total)+" now";
- if(plan==="pay3")return "Pay in 3 — "+pcSplitText(total)+" (total "+pcMoney(total)+", no extra fee)";
+ if(plan==="full")return mhDyn("mhx468","Pay in Full — {m} now",{m:pcMoney(total)});
+ if(plan==="pay3")return mhDyn("mhx469","Pay in 3 — {s} (total {m}, no extra fee)",{s:pcSplitText(total),m:pcMoney(total)});
  return "";
 }
 function showPayErr(id){
  var e=document.getElementById(id);if(!e)return;
  e.className="result show stop";
- e.innerHTML="<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b> or <b>Pay in 3</b> — nothing is pre-selected.</p>";
+ e.innerHTML=mhDyn("mhx448","<h3>Please choose how you want to pay</h3><p>Tap <b>Pay in Full</b> or <b>Pay in 3</b> — nothing is pre-selected.</p>");
  e.scrollIntoView({behavior:"smooth",block:"center"});
 }
 function payGuard(p,errId){
  var plan=(typeof pcPlan==="function")?pcPlan(p):"";
- if(!plan){showPayErr(errId);if(typeof toast==="function")toast("Please choose how you want to pay");return false;}
+ if(!plan){showPayErr(errId);if(typeof toast==="function")toast(mhDyn("mhx433","Please choose how you want to pay"));return false;}
  var e=document.getElementById(errId);if(e){e.className="result";e.innerHTML="";}
  return true;
 }
@@ -8960,7 +9089,7 @@ document.addEventListener("change",function(ev){
  var btn=document.getElementById("ctCheckoutBtn");if(!btn)return;
  btn.addEventListener("click",function(){
   var r=document.getElementById("ctCheckoutResult");
-  if(typeof cart==="undefined"||!cart.length){if(r){r.className="result show stop";r.innerHTML="<h3>Your cart is empty</h3><p>Add a form or the Green Card Bundle first, then check out.</p>";}return;}
+  if(typeof cart==="undefined"||!cart.length){if(r){r.className="result show stop";r.innerHTML=mhDyn("mhx449","<h3>Your cart is empty</h3><p>Add a form or the Green Card Bundle first, then check out.</p>");}return;}
   if(!payGuard("ct","ctPayErr")){if(r){r.className="result";r.innerHTML="";}return;}
   var total=(typeof ctTotal==="function")?ctTotal():0;
   var label=payLabelFor("ct",total),plan=pcPlan("ct");
@@ -8975,7 +9104,7 @@ document.addEventListener("change",function(ev){
      price, so they cannot be bought online — the office prices them. */
   var spEl=document.getElementById("cartSpeed");
   var speed=spEl?spEl.value:"standard";
-  if(speed==="sameday"||speed==="weekend"){if(r){r.className="result show stop";r.innerHTML="<h3>That speed is priced by your professional</h3><p>Same-Day Review and Weekend Completion have no locked online price — text (772) 971-6129 and your preparer will price it for you. Pick Standard, Rush, or 24-Hour Express to buy online.</p>";}return;}
+  if(speed==="sameday"||speed==="weekend"){if(r){r.className="result show stop";r.innerHTML=mhDyn("mhx450","<h3>That speed is priced by your professional</h3><p>Same-Day Review and Weekend Completion have no locked online price — text (772) 971-6129 and your preparer will price it for you. Pick Standard, Rush, or 24-Hour Express to buy online.</p>");}return;}
   var planParam="full_upfront";
   if(plan==="pay3")planParam="installments_3";
   var parts=cart.map(function(it){
@@ -8987,7 +9116,7 @@ document.addEventListener("change",function(ev){
   parts.push("plan="+encodeURIComponent(planParam));
   window.open("https://immigration.niptei.com/app/buy?"+parts.join("&"),"_blank","noopener");
   var dr=document.getElementById("cartDrawer");if(dr)dr.classList.remove("open");
-  if(typeof toast==="function")toast("Opening secure checkout on the portal — your cart selection goes with you. Sign in there and your case will be added to your account.");
+  if(typeof toast==="function")toast(mhDyn("mhx447","Opening secure checkout on the portal — your cart selection goes with you. Sign in there and your case will be added to your account."));
  });
 })();
 </script>
@@ -9188,7 +9317,8 @@ var APP_I18N={
 "10 · Supporting Forms":{es:"10 · Formularios de apoyo",ht:"10 · Fòm Sipò"},
 "1 · Find your path":{es:"1 · Encuentre su camino",ht:"1 · Jwenn wout ou"},
 "2 · Pick your form":{es:"2 · Elija su formulario",ht:"2 · Chwazi fòm ou"},
-"3 · Check your sponsor":{es:"3 · Verifique a su patrocinador",ht:"3 · Verifye sponsor ou"}
+"3 · Check your sponsor":{es:"3 · Verifique a su patrocinador",ht:"3 · Verifye sponsor ou"},
+"🔊 Listen":{es:"🔊 Escuchar",ht:"🔊 Koute"}
 };
 function appWalk(lang){
  var root=document.body;if(!root)return;
@@ -9303,7 +9433,7 @@ function renderChecklist(){
  body.innerHTML=html;
  body.querySelectorAll("[data-ckcheck]").forEach(function(cb){cb.addEventListener("change",function(){var k=cb.getAttribute("data-ckcheck");CK[k]=CK[k]||{};CK[k].checked=cb.checked;renderChecklist();});});
  body.querySelectorAll("[data-ckfile]").forEach(function(inp){inp.addEventListener("change",function(){
-  if(ckDanger()){toast("Uploads are paused — your case needs an attorney or DOJ nonprofit first.");return;}
+  if(ckDanger()){toast(mhDyn("mhx443","Uploads are paused — your case needs an attorney or DOJ nonprofit first."));return;}
   if(!inp.files||!inp.files.length)return;
   var k=inp.getAttribute("data-ckfile");CK[k]=CK[k]||{};CK[k].uploaded=true;CK[k].file=inp.files[0].name;
   var parts=k.split("|");var ord=ckOrders();var item=null;
@@ -9314,8 +9444,8 @@ function renderChecklist(){
   toast("Uploaded — Under Review. Your professional is alerted per your preference (in this tab, the alert is the message now in your thread).");
   renderChecklist();
  });});
- body.querySelectorAll("[data-ckreview]").forEach(function(b){b.addEventListener("click",function(){if(ckDanger()){toast("Review is paused — your case needs an attorney or DOJ nonprofit first.");return;}if(typeof addReview==="function")addReview(b.getAttribute("data-ckreview"));});});
- body.querySelectorAll("[data-ckrevbundle]").forEach(function(b){b.addEventListener("click",function(){if(ckDanger()){toast("Review is paused — your case needs an attorney or DOJ nonprofit first.");return;}if(typeof addReview==="function")addReview("BUNDLE");});});
+ body.querySelectorAll("[data-ckreview]").forEach(function(b){b.addEventListener("click",function(){if(ckDanger()){toast(mhDyn("mhx444","Review is paused — your case needs an attorney or DOJ nonprofit first."));return;}if(typeof addReview==="function")addReview(b.getAttribute("data-ckreview"));});});
+ body.querySelectorAll("[data-ckrevbundle]").forEach(function(b){b.addEventListener("click",function(){if(ckDanger()){toast(mhDyn("mhx444","Review is paused — your case needs an attorney or DOJ nonprofit first."));return;}if(typeof addReview==="function")addReview("BUNDLE");});});
  body.querySelectorAll("[data-ckhr]").forEach(function(b){b.style.display="none";});/* Human Review add-on retired Dec 10, 2026 — the human check is included in Review. Any legacy Human Review button is hidden and inert. */
  var pb=document.getElementById("ckPrint");
  if(pb)pb.addEventListener("click",function(){
@@ -9324,8 +9454,8 @@ function renderChecklist(){
  });
 }
 /* DIY + checkout guards share the same eligibility result */
-if(typeof addDIY==="function"){var _addDIY=addDIY;addDIY=function(code){if(ckDanger()){toast("DIY is paused for your protection — your screening answers need a licensed attorney or DOJ nonprofit first.");go("help");return;}_addDIY(code);};}
-if(typeof addReview==="function"){var _addReview=addReview;addReview=function(code){if(ckDanger()){toast("Review is paused for your protection — your screening answers need a licensed attorney or DOJ nonprofit first.");go("help");return;}_addReview(code);};}
+if(typeof addDIY==="function"){var _addDIY=addDIY;addDIY=function(code){if(ckDanger()){toast(mhDyn("mhx445","DIY is paused for your protection — your screening answers need a licensed attorney or DOJ nonprofit first."));go("help");return;}_addDIY(code);};}
+if(typeof addReview==="function"){var _addReview=addReview;addReview=function(code){if(ckDanger()){toast(mhDyn("mhx446","Review is paused for your protection — your screening answers need a licensed attorney or DOJ nonprofit first."));go("help");return;}_addReview(code);};}
 if(typeof renderCart==="function"){var _renderCart=renderCart;renderCart=function(){_renderCart();renderChecklist();};}
 renderChecklist();
 /* RFE Decoder: add "how to get it / what it is" under each decoded item */
@@ -9601,8 +9731,9 @@ function byId(id){return document.getElementById(id);}
 var LOC={en:"en-US",es:"es-ES",ht:"ht-HT",fr:"fr-FR",pt:"pt-BR",zh:"zh-CN",ar:"ar-SA"};
 function curL(){var g=document.querySelector(".gl-langbtn.active");return g?(g.getAttribute("data-glang")||"en"):"en";}
 var paused=false;
-function updPause(){var b=byId("listenPauseBtn");if(b)b.textContent=paused?"▶ Resume":"⏸ Pause";}
-function speakLong(text){if(!("speechSynthesis" in window)){var t=byId("listenPageBtn");if(t)t.textContent="🔊 Listen is not available in this browser";return;}
+function updPause(){var b=byId("listenPauseBtn");if(!b)return;var lang=(typeof MH_LANG!=="undefined")?MH_LANG:"en";var d=(typeof MH_I18N!=="undefined"&&MH_I18N[lang])?MH_I18N[lang]:null;var pl=(d&&d.mhx401)||"⏸ Pause";var rl=(d&&d.mhx470)||"▶ Resume";b.textContent=paused?rl:pl;}
+window.__listenUpdPause=updPause;
+function speakLong(text){if(!("speechSynthesis" in window)){var t=byId("listenPageBtn");if(t)t.textContent=(typeof mhDyn==="function")?mhDyn("mhx471","🔊 Listen is not available in this browser"):"🔊 Listen is not available in this browser";return;}
 speechSynthesis.cancel();paused=false;updPause();
 var parts=text.match(/[^.!?。]+[.!?。]*/g)||[text];var chunks=[];
 parts.forEach(function(p){p=p.trim();if(!p)return;while(p.length>180){chunks.push(p.slice(0,180));p=p.slice(180);}if(p)chunks.push(p);});
