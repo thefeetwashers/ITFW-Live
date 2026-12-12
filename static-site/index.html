@@ -8229,5 +8229,46 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-bundle-open]"),fun
 })();
 </script>
 
+
+<style>
+/* ===== Readability pass (Dec 12, 2026) — founder: "some of the wording I can not see or read."
+   Presentation only: colours, opacity, one font-size. No wording, prices or dictionary text changed.
+   Root causes fixed: (1) the fidelity layer put on-brand LIGHT text into legacy LIGHT boxes
+   (.feebox/.tier/.card/.step/.pricevary) inside the green rotator card, and into the white
+   Ask NIPTEI chat bubble (.nx-feeline) — near-white on white, invisible; (2) legacy navy
+   ghost buttons/links sitting on green panels; (3) gold #c9962e below AA on light grounds;
+   (4) the not-yet-available method card ghosted at .75 opacity. ===== */
+
+/* 1. Light boxes inside the green rotator card get dark text */
+#nxRotCard .feebox, #nxRotCard .tier, #nxRotCard .card, #nxRotCard .step, #nxRotCard .pricevary { color: var(--ax-ink); }
+#nxRotCard .feebox .small, #nxRotCard .tier .small, #nxRotCard .card .small, #nxRotCard .step .small, #nxRotCard .pricevary .small { color: var(--ax-muted); }
+/* the edition line sits directly on the green card but carries an inline legacy ink colour */
+#nxRotCard .formcard > p.small { color: var(--ax-onbrandmut) !important; }
+
+/* 2. Ask NIPTEI example cart lines sit in a white chat bubble, not on green */
+#ask .nx-feeline { color: var(--ax-ink); }
+#ask .nx-feeline small { color: var(--ax-muted); }
+
+/* 3. Ghost buttons on green panels: cream, not navy */
+#nxRotCard .btn-ghost, #tracker .btn-ghost, #promise .btn-ghost { color: var(--ax-onbrand); border-color: var(--ax-onbrandmut); }
+/* "Form I-765 in full" link on the green form-detail panel */
+#form-i765 .nx-formdetail p.small a { color: var(--ax-goldsoft); }
+
+/* 4. Gold wording on light grounds: text-safe darker gold, same hue family */
+.nx-step .nx-n { color: #8a6410; }
+.nx-pn { color: #8a6410; }
+.nx-rot-nav small { color: #8a6410; font-size: .78rem; }
+.step b { color: #8a6410; }
+
+/* 5. Tracker note heading: brighter gold on the dark green note */
+#tracker .nx-tracker-note strong { color: #e3b959; }
+
+/* 6. "Locked prices" badge: deeper emerald so the white wording clears AA */
+.ct-verified { background: #047857; }
+
+/* 7. Not-yet-available method card: lift the ghosting so its wording reads */
+.nx-mopt.nx-off { opacity: .92; }
+.nx-mopt.nx-off .nx-mdesc { color: #3d4b5c; }
+</style>
 </body>
 </html>
