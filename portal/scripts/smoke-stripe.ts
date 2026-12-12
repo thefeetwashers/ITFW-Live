@@ -14,6 +14,8 @@ import {
   getLockedPriceByKey,
 } from "../src/lib/stripePrices";
 import { applyMonthlyStop } from "../src/lib/stripeClient";
+import { buildInvoiceCheckoutParams } from "../src/lib/invoiceCheckout";
+import { buildPayEarlyCheckoutParams } from "../src/lib/payIn3EarlyPayoff";
 import { POST as checkoutPost, GET as checkoutGet } from "../src/app/api/checkout/route";
 import { POST as webhookPost } from "../src/app/api/stripe/webhook/route";
 
@@ -327,6 +329,149 @@ console.log("CheckoutSummary — live status read, no hardcoded 501 claim");
     !summary.includes("is not set in Vercel / .env.local yet, so checkout returns 501")
   );
   ok("CheckoutSummary has no CHECKOUT_MESSAGE constant left", !summary.includes("CHECKOUT_MESSAGE"));
+}
+
+// 10) Payment methods — NO card-only pin (Dec 12, 2026; founder
+// delegated the setup: "let the payment your ways and easy for
+// client, you decide the set up"). The expert setup is ONE door —
+// Stripe Checkout on the immigration account — presenting every
+// method the account enables in the Stripe Dashboard (cards,
+// Link, Apple Pay, Google Pay, Cash App Pay, ACH bank debit).
+// Checkout does that ONLY when the session params OMIT
+// `payment_method_types`: pinning it (e.g. ["card"]) would hide
+// every other method no matter what the Dashboard enables. No
+// session builder in the portal may pin it, and no off-Stripe
+// manual method (Zelle handle, manual Cash App) may be added —
+// order opening, the signed agreement and the tracker all key
+// off Stripe-confirmed payment. Proven two ways:
+//   (a) the two PURE params builders are called with fixtures and
+//       their returned params objects are asserted directly —
+//       no pin, mode "payment", USD, and the exact server-side
+//       total as the single line item;
+//   (b) checkoutSession.ts builds its params inline behind the
+//       route, so each `checkout.sessions.create` params block is
+//       extracted (brace-matched) and asserted pin-free, and the
+//       whole session surface is asserted to name the key nowhere.
+console.log("payment methods — no card-only pin anywhere");
+{
+  const invoiceParams = buildInvoiceCheckoutParams(
+    {
+      id: "inv_fixture",
+      case_id: "case_fixture",
+      client_id: "acct_fixture",
+      provider_id: null,
+      description: "Fixture invoice",
+      service_fee_cents: 25000,
+      uscis_fee_cents: 0,
+      status: "open",
+    },
+    "https://immigration.niptei.com/app"
+  );
+  ok(
+    "invoice checkout params carry no payment_method_types pin (automatic payment methods)",
+    !("payment_method_types" in invoiceParams)
+  );
+  ok("invoice checkout params are mode payment", invoiceParams.mode === "payment");
+  const invItem = invoiceParams.line_items?.[0] as
+    | { price_data?: { currency?: string; unit_amount?: number }; quantity?: number }
+    | undefined;
+  ok(
+    "invoice checkout builds one line item at the exact invoice total in USD",
+    invItem?.price_data?.currency === "usd" &&
+      invItem?.price_data?.unit_amount === 25000 &&
+      invItem?.quantity === 1
+  );
+
+  const earlyParams = buildPayEarlyCheckoutParams({
+    caseId: "case_fixture",
+    accountId: "acct_fixture",
+    customerEmail: null,
+    instalments: [
+      { number: 2, invoiceId: "inv_2", amountCents: 33300, dueDate: "2027-01-15" },
+      { number: 3, invoiceId: "inv_3", amountCents: 33300, dueDate: "2027-02-15" },
+    ],
+    totalCents: 66600,
+    appUrl: "https://immigration.niptei.com/app",
+  });
+  ok(
+    "pay-early checkout params carry no payment_method_types pin (automatic payment methods)",
+    !("payment_method_types" in earlyParams)
+  );
+  ok("pay-early checkout params are mode payment", earlyParams.mode === "payment");
+  const earlyItem = earlyParams.line_items?.[0] as
+    | { price_data?: { currency?: string; unit_amount?: number }; quantity?: number }
+    | undefined;
+  ok(
+    "pay-early checkout builds one line item at the exact remaining total in USD",
+    earlyItem?.price_data?.currency === "usd" &&
+      earlyItem?.price_data?.unit_amount === 66600 &&
+      earlyItem?.quantity === 1
+  );
+
+  const sessionSrc = readFileSync(
+    new URL("../src/lib/checkoutSession.ts", import.meta.url),
+    "utf8"
+  );
+  const invoiceSrc = readFileSync(
+    new URL("../src/lib/invoiceCheckout.ts", import.meta.url),
+    "utf8"
+  );
+  const payEarlySrc = readFileSync(
+    new URL("../src/lib/payIn3EarlyPayoff.ts", import.meta.url),
+    "utf8"
+  );
+  ok(
+    "no session builder names payment_method_types at all",
+    !sessionSrc.includes("payment_method_types") &&
+      !invoiceSrc.includes("payment_method_types") &&
+      !payEarlySrc.includes("payment_method_types")
+  );
+  // Brace-match each checkout.sessions.create({...}) params block.
+  const blocks: string[] = [];
+  {
+    const needle = "stripe.checkout.sessions.create(";
+    let idx = 0;
+    for (;;) {
+      const start = sessionSrc.indexOf(needle, idx);
+      if (start < 0) break;
+      const open = sessionSrc.indexOf("{", start);
+      let depth = 0;
+      let end = open;
+      for (; end < sessionSrc.length; end++) {
+        if (sessionSrc[end] === "{") depth += 1;
+        else if (sessionSrc[end] === "}") {
+          depth -= 1;
+          if (depth === 0) {
+            end += 1;
+            break;
+          }
+        }
+      }
+      blocks.push(sessionSrc.slice(open, end));
+      idx = end;
+    }
+  }
+  ok("checkoutSession builds exactly two session-create calls", blocks.length === 2);
+  ok(
+    "neither session-create params block pins payment_method_types",
+    blocks.every((b) => !b.includes("payment_method_types"))
+  );
+  const payIn3Block = blocks.find((b) => b.includes("Instalment 1 of 3")) ?? "";
+  const fullBlock =
+    blocks.find((b) => b !== payIn3Block) ?? "";
+  ok(
+    "Pay in 3 session charges Instalment 1 as a USD custom amount (first split only)",
+    payIn3Block.includes('currency: "usd"') &&
+      payIn3Block.includes("unit_amount: first.amountCents")
+  );
+  ok(
+    "Pay in 3 session saves the card for off-session instalments 2–3",
+    payIn3Block.includes('setup_future_usage: "off_session"')
+  );
+  ok(
+    "Pay in Full session rides the locked Prices as price IDs (server-side totals)",
+    fullBlock.includes("price: p.priceId")
+  );
 }
 
 console.log(`\nSMOKE STRIPE: ${passed} assertions passed.`);
