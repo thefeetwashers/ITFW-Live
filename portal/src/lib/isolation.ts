@@ -28,14 +28,19 @@
 //       assigned provider), so its contents are hers like any
 //       assigned provider's — no grant needed. See isMainHouseCase().
 //
-// The database mirror of this law is DRAFT migration
-// 0057_itfw_two_house_admin_frame.sql (0056 was already taken by
-// 0056_itfw_listed_profile_addons_rpc.sql) — NOT APPLIED, founder-
-// gated. Until it applies, migration 0003 §7a still grants the old
-// blanket read at the RLS layer; this module is the app-layer rule
-// and must not be cited as proof the database already enforces it.
-// docs/permissions-matrix.md §4 still records §7a and needs the same
-// update when the founder approves the migration.
+// The database mirror of this law is migration
+// 0068_itfw_two_house_admin_frame.sql — authored Dec 12, 2026
+// (back-office #9). It was DRAFTED as "0057" but that number was
+// never free: 0056 is 0056_itfw_listed_profile_addons_rpc.sql and
+// the tree's 0057 is the service-agreement countersign migration,
+// so the file shipped as 0068, next in sequence. NOT APPLIED —
+// founder-run (Sitting A). Until it applies, migration 0003 §7a
+// still grants the old blanket read at the RLS layer; this module
+// is the app-layer rule and must not be cited as proof the
+// database already enforces it. Verification once applied:
+// supabase/tests/two_house_isolation.sql. docs/permissions-
+// matrix.md §4 still records §7a and needs the same update when
+// the founder runs the migration.
 export type IsolationRole =
   | "client"
   | "preparer"
@@ -45,7 +50,6 @@ export type IsolationRole =
   | "law_student"
   | "teacher"
   | "family"
-  | "staff"
   | "founder_admin";
 
 export interface CaseRef {
@@ -80,16 +84,6 @@ export interface Viewer {
    * content access — the fail-closed default.
    */
   founderPreparerAccountId?: string | null;
-  /**
-   * STAFF SEAT (Dec 12, 2026, src/lib/staffSeat.ts): for a staff
-   * viewer ONLY — the account id of the shop OWNER whose accepted
-   * seat the staff member holds. A staff viewer participates in
-   * exactly the cases whose assignedProviderId equals this id.
-   * Left unset, a staff viewer participates in NO case — the
-   * fail-closed default (staff accounts hold no cases of their
-   * own; their own accountId must never match a case's provider).
-   */
-  staffShopOwnerAccountId?: string | null;
 }
 
 /**
@@ -98,8 +92,8 @@ export interface Viewer {
  * (not-main-house) case under the Two-House Law.
  *
  * A grant is a claim that an audit-log row was written FIRST (the
- * database row lives in admin_case_access_log, draft migration
- * 0057). This pure module cannot write or read that log; callers
+ * database row lives in admin_case_access_log, migration 0068).
+ * This pure module cannot write or read that log; callers
  * must construct a grant ONLY from a persisted log row, never from
  * request input alone. `grantedBy` is the account id that recorded
  * the access (normally the admin themself); the log row is visible
@@ -165,14 +159,6 @@ function isCaseParticipant(viewer: Viewer, c: CaseRef): boolean {
   }
   if (viewer.role === "law_student") {
     return (viewer.assignedCaseIds ?? []).includes(c.id);
-  }
-  if (viewer.role === "staff") {
-    // Staff seat: the shop's cases only — cases assigned to the
-    // shop OWNER's account, never the staff member's own id.
-    return (
-      viewer.staffShopOwnerAccountId != null &&
-      c.assignedProviderId === viewer.staffShopOwnerAccountId
-    );
   }
   // preparer / attorney / doj_standard / doj_full: assigned provider only.
   return c.assignedProviderId === viewer.accountId;
