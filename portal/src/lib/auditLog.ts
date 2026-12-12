@@ -72,7 +72,16 @@ export type AuditAction =
   | "lead_first_response"
   | "nurture_step_sent"
   | "privacy_request_submitted"
-  | "privacy_request_decided";
+  | "privacy_request_decided"
+  | "lead_updated"
+  | "lead_activity_logged"
+  | "inbound_suggestion_confirmed"
+  | "autopilot_enabled"
+  | "autopilot_disabled"
+  | "case_call_logged"
+  | "complaint_filed"
+  | "complaint_status_changed"
+  | "case_access_grant_opened";
 
 export interface AuditLogInput {
   actorId?: string | null;
