@@ -797,7 +797,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       {
         title: "Petition + adjustment",
         forms: [
-          { code: "I-140", label: "Immigrant Petition for Alien Worker (employer-sponsored)", requirement: "required", note: "Prep price NOT locked in the platform — quoted individually.", uscisFee: "TO BE CONFIRMED — confirm at uscis.gov/fees" },
+          { code: "I-140", label: "Immigrant Petition for Alien Worker (employer-sponsored)", requirement: "required", note: "Counts at the locked $250 per-form price in this bundle.", uscisFee: "TO BE CONFIRMED — confirm at uscis.gov/fees" },
           { code: "I-485", label: "Adjustment of Status — when the priority date is current", requirement: "required", uscisFee: "$1,440 — paper only", filing: "Paper only" },
           { code: "I-485 Supplement J", label: "Confirmation of Bona Fide Job Offer / job portability", requirement: "required" },
           { code: "I-693", label: "Medical Examination (sealed envelope, upfront)", requirement: "required", note: "Free booking — the doctor's fee ($250–$500) is paid to the doctor." },
@@ -808,8 +808,8 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       {
         title: "Optional premium processing",
         forms: [
-          { code: "I-129", label: "Petition for a Nonimmigrant Worker — where it applies", requirement: "conditional", condition: "where a nonimmigrant petition rides along", note: "Prep price NOT locked in the platform — quoted individually.", uscisFee: "TO BE CONFIRMED — confirm at uscis.gov/fees" },
-          { code: "I-907", label: "Request for Premium Processing Service", requirement: "optional", note: "Quoted — no locked price.", uscisFee: "TO BE CONFIRMED — confirm at uscis.gov/fees" },
+          { code: "I-129", label: "Petition for a Nonimmigrant Worker — where it applies", requirement: "conditional", condition: "where a nonimmigrant petition rides along", note: "Conditional — not counted in this bundle's price.", uscisFee: "TO BE CONFIRMED — confirm at uscis.gov/fees" },
+          { code: "I-907", label: "Request for Premium Processing Service", requirement: "optional", note: "Counts $0 — not counted in this bundle's price.", uscisFee: "TO BE CONFIRMED — confirm at uscis.gov/fees" },
         ],
       },
     ],
@@ -821,7 +821,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "Form I-693 sealed medical exam (upfront) — free booking; doctor's fee ($250–$500) paid to the doctor.",
       "Passport photos (2x2).",
       "Form I-765 work permit + Form I-131 travel document — optional.",
-      "Form I-129 support — where a nonimmigrant petition rides along; Form I-907 premium processing — quoted, no locked price.",
+      "Form I-129 support — where a nonimmigrant petition rides along (conditional — not counted in the bundle price); Form I-907 premium processing — counts $0 in this bundle.",
     ],
     priceNote:
       "Bundle price: $1,000 — 4 billable forms (I-140 + I-485 + I-765 + I-131) x $250, no saving. Pay in Full only. I-129 and I-907 are conditional — not counted.",
