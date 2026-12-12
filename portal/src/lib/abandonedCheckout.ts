@@ -96,9 +96,18 @@ import { FOUNDER_ACCOUNT_ID } from "./founder";
  *  short enough that the cart is still theirs. */
 export const ABANDONED_CHECKOUT_MIN_AGE_MS = 2 * 60 * 60 * 1000;
 
-/** Stripe Checkout Sessions live at most ~24 hours; older than
- *  this there is nothing left to recover and nothing to say. */
-export const ABANDONED_CHECKOUT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** The recovery window. Stripe Checkout Sessions live at most
+ *  ~24 hours, and the sweep now runs ONCE A DAY (founder decision
+ *  Dec 12, 2026: the Hobby plan allows daily crons only, so the
+ *  hourly schedule became 0 15 * * *). A session created just
+ *  after one daily run is ~24h old at the next, and one that was
+ *  still inside the 2-hour minimum at a run is ~26h at the next —
+ *  so the window reaches ~48 hours to catch every session exactly
+ *  once across two runs (dedupe still guarantees one send ever).
+ *  Past ~24 hours the Stripe link itself has closed; the follow-up
+ *  then points to the portal, never to the dead link — the copy
+ *  branches on the session's own status/url (see emailCopy). */
+export const ABANDONED_CHECKOUT_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
 export const ABANDONED_CHECKOUT_STAGE_PREFIX = "abandoned_checkout:";
 export const ABANDONED_CHECKOUT_AUDIT_ACTION =
@@ -244,9 +253,11 @@ export function productionDeps(): AbandonedCheckoutDeps | null {
 }
 
 /** Pure candidate gate: unpaid, unfinished, old enough to be
- *  abandoned, young enough to still be within the session's own
- *  lifetime. Paid / completed / too-fresh / stale sessions are
- *  never candidates. */
+ *  abandoned, young enough to still be inside the recovery
+ *  window (past ~24h the session's Stripe link has closed, but
+ *  an expired session remains a candidate — its follow-up points
+ *  to the portal instead). Paid / completed / too-fresh /
+ *  beyond-window sessions are never candidates. */
 export function isAbandonedCandidate(
   session: AbandonedSessionLike,
   now: Date

@@ -1,4 +1,4 @@
-// GET /api/cron/abandoned-checkout — hourly sweep that sends
+// GET /api/cron/abandoned-checkout — daily sweep that sends
 // the ONE abandoned-checkout follow-up (Dec 12, 2026 — Expert
 // Additions Bundle, Item 3). See lib/abandonedCheckout.ts for the
 // full design: Stripe's own Checkout Session state is the record

@@ -10,8 +10,12 @@
 // recording fake, and the database is an in-memory fake.
 //
 //   1. A completed/paid session is ignored; a session inside the
-//      2-hour window is ignored; a session older than Stripe's
-//      24-hour session lifetime is ignored.
+//      2-hour window is ignored; a session older than the
+//      48-hour recovery window is ignored. A ~30-hour session —
+//      missed by one daily run (the sweep is daily since the
+//      founder's Dec 12, 2026 cadence fix) — is still caught
+//      exactly once, and because its Stripe link has closed by
+//      then, its copy points to the portal (see 3).
 //   2. Happy path (signed-in, case-tied): exactly ONE email, in
 //      the account's stored language (ES fixture), carrying the
 //      session's OWN line item + total; the case thread copy, the
@@ -184,7 +188,7 @@ function session(partial: Partial<AbandonedSessionLike>): AbandonedSessionLike {
 const sessions: AbandonedSessionLike[] = [
   session({ id: "cs_paid", status: "complete", paymentStatus: "paid" }),
   session({ id: "cs_fresh", createdEpochSeconds: epoch(30 * 60 * 1000) }),
-  session({ id: "cs_stale", createdEpochSeconds: epoch(30 * H) }),
+  session({ id: "cs_stale", createdEpochSeconds: epoch(49 * H) }),
   session({
     id: "cs_happy",
     customerEmail: "maria@example.com",
@@ -233,11 +237,26 @@ function makeDeps(): AbandonedCheckoutDeps {
 async function main() {
   // -- Pure candidate gate --------------------------------------
   assert.equal(ABANDONED_CHECKOUT_MIN_AGE_MS, 2 * H);
-  assert.equal(ABANDONED_CHECKOUT_MAX_AGE_MS, 24 * H);
+  assert.equal(ABANDONED_CHECKOUT_MAX_AGE_MS, 48 * H);
   assert.equal(isAbandonedCandidate(sessions[0], NOW), false, "paid ignored");
   assert.equal(isAbandonedCandidate(sessions[1], NOW), false, "fresh ignored");
   assert.equal(isAbandonedCandidate(sessions[2], NOW), false, "stale ignored");
   assert.equal(isAbandonedCandidate(sessions[3], NOW), true, "happy is a candidate");
+  // Daily-cadence catch: a session ~30h old (past the Stripe
+  // link's ~24h life, missed by yesterday's run) is still a
+  // candidate exactly once; the sweep's copy for it points to
+  // the portal because the session is expired (see cs_guest).
+  const csLate = session({
+    id: "cs_late",
+    status: "expired",
+    createdEpochSeconds: epoch(30 * H),
+    url: null,
+  });
+  assert.equal(
+    isAbandonedCandidate(csLate, NOW),
+    true,
+    "30h-old expired session is caught by the daily sweep"
+  );
   assert.equal(
     abandonedCheckoutStageKey("cs_happy"),
     "abandoned_checkout:cs_happy"
@@ -429,7 +448,7 @@ async function main() {
   };
   const entry = vercel.crons.find((c) => c.path === "/api/cron/abandoned-checkout");
   assert.ok(entry, "vercel.json carries the abandoned-checkout cron");
-  assert.equal(entry.schedule, "0 * * * *", "hourly schedule");
+  assert.equal(entry.schedule, "0 15 * * *", "daily schedule");
   const lib = readFileSync("src/lib/abandonedCheckout.ts", "utf8");
   assert.ok(!/sessions\.create|sessions\.expire/.test(lib), "lib never creates or expires a session (read-only on Stripe)");
   assert.ok(!/amount_total\s*[-+*/]/.test(lib), "lib never recomputes the session total");
