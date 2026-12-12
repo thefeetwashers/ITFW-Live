@@ -37,3 +37,202 @@ body { @apply bg-slate-50 text-slate-900 antialiased; }
   }
   .print-area a { color: #000000; text-decoration: none; }
 }
+
+/* =====================================================================
+ * COMMAND DESIGN SYSTEM (flagship pass, Dec 12, 2026)
+ *
+ * The founder's bar, from the Truckload Dispatch Command Center and
+ * the approved Command Center design: near-black navy ground, slate
+ * cards, sky accents, gold for the primary action and the
+ * needs-founder state, BIG bold white numerals, monospace figures
+ * for dollars / dates / counts. Powerful at a glance, inviting —
+ * never cold.
+ *
+ * One token set (mirrored in tailwind.config.js as the `cmd`
+ * palette + the `figure` font). Surfaces opt in with .cmd-scope:
+ * the scope paints the ground and re-skins the portal's existing
+ * Tailwind utility vocabulary (bg-white cards, slate text and
+ * borders, amber / green / red state boxes) into the command
+ * language, so every panel inside reads as one designed system
+ * without a second styling framework and without touching the
+ * panels' copy, data or behaviour. Honest states are first-class
+ * visual citizens here: ready = green tint, pending = sky tint,
+ * needs-founder = gold tint, example = dashed slate outline (the
+ * .cc-chip family below).
+ * ===================================================================== */
+:root {
+  --cmd-bg: #060b18;
+  --cmd-bg2: #0a1428;
+  --cmd-card: #111c31;
+  --cmd-card2: #16233e;
+  --cmd-card3: #1b2c4d;
+  --cmd-line: #243656;
+  --cmd-line2: #2f4a73;
+  --cmd-sky: #38bdf8;
+  --cmd-sky2: #0ea5e9;
+  --cmd-teal: #2dd4bf;
+  --cmd-gold: #fbbf24;
+  --cmd-rose: #fb7185;
+  --cmd-green: #34d399;
+  --cmd-text: #f8fafc;
+  --cmd-muted: #94a3b8;
+  --cmd-muted2: #cbd5e1;
+}
+
+/* Monospace figures — dollars, dates, counts. */
+.cc-num {
+  font-family: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Status chips — honest states, designed. */
+.cc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  padding: 0.125rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+.cc-chip-ready {
+  background: #022c22;
+  color: var(--cmd-green);
+  border-color: #065f46;
+}
+.cc-chip-pending {
+  background: #082f49;
+  color: #7dd3fc;
+  border-color: #0369a1;
+}
+.cc-chip-founder {
+  background: #331407;
+  color: var(--cmd-gold);
+  border-color: #b45309;
+}
+.cc-chip-example {
+  background: transparent;
+  color: var(--cmd-muted);
+  border-color: var(--cmd-line2);
+  border-style: dashed;
+}
+
+.cmd-scope {
+  background: linear-gradient(180deg, #0d1930 0%, var(--cmd-bg2) 220px, var(--cmd-bg) 100%);
+  color: var(--cmd-text);
+}
+
+/* Cards and wells: the light theme's white / slate surfaces become
+ * the command slate scale. */
+.cmd-scope .bg-white { background-color: var(--cmd-card); }
+.cmd-scope .bg-slate-50 { background-color: var(--cmd-card2); }
+.cmd-scope .bg-slate-100 { background-color: var(--cmd-card3); }
+.cmd-scope .bg-slate-200 { background-color: var(--cmd-line); }
+.cmd-scope .bg-slate-300 { background-color: var(--cmd-line2); }
+
+/* Primary actions read sky; state tints keep their meaning on the
+ * dark ground (amber = attention / founder, green = ready,
+ * red = problem, blue tint = information). */
+.cmd-scope .bg-blue-600 { background-color: var(--cmd-sky2); }
+.cmd-scope .bg-blue-700 { background-color: #0369a1; }
+.cmd-scope .bg-blue-50,
+.cmd-scope .bg-blue-100 { background-color: #082f49; }
+.cmd-scope .bg-amber-50 { background-color: #331407; }
+.cmd-scope .bg-amber-100 { background-color: #453006; }
+.cmd-scope .bg-amber-200 { background-color: #713f12; }
+.cmd-scope .bg-red-50 { background-color: #2b0f16; }
+.cmd-scope .bg-red-100 { background-color: #3d1220; }
+.cmd-scope .bg-green-50,
+.cmd-scope .bg-emerald-50 { background-color: #022c22; }
+.cmd-scope .bg-green-100 { background-color: #064e3b; }
+.cmd-scope .bg-indigo-50 { background-color: var(--cmd-card2); }
+
+/* Borders and dividers become the command line scale. Status hues
+ * (amber / green / red borders) are left alone — they carry the
+ * state, not the chrome. */
+.cmd-scope .border-slate-100 { border-color: var(--cmd-line); }
+.cmd-scope .border-slate-200 { border-color: var(--cmd-line); }
+.cmd-scope .border-slate-300 { border-color: var(--cmd-line2); }
+.cmd-scope .border-slate-400,
+.cmd-scope .border-slate-900 { border-color: #3d5a8a; }
+.cmd-scope .border-indigo-200,
+.cmd-scope .border-blue-200 { border-color: var(--cmd-line); }
+.cmd-scope .border-indigo-300,
+.cmd-scope .border-blue-300 { border-color: var(--cmd-line2); }
+.cmd-scope .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+.cmd-scope .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--cmd-line);
+}
+.cmd-scope .divide-slate-300 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--cmd-line2);
+}
+.cmd-scope hr { border-color: var(--cmd-line); }
+
+/* Text: near-white first, then the two muted steps; links and
+ * accents read sky; state text keeps its hue, brightened for the
+ * dark ground. */
+.cmd-scope .text-slate-900 { color: var(--cmd-text); }
+.cmd-scope .text-slate-800 { color: #e2e8f0; }
+.cmd-scope .text-slate-700 { color: var(--cmd-muted2); }
+.cmd-scope .text-slate-600,
+.cmd-scope .text-gray-600 { color: var(--cmd-muted); }
+.cmd-scope .text-slate-500,
+.cmd-scope .text-gray-500 { color: #8494b3; }
+.cmd-scope .text-slate-400 { color: var(--cmd-muted); }
+.cmd-scope .text-gray-900 { color: var(--cmd-text); }
+.cmd-scope .text-blue-500,
+.cmd-scope .text-blue-600,
+.cmd-scope .text-blue-700 { color: var(--cmd-sky); }
+.cmd-scope .text-blue-800,
+.cmd-scope .text-blue-900 { color: #bae6fd; }
+.cmd-scope .text-amber-700 { color: var(--cmd-gold); }
+.cmd-scope .text-amber-800,
+.cmd-scope .text-amber-900,
+.cmd-scope .text-amber-950 { color: #fde68a; }
+.cmd-scope .text-red-700,
+.cmd-scope .text-red-800,
+.cmd-scope .text-red-900 { color: #fda4af; }
+.cmd-scope .text-green-600 { color: #4ade80; }
+.cmd-scope .text-green-700 { color: var(--cmd-green); }
+.cmd-scope .text-green-800,
+.cmd-scope .text-green-900,
+.cmd-scope .text-emerald-600,
+.cmd-scope .text-emerald-700,
+.cmd-scope .text-emerald-800,
+.cmd-scope .text-emerald-900 { color: #6ee7b7; }
+.cmd-scope .text-emerald-950 { color: #a7f3d0; }
+.cmd-scope .text-lime-600 { color: #a3e635; }
+.cmd-scope .text-indigo-900,
+.cmd-scope .text-indigo-950 { color: #c7d2fe; }
+
+/* Hover feedback survives the re-skin. */
+.cmd-scope .hover\:bg-slate-50:hover,
+.cmd-scope .hover\:bg-slate-100:hover { background-color: var(--cmd-card3); }
+.cmd-scope .hover\:bg-blue-700:hover { background-color: #0284c7; }
+.cmd-scope .hover\:bg-red-50:hover,
+.cmd-scope .hover\:bg-red-100:hover { background-color: #3d1220; }
+.cmd-scope .hover\:bg-amber-100:hover { background-color: #453006; }
+.cmd-scope .hover\:border-blue-400:hover { border-color: var(--cmd-sky); }
+
+/* Form fields are dark wells with a visible focus ring. */
+.cmd-scope input,
+.cmd-scope select,
+.cmd-scope textarea {
+  background-color: var(--cmd-bg2);
+  color: var(--cmd-text);
+  border-color: var(--cmd-line2);
+}
+.cmd-scope input::placeholder,
+.cmd-scope textarea::placeholder { color: #5b6b8c; }
+.cmd-scope option {
+  background-color: #0d1930;
+  color: var(--cmd-text);
+}
+.cmd-scope :focus-visible {
+  outline: 2px solid var(--cmd-sky);
+  outline-offset: 1px;
+}

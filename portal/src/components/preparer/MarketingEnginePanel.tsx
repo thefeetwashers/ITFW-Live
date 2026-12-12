@@ -19,7 +19,7 @@ function GroupList({ title, groups }: { title: string; groups: OwnerLeadGroup[] 
           {groups.map((g) => (
             <li key={g.key} className="flex flex-wrap justify-between gap-2 border-b border-slate-100 py-1 last:border-0">
               <span>{g.key}</span>
-              <span className="font-semibold text-slate-900">{g.count}</span>
+              <span className="cc-num font-semibold text-slate-900">{g.count}</span>
             </li>
           ))}
         </ul>
@@ -48,7 +48,7 @@ export default function MarketingEnginePanel() {
       aria-labelledby="marketing-engine-heading"
       className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm"
     >
-      <h2 id="marketing-engine-heading" className="text-lg font-semibold">
+      <h2 id="marketing-engine-heading" className="text-xl font-bold">
         Marketing Engine — clients who find you for free
       </h2>
 
@@ -77,14 +77,14 @@ export default function MarketingEnginePanel() {
       ) : (
         <>
           <p className="mt-3 text-sm text-slate-700">
-            <span className="text-2xl font-bold text-slate-900">{state.data.marketing.indexablePages}</span>{" "}
+            <span className="cc-num text-4xl font-extrabold text-slate-900">{state.data.marketing.indexablePages}</span>{" "}
             indexable pages live — every one a door a client can find
           </p>
           <p className="mt-2 text-sm text-slate-700">
-            <span className="font-semibold text-slate-900">{state.data.marketing.leads.total}</span> leads on
-            file · <span className="font-semibold text-slate-900">{state.data.marketing.leads.thisMonth}</span>{" "}
+            <span className="cc-num font-semibold text-slate-900">{state.data.marketing.leads.total}</span> leads on
+            file · <span className="cc-num font-semibold text-slate-900">{state.data.marketing.leads.thisMonth}</span>{" "}
             this month ·{" "}
-            <span className="font-semibold text-slate-900">{state.data.marketing.leads.nurtureOptIns}</span>{" "}
+            <span className="cc-num font-semibold text-slate-900">{state.data.marketing.leads.nurtureOptIns}</span>{" "}
             leads opted in to follow-up messages
           </p>
 

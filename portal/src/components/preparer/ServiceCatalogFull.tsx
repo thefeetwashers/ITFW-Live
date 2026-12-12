@@ -20,9 +20,9 @@ function PriceRow({ row }: { row: CatalogPriceRow }) {
     <li className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 py-2 text-sm last:border-0">
       <span className="text-slate-800">{row.label}</span>
       {row.offered ? (
-        <span className="font-semibold text-slate-900">{formatMoney(row.amountCents)}</span>
+        <span className="cc-num font-semibold text-slate-900">{formatMoney(row.amountCents)}</span>
       ) : (
-        <span className="font-medium text-amber-700">Not yet available</span>
+        <span className="cc-chip cc-chip-founder">Not yet available</span>
       )}
     </li>
   );
@@ -36,7 +36,7 @@ export default function ServiceCatalogFull() {
       aria-labelledby="service-catalog-full-heading"
       className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm"
     >
-      <h2 id="service-catalog-full-heading" className="text-lg font-semibold">
+      <h2 id="service-catalog-full-heading" className="text-xl font-bold">
         Service Catalog — every price on the platform, from the locked price book
       </h2>
       <p className="mt-1 text-sm text-slate-600">
@@ -59,9 +59,9 @@ export default function ServiceCatalogFull() {
             <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
               <span className="text-slate-800">{m.label}</span>
               {m.offered ? (
-                <span className="font-semibold text-slate-900">{formatMoney(m.amountCents)}</span>
+                <span className="cc-num font-semibold text-slate-900">{formatMoney(m.amountCents)}</span>
               ) : (
-                <span className="font-medium text-amber-700">Not yet available</span>
+                <span className="cc-chip cc-chip-founder">Not yet available</span>
               )}
             </div>
             <p className="mt-0.5 text-xs text-slate-500">{m.note}</p>
@@ -101,7 +101,7 @@ export default function ServiceCatalogFull() {
                     <span className="text-slate-700">
                       {p.title} · {p.billableCount} billable form(s)
                     </span>
-                    <span className="font-semibold text-slate-900">
+                    <span className="cc-num font-semibold text-slate-900">
                       {p.priceNote ||
                         (p.priceCents !== null ? formatMoney(p.priceCents) : "Price not wired")}
                     </span>

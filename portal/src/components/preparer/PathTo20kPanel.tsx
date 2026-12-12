@@ -15,9 +15,11 @@ function RevenueLine({ title, line, planText }: { title: string; line: OwnerReve
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
         <span className="font-medium text-slate-800">{title}</span>
         {line.mode === "actual" ? (
-          <span className="font-semibold text-slate-900">{formatMoney(line.actualCents)} / month — actual</span>
+          <span className="cc-chip cc-chip-ready">
+            <span className="cc-num">{formatMoney(line.actualCents)} / month</span> — actual
+          </span>
         ) : (
-          <span className="font-semibold text-slate-900">the plan — a target, not actuals</span>
+          <span className="cc-chip cc-chip-pending">the plan — a target, not actuals</span>
         )}
       </div>
       {line.mode === "actual" ? null : <p className="mt-1 text-sm text-slate-600">{planText}</p>}
@@ -45,7 +47,7 @@ export default function PathTo20kPanel() {
       aria-labelledby="path-to-20k-heading"
       className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm"
     >
-      <h2 id="path-to-20k-heading" className="text-lg font-semibold">
+      <h2 id="path-to-20k-heading" className="text-xl font-bold">
         Path to $20K a Month
       </h2>
       <p className="mt-1 text-sm text-slate-600">
@@ -82,17 +84,17 @@ export default function PathTo20kPanel() {
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
               <p className="text-xs font-medium text-slate-500">Run-rate now</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900">{formatMoney(state.data.revenue.runRateCents)}</p>
+              <p className="cc-num mt-1 text-4xl font-extrabold text-slate-900">{formatMoney(state.data.revenue.runRateCents)}</p>
               <p className="text-xs text-slate-500">per month, from real records</p>
             </div>
             <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
               <p className="text-xs font-medium text-slate-500">Gap to {formatMoney(state.data.revenue.targetCents)}</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900">{formatMoney(state.data.revenue.gapCents)}</p>
+              <p className="cc-num mt-1 text-4xl font-extrabold text-slate-900">{formatMoney(state.data.revenue.gapCents)}</p>
               <p className="text-xs text-slate-500">per month still to close</p>
             </div>
             <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
               <p className="text-xs font-medium text-slate-500">Clients still needed</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900">{state.data.revenue.clientsNeeded}</p>
+              <p className="cc-num mt-1 text-4xl font-extrabold text-slate-900">{state.data.revenue.clientsNeeded}</p>
               <p className="text-xs text-slate-500">
                 at the real average order of {formatMoney(state.data.revenue.averageOrderCents)} (
                 {state.data.revenue.averageBasis})

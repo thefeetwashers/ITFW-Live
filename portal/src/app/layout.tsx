@@ -51,9 +51,16 @@ export default function RootLayout({
             Kreyòl). The notice block renders EXACTLY as before, in
             its own max-w-3xl measure; the columns link, they never
             restate a price (no-duplicate rule). */}
-        <footer className="mx-auto max-w-6xl px-4 pb-8 pt-2">
-          <SiteFooter />
-          <div className="mx-auto max-w-3xl">
+        <footer className="mx-auto max-w-6xl px-4 pb-8 pt-4">
+          {/* Flagship pass (Dec 12, 2026): the link columns render
+              inside a command-design panel (cmd-scope) — the dark
+              "take you everywhere" footer of the approved design.
+              The statutory notice below stays OUTSIDE the panel and
+              renders exactly as before. */}
+          <div className="cmd-scope rounded-2xl px-5 pb-5 shadow-cmd [&>*]:border-t-0">
+            <SiteFooter />
+          </div>
+          <div className="mx-auto mt-4 max-w-3xl">
             <FloridaNotice />
           </div>
         </footer>

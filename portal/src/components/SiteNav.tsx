@@ -27,6 +27,11 @@
 // For Professionals) still live on the homepage and in the
 // footer hub — nothing was deleted from the site, only from
 // this bar. Signed-in dashboards keep their own role navigation.
+//
+// Flagship pass (Dec 12, 2026): the bar now wears the command
+// design system (cmd tokens — near-black navy, slate card, sky
+// hover, gold Register). Structure, doors and copy are exactly as
+// the Dec 11 redesign left them; only the dress changed.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
@@ -63,11 +68,11 @@ export default function SiteNav() {
   }, [open ]);
 
   return (
-    <header className="border-b border-slate-200 bg-white">
+    <header className="border-b border-cmd-line2 bg-cmd-bg2">
       <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2.5 sm:gap-3">
         <Link
           href="/"
-          className="whitespace-nowrap text-base font-bold text-niptei-navy sm:text-lg"
+          className="whitespace-nowrap text-base font-bold text-white sm:text-lg"
         >
           Immigration with NIPTEI
         </Link>
@@ -78,21 +83,21 @@ export default function SiteNav() {
             aria-haspopup="true"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="whitespace-nowrap rounded border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:border-niptei-blue"
+            className="whitespace-nowrap rounded border border-cmd-line2 bg-cmd-card px-3 py-2 text-sm font-semibold text-slate-100 hover:border-cmd-sky"
           >
             Menu ▾
           </button>
           {open && (
             <nav
               aria-label="Main"
-              className="absolute left-0 top-full z-50 mt-2 min-w-52 rounded-lg border border-slate-300 bg-white p-2 shadow-lg"
+              className="absolute left-0 top-full z-50 mt-2 min-w-52 rounded-lg border border-cmd-line2 bg-cmd-card p-2 shadow-cmd"
             >
               {MENU_ITEMS.map((item) => (
                 <Link
                   key={item.href + item.label}
                   href={item.href}
                   onClick={() => setOpen(false)}
-                  className="block rounded px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-slate-50"
+                  className="block rounded px-3 py-2 text-sm font-semibold text-slate-100 hover:bg-cmd-card3 hover:text-cmd-sky"
                 >
                   {item.label}
                 </Link>
@@ -104,13 +109,13 @@ export default function SiteNav() {
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
           <Link
             href="/login"
-            className="whitespace-nowrap rounded border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:border-niptei-blue"
+            className="whitespace-nowrap rounded border border-cmd-line2 bg-cmd-card px-3 py-2 text-sm font-semibold text-slate-100 hover:border-cmd-sky"
           >
             Log In
           </Link>
           <Link
             href="/join"
-            className="whitespace-nowrap rounded bg-niptei-navy px-3 py-2 text-sm font-semibold text-white hover:bg-niptei-blue"
+            className="whitespace-nowrap rounded bg-cmd-gold px-3 py-2 text-sm font-bold text-amber-950 hover:bg-amber-300"
           >
             Register
           </Link>

@@ -238,6 +238,16 @@ export default function PreparerDashboard() {
     };
   }, []);
 
+  // Fingertips bar (flagship pass, Dec 12, 2026): jump from any
+  // tab back to the Command tab panel the preparer wants — the
+  // tab mounts first, then the panel scrolls into view.
+  const goCommandPanel = (id: string) => {
+    setTab("command");
+    window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  };
+
   const openCase = assignedCases.find((c) => c.id === openCaseId) ?? null;
   const caseLabel = (c: MyCaseSummary) =>
     `${c.forms.join(", ") || "Case"} — ${c.client?.fullName ?? "Client"}`;
@@ -311,13 +321,51 @@ export default function PreparerDashboard() {
             className={
               "rounded-lg border px-3 py-1 text-xs font-medium " +
               (tab === t.id
-                ? "border-blue-600 bg-blue-600 text-white"
-                : "border-slate-300 bg-white text-slate-700 hover:border-blue-400")
+                ? "border-cmd-sky2 bg-cmd-sky2 text-white"
+                : "border-cmd-line2 bg-cmd-card text-slate-200 hover:border-cmd-sky")
             }
           >
             {t.label}
           </button>
         ))}
+      </div>
+
+      {/* Fingertips bar (flagship pass, Dec 12, 2026): the
+          most-used Command Center actions, one tap from where
+          the preparer stands, on every tab — open the open case's
+          workspace, add a note, create a shipment, check the
+          catalog price. Every stop is a panel or page that
+          already exists; nothing new is wired here. */}
+      <div className="flex flex-wrap gap-2" aria-label="Quick actions">
+        {openCaseId ? (
+          <a
+            href={appPath(`/portal/case/${openCaseId}/workspace`)}
+            className="rounded-xl bg-cmd-gold px-4 py-2 text-sm font-bold text-amber-950 hover:bg-amber-300"
+          >
+            Open the case workspace
+          </a>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => goCommandPanel("cc-case-notes")}
+          className="rounded-xl border border-cmd-line2 bg-cmd-card2 px-4 py-2 text-sm font-semibold text-slate-100 hover:border-cmd-sky"
+        >
+          Add a note
+        </button>
+        <button
+          type="button"
+          onClick={() => goCommandPanel("cc-shipment")}
+          className="rounded-xl border border-cmd-line2 bg-cmd-card2 px-4 py-2 text-sm font-semibold text-slate-100 hover:border-cmd-sky"
+        >
+          Create a shipment
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("catalog")}
+          className="rounded-xl border border-cmd-line2 bg-cmd-card2 px-4 py-2 text-sm font-semibold text-slate-100 hover:border-cmd-sky"
+        >
+          Check the catalog price
+        </button>
       </div>
 
       {tab === "command" ? (
@@ -391,10 +439,12 @@ export default function PreparerDashboard() {
               for the open case (POST /api/case-shipments) with the
               verified USCIS lockbox suggestion. The form handles a
               null caseId itself with an honest note. */}
-          <ShipmentCreateForm
-            caseId={openCaseId}
-            caseLabel={openCase ? caseLabel(openCase) : undefined}
-          />
+          <div id="cc-shipment" className="scroll-mt-4">
+            <ShipmentCreateForm
+              caseId={openCaseId}
+              caseLabel={openCase ? caseLabel(openCase) : undefined}
+            />
+          </div>
           {/* Filing Companion (Dec 4, 2026): the per-case guided
               walkthrough for the open assigned case — the client
               files in their own myUSCIS account, or on paper, with
@@ -475,10 +525,12 @@ export default function PreparerDashboard() {
           )}
           <DailyCommand />
           <ClientIdentityCard />
-          <CaseTodoNotes
-            caseId={openCaseId}
-            caseLabel={openCase ? caseLabel(openCase) : undefined}
-          />
+          <div id="cc-case-notes" className="scroll-mt-4">
+            <CaseTodoNotes
+              caseId={openCaseId}
+              caseLabel={openCase ? caseLabel(openCase) : undefined}
+            />
+          </div>
           <RfeTracker
             caseId={openCaseId}
             caseLabel={openCase ? caseLabel(openCase) : undefined}

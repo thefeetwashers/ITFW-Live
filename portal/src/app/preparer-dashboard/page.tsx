@@ -22,6 +22,13 @@ export default function PreparerDashboardPage() {
   const live = getSupabase() !== null;
 
   return (
+    // Flagship pass (Dec 12, 2026): the whole page renders inside
+    // the command design scope (cmd-scope) — near-black navy
+    // ground, slate cards, sky accents — so the Command Center
+    // reads as one powerful surface from the page title to the
+    // last panel, exactly as the founder-approved design draws
+    // it. Structure, sections and copy are unchanged.
+    <div className="cmd-scope shadow-cmd">
     <ProfessionalDashboardShell
       title="Document Preparer Command Center"
       cheatsheetRole="preparer"
@@ -114,5 +121,6 @@ export default function PreparerDashboardPage() {
       </div>
 
     </ProfessionalDashboardShell>
+    </div>
   );
 }

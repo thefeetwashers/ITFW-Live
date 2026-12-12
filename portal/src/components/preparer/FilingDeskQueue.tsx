@@ -124,9 +124,19 @@ export default function FilingDeskQueue() {
                   {c.attorneyName ? <span className="text-slate-600"> — sent by {c.attorneyName}</span> : null}
                 </div>
                 <div className="mt-1 text-slate-600">
-                  {c.forms.join(", ")} · Desk fee {money(c.feeCents)} ({c.feeStatus}) ·{" "}
+                  {c.forms.join(", ")} · Desk fee <span className="cc-num">{money(c.feeCents)}</span> ({c.feeStatus}) ·{" "}
                   {c.documentCount} document{c.documentCount === 1 ? "" : "s"} ·{" "}
-                  Status: <b>{status ? DESK_STATUS_LABELS[status] : c.status}</b>
+                  Status:{" "}
+                  <span
+                    className={
+                      "cc-chip " +
+                      (status === "ready" || status === "returned"
+                        ? "cc-chip-ready"
+                        : "cc-chip-pending")
+                    }
+                  >
+                    {status ? DESK_STATUS_LABELS[status] : c.status}
+                  </span>
                 </div>
                 {c.notes && <p className="mt-1 text-slate-600">Notes: {c.notes}</p>}
                 <div className="mt-2 flex flex-wrap gap-2">

@@ -25,9 +25,14 @@ export interface OwnerViewSwitchProps {
   active: "preparer" | "owner";
 }
 
-const BASE = "rounded-lg border px-4 py-2 text-sm font-medium ";
-const ACTIVE = "border-blue-600 bg-blue-600 text-white";
-const IDLE = "border-slate-300 bg-white text-slate-700 hover:border-blue-400";
+// Flagship pass (Dec 12, 2026): the switch wears the command
+// design system as a segmented control — the standing view is
+// the sky pill, exactly as the founder-approved Command Center
+// design draws it. Words, links and the fail-closed gating are
+// unchanged.
+const BASE = "rounded-full px-4 py-1.5 text-sm font-semibold ";
+const ACTIVE = "bg-cmd-sky text-slate-950";
+const IDLE = "text-slate-300 hover:text-white";
 
 export default function OwnerViewSwitch({ active }: OwnerViewSwitchProps) {
   const [visible, setVisible] = useState(false);
@@ -65,8 +70,11 @@ export default function OwnerViewSwitch({ active }: OwnerViewSwitchProps) {
   if (!visible) return null;
 
   return (
-    <nav aria-label="Your views" className="flex flex-wrap items-center gap-2">
-      <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+    <nav
+      aria-label="Your views"
+      className="flex flex-wrap items-center gap-1 rounded-full border border-cmd-line2 bg-cmd-bg p-1"
+    >
+      <span className="px-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
         Your views
       </span>
       <a
