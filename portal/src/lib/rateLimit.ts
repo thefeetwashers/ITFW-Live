@@ -143,6 +143,10 @@ export const LOGIN_CODE_VERIFY_LIMIT = { limit: 5, windowMs: 60_000 };
  *  rows. (Dec 3, 2026 — professional dashboards.) */
 export const DOCUMENT_REVIEW_LIMIT = { limit: 20, windowMs: 60_000 };
 export const BUNDLE_SELECTION_LIMIT = { limit: 20, windowMs: 60_000 };
+/** Supervisor sign-off submit + review: 20 writes/minute per
+ *  account — same professional-write tier as document review.
+ *  (Dec 12, 2026 — back-office sequence #7.) */
+export const SUPERVISOR_SIGNOFF_LIMIT = { limit: 20, windowMs: 60_000 };
 
 /** Overdue reminders: 10 sends/minute per account. A valid token is
  *  not a licence to mass-mail from the platform. (Dec 3, 2026 —

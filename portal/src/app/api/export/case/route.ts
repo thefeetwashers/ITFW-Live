@@ -10,12 +10,17 @@
 // entry (action "case_exported", ids only). Returns 501 when Supabase
 // is not configured, 400 without caseId, 404 when the case does not
 // exist. Lists come from real rows only — an empty case exports an
-// honest empty manifest, never invented entries.
+// honest empty manifest, never invented entries. Supervisor sign-off
+// gate (Dec 12, 2026): a case with a law student assigned cannot be
+// exported until the supervising attorney / DOJ rep approves the
+// latest submitted draft version — 403, code
+// supervisor_signoff_required (migration 0053).
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
 import { buildCaseExportManifest } from "@/lib/expertTools";
 import { writeAuditLog } from "@/lib/auditLog";
+import { checkStudentPacketApproval } from "@/lib/supervisorSignoff";
 
 function serviceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -55,6 +60,27 @@ export async function GET(req: Request) {
     .single();
   if (caseError || !caseRow) {
     return NextResponse.json({ error: "Case not found." }, { status: 404 });
+  }
+  // Supervisor sign-off gate (Dec 12, 2026 — back-office #7).
+  // FOUNDER'S RULE (Dec 3, 2026): a law-student-drafted packet cannot
+  // be exported until the supervising attorney / DOJ rep approves the
+  // LATEST submitted version (supervisor_signoffs, migration 0053).
+  // Cases with no student assignment pass through unchanged; the gate
+  // fails closed for student-drafted cases.
+  const signoffGate = await checkStudentPacketApproval(admin, caseId);
+  if (signoffGate.studentDrafted && !signoffGate.unlocked) {
+    return NextResponse.json(
+      {
+        error: `Export blocked — supervisor sign-off required: ${signoffGate.reason} The supervising attorney or DOJ-accredited representative must approve the latest submitted version before this case file can be exported.`,
+        code: "supervisor_signoff_required",
+        signoff: {
+          currentVersion: signoffGate.currentVersion,
+          latestStatus: signoffGate.latestStatus,
+          reason: signoffGate.reason,
+        },
+      },
+      { status: 403 }
+    );
   }
   const [docs, sigs, invs] = await Promise.all([
     supabase

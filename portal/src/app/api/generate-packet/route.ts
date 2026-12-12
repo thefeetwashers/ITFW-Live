@@ -21,6 +21,7 @@ import {
 } from "@/lib/uscisFieldMappings";
 import { MISSED_PAYMENT_RULE, formatCents } from "@/lib/order";
 import { PORTAL_URL } from "@/lib/notificationTemplates";
+import { checkStudentPacketApproval } from "@/lib/supervisorSignoff";
 
 // PDF Auto-Fill & Packet Merger API — POST /api/generate-packet
 // ============================================================================
@@ -59,6 +60,13 @@ import { PORTAL_URL } from "@/lib/notificationTemplates";
 //    BLOCKED unless score is 100% AND every blocking item is cleared.
 //    The EXAMPLE_AUDIT_ITEMS in audit.ts are example data and are never
 //    used as a real score.
+//  * Supervisor sign-off gate (Dec 12, 2026): a case with a law
+//    student assigned (case_student_assignments, migration 0004) is
+//    BLOCKED (403, code supervisor_signoff_required) until the
+//    supervising attorney / DOJ rep approves the latest submitted
+//    version (supervisor_signoffs, migration 0053;
+//    checkStudentPacketApproval in src/lib/supervisorSignoff.ts).
+//    Non-student cases are unaffected.
 //  * Payment gate: the final packet download stays locked until the
 //    balance is paid/current — order_invoices (migration 0006) for the
 //    case's service_orders row, plus payment_plans (migration 0002)
@@ -341,6 +349,28 @@ export async function POST(req: Request) {
     .single();
   const clientName =
     (accountRow?.full_name as string | undefined) ?? "Client name not found in accounts";
+
+  // --- Supervisor sign-off gate (Dec 12, 2026 — back-office #7) ------------
+  // FOUNDER'S RULE (Dec 3, 2026): a law-student-drafted packet cannot
+  // be exported or filed until the supervising attorney / DOJ rep
+  // approves the LATEST submitted version. Cases with no student
+  // assignment pass through unchanged. The gate fails closed for
+  // student-drafted cases (including while migration 0053 is unrun).
+  const signoffGate = await checkStudentPacketApproval(supabase, caseId);
+  if (signoffGate.studentDrafted && !signoffGate.unlocked) {
+    return NextResponse.json(
+      {
+        error: `Packet generation blocked — supervisor sign-off required: ${signoffGate.reason} The supervising attorney or DOJ-accredited representative must approve the latest submitted version before this packet can be generated.`,
+        code: "supervisor_signoff_required",
+        signoff: {
+          currentVersion: signoffGate.currentVersion,
+          latestStatus: signoffGate.latestStatus,
+          reason: signoffGate.reason,
+        },
+      },
+      { status: 403 }
+    );
+  }
 
   // --- Audit gate: packet_audit_items scored by src/lib/audit.ts -----------
   const { data: auditRows, error: auditError } = await supabase

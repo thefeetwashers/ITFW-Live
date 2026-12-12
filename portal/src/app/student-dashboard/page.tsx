@@ -29,6 +29,7 @@ import {
 } from "@/components/dashboard/DashboardEmbeds";
 import { apiUrl } from "@/lib/apiPath";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
+import StudentSignoffPanel from "@/components/supervisor/StudentSignoffPanel";
 
 interface AssignedCase {
   caseId: string;
@@ -228,6 +229,16 @@ export default function StudentDashboardPage() {
                       {c.supervisorName ? ` · Supervisor: ${c.supervisorName}` : ""}
                       {c.assignedAt ? ` · Assigned ${new Date(c.assignedAt).toLocaleDateString("en-US")}` : ""}
                     </p>
+                    {/* Supervisor sign-off (Dec 12, 2026 — back-office
+                        #7): submit this case's draft for the
+                        supervisor's approval and see the decision.
+                        The packet cannot be exported until the
+                        supervisor approves the latest version. */}
+                    <StudentSignoffPanel
+                      caseId={c.caseId}
+                      caseLabel={`Case ${c.caseId.slice(0, 8)}… — ${c.forms.length > 0 ? c.forms.join(", ") : "No forms on file"}`}
+                      supervisorName={c.supervisorName}
+                    />
                   </li>
                 ))}
               </ul>

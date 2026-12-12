@@ -61,6 +61,9 @@ export type AuditAction =
   | "popup_user_direction"
   | "fee_calculator_purchase_user_direction"
   | "storefront_checkout_user_direction"
+  | "supervisor_signoff_submitted"
+  | "supervisor_signoff_approved"
+  | "supervisor_signoff_returned"
   | "email_opt_out_recorded";
 
 export interface AuditLogInput {

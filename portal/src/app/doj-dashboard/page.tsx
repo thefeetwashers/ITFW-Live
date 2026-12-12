@@ -28,6 +28,7 @@ import EoirRosterLinks from "@/components/EoirRosterLinks";
 import AccessStatus from "@/components/paywall/AccessStatus";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 import DocumentReviewQueue from "@/components/preparer/DocumentReviewQueue";
+import SupervisorReviewQueue from "@/components/supervisor/SupervisorReviewQueue";
 import RenewalRadarSection from "@/components/dashboard/RenewalRadarSection";
 import FeeWaiverCheckerSection from "@/components/dashboard/FeeWaiverCheckerSection";
 import TotalCostEstimatorSection from "@/components/dashboard/TotalCostEstimatorSection";
@@ -185,6 +186,15 @@ export default function DojDashboardPage() {
           examples. */}
       <section aria-label="Document review queue" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <DocumentReviewQueue />
+      </section>
+
+      {/* Student draft review queue (Dec 12, 2026 — back-office #7):
+          drafts your assigned law students submitted to YOU for
+          sign-off. Approve (unlocks export for that version only) or
+          return with notes. Real rows from GET
+          /api/supervisor-signoff?queue=submitted, never examples. */}
+      <section aria-label="Student draft review queue" className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <SupervisorReviewQueue />
       </section>
 
 
