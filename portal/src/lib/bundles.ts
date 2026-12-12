@@ -541,14 +541,14 @@ export const BUNDLE_TEMPLATES: BundleTemplate[] = [
     uscisFeeNote: "USCIS fee — I-485 (paper) $1,440 (locked). I-140 / I-129 / I-907 USCIS fees: TO BE CONFIRMED — confirm at uscis.gov/fees before paying.",
     note: "Bundle 16 — Employment-Based. I-140 petition first (or concurrent with I-485 when the priority date is current), then I-485 + Supplement J (job portability) + I-693 + I-765 + I-131. I-129 + I-907 optional premium processing rides alongside where it applies (conditional — not counted in the bundle price).",
     checklist: [
-      { label: "Form I-140 immigrant petition (employer-sponsored) — quoted individually; no locked prep price", status: "to_be_confirmed" },
+      { label: "Form I-140 immigrant petition (employer-sponsored) — counts at the locked $250 per-form price in this bundle", status: "locked" },
       { label: "Form I-485 adjustment — when the priority date is current", status: "locked" },
       { label: "Form I-485 Supplement J — job portability / confirmation of bona fide job offer", status: "locked" },
       { label: "Form I-693 medical examination (sealed envelope, upfront) — free booking; doctor's fee ($250–$500) paid to the doctor", status: "locked" },
       { label: "Form I-765 work permit — optional", status: "locked" },
       { label: "Form I-131 travel document / Advance Parole — optional", status: "to_be_confirmed" },
-      { label: "Form I-129 nonimmigrant worker petition — where it applies; quoted individually; no locked prep price", status: "to_be_confirmed" },
-      { label: "Form I-907 premium processing — optional; quoted; no locked price", status: "to_be_confirmed" },
+      { label: "Form I-129 nonimmigrant worker petition — where it applies; conditional — not counted in this bundle's price", status: "to_be_confirmed" },
+      { label: "Form I-907 premium processing — optional; counts $0 — not counted in this bundle's price", status: "to_be_confirmed" },
     ],
     familySlots: "Principal worker + derivatives (spouse / children) where eligible.",
     feeBreakdown: [

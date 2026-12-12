@@ -138,7 +138,15 @@ export const LOCKED_STRIPE_PRICES: LockedStripePrice[] = [
   { key: "bundle_tps", priceId: "price_1UlAwsPfd9SRUcvhT5cUyqua", label: "Bundle — TPS", amountCents: 75000, kind: "one_time", bundle: true },
   { key: "bundle_humanitarian_asylum", priceId: "price_1UlXmQPfd9SRUcvhv061SIxR", label: "Bundle — Humanitarian Asylum", amountCents: 85000, kind: "one_time", bundle: true },
   { key: "bundle_humanitarian_u_visa", priceId: "price_1UlAxePfd9SRUcvhBpDu3WXD", label: "Bundle — Humanitarian U Visa", amountCents: 25000, kind: "one_time", bundle: true },
-  { key: "bundle_humanitarian_vawa", priceId: "price_1UlAy2Pfd9SRUcvh4mUYd2Tl", label: "Bundle — Humanitarian VAWA", amountCents: 75000, kind: "one_time", bundle: true },
+  // VAWA is priced BY SELECTION ONLY (founder, Dec 11, 2026 —
+  // bundleSelection.ts: I-360 core $250 + Stage 2 forms $250 each).
+  // This legacy flat $750 Price is NEVER sold: `offered: false`
+  // makes Checkout refuse it in every shape (priceKey, Price ID,
+  // or riding inside an items[] cart). Do NOT remove the entry —
+  // the locked map and the Command Center catalog resolve this
+  // Price ID for display — and do NOT flip the flag: there is no
+  // flat VAWA price.
+  { key: "bundle_humanitarian_vawa", priceId: "price_1UlAy2Pfd9SRUcvh4mUYd2Tl", label: "Bundle — Humanitarian VAWA", amountCents: 75000, kind: "one_time", bundle: true, offered: false },
   { key: "bundle_daca_renewal", priceId: "price_1UlAybPfd9SRUcvh0Ct2saIl", label: "Bundle — DACA Renewal", amountCents: 50000, kind: "one_time", bundle: true },
   { key: "bundle_extend_change_status", priceId: "price_1UlAz0Pfd9SRUcvhlSJoCXzi", label: "Bundle — Extend / Change Status", amountCents: 25000, kind: "one_time", bundle: true },
   { key: "bundle_cuban_adjustment", priceId: "price_1UlAzPPfd9SRUcvhXpbzaX2h", label: "Bundle — Cuban Adjustment", amountCents: 75000, kind: "one_time", bundle: true },

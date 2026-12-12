@@ -75,6 +75,13 @@ ok(
     getLockedPriceByKey("guided_diy_form")?.offered === false
 );
 ok(
+  "VAWA flat $750 Price stays in the map but is NOT offered — VAWA is priced by selection only (Dec 12, 2026)",
+  getLockedPriceByKey("bundle_humanitarian_vawa")?.priceId === "price_1UlAy2Pfd9SRUcvh4mUYd2Tl" &&
+    getLockedPriceByKey("bundle_humanitarian_vawa")?.amountCents === 75000 &&
+    getLockedPriceByKey("bundle_humanitarian_vawa")?.offered === false &&
+    getLockedPriceById("price_1UlAy2Pfd9SRUcvh4mUYd2Tl")?.key === "bundle_humanitarian_vawa"
+);
+ok(
   "retired keys are gone from the map",
   ["bundle_monthly_basic_6", "bundle_standard", "bundle_premium", "review_human", "rfe_basic"].every(
     (k) => getLockedPriceByKey(k) === undefined
@@ -165,6 +172,40 @@ console.log("checkout — flat-model plan rules");
     })
   );
   ok("Guided DIY is rejected — wired but not offered at launch (400)", res4.status === 400);
+}
+
+// 5b) The VAWA hole (closed Dec 12, 2026, founder approved): the
+// legacy flat $750 VAWA Price (bundle_humanitarian_vawa) is offered
+// on NO page and the bundle selector never charges it — VAWA prices
+// by selection only (I-360 core $250 + Stage 2 forms $250 each).
+// But the generic checkout resolves ANY locked map entry, so the
+// entry now carries `offered: false` and every crafted shape —
+// priceKey, Price ID, or the Price riding inside an items[] cart,
+// all at Pay in Full — must be refused 400 BEFORE any Stripe call.
+console.log("checkout — VAWA flat $750 hole closed in every shape");
+{
+  const post = (body: unknown) =>
+    checkoutPost(
+      new Request("http://localhost/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+    );
+  const resKey = await post({ priceKey: "bundle_humanitarian_vawa", plan: "full" });
+  ok("VAWA by priceKey is rejected — no flat VAWA price exists (400)", resKey.status === 400);
+  const dataKey = (await resKey.json()) as { error?: string };
+  ok(
+    "priceKey refusal names the not-offered reason",
+    (dataKey.error ?? "").includes("Bundle — Humanitarian VAWA is not offered yet")
+  );
+  const resId = await post({ priceId: "price_1UlAy2Pfd9SRUcvh4mUYd2Tl", plan: "full" });
+  ok("VAWA by Price ID is rejected — no flat VAWA price exists (400)", resId.status === 400);
+  const resItems = await post({
+    items: [{ priceId: "price_1UlAy2Pfd9SRUcvh4mUYd2Tl" }],
+    plan: "full",
+  });
+  ok("VAWA inside an items[] cart is rejected — no flat VAWA price exists (400)", resItems.status === 400);
 }
 
 // 6) Webhook without a secret → 501; with a bad signature → 400.
