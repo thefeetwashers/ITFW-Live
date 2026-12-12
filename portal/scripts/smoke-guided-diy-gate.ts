@@ -136,7 +136,23 @@ async function main() {
       assert.strictEqual(guided.cents, 7500, `${code}: cents`);
       assert.strictEqual(guided.note, GUIDED_DIY_NOT_OFFERED_NOTE, `${code}: note`);
       const forYou = page.methods.find((m) => m.key === "for_you")!;
-      assert.strictEqual(forYou.note, PREPARED_FOR_YOU_NOTE, `${code}: for-you note`);
+      // I-589 is the one named exception: its For You note carries
+      // the asylum overage EXEMPTION instead of the +$75 meter
+      // (method-parity fix, Dec 12, 2026 — founder lock: asylum is
+      // exempt). Its gate tail is unchanged: with the list empty it
+      // still ends "No course exists for any form yet."
+      if (code === "I-589") {
+        assert.ok(
+          forYou.note?.includes("asylum is exempt from the extra half-hour charge"),
+          `${code}: for-you asylum exemption`
+        );
+        assert.ok(
+          forYou.note?.endsWith("No course exists for any form yet."),
+          `${code}: for-you note tail`
+        );
+      } else {
+        assert.strictEqual(forYou.note, PREPARED_FOR_YOU_NOTE, `${code}: for-you note`);
+      }
     }
   });
   check("Command Center catalog: Guided DIY row closed with the honest note", () => {

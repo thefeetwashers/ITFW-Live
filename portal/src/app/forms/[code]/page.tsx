@@ -477,7 +477,10 @@ export default function FormLandingPage({ params }: { params: { code: string } }
               you on Zoom inside your own account; the first hour is
               included, and if we go past it together, each extra half
               hour is $75, the same for every form, and we tell you at
-              45 minutes where we stand. Prepared For You also includes
+              45 minutes where we stand.{" "}
+              {page.code === "I-589" &&
+                "One exception — asylum: the extra half-hour charge never applies to Form I-589; the $450 covers the session, however long it takes together. "}
+              Prepared For You also includes
               the Guided DIY video course for this form — yours the day
               it opens, at no extra charge;{" "}
               {guidedDiyOffered

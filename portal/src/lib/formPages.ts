@@ -425,6 +425,14 @@ const PREPARED_FOR_YOU_NOTE_BASE =
   "First hour included, +$75 per extra half hour — we tell you at 45 minutes where we stand. " +
   PREPARED_FOR_YOU_COURSE_LINE;
 
+/** The For You note base for Form I-589 (asylum): asylum is
+ *  EXEMPT from the extra half-hour charge (founder lock, Dec 11,
+ *  2026) — the note must never tell an asylum client the +$75
+ *  meter applies to them. Same course line, same gate tail. */
+const PREPARED_FOR_YOU_ASYLUM_NOTE_BASE =
+  "First hour included — and asylum is exempt from the extra half-hour charge: if we go past the hour together, you pay nothing more. " +
+  PREPARED_FOR_YOU_COURSE_LINE;
+
 /** The For You note with today's course tail (no course exists for
  *  any form yet). resolveMethods swaps the tail per form through
  *  the Guided DIY gate, so the day one form's course opens, this
@@ -445,12 +453,19 @@ function resolveMethods(code: string): FormMethodOption[] {
   // whose teaching video exists. The list is empty today, so
   // every form resolves exactly as before this gate existed.
   const guidedOffered = isGuidedDiyAvailableForForm(code);
+  const forYouNoteBase =
+    code === "I-589"
+      ? PREPARED_FOR_YOU_ASYLUM_NOTE_BASE
+      : PREPARED_FOR_YOU_NOTE_BASE;
   const forYouNote = guidedOffered
-    ? PREPARED_FOR_YOU_NOTE_BASE + " This form's course is ready now."
+    ? forYouNoteBase + " This form's course is ready now."
     : GUIDED_DIY_AVAILABLE_FORM_CODES.length > 0
-      ? PREPARED_FOR_YOU_NOTE_BASE +
+      ? forYouNoteBase +
         " This form's course is not ready yet — yours the day it opens."
-      : PREPARED_FOR_YOU_NOTE;
+      : code === "I-589"
+        ? PREPARED_FOR_YOU_ASYLUM_NOTE_BASE +
+          " No course exists for any form yet."
+        : PREPARED_FOR_YOU_NOTE;
   return [
     {
       key: "diy",
