@@ -46,9 +46,13 @@ const MENU_ITEMS: { href: string; label: string }[] = [
 export default function SiteNav() {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   // Close on outside click or Escape — the same behaviour the
-  // static homepage's dropdown menus have.
+  // static homepage's dropdown menus have. On Escape the focus
+  // returns to the Menu button (Dec 12, 2026, Sweep B item 4):
+  // a keyboard user who closes the menu lands back where they
+  // opened it, not at the top of the page.
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent) => {
@@ -57,7 +61,10 @@ export default function SiteNav() {
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
     };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKey);
@@ -79,9 +86,11 @@ export default function SiteNav() {
 
         <div className="relative" ref={menuRef}>
           <button
+            ref={buttonRef}
             type="button"
             aria-haspopup="true"
             aria-expanded={open}
+            aria-controls="site-nav-menu"
             onClick={() => setOpen((v) => !v)}
             className="whitespace-nowrap rounded border border-cmd-line2 bg-cmd-card px-3 py-2 text-sm font-semibold text-slate-100 hover:border-cmd-sky"
           >
@@ -89,6 +98,7 @@ export default function SiteNav() {
           </button>
           {open && (
             <nav
+              id="site-nav-menu"
               aria-label="Main"
               className="absolute left-0 top-full z-50 mt-2 min-w-52 rounded-lg border border-cmd-line2 bg-cmd-card p-2 shadow-cmd"
             >

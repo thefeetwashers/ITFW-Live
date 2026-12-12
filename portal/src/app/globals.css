@@ -236,3 +236,15 @@ body { @apply bg-slate-50 text-slate-900 antialiased; }
   outline: 2px solid var(--cmd-sky);
   outline-offset: 1px;
 }
+
+/* Accessibility (Dec 12, 2026, Final Sweep B item 4): the same
+   visible focus ring OUTSIDE .cmd-scope. Before this rule, the
+   public nav, the portal pages and every non-command surface
+   fell back to the browser-default outline — inconsistent and,
+   on the light portal surfaces, easy to miss. One sky ring
+   everywhere a keyboard user lands; mouse users never see it
+   (:focus-visible only). */
+:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+}

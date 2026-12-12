@@ -321,7 +321,13 @@ export default function PreparerDashboard() {
             className={
               "rounded-lg border px-3 py-1 text-xs font-medium " +
               (tab === t.id
-                ? "border-cmd-sky2 bg-cmd-sky2 text-white"
+                ? // Accessibility (Dec 12, 2026, Sweep B item 4):
+                  // white on cmd-sky2 (#0ea5e9) measures 2.77:1 —
+                  // below WCAG AA for this 12px text. Slate-950 on
+                  // the same sky measures ~7.9:1 and matches the
+                  // OwnerViewSwitch active pill (bg-cmd-sky
+                  // text-slate-950).
+                  "border-cmd-sky2 bg-cmd-sky2 font-semibold text-slate-950"
                 : "border-cmd-line2 bg-cmd-card text-slate-200 hover:border-cmd-sky")
             }
           >

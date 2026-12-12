@@ -46,7 +46,21 @@ export default function CommandCenterNav({ active, onSelect }: CommandCenterNavP
     >
       {ITEMS.map((item) =>
         item.href ? (
-          <a key={item.id} href={appPath(item.href)} className={BASE + IDLE}>
+          // Accessibility (Dec 12, 2026, Sweep B item 4): the
+          // Pipeline LINK gets the same current-page treatment
+          // the tab buttons already had — aria-current + the
+          // active pill + sky dot. Before this, a screen reader
+          // (and a sighted keyboard user) could not tell the
+          // Pipeline stop was the current one.
+          <a
+            key={item.id}
+            href={appPath(item.href)}
+            aria-current={active === item.id ? "page" : undefined}
+            className={BASE + (active === item.id ? ACTIVE : IDLE)}
+          >
+            {active === item.id ? (
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cmd-sky" />
+            ) : null}
             {item.label}
           </a>
         ) : (
