@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import DashboardTop from "@/components/nextstep/DashboardTop";
 import BundlesCheatsheet from "@/components/cheatsheets/BundlesCheatsheet";
+import BackOfficeSidebar from "@/components/layout/BackOfficeSidebar";
 import type { BundlesCheatsheetRole } from "@/lib/bundleCheatsheet";
 
 // ProfessionalDashboardShell — ONE dashboard system (Dec 9, 2026).
@@ -35,33 +36,43 @@ export default function ProfessionalDashboardShell(props: {
   const showTop = props.showTop !== false;
   const showCheatsheet = props.showCheatsheet !== false;
   return (
-    <main className={`mx-auto ${props.maxWidth ?? "max-w-4xl"} px-4 py-8`}>
-      <header>
-        <h1 className="text-2xl font-bold">{props.title}</h1>
-        <div className="mt-1 text-sm text-slate-600">{props.notice}</div>
-      </header>
+    // Sidebar pass (Dec 12, 2026): the shell now stands beside the
+    // persistent back-office rail — the rail is the frame's left
+    // column on desktop and its top bar + drawer on phone. The
+    // rail self-gates on the signed-in session (it renders nothing
+    // signed out, while loading, or for a client), so the shell's
+    // own content and gates are exactly as before; only the frame
+    // gained its left column.
+    <div className="mx-auto flex w-full max-w-7xl flex-col lg:flex-row">
+      <BackOfficeSidebar />
+      <main className={`min-w-0 flex-1 ${props.maxWidth ?? "max-w-4xl"} px-4 py-8`}>
+        <header>
+          <h1 className="text-2xl font-bold">{props.title}</h1>
+          <div className="mt-1 text-sm text-slate-600">{props.notice}</div>
+        </header>
 
-      {showTop && (
-        <div className="mt-6">
-          <DashboardTop
-            nextStepInput={{ route: null, uscisStage: null, blockingItems: [], language: "en" }}
-          />
-        </div>
-      )}
+        {showTop && (
+          <div className="mt-6">
+            <DashboardTop
+              nextStepInput={{ route: null, uscisStage: null, blockingItems: [], language: "en" }}
+            />
+          </div>
+        )}
 
-      {showCheatsheet && (
-        <div className="mt-6">
-          <BundlesCheatsheet role={props.cheatsheetRole} compact />
-        </div>
-      )}
+        {showCheatsheet && (
+          <div className="mt-6">
+            <BundlesCheatsheet role={props.cheatsheetRole} compact />
+          </div>
+        )}
 
-      {props.children}
+        {props.children}
 
-      <footer className="mt-8 text-xs text-slate-500">
-        <Link href="/" className="text-blue-600 underline">
-          ← Back to home
-        </Link>
-      </footer>
-    </main>
+        <footer className="mt-8 text-xs text-slate-500">
+          <Link href="/" className="text-blue-600 underline">
+            ← Back to home
+          </Link>
+        </footer>
+      </main>
+    </div>
   );
 }

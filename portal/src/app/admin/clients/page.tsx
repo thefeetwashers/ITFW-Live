@@ -6,6 +6,7 @@ import { getSupabase } from "@/lib/supabase";
 import type { AdminClientRow } from "@/lib/adminVerifications";
 
 import {apiUrl, appPath} from "@/lib/apiPath";
+import BackOfficeSidebar from "@/components/layout/BackOfficeSidebar";
 // Admin — Clients (read-only list from GET /api/admin/clients).
 // Names + contact + role + verification only. No admin write
 // action exists on this view.
@@ -69,7 +70,9 @@ export default function AdminClientsPage() {
   }, []);
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
+    <div className="mx-auto flex w-full max-w-7xl flex-col lg:flex-row">
+      <BackOfficeSidebar />
+      <main className="min-w-0 flex-1 px-4 py-8">
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">
           Clients — Founder / Admin only
@@ -162,5 +165,6 @@ export default function AdminClientsPage() {
         </Link>
       </footer>
     </main>
+    </div>
   );
 }

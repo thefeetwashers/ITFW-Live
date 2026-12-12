@@ -6,6 +6,7 @@ import { getSupabase } from "@/lib/supabase";
 import type { MoneyLadderExample } from "@/lib/adminVerifications";
 
 import {apiUrl, appPath} from "@/lib/apiPath";
+import BackOfficeSidebar from "@/components/layout/BackOfficeSidebar";
 // Admin — Money Ladder example (founder / admin only).
 //
 // The DIY money-ladder example was removed from the public static
@@ -83,7 +84,9 @@ export default function AdminMoneyLadderPage() {
   }, []);
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
+    <div className="mx-auto flex w-full max-w-7xl flex-col lg:flex-row">
+      <BackOfficeSidebar />
+      <main className="min-w-0 flex-1 px-4 py-8">
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">
           Money Ladder — Example Only — Founder / Admin only
@@ -181,5 +184,6 @@ export default function AdminMoneyLadderPage() {
         </div>
       )}
     </main>
+    </div>
   );
 }

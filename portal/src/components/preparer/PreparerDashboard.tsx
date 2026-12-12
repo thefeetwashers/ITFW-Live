@@ -100,6 +100,18 @@ type TabId =
 // 2026): the bar carries Pipeline / Cases / Catalog / Leads /
 // Messages / Revenue / Marketing; these three keep their tab
 // content and get a slim row under the bar.
+const TAB_IDS: TabId[] = [
+  "command",
+  "leads",
+  "visa",
+  "profile",
+  "communicate",
+  "escalate",
+  "catalog",
+  "revenue",
+  "marketing",
+];
+
 const SECONDARY_TABS: { id: TabId; label: string }[] = [
   { id: "visa", label: "Visa Bulletin & Templates" },
   { id: "profile", label: "My Public Profile" },
@@ -112,6 +124,38 @@ type GateState = "loading" | "allowed" | "signed-out" | "not-professional" | "un
 
 export default function PreparerDashboard() {
   const [tab, setTab] = useState<TabId>("command");
+
+  // Sidebar deep-link (Dec 12, 2026): the back-office rail points
+  // at this dashboard with the tab (and panel) named in the query
+  // string — ?tab=catalog, ?tab=command&panel=cc-filing-desk. On
+  // mount the tab is set from the URL; the panel then scrolls into
+  // view once the gated content has mounted — the fingertips bar's
+  // set-then-scroll pattern, retried while the role gate resolves.
+  // An unknown tab or panel is ignored: the dashboard opens on its
+  // default tab exactly as before.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get("tab");
+    if (wanted && (TAB_IDS as string[]).includes(wanted)) {
+      setTab(wanted as TabId);
+    }
+    const panel = params.get("panel");
+    if (!panel) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      const el = document.getElementById(panel);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        window.clearInterval(timer);
+      } else if (tries >= 20) {
+        window.clearInterval(timer);
+      }
+    }, 150);
+    return () => window.clearInterval(timer);
+    // Mount-only: the URL is read once, when the dashboard opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Role gate (Dec 3, 2026 honesty fix, audit blocker B6): the gate
   // decision comes from the server — GET /api/my-cases returns the
@@ -537,25 +581,31 @@ export default function PreparerDashboard() {
               caseLabel={openCase ? caseLabel(openCase) : undefined}
             />
           </div>
-          <RfeTracker
-            caseId={openCaseId}
-            caseLabel={openCase ? caseLabel(openCase) : undefined}
-          />
+          <div id="cc-rfe" className="scroll-mt-4">
+            <RfeTracker
+              caseId={openCaseId}
+              caseLabel={openCase ? caseLabel(openCase) : undefined}
+            />
+          </div>
           {/* Document review queue (Dec 3, 2026 — professional
               dashboards): the REAL review tool — accept / request a
               retake (with a trilingual note) / mark under review.
               MissingItemsTracker stays below as the labelled
               template browser; this queue is what actually changes
               review_status. */}
-          <DocumentReviewQueue />
+          <div id="cc-doc-review" className="scroll-mt-4">
+            <DocumentReviewQueue />
+          </div>
           <MissingItemsTracker />
           {/* Missing-Document Autopilot (Dec 10, 2026): per-document
               state + escalation stage + human-call-task indicator.
               Props-driven; renders labelled EXAMPLE rows until the
               dashboard is wired to live missing-item records. */}
           <MissingDocAutopilotPanel />
-          <BillingPipeline />
-          <InvoiceActions />
+          <div id="cc-payments" className="scroll-mt-4 space-y-6">
+            <BillingPipeline />
+            <InvoiceActions />
+          </div>
           {/* Business tools (Nov 28, 2026) — own-Stripe status, calendar,
               e-sign, per-client vault, unread-per-case, invoice list,
               client search, monthly summary. No live account is wired
@@ -586,7 +636,9 @@ export default function PreparerDashboard() {
           <NvcDualTrackChecklist />
           <InterviewReadinessTracker />
           <PostArrivalTracker />
-          <DeadlineRadar />
+          <div id="cc-deadlines" className="scroll-mt-4">
+            <DeadlineRadar />
+          </div>
           <TranslationPhotoTracker />
           <TranslationOrders />
           <FamilyTreeRoster />
@@ -607,7 +659,9 @@ export default function PreparerDashboard() {
               Desk cases from attorneys / DOJ reps — distinct from
               Main House cases; the API scopes visibility
               (founder/admin all, a preparer only their assigned). */}
-          <FilingDeskQueue />
+          <div id="cc-filing-desk" className="scroll-mt-4">
+            <FilingDeskQueue />
+          </div>
         </div>
       ) : tab === "leads" ? (
         <div className="space-y-6">

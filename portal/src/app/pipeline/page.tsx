@@ -9,6 +9,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import PipelinePageClient from "@/components/pipeline/PipelinePageClient";
+import BackOfficeSidebar from "@/components/layout/BackOfficeSidebar";
 
 export const metadata: Metadata = {
   title: "Client Pipeline — Immigration with NIPTEI",
@@ -18,7 +19,12 @@ export const metadata: Metadata = {
 
 export default function PipelinePage() {
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
+    // Sidebar pass (Dec 12, 2026): the Pipeline is a Casework room
+    // of the back office, so the page stands inside the same rail
+    // frame as the dashboards it belongs to.
+    <div className="mx-auto flex w-full max-w-7xl flex-col lg:flex-row">
+      <BackOfficeSidebar />
+      <main className="min-w-0 flex-1 px-4 py-8">
       <header>
         <h1 className="text-2xl font-bold">Client Pipeline</h1>
         <p className="mt-1 text-sm text-slate-600">
@@ -38,11 +44,12 @@ export default function PipelinePage() {
           <PipelinePageClient />
         </Suspense>
       </div>
-      <footer className="mt-8 text-xs text-slate-500">
-        <a href="https://immigration.niptei.com" className="text-blue-700 underline">
-          Back to Immigration with NIPTEI
-        </a>
-      </footer>
-    </main>
+        <footer className="mt-8 text-xs text-slate-500">
+          <a href="https://immigration.niptei.com" className="text-blue-700 underline">
+            Back to Immigration with NIPTEI
+          </a>
+        </footer>
+      </main>
+    </div>
   );
 }

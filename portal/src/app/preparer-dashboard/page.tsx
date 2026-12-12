@@ -89,7 +89,7 @@ export default function PreparerDashboardPage() {
           the same section /back-office uses; no cases assigned yet
           shows an honest empty state, never example data as a real
           case. */}
-      <div className="mt-6">
+      <div id="cc-clients" className="mt-6 scroll-mt-4">
         <AssignedCasesSection />
       </div>
 

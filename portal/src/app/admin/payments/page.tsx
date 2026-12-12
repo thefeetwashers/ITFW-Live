@@ -8,6 +8,7 @@ import type {
   AdminPaidInvoiceRow,
   AdminSubscriptionRow,
 } from "@/lib/adminVerifications";
+import BackOfficeSidebar from "@/components/layout/BackOfficeSidebar";
 
 // Admin — Payments & Subscriptions (read-only, from
 // GET /api/admin/payments). Subscriptions come from
@@ -92,7 +93,9 @@ export default function AdminPaymentsPage() {
   }, []);
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
+    <div className="mx-auto flex w-full max-w-7xl flex-col lg:flex-row">
+      <BackOfficeSidebar />
+      <main className="min-w-0 flex-1 px-4 py-8">
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">
           Payments &amp; Subscriptions — Founder / Admin only
@@ -246,5 +249,6 @@ export default function AdminPaymentsPage() {
         </Link>
       </footer>
     </main>
+    </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
+import BackOfficeSidebar from "@/components/layout/BackOfficeSidebar";
 import type {
   CheatsheetForm,
   OwnerCheatsheet,
@@ -332,7 +333,9 @@ export default function AdminCheatsheetPage() {
     : 0;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8">
+    <div className="mx-auto flex w-full max-w-7xl flex-col lg:flex-row">
+      <BackOfficeSidebar />
+      <main className="min-w-0 flex-1 px-4 py-8">
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">
           Filing Bundles Cheatsheet — Owner
@@ -599,6 +602,7 @@ export default function AdminCheatsheetPage() {
           </section>
         </div>
       )}
-    </main>
+      </main>
+    </div>
   );
 }

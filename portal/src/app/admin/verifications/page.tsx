@@ -4,12 +4,15 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import VerificationQueue from "@/components/admin/VerificationQueue";
+import BackOfficeSidebar from "@/components/layout/BackOfficeSidebar";
 
 export default function AdminVerificationsPage() {
   const supabaseLive = useMemo(() => getSupabase() !== null, []);
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
+    <div className="mx-auto flex w-full max-w-7xl flex-col lg:flex-row">
+      <BackOfficeSidebar />
+      <main className="min-w-0 flex-1 px-4 py-8">
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">
           Verification Queue — Founder / Admin only
@@ -71,5 +74,6 @@ export default function AdminVerificationsPage() {
         </Link>
       </footer>
     </main>
+    </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
+import BackOfficeSidebar from "@/components/layout/BackOfficeSidebar";
 
 // Admin — All Cases (read-only).
 //
@@ -12,7 +13,9 @@ import AssignedCasesSection from "@/components/comms/AssignedCasesSection";
 // for clients and professionals. No case is edited from here.
 export default function AdminCasesPage() {
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
+    <div className="mx-auto flex w-full max-w-7xl flex-col lg:flex-row">
+      <BackOfficeSidebar />
+      <main className="min-w-0 flex-1 px-4 py-8">
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">
           All Cases — Founder / Admin only
@@ -60,5 +63,6 @@ export default function AdminCasesPage() {
         </Link>
       </footer>
     </main>
+    </div>
   );
 }

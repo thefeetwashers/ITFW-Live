@@ -32,6 +32,14 @@
 // design system (cmd tokens — near-black navy, slate card, sky
 // hover, gold Register). Structure, doors and copy are exactly as
 // the Dec 11 redesign left them; only the dress changed.
+//
+// Sidebar pass (Dec 12, 2026): the row now WRAPS on phone widths.
+// The flagship report flagged a pre-existing overflow here — the
+// nowrap brand + Menu + Log In + Register cluster measures
+// ~465px, wider than a 390px phone, in the before AND after
+// builds. With flex-wrap the account cluster drops to a second
+// line instead of pushing the page sideways; at sm and up the
+// bar is one line, byte-for-byte the flagship layout.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
@@ -76,7 +84,7 @@ export default function SiteNav() {
 
   return (
     <header className="border-b border-cmd-line2 bg-cmd-bg2">
-      <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2.5 sm:gap-3">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2 px-4 py-2.5 sm:gap-3">
         <Link
           href="/"
           className="whitespace-nowrap text-base font-bold text-white sm:text-lg"
