@@ -21,7 +21,12 @@
 //      (attorney_only), I-526 / I-526E / I-829 / I-907 (quoted),
 //      I-693 (medical), G-1450 (included), the 7 combo codes
 //      (bundle_template — no per-form buy box; the ladder lives on
-//      each member form's own page).
+//      each member form's own page) — plus the Dec 12, 2026
+//      founder-approved parity fixes: G-1055 / I-864P / I-912P
+//      (reference — free USCIS references, never sold), I-130A /
+//      G-1650 / G-1651 / G-1145 / G-325A / G-1256 (included — $0
+//      riders), G-845 / G-884 / G-1566 / G-1041 / G-1041A and the
+//      I-956 series (quoted — no locked price).
 //   3. The For You locked lines: a regular form's note carries the
 //      +$75 / 45-minute overage lines; Form I-589's note carries
 //      the asylum EXEMPTION instead and never the +$75 meter.
@@ -75,6 +80,27 @@ const PORTAL_EXCEPTIONS: Record<string, { buyKind: FormBuyKind; why: string }> =
   "I-907": { buyKind: "quoted", why: "premium processing — quoted/add-on treatment; counts $0 in bundles" },
   "I-693": { buyKind: "medical", why: "the civil surgeon completes it — Part 1 help only, no buy box" },
   "G-1450": { buyKind: "included", why: "$0 supporting form — included with any case" },
+  // Dec 12, 2026 parity fixes (founder-approved): the portal may
+  // not sell what the directory gives free or never sold online.
+  "G-1055": { buyKind: "reference", why: "free USCIS reference — the fee schedule itself; never sold" },
+  "I-864P": { buyKind: "reference", why: "free USCIS reference — the poverty-guidelines table; never sold" },
+  "I-912P": { buyKind: "reference", why: "free USCIS reference — the fee-waiver poverty-guidelines table; never sold" },
+  "I-130A": { buyKind: "included", why: "free with Form I-130 — never sold alone" },
+  "G-1650": { buyKind: "included", why: "$0 payment-authorization rider — included with any case (the G-1450 class)" },
+  "G-1651": { buyKind: "included", why: "$0 payment rider — included with any case (the G-1450 class)" },
+  "G-1145": { buyKind: "included", why: "$0 e-notification rider — included with any case (the G-1450 class)" },
+  "G-325A": { buyKind: "included", why: "$0 biographic sheet that rides with an I-765 filing — included" },
+  "G-1256": { buyKind: "included", why: "$0 interpreter declaration signed at the interview — included" },
+  "G-845": { buyKind: "quoted", why: "standalone USCIS request, no locked price — quoted individually" },
+  "G-884": { buyKind: "quoted", why: "standalone USCIS request, no locked price — quoted individually" },
+  "G-1566": { buyKind: "quoted", why: "standalone USCIS request, no locked price — quoted individually" },
+  "G-1041": { buyKind: "quoted", why: "genealogy index search, no locked price — quoted individually" },
+  "G-1041A": { buyKind: "quoted", why: "genealogy records request, no locked price — quoted individually" },
+  "I-956": { buyKind: "quoted", why: "EB-5 regional center — quoted individually, attorney case" },
+  "I-956F": { buyKind: "quoted", why: "EB-5 regional center — quoted individually, attorney case" },
+  "I-956G": { buyKind: "quoted", why: "EB-5 regional center — quoted individually, attorney case" },
+  "I-956H": { buyKind: "quoted", why: "EB-5 regional center — quoted individually, attorney case" },
+  "I-956K": { buyKind: "quoted", why: "EB-5 regional center — quoted individually, attorney case" },
   "I-130+NVC": { buyKind: "bundle_template", why: "combo page — the ladder lives on each member form's page" },
   "I-821+I-765": { buyKind: "bundle_template", why: "combo page — the ladder lives on each member form's page" },
   "I-821D+I-765": { buyKind: "bundle_template", why: "combo page — the ladder lives on each member form's page" },

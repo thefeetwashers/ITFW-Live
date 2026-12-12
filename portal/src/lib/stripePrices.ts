@@ -221,8 +221,11 @@ export const LOCKED_STRIPE_PRICES: LockedStripePrice[] = [
 ];
 
 // NOT created, by design (do not add them here): I-130A (free with
-// I-130), I-526E / I-526 / I-829 (quoted individually), I-693 (free
-// booking; doctor $250–500 paid to the doctor), any $0 price.
+// I-130), I-526E / I-526 / I-829 (quoted individually), the I-956
+// series and the standalone G-series requests G-845 / G-884 /
+// G-1566 / G-1041 / G-1041A (quoted individually — Dec 12, 2026),
+// I-693 (free booking; doctor $250–500 paid to the doctor), any
+// $0 price.
 
 /** Total locked Prices in the flat-model map. */
 export const LOCKED_STRIPE_PRICE_COUNT = LOCKED_STRIPE_PRICES.length;

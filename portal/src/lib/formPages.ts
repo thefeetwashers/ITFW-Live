@@ -528,7 +528,48 @@ export type FormBuyKind =
   | "medical" // I-693 — the civil surgeon completes it — no buy box
   | "attorney_only" // G-28 / G-28I — attorney / DOJ only — no buy box
   | "included" // $0 supporting form, included with any case
+  | "reference" // free USCIS reference — never sold, no buy box
   | "bundle_template"; // combo template codes (e.g. "I-130+NVC")
+
+// Free USCIS references (Dec 12, 2026, founder-approved parity fix):
+// the fee schedule and the poverty-guidelines tables are USCIS's own
+// reference documents — nobody files them and there is nothing to
+// prepare or sell. The static directory never sold them either.
+// Their pages stay live as free references; they carry no buy box
+// and no method ladder.
+const FREE_REFERENCE_CODES: ReadonlySet<string> = new Set([
+  "G-1055", // the USCIS fee schedule itself
+  "I-864P", // the poverty-guidelines table for the Affidavit of Support
+  "I-912P", // the poverty-guidelines table for fee-waiver requests
+]);
+
+// $0 rider forms (Dec 12, 2026, same fix): documents that only ever
+// ride inside another filing or its interview — a payment
+// authorization (G-1650 / G-1651, the G-1450 class), the
+// e-notification sheet (G-1145), the biographic sheet filed with an
+// I-765 (G-325A), the interpreter's declaration signed at the
+// interview (G-1256) — plus I-130A, which is free with Form I-130
+// and never sold alone. Same "included" state G-1450 reaches
+// through its bundle template below; the static directory sells
+// none of them.
+const INCLUDED_RIDER_CODES: ReadonlySet<string> = new Set([
+  "I-130A",
+  "G-1650",
+  "G-1651",
+  "G-1145",
+  "G-325A",
+  "G-1256",
+]);
+
+/** What each free reference IS — the page's price section and its
+ *  FAQ answer both speak from this one line, so they cannot drift. */
+export const FREE_REFERENCE_WHAT: Record<string, string> = {
+  "G-1055": "USCIS's own fee schedule",
+  "I-864P":
+    "the official poverty-guidelines table used with the Affidavit of Support",
+  "I-912P":
+    "the official poverty-guidelines table for fee-waiver requests",
+};
 
 function resolveBuyKind(
   code: string,
@@ -544,6 +585,12 @@ function resolveBuyKind(
   }
   if (code === "G-28" || code === "G-28I") {
     return { buyKind: "attorney_only", buyPriceKey: null, buyPriceCents: null };
+  }
+  if (FREE_REFERENCE_CODES.has(code)) {
+    return { buyKind: "reference", buyPriceKey: null, buyPriceCents: null };
+  }
+  if (INCLUDED_RIDER_CODES.has(code)) {
+    return { buyKind: "included", buyPriceKey: null, buyPriceCents: null };
   }
   const unpriced = unpricedForm(code);
   if (unpriced) {
@@ -752,6 +799,12 @@ export function formPageFaqs(page: FormPageModel): SeoFaq[] {
     faqs.push({
       question: `How much does help preparing Form ${page.code} cost?`,
       answer: `Form ${page.code} is a supporting form — it carries no preparation fee and no USCIS fee. It is included at $0 with any case, and the form itself is always free from USCIS.`,
+      source,
+    });
+  } else if (page.buyKind === "reference") {
+    faqs.push({
+      question: `How much does help preparing Form ${page.code} cost?`,
+      answer: `Form ${page.code} is a free USCIS reference — ${FREE_REFERENCE_WHAT[page.code] ?? "an official USCIS reference"}. It is not a form we prepare or sell, and it is always free from USCIS. We only ever charge for our work on a real filing.`,
       source,
     });
   }

@@ -30,6 +30,7 @@ import {
   formPageFaqs,
   formRotation,
   resolveFormPage,
+  FREE_REFERENCE_WHAT,
 } from "@/lib/formPages";
 import { UNLOCK_G28 } from "@/lib/uscisFilingGuides";
 import { GUIDED_DIY_AVAILABLE_FORM_CODES } from "@/lib/stripePrices";
@@ -374,6 +375,17 @@ export default function FormLandingPage({ params }: { params: { code: string } }
               fee and no USCIS fee. It is included at $0 with any
               case, and the form itself is always free from USCIS.
               We only ever charge for our work.
+            </p>
+          ) : page.buyKind === "reference" ? (
+            <p className="text-sm text-slate-700">
+              This is a free USCIS reference —{" "}
+              {FREE_REFERENCE_WHAT[page.code] ??
+                "an official USCIS reference"}
+              . It is not a form we prepare or sell, and there is
+              nothing to buy on this page: the reference itself is
+              always free from USCIS, at the official link on this
+              page. We only ever charge for our work on a real
+              filing.
             </p>
           ) : (
             <p className="text-sm text-slate-700">

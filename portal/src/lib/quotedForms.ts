@@ -3,10 +3,26 @@
 // Which forms have NO locked price in this codebase (see the note at the
 // bottom of src/lib/stripePrices.ts — "NOT created, by design"):
 //   * I-526E / I-526 / I-829 — quoted individually.
+//   * I-956 / I-956F / I-956G / I-956H / I-956K — quoted individually
+//     (Dec 12, 2026, founder-approved parity fix: the EB-5 regional-
+//     center series speaks with the same quoted voice as I-526 /
+//     I-526E / I-829 everywhere on the platform — it never carried
+//     the flat per-form ladder).
+//   * G-845 / G-884 / G-1566 / G-1041 / G-1041A — quoted individually
+//     (Dec 12, 2026, same fix: standalone G-series requests to USCIS
+//     with no locked price — the static directory never sold them
+//     online either).
 //   * I-907 — quoted individually (premium processing — the price
 //     depends on the underlying petition, so no locked price exists).
 //   * I-693 — free booking; the doctor's fee ($250–$500) is paid to the
 //     doctor, not here (see src/lib/formChains.ts + src/lib/bundles.ts).
+//
+// NOT here, by design: the free USCIS references (G-1055, I-864P,
+// I-912P) and the $0 rider forms (I-130A, G-1650, G-1651, G-1145,
+// G-325A, G-1256 — and G-1450 via its bundle template) are no-sale
+// states of their own in src/lib/formPages.ts ("reference" /
+// "included") — there is nothing to quote for a document that is
+// free or rides with a case at $0.
 //
 // A client who needs one of these forms can REQUEST A PRICING QUOTE from
 // the service catalog (src/components/portal/ServiceCatalog.tsx — the
@@ -46,7 +62,22 @@ export const QUOTE_NOTIFICATION_EMAIL = CONTACT_EMAIL;
 
 /** A form with no locked price — the price is quoted individually. */
 export interface UnpricedForm {
-  formCode: "I-526E" | "I-526" | "I-829" | "I-693" | "I-907";
+  formCode:
+    | "I-526E"
+    | "I-526"
+    | "I-829"
+    | "I-693"
+    | "I-907"
+    | "I-956"
+    | "I-956F"
+    | "I-956G"
+    | "I-956H"
+    | "I-956K"
+    | "G-845"
+    | "G-884"
+    | "G-1566"
+    | "G-1041"
+    | "G-1041A";
   name: string;
   /** Why there is no price shown — the honest state, in plain words. */
   pricingState: string;
@@ -87,6 +118,80 @@ export const UNPRICED_FORMS: UnpricedForm[] = [
   {
     formCode: "I-907",
     name: "Form I-907 — Request for Premium Processing Service",
+    pricingState: "Quoted individually — no price invented.",
+    nextStep:
+      "Request a pricing quote below. A professional replies with a quote for your situation — no price is shown until they do.",
+  },
+  // EB-5 regional-center series (Dec 12, 2026) — the same quoted
+  // treatment as I-526 / I-526E / I-829 above, same words.
+  {
+    formCode: "I-956",
+    name: "Form I-956 — Application for Regional Center Designation",
+    pricingState: "Quoted individually — no price invented.",
+    nextStep:
+      "Request a pricing quote below. A professional replies with a quote for your situation — no price is shown until they do.",
+  },
+  {
+    formCode: "I-956F",
+    name: "Form I-956F — Application for Approval of an Investment in a Commercial Enterprise",
+    pricingState: "Quoted individually — no price invented.",
+    nextStep:
+      "Request a pricing quote below. A professional replies with a quote for your situation — no price is shown until they do.",
+  },
+  {
+    formCode: "I-956G",
+    name: "Form I-956G — Regional Center Annual Statement",
+    pricingState: "Quoted individually — no price invented.",
+    nextStep:
+      "Request a pricing quote below. A professional replies with a quote for your situation — no price is shown until they do.",
+  },
+  {
+    formCode: "I-956H",
+    name: "Form I-956H — Bona Fides of Persons Involved with Regional Center Program",
+    pricingState: "Quoted individually — no price invented.",
+    nextStep:
+      "Request a pricing quote below. A professional replies with a quote for your situation — no price is shown until they do.",
+  },
+  {
+    formCode: "I-956K",
+    name: "Form I-956K — Registration for Direct and Third-Party Promoters",
+    pricingState: "Quoted individually — no price invented.",
+    nextStep:
+      "Request a pricing quote below. A professional replies with a quote for your situation — no price is shown until they do.",
+  },
+  // Standalone G-series requests (Dec 12, 2026) — no locked price;
+  // the static directory never sold them online either.
+  {
+    formCode: "G-845",
+    name: "Form G-845 — Verification Request",
+    pricingState: "Quoted individually — no price invented.",
+    nextStep:
+      "Request a pricing quote below. A professional replies with a quote for your situation — no price is shown until they do.",
+  },
+  {
+    formCode: "G-884",
+    name: "Form G-884 — Request for the Return of Original Documents",
+    pricingState: "Quoted individually — no price invented.",
+    nextStep:
+      "Request a pricing quote below. A professional replies with a quote for your situation — no price is shown until they do.",
+  },
+  {
+    formCode: "G-1566",
+    name: "Form G-1566 — Request for Certificate of Non-Existence of a Record",
+    pricingState: "Quoted individually — no price invented.",
+    nextStep:
+      "Request a pricing quote below. A professional replies with a quote for your situation — no price is shown until they do.",
+  },
+  {
+    formCode: "G-1041",
+    name: "Form G-1041 — Genealogy Index Search Request",
+    pricingState: "Quoted individually — no price invented.",
+    nextStep:
+      "Request a pricing quote below. A professional replies with a quote for your situation — no price is shown until they do.",
+  },
+  {
+    formCode: "G-1041A",
+    name: "Form G-1041A — Genealogy Records Request",
     pricingState: "Quoted individually — no price invented.",
     nextStep:
       "Request a pricing quote below. A professional replies with a quote for your situation — no price is shown until they do.",

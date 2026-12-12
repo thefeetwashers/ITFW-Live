@@ -75,9 +75,15 @@ async function main() {
   // price, so the buy page's quote form accepts it too).
   ok("I-907 is unpriced", isUnpricedForm("I-907"));
   ok("I-485 is priced, not quoted", !isUnpricedForm("I-485"));
+  // The I-956 series and the standalone G-series requests joined
+  // the unpriced list Dec 12, 2026 (founder-approved parity fixes:
+  // EB-5 speaks quoted everywhere; the directory never sold the
+  // G-series requests online either).
+  ok("I-956 series is unpriced (EB-5 quoted)", isUnpricedForm("I-956") && isUnpricedForm("I-956F") && isUnpricedForm("I-956G") && isUnpricedForm("I-956H") && isUnpricedForm("I-956K"));
+  ok("standalone G-series requests are unpriced", isUnpricedForm("G-845") && isUnpricedForm("G-884") && isUnpricedForm("G-1566") && isUnpricedForm("G-1041") && isUnpricedForm("G-1041A"));
   ok(
-    "unpriced list is exactly the five forms",
-    UNPRICED_FORM_CODES.join(",") === "I-526E,I-526,I-829,I-693,I-907"
+    "unpriced list is exactly the fifteen forms",
+    UNPRICED_FORM_CODES.join(",") === "I-526E,I-526,I-829,I-693,I-907,I-956,I-956F,I-956G,I-956H,I-956K,G-845,G-884,G-1566,G-1041,G-1041A"
   );
   for (const f of UNPRICED_FORMS) {
     ok(

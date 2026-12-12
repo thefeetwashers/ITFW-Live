@@ -5383,7 +5383,11 @@ A human check and the Packet Health Check are included, with follow-up help if U
 <script>
 /* Flat model (Dec 10, 2026): no Basic/Standard/Premium tiers anywhere.
    Levels are DIY $25 · Review $150 a form ($499 bundle) · Prepared With You $250 a form · Prepared For You $450 a form. */
-function money(n){return "$"+n.toLocaleString("en-US");}
+/* Fraction-aware (Dec 12, 2026): whole dollars render as today
+   ($250, $1,250); a cents value keeps both digits — AR-11's
+   locked price must read $19.70 in the cart, never $19.7. Same
+   pattern the popup-onboarding block's money() already uses. */
+function money(n){return "$"+n.toLocaleString("en-US",{minimumFractionDigits:(n%1?2:0),maximumFractionDigits:2});}
 function pay3(n){var a=Math.round(n*100/3)/100,c=Math.round((n-2*a)*100)/100;function f(x){return "$"+x.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}if(a===c)return f(a)+" × 3";return f(a)+" / "+f(a)+" / "+f(c);}
 /* Priced forms: code,title,category,online,uscisFeeText,tiers[3] or null, diy, desc, note, checklist[] */
 var PRICED=[
@@ -5522,7 +5526,8 @@ var PRICE_VARY='<div class="pricevary"><p style="margin:0"><b>Prices vary by pro
    (protected lane — its card keeps its current presentation until
    the founder decides separately). */
 function forYouOffered(f){return !!(f.priced&&f.tiers&&f.code!=="AR-11"&&f.code!=="I-360");}
-function tierHTML(f){var h='<div class="tiers"><div class="tier sel"><b>Prepared With You</b><span class="tp">$250</span><span>A live session — we tell you every document needed and check them with you, then you fill in the form in your own account while we teach you live, step by step.</span><br><span class="small">Pay in 3: $83.34 / $83.33 / $83.33 — first payment to start, remaining before we file. Or DIY $25 — you file it yourself.</span></div>';
+function tierHTML(f){if(f.code==="AR-11"){return '<div class="tiers"><div class="tier sel"><b>AR-11 — Change of Address</b><span class="tp">$19.70</span><span>One flat price — the single AR-11 offer, with no method ladder. We prepare your change of address with you; or file it yourself free at uscis.gov — the form and the filing are always free.</span></div></div><p class="small">One price — $19.70 flat. Our fee; the USCIS fee is $0.</p>';}
+var h='<div class="tiers"><div class="tier sel"><b>Prepared With You</b><span class="tp">$250</span><span>A live session — we tell you every document needed and check them with you, then you fill in the form in your own account while we teach you live, step by step.</span><br><span class="small">Pay in 3: $83.34 / $83.33 / $83.33 — first payment to start, remaining before we file. Or DIY $25 — you file it yourself.</span></div>';
 if(forYouOffered(f)){h+='<div class="tier"><b>Prepared For You</b><span class="tp">$450</span><span>We fill in the form for you, on Zoom, inside your own account — you just answer our questions. '+(f.code==="I-589"?'First hour included — and asylum is exempt from the extra half-hour charge: if we go past the hour together, you pay nothing more.':'First hour included; if we go past it together, each extra half hour is $75, the same for every form, and we tell you at 45 minutes where we stand.')+'</span><br><span class="small">Includes the Guided DIY video course for this form — yours the day it opens, at no extra charge.</span></div>';}
 h+='</div><p class="small">'+(forYouOffered(f)?'Two ways to work — $250 with you, $450 for you. Our fee; the USCIS fee stays separate.':'One price — $250 flat. Our fee; the USCIS fee stays separate.')+'</p>';return h;}
 function stepsHTML(){return '<h4>What happens after you pay</h4><div class="steps"><div class="step"><b>1.</b> You pay and register.</div><div class="step"><b>2.</b> We tell you every document needed — your checklist opens in your Client Portal.</div><div class="step"><b>3.</b> We check the packet — and with Prepared With You, we file and submit it for you.</div></div><p class="small"><b>Prepared With You:</b> we give you the document list, gather and check the documents with you, and submit the application for you.</p><p><b>You get updates by text and email.</b> If USCIS rejects your packet because we used the wrong form edition or the wrong fee, we fix it free.</p><p><a class="btn btn-ghost" href="sms:+17729716129">Not sure? Text us at (772) 971-6129 for a free 15-minute call</a></p>';}
@@ -5532,25 +5537,25 @@ h+='<h3 style="margin:.3em 0">'+esc(f.title)+'</h3>';
 h+='<p style="margin:.2em 0"><a href="'+esc(uscisURL(f.code))+'" target="_blank" rel="noopener">uscis.gov ↗</a> · <a href="'+esc(uscisURL(f.code))+'" target="_blank" rel="noopener">View on USCIS.gov ↗</a></p>';
 if(USCIS_NOPAGE[f.code])h+='<p class="small" style="margin:.2em 0"><b>Official-page note:</b> '+esc(USCIS_NOPAGE[f.code])+'</p>';
 h+='<p>'+esc(f.desc)+'</p>';
-var ourFee=f.code==="I-693"?"Free booking":"$250 flat";
+var ourFee=f.code==="I-693"?"Free booking":f.code==="AR-11"?"$19.70 flat":"$250 flat";
 h+='<div class="fees"><div class="feebox"><span class="small">Our fee (document preparer fee)</span><div class="amt">'+ourFee+'</div></div><div class="feebox"><span class="small">USCIS fee (immigration/government fee)</span><div class="amt" style="font-size:1.02rem">'+esc(f.uscis)+'</div></div></div>';
 if(f.note)h+='<p class="small" style="color:var(--ink)">'+esc(f.note)+'</p>';
 if(UNLOCKED.indexOf(f.code)>=0)h+='<div class="warn"><b>Warning — legal analysis involved:</b> '+WARN_TEXT+'</div>';
 if(["G-28","I-601","I-601A","I-212","I-589"].indexOf(f.code)>=0)h+='<div class="card" style="background:var(--amber-bg);margin:10px 0"><h4 style="margin:0 0 6px">⚖ Get an attorney — an attorney can protect you as the document preparer</h4><p class="small" style="margin:4px 0"><b>Nothing is locked:</b> a document preparer may prepare the <b>clerical packet</b> for this form, add it to your cart, and set their own fee. But this form involves <b>legal analysis</b>, and the preparer gives <b>clerical preparation only — no legal advice</b>. You have the option to work <b>with</b> a licensed attorney or DOJ-accredited representative on this form: the attorney does the legal analysis, and their legal review protects <b>the preparer, you, and the case</b>. Legal help is strongly recommended.</p><p style="margin:6px 0 0"><a class="btn btn-navy" href="#directory" data-go="directory">Find a Licensed Attorney</a> <a class="btn btn-ghost" href="#help" data-go="help">Find a DOJ Nonprofit</a></p></div>';
 h+=tierHTML(f);
 h+=PRICE_VARY;
-h+=speedHTML();
+if(f.code!=="AR-11")h+=speedHTML();
 if(f.tiers)h+=stepsHTML();
 if(f.check&&f.check.length)h+='<details><summary>Evidence checklist ('+f.check.length+' items) — tap to open</summary><ul class="checklist">'+f.check.map(function(c){return "<li>"+esc(c)+"</li>";}).join("")+'</ul></details>';
 h+='<div class="rowbtns">';
-if(f.priced&&f.code!=="I-693"&&f.code!=="I-130A")h+='<button type="button" class="btn btn-gold" data-add="'+esc(f.code)+'">'+(forYouOffered(f)?'Add to cart — Prepared With You · $250':'Add to cart')+'</button>';
+if(f.priced&&f.code!=="I-693"&&f.code!=="I-130A")h+='<button type="button" class="btn btn-gold" data-add="'+esc(f.code)+'">'+(f.code==="AR-11"?'Add to cart — AR-11 · $19.70':forYouOffered(f)?'Add to cart — Prepared With You · $250':'Add to cart')+'</button>';
 if(forYouOffered(f))h+='<button type="button" class="btn btn-navy" data-foryou="'+esc(f.code)+'">Add to cart — Prepared For You · $450</button>';
 if(f.code==="I-693")h+='<a class="btn btn-gold" href="sms:+17729716129">Book free — text (772) 971-6129</a>';
 if(f.code==="I-130A")h+='<span class="pill green">Included free with I-130</span>';
 if(!f.priced)h+='<a class="btn btn-gold" href="sms:+17729716129">Request a quote — text (772) 971-6129</a>';
 h+='<button type="button" class="btn btn-navy" data-compare="'+esc(f.code)+'">Compare options</button>';
-if(f.diy)h+='<button type="button" class="btn btn-ghost" data-diy="'+esc(f.code)+'">DIY — '+money(f.diy)+'</button>';
-if(f.diy)h+='<button type="button" class="btn btn-ghost" data-review="'+esc(f.code)+'">Review my form — $150</button>';
+if(f.diy&&f.code!=="AR-11")h+='<button type="button" class="btn btn-ghost" data-diy="'+esc(f.code)+'">DIY — '+money(f.diy)+'</button>';
+if(f.diy&&f.code!=="AR-11")h+='<button type="button" class="btn btn-ghost" data-review="'+esc(f.code)+'">Review my form — $150</button>';
 h+='</div></article>';return h;}
 function bundlePayHTML(){
 var h='<div class="card" style="background:var(--bg);margin:12px 0" id="bdPayChoice">';
@@ -5603,6 +5608,7 @@ var be3=document.getElementById("bdPayErr");if(be3){be3.className="result";be3.i
 var payLbl=(typeof payLabelFor==="function")?payLabelFor("bd",prices[i]):"";
 cart.push({name:"Green Card Bundle — Prepared With You",price:prices[i],save:one[i]-prices[i],kind:"bundle",form:"BUNDLE",tier:i,payPlan:(typeof pcPlan==="function"?pcPlan("bd"):""),payLabel:payLbl});renderCart();toast(mhDyn("mhx435","Bundle added — {m1}, you save {m2}",{m1:money(prices[i]),m2:money(one[i]-prices[i])})+(payLbl?mhDyn("mhx436",". Payment choice: {label}",{label:mhPayLabel(payLbl)}):"")+".");return;}
 var f=FORMS.filter(function(x){return x.code===code;})[0];if(!f)return;
+if(code==="AR-11"){cart.push({name:"AR-11 — Change of Address",price:19.7,kind:"form",form:"AR-11",tier:null});renderCart();toast(mhDyn("mhx437","{code} added to your cart (information only — no charge on this page).",{code:code}));return;}
 if(f.tiers){cart.push({name:code+" — Prepared With You",price:250,kind:"form",form:code,tier:null});}
 else cart.push({name:code+" — quoted individually",price:0,quoted:true,kind:"quoted",form:code,tier:null});
 renderCart();toast(mhDyn("mhx437","{code} added to your cart (information only — no charge on this page).",{code:code}));}
@@ -5615,7 +5621,7 @@ box.innerHTML=cart.map(function(it,i){return '<div class="cartitem"><b>'+esc(mhI
 var total=cart.reduce(function(s,it){return s+(it.price||0);},0);var save=cart.reduce(function(s,it){return s+(it.save||0);},0);
 document.getElementById("cartTotals").innerHTML='<p><b>'+mhDyn("mhx456","Our fees total: {m}",{m:money(total)})+'</b>'+(save?'<br><span style="color:var(--green)"><b>'+mhDyn("mhx457","Bundle savings: {m}",{m:money(save)})+'</b></span>':"")+'<br><span class="small">'+mhDyn("mhx458","Pay in 3 on the total: {split} — first payment to start, remaining before we file.",{split:pay3(total)})+(total>0&&total<99?' <b>'+mhDyn("mhx459","Orders under $99 are Pay in Full only.")+'</b>':'')+' '+mhDyn("mhx460","USCIS government fees are separate, paid to USCIS, and are not in this total.")+'</span></p>';
 box.querySelectorAll("[data-remove]").forEach(function(b){b.onclick=function(){cart.splice(parseInt(b.getAttribute("data-remove"),10),1);renderCart();};});}
-function openCompare(code){var f=FORMS.filter(function(x){return x.code===code;})[0];document.getElementById("cmpTitle").textContent="Compare options — "+code;document.getElementById("cmpDiy").textContent=(f&&f.diy?money(f.diy):"$25")+" per form · Review $150";document.getElementById("cmpPrepDesc").textContent="We type it from your exact answers for one flat fee — we tell you every document needed, gather and check them with you, and submit them for you. No legal advice.";document.getElementById("cmpPrep").textContent=(f&&forYouOffered(f)?"$250 Prepared With You · $450 Prepared For You":"$250 flat")+(f&&f.code==="I-730"?" (USCIS fee $0)":"");document.getElementById("compareModal").classList.add("open");}
+function openCompare(code){var f=FORMS.filter(function(x){return x.code===code;})[0];document.getElementById("cmpTitle").textContent="Compare options — "+code;document.getElementById("cmpDiy").textContent=(f&&f.code==="AR-11")?"File it yourself free at uscis.gov":(f&&f.diy?money(f.diy):"$25")+" per form · Review $150";document.getElementById("cmpPrepDesc").textContent="We type it from your exact answers for one flat fee — we tell you every document needed, gather and check them with you, and submit them for you. No legal advice.";document.getElementById("cmpPrep").textContent=(f&&f.code==="AR-11"?"$19.70 flat":f&&forYouOffered(f)?"$250 Prepared With You · $450 Prepared For You":"$250 flat")+(f&&f.code==="I-730"?" (USCIS fee $0)":"");document.getElementById("compareModal").classList.add("open");}
 document.getElementById("cmpClose").onclick=function(){document.getElementById("compareModal").classList.remove("open");};
 var cartOpenBtn=document.getElementById("cartOpen");if(cartOpenBtn)cartOpenBtn.onclick=function(){document.getElementById("cartDrawer").classList.add("open");};
 var cartCloseBtn=document.getElementById("cartClose");if(cartCloseBtn)cartCloseBtn.onclick=function(){document.getElementById("cartDrawer").classList.remove("open");};
@@ -5643,7 +5649,7 @@ document.getElementById("onlineFirst").addEventListener("change",renderForms);
 renderForms();renderCart();
 /* Fee calculator */
 var fcSel=document.getElementById("fcForm");
-FORMS.filter(function(f){return f.tiers||f.code==="I-730";}).forEach(function(f){var o=document.createElement("option");o.value=f.code;o.textContent=f.code+" — "+f.title;fcSel.appendChild(o);});
+FORMS.filter(function(f){return (f.tiers||f.code==="I-730")&&f.code!=="AR-11";}).forEach(function(f){var o=document.createElement("option");o.value=f.code;o.textContent=f.code+" — "+f.title;fcSel.appendChild(o);});
 function fcRun(){var f=FORMS.filter(function(x){return x.code===fcSel.value;})[0];var t=0;if(!f)return;var tierSel=document.getElementById("fcTier");tierSel.disabled=false;document.getElementById("fcResult").innerHTML='<p><b>'+esc(f.code)+' — Prepared With You</b></p><p>Our fee: <b>$250</b> · Pay in 3: '+pay3(250)+'<br>USCIS fee (separate, paid to USCIS): <b>'+esc(f.uscis)+'</b></p><p class="small">One flat price. Confirm the current government fee at uscis.gov/fees before you pay.</p>';document.getElementById("fcBuyBtn").style.display="";document.getElementById("fcBuyBtn").textContent="Buy "+f.code+" — Prepared With You — $250 — secure checkout →";document.getElementById("fcBuyNote").style.display="";document.getElementById("fcI730Note").style.display="none";}
 fcSel.addEventListener("change",fcRun);document.getElementById("fcTier").addEventListener("change",fcRun);fcRun();
 function fcBuy(){var f=FORMS.filter(function(x){return x.code===fcSel.value;})[0];var t=0;if(!f)return;window.open("https://immigration.niptei.com/app/buy?item="+encodeURIComponent("form:"+f.code+":"+["basic","standard","premium"][t]),"_blank","noopener");}
