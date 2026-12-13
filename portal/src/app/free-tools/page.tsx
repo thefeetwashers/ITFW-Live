@@ -132,6 +132,41 @@ export default function FreeToolsPage({
 
       <section className="mt-6 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">
+          Free legal help — the official list
+        </h2>
+        <p className="mt-1 text-sm text-slate-700">
+          If you are in immigration court, detained, or facing removal,
+          you may qualify for free legal help. The U.S. Department of
+          Justice (EOIR) keeps an official list of free legal service
+          providers, organized by state and court. These are independent
+          organizations — they are not part of NIPTEI, and we do not
+          choose or endorse any one of them. The list is updated by the
+          Department of Justice.
+        </p>
+        <p className="mt-3">
+          <a
+            href="https://www.justice.gov/eoir/file/probonofulllist/dl"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-block rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Open the official free legal help list (PDF)
+          </a>
+        </p>
+        <p className="mt-2 text-xs text-slate-500">
+          <a
+            href="https://www.justice.gov/eoir/list-pro-bono-legal-service-providers"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline"
+          >
+            About this list — justice.gov
+          </a>
+        </p>
+      </section>
+
+      <section className="mt-6 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+        <h2 className="text-base font-semibold">
           Ours — the Practice Filing Studio
         </h2>
         <p className="mt-1 text-sm text-slate-700">

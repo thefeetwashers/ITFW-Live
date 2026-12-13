@@ -24,6 +24,17 @@
 //   * ONE HOME. This lib is the single source for the hub page;
 //     form pages and the footer LINK here instead of restating
 //     the teaching (the no-duplicate rule).
+//
+// Dec 13, 2026: one entry is NOT a USCIS tool — the Department of
+// Justice (EOIR) List of Pro Bono Legal Service Providers, taught
+// in the last section below. It lives here because this hub is
+// where clients look for the government's own free doors, and the
+// people who need that list (in court, detained, facing removal)
+// are the ones least able to hunt for it. Its teaching says
+// plainly that it is a DOJ resource, not USCIS, and its checked
+// date is its own (Dec 13, 2026). The link goes OUT to the
+// official PDF at justice.gov — the list itself is never copied
+// or hosted here, because EOIR updates it and a copy goes stale.
 
 export type UscisToolEntry = {
   /** Anchor id on the hub page, e.g. "find-a-doctor". */
@@ -45,6 +56,10 @@ export type UscisToolEntry = {
   /** The official page this entry was verified against. */
   sourceName: string;
   sourceUrl: string;
+  /** Per-entry checked date, when it differs from the hub-wide
+   * USCIS_TOOLS_VERIFIED_DATE (the EOIR entry below was checked
+   * Dec 13, 2026, a day after the USCIS entries). */
+  checkedDate?: string;
   /** An optional platform page that belongs beside this tool. */
   internalHref?: string;
   internalLabel?: string;
@@ -370,6 +385,35 @@ export const USCIS_TOOLS_SECTIONS: UscisToolSection[] = [
         sourceUrl: "https://www.uscis.gov/scams-fraud-and-misconduct/avoid-scams/common-scams",
         internalHref: "/safety",
         internalLabel: "Our safety page — verify any preparer before you pay →",
+      },
+    ],
+  },
+  {
+    id: "free-legal-help",
+    heading: "When the case needs a lawyer — free legal help",
+    intro:
+      "One door in this last section is not USCIS's at all, and it is the most important door on this page for anyone whose case has reached the immigration court: the Justice Department's official list of free legal service providers.",
+    entries: [
+      {
+        id: "eoir-pro-bono-list",
+        name: "Free Legal Help — the official list of pro bono legal service providers (EOIR)",
+        what: "The U.S. Department of Justice (EOIR) keeps an official list of free legal service providers for people in immigration proceedings, organized by state and immigration court.",
+        teach: [
+          "This one is a Department of Justice (EOIR) resource, not USCIS. It is taught on this page because the people who need it most — anyone in immigration court, detained, or facing removal — are the ones whose cases have moved beyond USCIS's own tools, and they should not have to hunt for it.",
+          "If you are in immigration court, detained, or facing removal, you may qualify for free legal help from a provider on this list. These are independent organizations — they are not part of NIPTEI, and we do not choose or endorse any one of them.",
+          "The list is updated by the Department of Justice, so this door always opens the current official list at justice.gov. We never copy or host the list itself: a copied list goes stale, and a stale list can send you to help that has moved or closed.",
+        ],
+        youllNeed: [
+          "Your state, and the immigration court where your case is — or where you are detained — if you know it",
+          "Your A-number and your next hearing date, if you have them, for when you call a provider",
+        ],
+        officialUrl: "https://www.justice.gov/eoir/file/probonofulllist/dl",
+        officialLabel: "Open the official free legal help list (PDF) →",
+        alsoUrl: "https://www.justice.gov/eoir/list-pro-bono-legal-service-providers",
+        alsoLabel: "About this list — justice.gov →",
+        sourceName: "U.S. Department of Justice, EOIR, List of Pro Bono Legal Service Providers",
+        sourceUrl: "https://www.justice.gov/eoir/list-pro-bono-legal-service-providers",
+        checkedDate: "December 13, 2026",
       },
     ],
   },

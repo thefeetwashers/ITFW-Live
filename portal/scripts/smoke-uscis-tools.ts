@@ -34,6 +34,10 @@ const GOV_HOSTS = new Set([
   "egov.uscis.gov",
   "my.uscis.gov",
   "reportfraud.ftc.gov",
+  // Dec 13, 2026: the EOIR free-legal-help entry (below) links to
+  // the Department of Justice — a real U.S. government domain, added
+  // deliberately with that entry.
+  "www.justice.gov",
 ]);
 
 check("hub data: the audited tools are all present, each with a source", () => {
@@ -60,7 +64,16 @@ check("hub data: the audited tools are all present, each with a source", () => {
   for (const entry of ALL_USCIS_TOOL_ENTRIES) {
     assert.ok(entry.teach.length >= 2, `${entry.id}: teaching present`);
     assert.ok(entry.youllNeed.length >= 1, `${entry.id}: you'll-need present`);
-    assert.ok(entry.sourceName.includes("USCIS"), `${entry.id}: source names USCIS`);
+    if (entry.id === "eoir-pro-bono-list") {
+      // Dec 13, 2026: the one non-USCIS entry — its source must name
+      // its real owner, the Department of Justice (EOIR).
+      assert.ok(
+        entry.sourceName.includes("Department of Justice"),
+        `${entry.id}: source names the Department of Justice`,
+      );
+    } else {
+      assert.ok(entry.sourceName.includes("USCIS"), `${entry.id}: source names USCIS`);
+    }
   }
   assert.ok(USCIS_TOOLS_SECTIONS.length >= 5, "hub is organised in sections");
 });
@@ -86,6 +99,45 @@ check("hub data: no fee or price figure is stated — fees live on the form page
   assert.ok(!/\$\d/.test(src), "the hub data states no dollar figure");
   const scams = ALL_USCIS_TOOL_ENTRIES.find((e) => e.id === "common-scams");
   assert.ok(scams, "scam entry exists");
+});
+
+check("hub data: the EOIR free-legal-help door is present and honest (Dec 13, 2026)", () => {
+  const eoir = ALL_USCIS_TOOL_ENTRIES.find((e) => e.id === "eoir-pro-bono-list");
+  assert.ok(eoir, "EOIR pro bono entry exists");
+  assert.equal(
+    eoir!.officialUrl,
+    "https://www.justice.gov/eoir/file/probonofulllist/dl",
+    "primary door is the official EOIR PDF at justice.gov",
+  );
+  assert.equal(
+    eoir!.alsoUrl,
+    "https://www.justice.gov/eoir/list-pro-bono-legal-service-providers",
+    "secondary door is the EOIR page about the list",
+  );
+  assert.equal(eoir!.checkedDate, "December 13, 2026", "EOIR entry carries its own checked date");
+  const teaching = eoir!.teach.join(" ");
+  assert.ok(
+    teaching.includes("not USCIS"),
+    "teaching states plainly this is a DOJ resource, not USCIS",
+  );
+  assert.ok(
+    teaching.includes("not part of NIPTEI"),
+    "teaching states the providers are independent of NIPTEI",
+  );
+  const page = read("src/app/free-tools/uscis-tools/page.tsx");
+  assert.ok(
+    page.includes("entry.checkedDate ?? USCIS_TOOLS_VERIFIED_DATE"),
+    "page prints each entry's own checked date",
+  );
+  const hub = read("src/app/free-tools/page.tsx");
+  assert.ok(
+    hub.includes("Free legal help — the official list"),
+    "free-tools hub carries the free legal help card",
+  );
+  assert.ok(
+    hub.includes("https://www.justice.gov/eoir/file/probonofulllist/dl"),
+    "free-tools hub card links out to the official PDF",
+  );
 });
 
 check("hub page: renders the data, states the boundary, is not gated", () => {
@@ -127,4 +179,4 @@ check("form pages: the contextual doors point at real hub anchors", () => {
   }
 });
 
-console.log(`smoke-uscis-tools: ${passed}/6 checks passed`);
+console.log(`smoke-uscis-tools: ${passed}/7 checks passed`);

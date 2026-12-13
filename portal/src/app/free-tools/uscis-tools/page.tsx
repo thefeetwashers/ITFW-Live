@@ -45,9 +45,9 @@ export default function UscisToolsPage() {
       </p>
       <p className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
         Immigration with NIPTEI is not USCIS and is not affiliated with
-        the U.S. government. Every fact below names the official USCIS
-        page it was checked against on {USCIS_TOOLS_VERIFIED_DATE}.
-        General information, not legal advice.
+        the U.S. government. Every fact below names the official
+        government page it was checked against, on the date shown with
+        its source. General information, not legal advice.
       </p>
 
       <nav aria-label="On this page" className="mt-6 text-sm">
@@ -129,7 +129,7 @@ export default function UscisToolsPage() {
                   >
                     {entry.sourceName}
                   </a>{" "}
-                  — checked {USCIS_TOOLS_VERIFIED_DATE}.
+                  — checked {entry.checkedDate ?? USCIS_TOOLS_VERIFIED_DATE}.
                 </p>
               </article>
             ))}
