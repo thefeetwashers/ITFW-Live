@@ -28,12 +28,16 @@
 //    helper — it NEVER pretends to be USCIS, a government officer,
 //    or an attorney.
 //
-// AI STATUS — NOT LIVE in this build:
-//  * No AI provider is connected. Platform default is OpenRouter,
-//    env name only: OPENROUTER_API_KEY. No OpenRouter client is
-//    installed and no live call is made — POST /api/ask-niptei
-//    returns 501 "AI not configured" and this engine's non-AI FAQ
-//    answer instead. It NEVER returns a fake AI answer.
+// AI STATUS — this ENGINE stays non-AI, by design:
+//  * This engine never calls an AI provider. Platform default is
+//    OpenRouter (OPENROUTER_API_KEY). The AI layer lives in
+//    src/lib/copilotAi.ts and is invoked by POST /api/ask-niptei
+//    ONLY for a question this engine could not answer from locked
+//    data (the "general" fallback below), and ONLY when the key
+//    is set in Vercel. Every guardrail and locked-data answer in
+//    this file is returned by the route untouched; when the key
+//    is absent or the AI call fails, the route returns 501 with
+//    this engine's answer. It NEVER returns a fake AI answer.
 //  * Google Translate is NOT connected (GOOGLE_TRANSLATE_API_KEY,
 //    env name only — see src/lib/translate.ts / /api/translate).
 //    So the English version of a non-English question is NOT

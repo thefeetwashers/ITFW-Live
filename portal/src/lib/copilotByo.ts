@@ -1,8 +1,9 @@
 // BYO Chat AI — Ask NIPTEI Copilot provider settings (per professional)
 // ---------------------------------------------------------------------------
 // Each professional can integrate THEIR OWN chat AI from inside their
-// dashboard. The copilot uses the PLATFORM default (OpenRouter, NOT
-// connected — env name only: OPENROUTER_API_KEY) unless the
+// dashboard. The copilot uses the PLATFORM default (OpenRouter —
+// client installed in src/lib/copilotAi.ts; live only when
+// OPENROUTER_API_KEY is set in Vercel) unless the
 // professional has connected their own — then it uses THEIRS for
 // their clients, with their instructions, and the platform never
 // sees their key.
@@ -17,10 +18,13 @@
 //    typed here is held in local component state only and is NEVER
 //    persisted. When Supabase is live it goes through the
 //    service-role key-vault write — never a client-side insert.
-//  * Model is SELECTABLE, never hardcoded: the founder did not
-//    choose a model, so there is NO default model in this code.
-//    The professional types/selects the model name themselves;
-//    an empty model means "no model chosen — AI stays off".
+//  * Model: the PLATFORM default model IS chosen —
+//    PLATFORM_COPILOT_MODEL below (founder-delegated expert
+//    choice, Dec 13, 2026; the OPENROUTER_MODEL env var may
+//    override it in deployment). A professional's OWN provider
+//    still uses the model THEY type/select themselves — never a
+//    hardcoded one; an empty BYO model means "no model chosen —
+//    that professional's own AI stays off".
 //  * The professional can turn the copilot OFF for their clients,
 //    or set it to "human review before release" — every AI answer
 //    is held until the professional approves it (reuse of the
@@ -34,8 +38,18 @@ export type { LanguageCode };
 
 export const PLATFORM_COPILOT_PROVIDER = "OpenRouter" as const;
 export const PLATFORM_COPILOT_ENV_VAR = "OPENROUTER_API_KEY" as const;
-/** No model is pre-selected — the founder did not choose one. */
-export const PLATFORM_COPILOT_MODEL: string | null = null;
+/** Platform default model — chosen Dec 13, 2026 under the
+ *  founder's Dec 12 full mandate (design/engineering decisions
+ *  delegated to the expert; the OPENROUTER_API_KEY paste itself
+ *  remains the founder's step in Vercel). anthropic/claude-sonnet-4.5:
+ *  a current, reputable Claude instruction model on OpenRouter
+ *  (verified in the live OpenRouter catalog on Dec 13, 2026),
+ *  chosen for instruction-following under the platform's
+ *  never-invent guardrails and for Spanish / Haitian Creole /
+ *  French quality — the platform's core client languages.
+ *  Deployment may override it with the OPENROUTER_MODEL env var
+ *  (see src/lib/copilotAi.ts). */
+export const PLATFORM_COPILOT_MODEL: string = "anthropic/claude-sonnet-4.5";
 
 export type CopilotProviderKind =
   | "platform_openrouter"
@@ -63,13 +77,13 @@ export const COPILOT_PROVIDERS: CopilotProviderDef[] = [
     kind: "platform_openrouter",
     name: "Platform default — OpenRouter",
     whatItDoes:
-      "The platform's planned provider. NOT connected in this build — env name only: OPENROUTER_API_KEY. Until a key is set AND a client is installed, the copilot answers from the locked FAQ / form guides instead and never returns a fake AI answer.",
+      "The platform's provider. The OpenRouter client IS installed (src/lib/copilotAi.ts): when OPENROUTER_API_KEY is set in Vercel, a question the locked FAQ / form guides cannot answer goes to the AI layer and comes back labelled as an AI answer — guardrail and locked-data questions are still answered by the rule engine alone. Until the founder pastes that key, the copilot answers from the locked FAQ / form guides instead and never returns a fake AI answer.",
     envNames: ["OPENROUTER_API_KEY"],
     keyLabel: "Platform OpenRouter API key (founder / admin only)",
     keyPlaceholder: "sk-or-…",
     modelSelectable: true,
     notConnectedLabel:
-      "NOT CONNECTED — AI not configured. Copilot answers from the locked FAQ / form guides.",
+      "Platform AI answers only when OPENROUTER_API_KEY is set in Vercel. Until then, copilot answers from the locked FAQ / form guides.",
   },
   {
     kind: "openai",
@@ -140,8 +154,10 @@ export const COPILOT_MODE_LABELS: Record<CopilotMode, string> = {
 };
 
 /** AI may answer only when a provider is connected AND a model is
- *  chosen AND the mode is not off. Platform OpenRouter is never
- *  "connected" in this build (no client installed, no live call). */
+ *  chosen AND the mode is not off. This governs a professional's
+ *  BYO settings object; the PLATFORM default's configured state
+ *  is env-based instead (OPENROUTER_API_KEY in Vercel — see
+ *  isPlatformAiConfigured in src/lib/copilotAi.ts). */
 export function isCopilotAiConfigured(s: CopilotByoSettings): boolean {
   if (s.mode === "off") return false;
   if (s.status !== "connected" || !s.keyLast4) return false;
@@ -153,7 +169,7 @@ export function copilotStatusLabel(s: CopilotByoSettings): string {
   if (s.mode === "off") return "Copilot OFF for your clients.";
   if (!isCopilotAiConfigured(s)) {
     return s.provider === "platform_openrouter"
-      ? "AI not configured — OpenRouter NOT connected (env OPENROUTER_API_KEY only). Copilot answers from the locked FAQ / form guides."
+      ? "AI not configured in these settings — the platform AI answers only when OPENROUTER_API_KEY is set in Vercel. Copilot answers from the locked FAQ / form guides."
       : "AI not configured — connect your key and choose a model first. Copilot answers from the locked FAQ / form guides.";
   }
   return s.mode === "human_review_before_release"
