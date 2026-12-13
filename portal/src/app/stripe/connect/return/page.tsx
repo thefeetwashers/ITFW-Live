@@ -11,6 +11,12 @@
 // If onboarding is still incomplete, the page says so honestly and
 // links back to the back office, where the professional can continue
 // onboarding from the Connect Stripe panel.
+//
+// Dec 12, 2026: a signed-out visitor landing here (Stripe sent
+// them, but their session is gone) is sent to /login with a
+// returnTo back to THIS page — query string included — instead of
+// being left on a bare "sign in first" message. Same treatment as
+// the refresh page.
 "use client";
 
 import { useEffect, useState } from "react";
@@ -18,7 +24,7 @@ import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import { validateReturnAccount } from "@/lib/stripeConnectDefs";
 
-import { apiUrl } from "@/lib/apiPath";
+import { apiUrl, appPath } from "@/lib/apiPath";
 type StatusBody = {
   ok?: boolean;
   status?: string;
@@ -36,7 +42,7 @@ function backOfficeForRole(role: string | null): string {
 }
 
 export default function StripeConnectReturnPage() {
-  const [state, setState] = useState<"checking" | "done" | "error">("checking");
+  const [state, setState] = useState<"checking" | "redirecting" | "done" | "error">("checking");
   const [message, setMessage] = useState<string>("Checking your Stripe connection…");
   const [status, setStatus] = useState<StatusBody | null>(null);
   const [role, setRole] = useState<string | null>(null);
@@ -57,9 +63,14 @@ export default function StripeConnectReturnPage() {
       const { data } = await sb.auth.getSession();
       const token = data.session?.access_token;
       if (!token) {
+        // Signed out: go sign in, then come straight back here —
+        // the login page honours ?returnTo= for safe same-origin
+        // paths, and this page's own path + query is one.
         if (!cancelled) {
-          setState("error");
-          setMessage("Sign in first — this return page needs your login to check whose Stripe onboarding just finished.");
+          setState("redirecting");
+          setMessage("Sending you to sign in — you will come straight back here to see your Stripe status.");
+          const here = window.location.pathname + window.location.search;
+          window.location.assign(appPath(`/login?returnTo=${encodeURIComponent(here)}`));
         }
         return;
       }

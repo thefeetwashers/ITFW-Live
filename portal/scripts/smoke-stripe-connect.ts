@@ -55,16 +55,36 @@
 //  10. Locked prices untouched: LOCKED_STRIPE_PRICE_COUNT is 132.
 //  11. The new routes + pages are registered in the build (checked
 //      by the build step, not here).
+//  12. Canonical Connect base (Dec 12, 2026): resolveConnectAppUrl
+//      NEVER returns a vercel.app or off-domain base — a stale
+//      NEXT_PUBLIC_APP_URL (the pre-move vercel.app value) resolves
+//      to https://immigration.niptei.com/app, and the URLs handed
+//      to Stripe start with the canonical base. Regression guard
+//      for the founder's 404: Stripe sent her to
+//      immigration-niptei.vercel.app/stripe/connect/refresh,
+//      which does not exist (the pages live under /app).
+//  13. Refresh/return page behaviour (source guards, Dec 12,
+//      2026): the refresh page sends signed-out visitors to
+//      /login?returnTo=…, checks the live status before minting,
+//      and auto-sends a signed-in owner into a fresh onboarding
+//      link (window.location.assign of the create route's URL);
+//      the return page sends signed-out visitors to
+//      /login?returnTo=… and reads the live status route. Both
+//      keep validateReturnAccount (another account's link is
+//      refused, never acted on).
 //
 // This script is excluded from tsc (see tsconfig.json "exclude").
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  CANONICAL_CONNECT_APP_URL,
+  CONNECT_APP_URL,
   createConnectAccount,
   createOnboardingLink,
   deriveConnectStatus,
   mapStripeError,
   maskStripeAccountId,
+  resolveConnectAppUrl,
   retrieveConnectAccount,
   validateReturnAccount,
 } from "../src/lib/stripeConnect";
@@ -319,6 +339,82 @@ async function main() {
   // 10) Locked prices untouched.
   console.log("locked prices");
   check("LOCKED_STRIPE_PRICE_COUNT is 59 (flat model + method ladder)", LOCKED_STRIPE_PRICE_COUNT === 59);
+
+  // 12) Canonical Connect base — the Dec 12, 2026 404 fix.
+  console.log("canonical connect base");
+  check("canonical base is immigration.niptei.com/app", CANONICAL_CONNECT_APP_URL === "https://immigration.niptei.com/app");
+  check("no env -> canonical base", resolveConnectAppUrl(undefined) === CANONICAL_CONNECT_APP_URL);
+  check("empty env -> canonical base", resolveConnectAppUrl("") === CANONICAL_CONNECT_APP_URL);
+  check(
+    "stale vercel.app env -> canonical base (the founder's 404)",
+    resolveConnectAppUrl("https://immigration-niptei.vercel.app") === CANONICAL_CONNECT_APP_URL
+  );
+  check(
+    "vercel.app env with /app -> still canonical base",
+    resolveConnectAppUrl("https://immigration-niptei.vercel.app/app") === CANONICAL_CONNECT_APP_URL
+  );
+  check(
+    "canonical host without /app -> normalised to canonical base",
+    resolveConnectAppUrl("https://immigration.niptei.com") === CANONICAL_CONNECT_APP_URL
+  );
+  check(
+    "canonical env -> canonical base",
+    resolveConnectAppUrl("https://immigration.niptei.com/app") === CANONICAL_CONNECT_APP_URL
+  );
+  check("non-URL env -> canonical base", resolveConnectAppUrl("not a url") === CANONICAL_CONNECT_APP_URL);
+  check("CONNECT_APP_URL in this process is canonical", CONNECT_APP_URL === CANONICAL_CONNECT_APP_URL);
+  const fakeCanonical = fakeStripeClient();
+  const canonicalLink = await createOnboardingLink("acct_fake1234567890abcd", "00000000-0000-0000-0000-000000000001", fakeCanonical);
+  check("canonical fake link returns an onboarding URL", canonicalLink.ok);
+  const canonicalParams = fakeCanonical._seen.linkParams as Record<string, any>;
+  check(
+    "Stripe refresh_url starts with the canonical base",
+    typeof canonicalParams?.use_case?.account_onboarding?.refresh_url === "string" &&
+      canonicalParams.use_case.account_onboarding.refresh_url.startsWith(
+        "https://immigration.niptei.com/app/stripe/connect/refresh?account="
+      )
+  );
+  check(
+    "Stripe return_url starts with the canonical base",
+    typeof canonicalParams?.use_case?.account_onboarding?.return_url === "string" &&
+      canonicalParams.use_case.account_onboarding.return_url.startsWith(
+        "https://immigration.niptei.com/app/stripe/connect/return?account="
+      )
+  );
+  check(
+    "no vercel.app anywhere in the URLs handed to Stripe",
+    !JSON.stringify(canonicalParams).includes("vercel.app")
+  );
+
+  // 13) Refresh/return page behaviour — source guards.
+  console.log("refresh/return page behaviour");
+  const refreshPage = readFileSync(new URL("../src/app/stripe/connect/refresh/page.tsx", import.meta.url), "utf8");
+  const returnPage = readFileSync(new URL("../src/app/stripe/connect/return/page.tsx", import.meta.url), "utf8");
+  check("refresh page sends signed-out visitors to /login?returnTo=", refreshPage.includes("/login?returnTo="));
+  check("return page sends signed-out visitors to /login?returnTo=", returnPage.includes("/login?returnTo="));
+  check(
+    "refresh page auto-sends into the fresh onboarding link",
+    refreshPage.includes("window.location.assign(data.onboardingUrl)")
+  );
+  check(
+    "refresh page mints via the create route (existing account reused)",
+    refreshPage.includes("/api/stripe/connect/create")
+  );
+  check(
+    "refresh page checks the live status before minting",
+    refreshPage.includes("/api/stripe/connect/status")
+  );
+  check(
+    "return page renders state from the live status route",
+    returnPage.includes("/api/stripe/connect/status") &&
+      returnPage.includes("chargesEnabled") &&
+      returnPage.includes("payoutsEnabled") &&
+      returnPage.includes("detailsSubmitted")
+  );
+  check(
+    "both pages still refuse another account's link",
+    refreshPage.includes("validateReturnAccount") && returnPage.includes("validateReturnAccount")
+  );
 
   console.log(`\nAll ${passed} checks passed.`);
 }

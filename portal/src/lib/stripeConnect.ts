@@ -81,11 +81,47 @@ import type { StripeConnectStatus } from "./stripeConnectDefs";
 
 export const runtime = "nodejs";
 
-/** App URL for the onboarding return / refresh links. Same
- *  expression as /api/checkout: NEXT_PUBLIC_APP_URL, falling back
- *  to the public site. The return/refresh pages live on the portal. */
-export const CONNECT_APP_URL =
-  process.env.NEXT_PUBLIC_APP_URL || "https://immigration.niptei.com/app";
+/** Canonical public address of the portal — the ONLY base a Stripe
+ *  Connect onboarding link may ever point at. */
+export const CANONICAL_CONNECT_APP_URL = "https://immigration.niptei.com/app";
+
+/**
+ * App URL for the onboarding return / refresh links.
+ *
+ * Dec 12, 2026 fix: this used to be
+ * `process.env.NEXT_PUBLIC_APP_URL || "https://immigration.niptei.com/app"`.
+ * The fallback was right, but the production-effective value was
+ * the pre-move "https://immigration-niptei.vercel.app" (the portal
+ * project's own Vercel domain, from before the Dec 3, 2026 move
+ * under /app) — NEXT_PUBLIC_APP_URL is the only other input this
+ * expression has, and the founder's live onboarding link carried
+ * exactly that base. Stripe sent her back to
+ * https://immigration-niptei.vercel.app/stripe/connect/refresh,
+ * which 404s: the refresh/return pages live in THIS app, which is
+ * served under basePath /app, so a Connect URL without /app — on
+ * any host — is a dead end.
+ *
+ * Connect links are therefore pinned to the canonical domain IN
+ * CODE: the env value is honoured only when it already points at
+ * immigration.niptei.com, and it is normalised to the canonical
+ * /app base either way. A stale or foreign env value can never
+ * mint a dead — or off-domain — refresh/return URL again.
+ */
+export function resolveConnectAppUrl(envValue: string | undefined): string {
+  if (envValue) {
+    try {
+      const parsed = new URL(envValue);
+      if (parsed.hostname === "immigration.niptei.com") {
+        return CANONICAL_CONNECT_APP_URL;
+      }
+    } catch {
+      // Not a URL at all — fall through to the canonical base.
+    }
+  }
+  return CANONICAL_CONNECT_APP_URL;
+}
+
+export const CONNECT_APP_URL = resolveConnectAppUrl(process.env.NEXT_PUBLIC_APP_URL);
 
 /** Professional roles allowed to connect Stripe. Clients, students
  *  and admins never get a connected account. */
