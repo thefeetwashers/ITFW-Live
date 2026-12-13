@@ -239,7 +239,7 @@ export default function AskNipteiChat(props: {
           type="button"
           onClick={() => void send()}
           disabled={loading || !input.trim()}
-          className="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
+          className="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-500"
         >
           {loading ? "Asking…" : "Ask"}
         </button>

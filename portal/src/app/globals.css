@@ -136,8 +136,10 @@ body { @apply bg-slate-50 text-slate-900 antialiased; }
 
 /* Primary actions read sky; state tints keep their meaning on the
  * dark ground (amber = attention / founder, green = ready,
- * red = problem, blue tint = information). */
-.cmd-scope .bg-blue-600 { background-color: var(--cmd-sky2); }
+ * red = problem, blue tint = information). Primary buttons carry
+ * white text, so bg-blue-600 maps to sky-700 (#0369a1, 5.9:1) —
+ * sky-500 measured 2.77:1 and failed AA (Dec 13 readability fix). */
+.cmd-scope .bg-blue-600 { background-color: #0369a1; }
 .cmd-scope .bg-blue-700 { background-color: #0369a1; }
 .cmd-scope .bg-blue-50,
 .cmd-scope .bg-blue-100 { background-color: #082f49; }

@@ -967,6 +967,11 @@ footer.ax-foot .mh-disc h3{color:#fff}
 .nx-door-cta{color:var(--ax-brand)}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media(max-width:700px){header.site{position:static}}
+/* Readability fix (Dec 13, 2026): at phone widths the bundle grid's single
+   column sized to the widest card's min-content (long ES select options),
+   pushing cards ~15px past the viewport in ES at 390px. Let the track
+   shrink below content size and keep card controls inside the card. */
+@media(max-width:860px){.nx-bgrid{grid-template-columns:minmax(0,1fr)}.nx-bcard{min-width:0}.nx-bcard select{max-width:100%}}
 </style>
 
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;0,900;1,700&family=Newsreader:ital,opsz,wght@1,6..72,500;1,6..72,600&display=swap" rel="stylesheet"></head>
@@ -8280,7 +8285,7 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-bundle-open]"),fun
 .nx-step .nx-n { color: #8a6410; }
 .nx-pn { color: #8a6410; }
 .nx-rot-nav small { color: #8a6410; font-size: .78rem; }
-.step b { color: #8a6410; }
+.step b { color: #845f0f; }
 
 /* 5. Tracker note heading: brighter gold on the dark green note */
 #tracker .nx-tracker-note strong { color: #e3b959; }
@@ -8301,7 +8306,7 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-bundle-open]"),fun
 /* 1. Re-point the legacy tokens at the artifact palette inside the
       non-home views — components and inline styles follow at once. */
 section.view:not(#view-home){
-  --navy:#0b3d2c; --navy2:#0e4d37; --gold:#c9962e; --gold-d:#8a6410;
+  --navy:#0b3d2c; --navy2:#0e4d37; --gold:#c9962e; --gold-d:#845f0f;
   --bg:#f4f6f3; --card:#ffffff; --ink:#12211a; --muted:#54645a;
   --line:#d5ddd3; --green:#1c7a4d; --green-bg:#e9efe9;
   --amber-bg:#f3e5c3; --radius:16px;
@@ -8325,6 +8330,11 @@ section.view:not(#view-home) h3{font-weight:800}
 /* 3. Links and small print */
 section.view:not(#view-home) a{color:var(--ax-brand)}
 section.view:not(#view-home) a:hover{color:var(--ax-brand2)}
+/* Readability fix (Dec 13, 2026): the VAWA Quick Exit is a white-on-safety-red
+   button by design (base .quickexit rule); the general view link colour above
+   out-specified it and turned its text deep green on red (1.67:1). Restore
+   white for the Quick Exit only — the safety red itself is untouched. */
+section.view:not(#view-home) a.quickexit{color:#fff}
 section.view:not(#view-home) .small{color:var(--ax-muted)}
 
 /* 4. Cards and boxes: white, artifact line, artifact radius */
