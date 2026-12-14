@@ -28,6 +28,11 @@
 //     AI text, labelled, with the system label intact.
 //  F. Source guards: the engine runs first in the route; the API
 //     URL lives only in the client lib; no hardcoded key anywhere.
+//  G. Header guard: every header value the client lib sends must
+//     be ASCII-only — undici fetch throws on header values above
+//     U+00FF (a single em-dash in X-Title killed every live call
+//     before it left the server; the mocked fetch in A–F cannot
+//     see that failure, so it is guarded at the source level).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { POST as askPost, GET as askGet } from "../src/app/api/ask-niptei/route";
@@ -270,6 +275,26 @@ async function main() {
       const get = await askGet();
       const gd = (await get.json()) as Json;
       ok("F: GET with key → 200 configured", get.status === 200 && gd.configured === true && gd.status === "configured");
+    }
+
+    // G. HEADER GUARD — ASCII-only header values --------------------
+    console.log("G) header values in the client lib are ASCII-only");
+    {
+      const aiSrc = readFileSync("src/lib/copilotAi.ts", "utf8");
+      const ASCII_ONLY = /^[\x00-\x7F]*$/;
+      const title = aiSrc.match(/"X-Title":\s*"([^"]*)"/);
+      ok("G: X-Title literal is present", title !== null);
+      ok("G: X-Title literal is ASCII-only", ASCII_ONLY.test(title?.[1] ?? ""));
+      const hStart = aiSrc.indexOf("headers:");
+      ok("G: fetch headers block is present", hStart >= 0);
+      const hSlice = hStart >= 0 ? aiSrc.slice(hStart, hStart + 500) : "";
+      const literals = [...hSlice.matchAll(/"([^"\n]*)"|`([^`\n]*)`/g)]
+        .map((m) => m[1] ?? m[2] ?? "");
+      ok("G: headers block carries string literals", literals.length >= 3);
+      ok(
+        "G: every header literal is ASCII-only",
+        literals.every((lit) => ASCII_ONLY.test(lit.replace(/\$\{[^}]*\}/g, "")))
+      );
     }
 
     console.log(`\nsmoke-ask-niptei-ai: ${passed} checks passed.`);

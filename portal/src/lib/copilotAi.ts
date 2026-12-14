@@ -175,7 +175,7 @@ export async function askCopilotAi(args: {
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
         "HTTP-Referer": "https://immigration.niptei.com",
-        "X-Title": "Ask NIPTEI — Immigration with NIPTEI",
+        "X-Title": "Ask NIPTEI - Immigration with NIPTEI",
       },
       body: JSON.stringify({
         model,

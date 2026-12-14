@@ -56,8 +56,8 @@ OpenAI-compatible chat-completions endpoint — no provider SDK is installed.
 ## 3. The key
 
 The OpenRouter API key lives in exactly one place: the
-`OPENROUTER_API_KEY` environment variable in Vercel, on the itfw-live
-project, Production scope. It is never in code, never in this document,
+`OPENROUTER_API_KEY` environment variable in Vercel, on the
+immigration-niptei project, Production scope. It is never in code, never in this document,
 never logged, and never returned in a response. The client reads it from
 `process.env.OPENROUTER_API_KEY` at call time only.
 
