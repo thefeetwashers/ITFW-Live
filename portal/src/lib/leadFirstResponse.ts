@@ -142,6 +142,11 @@ export function composeLeadAcknowledgment(lead: {
   preferredLanguage: string;
   serviceRequested: ServiceRequested;
   formCode: string | null;
+  /** True for a homepage updates signup (Dec 17, 2026): the person
+   *  asked for immigration news & deadline alerts, not an enquiry —
+   *  the welcome says exactly that, promises no schedule, and never
+   *  borrows the enquiry copy. */
+  updatesSignup?: boolean;
 }): LeadAcknowledgment {
   const lang = (FIRST_RESPONSE_LANGUAGES as readonly string[]).includes(
     lead.preferredLanguage,
@@ -150,6 +155,42 @@ export function composeLeadAcknowledgment(lead: {
     : "en";
   const composed = lang === lead.preferredLanguage;
   const name = firstName(lead.fullName);
+  if (lead.updatesSignup) {
+    if (lang === "es") {
+      return {
+        language: "es",
+        composed,
+        subject: "Ya está en la lista de novedades — Immigration with NIPTEI",
+        body:
+          `Hola ${name},\n\n` +
+          "Gracias — su correo quedó guardado para recibir noticias de inmigración y avisos de fechas límite de Immigration with NIPTEI. Es gratis. Le escribiremos cuando haya noticias que compartir — sin correo basura y sin un horario prometido.\n\n" +
+          `Puede dejar de recibirlos cuando quiera: ${UNSUBSCRIBE_URL}\n\n` +
+          `${SIGN_OFF.es}\n\n${STOP_LINE.es}`,
+      };
+    }
+    if (lang === "ht") {
+      return {
+        language: "ht",
+        composed,
+        subject: "Ou sou lis nouvèl la — Immigration with NIPTEI",
+        body:
+          `Bonjou ${name},\n\n` +
+          "Mèsi — imèl ou an anrejistre pou w resevwa nouvèl imigrasyon ak avètisman dat limit nan men Immigration with NIPTEI. Li gratis. N ap ekri w lè gen nouvèl pou n pataje — san spam epi san okenn orè pwomèt.\n\n" +
+          `Ou ka sispann resevwa yo nenpòt lè: ${UNSUBSCRIBE_URL}\n\n` +
+          `${SIGN_OFF.ht}\n\n${STOP_LINE.ht}`,
+      };
+    }
+    return {
+      language: "en",
+      composed,
+      subject: "You're on the updates list — Immigration with NIPTEI",
+      body:
+        `Hello ${name},\n\n` +
+        "Thank you — your email was saved for immigration news and deadline alerts from Immigration with NIPTEI. It is free. We will write when there is news to share — no spam, and no promised schedule.\n\n" +
+        `You can stop them at any time: ${UNSUBSCRIBE_URL}\n\n` +
+        `${SIGN_OFF.en}\n\n${STOP_LINE.en}`,
+    };
+  }
   const serviceLabel = SERVICE_REQUESTED_LABELS[lead.serviceRequested];
   const formPath = lead.formCode
     ? `${SITE_URL}/app/forms/${lead.formCode}`
@@ -220,6 +261,9 @@ export async function deliverLeadFirstResponse(
     preferredLanguage: string;
     serviceRequested: ServiceRequested;
     formCode: string | null;
+    /** Homepage updates signup — selects the updates welcome copy
+     *  in composeLeadAcknowledgment. Suppression law is identical. */
+    updatesSignup?: boolean;
   },
   deps?: Partial<LeadFirstResponseDeps>,
 ): Promise<LeadFirstResponseResult> {

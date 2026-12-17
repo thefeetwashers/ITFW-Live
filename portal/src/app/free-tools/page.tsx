@@ -14,6 +14,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import BundleCta from "@/components/free-tools/BundleCta";
 import ShareButtons from "@/components/free-tools/ShareButtons";
+import UpdatesSignup from "@/components/leads/UpdatesSignup";
 import { FREE_TOOLS } from "@/lib/freeTools";
 import { LEAD_BOUNDARY_NOTE } from "@/lib/leadLoop";
 import {
@@ -59,6 +60,8 @@ export default function FreeToolsPage({
         document-preparation service, not a law firm, and is not affiliated
         with USCIS or the Department of State.
       </p>
+
+      <UpdatesSignup />
 
       <section className="mt-6 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
         <h2 className="text-base font-semibold">

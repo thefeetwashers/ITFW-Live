@@ -1095,6 +1095,46 @@ var lm=document.getElementById("langMenu");if(lm){lm.addEventListener("click",fu
 <div class="nx-step"><span class="nx-n">5</span><h3 data-mh="mhx548">Track your case</h3><p>Receipt saved, deadlines watched, silence explained.</p></div>
 </div>
 
+<!-- UPDATES SIGNUP (Dec 17, 2026) — immigration news & deadline alerts.
+     Posts to the EXISTING portal lead store (POST /app/api/leads,
+     updatesSignup mode, lead_source 'homepage_updates'). Name + email
+     required, phone optional, texts need their own ticked box. -->
+<style>
+.upd-form{background:#fff;border:1px solid #d8dee6;border-radius:14px;padding:18px;box-shadow:0 2px 10px rgba(11,61,44,.08)}
+.upd-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:640px){.upd-grid{grid-template-columns:1fr}}
+.upd-grid label{display:block;font-weight:700;font-size:.92rem;color:#0b3d2c}
+.upd-grid input,.upd-grid select{display:block;width:100%;margin-top:5px;padding:11px;border:1px solid #b9c4cf;border-radius:9px;font-size:1rem;font-weight:400;box-sizing:border-box}
+.upd-sms{display:flex;gap:9px;align-items:flex-start;margin-top:14px;font-size:.93rem;color:#243b2e}
+.upd-sms input{margin-top:3px;width:18px;height:18px;flex:none}
+.upd-consent{font-size:.85rem;color:#5a6b60;margin:10px 0 14px}
+.upd-msg{border-radius:9px;padding:11px 13px;font-size:.95rem;margin:0 0 12px}
+.upd-msg.ok{background:#e7f6ec;border:1px solid #2e7d46;color:#14532d}
+.upd-msg.err{background:#fdf0ec;border:1px solid #c4502e;color:#7c2d12}
+.upd-card{position:fixed;right:16px;bottom:16px;z-index:900;max-width:320px;background:#0b3d2c;color:#f3e5c3;border:2px solid #c9962e;border-radius:14px;padding:16px 18px;box-shadow:0 8px 28px rgba(0,0,0,.4)}
+@media (max-width:760px){.upd-card{bottom:108px}}
+.upd-card h3{margin:0 26px 8px 0;color:#fff;font-size:1.08rem}
+.upd-card p{margin:0 0 12px;font-size:.93rem}
+.upd-card-x{position:absolute;top:6px;right:10px;background:none;border:none;color:#e6c65c;font-size:1.5rem;line-height:1;cursor:pointer}
+.upd-card-no{display:block;margin-top:10px;background:none;border:none;color:#e6c65c;cursor:pointer;font-size:.9rem;text-decoration:underline;padding:0}
+</style>
+<div class="nx-sec" id="updates">
+<div class="nx-sec-head"><h2 data-mh="mhx606">Get immigration news &amp; deadline alerts — free</h2>
+<p data-mh="mhx607">Immigration rules and deadlines change. Add your name and email and we will send updates when there is news. No spam — unsubscribe at any time.</p></div>
+<form id="updForm" class="upd-form" novalidate>
+<div class="upd-grid">
+<label><span data-mh="mhx608">Full name *</span><input type="text" id="updName" autocomplete="name" data-mh-ph="mhx609" placeholder="Your full name"></label>
+<label><span data-mh="mhx610">Email *</span><input type="email" id="updEmail" autocomplete="email" data-mh-ph="mhx611" placeholder="you@example.com"></label>
+<label><span data-mh="mhx612">Phone (optional)</span><input type="tel" id="updPhone" autocomplete="tel" data-mh-ph="mhx613" placeholder="Only if you want texts too"></label>
+<label><span data-mh="mhx614">Your language</span><select id="updLang"><option value="en">English</option><option value="es">Español</option><option value="ht">Kreyòl Ayisyen</option></select></label>
+</div>
+<label class="upd-sms"><input type="checkbox" id="updSms"><span data-mh="mhx615">Also text me the updates (optional — only if you added a phone number). Reply STOP to end texts.</span></label>
+<p class="upd-consent" data-mh="mhx616">By signing up you agree to receive immigration news and deadline alerts from Immigration with NIPTEI. No spam. Unsubscribe at any time — every email carries the unsubscribe link.</p>
+<p class="upd-msg" id="updMsg" role="status" hidden></p>
+<button type="submit" class="btn btn-gold" id="updBtn" data-mh="mhx617">Sign me up — free</button>
+</form>
+</div>
+
 <!-- PRICES -->
 <div class="nx-sec" id="prices">
 <div class="nx-sec-head"><h2 data-mh="mhx549">Five ways to do any form. One honest price for each.</h2>
@@ -3850,6 +3890,29 @@ var MH_I18N = {
     mhx603: "Abrir la lista oficial de ayuda legal gratuita (PDF)",
     mhx604: "Acerca de esta lista — justice.gov",
     mhx605: "Ayuda legal gratuita: si está en un tribunal de inmigración, detenido, o enfrenta una deportación, el Departamento de Justicia de los Estados Unidos (EOIR) mantiene una lista oficial de proveedores de servicios legales gratuitos, por estado y por tribunal — organizaciones independientes, no forman parte de NIPTEI.",
+    /* mhx606-mhx625 (Dec 17, 2026): homepage updates signup — immigration
+       news & deadline alerts (name + email, phone optional). ES/HT are
+       DRAFTS pending native-speaker review; English is the reference. */
+    mhx606: "Reciba noticias de inmigración y avisos de fechas límite — gratis",
+    mhx607: "Las reglas y las fechas límite de inmigración cambian. Agregue su nombre y su correo y le enviaremos novedades cuando las haya. Sin correo basura — cancele en cualquier momento.",
+    mhx608: "Nombre completo *",
+    mhx609: "Su nombre completo",
+    mhx610: "Correo electrónico *",
+    mhx611: "usted@ejemplo.com",
+    mhx612: "Teléfono (opcional)",
+    mhx613: "Solo si también quiere mensajes de texto",
+    mhx614: "Su idioma",
+    mhx615: "También envíenme las novedades por texto (opcional — solo si agregó un número de teléfono). Responda STOP para terminar los textos.",
+    mhx616: "Al registrarse, acepta recibir noticias de inmigración y avisos de fechas límite de Immigration with NIPTEI. Sin correo basura. Cancele en cualquier momento — cada correo lleva el enlace para cancelar.",
+    mhx617: "Registrarme — gratis",
+    mhx618: "Noticias de inmigración, directo a su correo",
+    mhx619: "Fechas límite y cambios de reglas — gratis, en su idioma. Agregue su correo y no pierda ninguna fecha importante.",
+    mhx620: "Recibir las novedades gratis",
+    mhx621: "No, gracias",
+    mhx622: "El nombre y el correo son obligatorios — no se envió nada.",
+    mhx623: "No pudimos guardar eso — no se registró nada. Por favor escriba a nipteiapp@gmail.com.",
+    mhx624: "Usted ya estaba en la lista — actualizamos su registro. No se creó un segundo registro.",
+    mhx625: "Gracias — ya está en la lista. La primera novedad llegará cuando haya noticias que compartir.",
   },
   ht: {
     mhNotice: "AVI — Immigration with NIPTEI pa yon kabinè avoka. Nou pa avoka e nou pa bay konsèy legal. MWEN PA YON AVOKA KI GEN LISANS POU M PRATIKE LALWA, E MWEN PA GEN DWA BAY KONSÈY LEGAL NI AKSEPTE PÈMAN POU KONSÈY LEGAL. MWEN PA AKREDITE POU M REPREZANTE OU NAN AFÈ IMIGRASYON. (Lwa Florid — Fla. Stat. § 501.1391)",
@@ -4525,6 +4588,29 @@ var MH_I18N = {
     mhx603: "Louvri lis ofisyèl èd legal gratis la (PDF)",
     mhx604: "Konsènan lis sa a — justice.gov",
     mhx605: "Èd legal gratis: si w nan tribinal imigrasyon, si yo kenbe w, oswa si w ap fè fas ak depòtasyon, Depatman Jistis Etazini (EOIR) kenbe yon lis ofisyèl founisè sèvis legal gratis, pa eta ak pa tribinal — òganizasyon endepandan, yo pa fè pati NIPTEI.",
+    /* mhx606-mhx625 (Dec 17, 2026): homepage updates signup — immigration
+       news & deadline alerts (name + email, phone optional). ES/HT are
+       DRAFTS pending native-speaker review; English is the reference. */
+    mhx606: "Resevwa nouvèl imigrasyon ak avètisman dat limit — gratis",
+    mhx607: "Règ ak dat limit imigrasyon chanje. Ajoute non w ak imèl ou epi n ap voye nouvèl ba ou lè gen nouvèl. San spam — ou ka dezabòne nenpòt lè.",
+    mhx608: "Non konplè *",
+    mhx609: "Non konplè ou",
+    mhx610: "Imèl *",
+    mhx611: "ou@egzanp.com",
+    mhx612: "Telefòn (si w vle)",
+    mhx613: "Se sèlman si w vle resevwa tèks tou",
+    mhx614: "Lang ou",
+    mhx615: "Voye nouvèl yo ba mwen pa tèks tou (si w vle — se sèlman si w te ajoute yon nimewo telefòn). Reponn STOP pou w sispann tèks yo.",
+    mhx616: "Lè w enskri, ou dakò pou w resevwa nouvèl imigrasyon ak avètisman dat limit nan men Immigration with NIPTEI. San spam. Ou ka dezabòne nenpòt lè — chak imèl gen lyen pou dezabòne a.",
+    mhx617: "Enskri m — gratis",
+    mhx618: "Nouvèl imigrasyon, dirèk nan bwat imèl ou",
+    mhx619: "Dat limit ak chanjman règ — gratis, nan lang ou. Ajoute imèl ou epi pa janm rate yon dat ki enpòtan.",
+    mhx620: "Resevwa nouvèl gratis yo",
+    mhx621: "Non, mèsi",
+    mhx622: "Non ak imèl obligatwa — anyen pa t voye.",
+    mhx623: "Nou pa t ka anrejistre sa — anyen pa anrejistre. Tanpri ekri nou nan nipteiapp@gmail.com.",
+    mhx624: "Ou te deja sou lis la — nou mete enskripsyon w ajou. Yo pa kreye yon dezyèm dosye.",
+    mhx625: "Mèsi — ou sou lis la. Premye nouvèl la ap vini lè gen nouvèl pou n pataje.",
   }
 };
 var MH_EN = null, MH_EN_HTML = null, MH_EN_PH = null, MH_LANG = 'en';
@@ -7241,6 +7327,19 @@ upd();
 <a href="https://wa.me/17729716129" target="_blank" rel="noopener" style="color:#fff;font-weight:700">💬 WhatsApp us — (772) 971-6129</a> <a href="#" id="sqStickyDismiss" style="color:#e6c65c;float:right" aria-label="Dismiss">✕</a>
 <div style="font-size:.85rem;margin-top:4px">Questions about sponsoring? <a href="sms:+17729716129" style="color:#e6c65c">Text us instead</a></div>
 </div></div>
+<!-- UPDATES-CARD:START (Dec 17, 2026) — the gentle one-time invitation to
+     the #updates signup section on the home view. Dismissal/signup is
+     remembered in localStorage (the same store the language switcher
+     uses); it never reappears in the same browser, and it hides off
+     the home view. -->
+<div id="updCard" class="upd-card" role="dialog" aria-labelledby="updCardTitle" hidden>
+<button type="button" class="upd-card-x" id="updCardClose" aria-label="Close">&times;</button>
+<h3 id="updCardTitle" data-mh="mhx618">Immigration news, straight to your inbox</h3>
+<p data-mh="mhx619">Deadlines and rule changes — free, in your language. Add your email and never miss a date that matters.</p>
+<button type="button" class="btn btn-gold" id="updCardGo" data-mh="mhx620">Get the free updates</button>
+<button type="button" class="upd-card-no" id="updCardNo" data-mh="mhx621">No thanks</button>
+</div>
+<!-- UPDATES-CARD:END -->
 <!-- POPUP-ONBOARDING:START -->
 <div id="poOverlay" class="po-overlay" role="dialog" aria-modal="true" aria-labelledby="poTitle" hidden>
   <div class="po-modal">
@@ -8391,5 +8490,71 @@ section.view:not(#view-home) .sec-listen{background:#fff;border:1.5px solid var(
 .po-steps span.on{background:var(--ax-brand);border-color:var(--ax-brand)}
 .po-goal.sel,.po-choice button.sel{border-color:var(--ax-gold);background:var(--ax-goldsoft);box-shadow:0 0 0 2px var(--ax-gold)}
 </style>
+<script>
+/* ===== UPDATES SIGNUP (Dec 17, 2026) — homepage news & deadline alerts.
+   The form posts to the EXISTING portal lead store (POST /app/api/leads,
+   updatesSignup mode): one lead store, lead_source 'homepage_updates',
+   the same suppression law as every lead. Fail-honest: any failure
+   shows the email-us message — never a fake success. The invitation
+   card shows ONCE per browser (localStorage, the store the language
+   switcher already uses), after a short delay or a scroll, only on
+   the home view, and never again after dismissal or signup. ===== */
+(function(){
+"use strict";
+var LS_KEY="itfw-updates-v1";
+function lsGet(){try{return window.localStorage.getItem(LS_KEY);}catch(e){return null;}}
+function lsSet(v){try{window.localStorage.setItem(LS_KEY,v);}catch(e){}}
+var card=document.getElementById("updCard");
+function hideCard(){if(card)card.hidden=true;}
+function homeActive(){var v=document.getElementById("view-home");return !!(v&&v.classList.contains("active"));}
+var form=document.getElementById("updForm");
+function updMsg(kind,text){var m=document.getElementById("updMsg");if(!m)return;m.hidden=false;m.className="upd-msg "+kind;m.textContent=text;}
+if(form){
+ form.addEventListener("submit",function(ev){
+  ev.preventDefault();
+  var name=document.getElementById("updName").value.trim();
+  var email=document.getElementById("updEmail").value.trim();
+  var phone=document.getElementById("updPhone").value.trim();
+  var lang=document.getElementById("updLang").value;
+  var sms=document.getElementById("updSms").checked;
+  if(!name||!email){updMsg("err",mhDyn("mhx622","Name and email are both required \u2014 nothing was submitted."));return;}
+  var btn=document.getElementById("updBtn");btn.disabled=true;
+  fetch("https://immigration.niptei.com/app/api/leads",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({updatesSignup:true,fullName:name,email:email,phone:phone||null,preferredLanguage:lang,smsOptIn:sms})})
+  .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
+  .then(function(res){
+   btn.disabled=false;
+   if(!res.ok){updMsg("err",(res.d&&res.d.error)||mhDyn("mhx623","We could not save that \u2014 nothing was recorded. Please email nipteiapp@gmail.com instead."));return;}
+   lsSet("subscribed");hideCard();
+   updMsg("ok",res.d.deduplicated?mhDyn("mhx624","You were already on the list \u2014 we refreshed your signup. No second record was created."):mhDyn("mhx625","Thank you \u2014 you are on the list. The first update comes when there is news to share."));
+   form.reset();
+  })
+  .catch(function(){btn.disabled=false;updMsg("err",mhDyn("mhx623","We could not save that \u2014 nothing was recorded. Please email nipteiapp@gmail.com instead."));});
+ });
+}
+if(card){
+ var shown=false;
+ function maybeShow(){
+  if(shown)return;shown=true;
+  if(lsGet())return;
+  if(!homeActive())return;
+  card.hidden=false;
+ }
+ var timer=setTimeout(maybeShow,20000);
+ window.addEventListener("scroll",function(){
+  if(shown)return;
+  var h=document.documentElement;
+  if((h.scrollTop||0)>900){clearTimeout(timer);maybeShow();}
+ },{passive:true});
+ window.addEventListener("hashchange",function(){if(!homeActive())hideCard();});
+ document.getElementById("updCardClose").addEventListener("click",function(){lsSet("dismissed");hideCard();});
+ document.getElementById("updCardNo").addEventListener("click",function(){lsSet("dismissed");hideCard();});
+ document.getElementById("updCardGo").addEventListener("click",function(){
+  lsSet("dismissed");hideCard();
+  var s=document.getElementById("updates");if(s)s.scrollIntoView({behavior:"smooth"});
+  var n=document.getElementById("updName");if(n)setTimeout(function(){try{n.focus();}catch(e){}},600);
+ });
+}
+})();
+</script>
 </body>
 </html>

@@ -1,6 +1,12 @@
 // POST /api/leads — public lead capture (Lead Generator funnel).
 // GET  /api/leads?preparerId=<account id> — list a preparer's leads.
 //
+// UPDATES MODE (Dec 17, 2026): a body with { updatesSignup: true }
+// is the homepage immigration-news & deadline-alerts signup (name +
+// email, phone optional) — see handleUpdatesSignup below. Same
+// store, same founder default, same suppression law; its own
+// validation (validateUpdatesSignup) and all-time dedupe.
+//
 // POST: a real person filled in the intake form (name, phone, email,
 // language, service needed, inside/outside US, documents ready,
 // interview date, urgency). The server validates, prices from the
@@ -29,6 +35,9 @@ import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   validateLeadCapture,
+  validateUpdatesSignup,
+  UPDATES_LEAD_SOURCE,
+  UPDATES_SERVICE_LABEL,
   scoreLead,
   defaultFollowUpDate,
   followUpStatus,
@@ -231,6 +240,188 @@ async function resolvePreparer(
   };
 }
 
+/** Notes block for an updates-signup row: what the founder's queue
+ *  reads. The phone itself lives in its own column, never in notes. */
+function updatesSignupNotes(smsOptIn: boolean, hasPhone: boolean): string {
+  return [
+    "Signed up on the homepage for immigration news & deadline alerts (source: homepage_updates). The signup itself is the email consent; the opt-out list still wins at send time.",
+    smsOptIn
+      ? "Text updates: OPTED IN (the visitor ticked the text box)."
+      : hasPhone
+        ? "Text updates: not opted in — the phone was given as a contact number only."
+        : "Text updates: not opted in — no phone given.",
+  ].join(" ");
+}
+
+/**
+ * Homepage updates signup (Dec 17, 2026, founder request): name +
+ * email, phone optional — a news/alerts list, NOT the intake funnel
+ * (no service, no quote, no case, no follow-up date). The row lands
+ * in the SAME preparer_leads store with lead_source
+ * 'homepage_updates', routed to the founder by the same default as
+ * provider-less intake, and the welcome rides the same
+ * deliverLeadFirstResponse suppression law as every lead (an
+ * opted-out address is recorded "suppressed" and nothing sends).
+ *
+ * No-duplicate rule for this path: the intake dedupe only merges
+ * same-service submits inside 10 minutes, which cannot hold a
+ * mailing list — so here an existing updates lead with the same
+ * email (any age) is UPDATED in place (name, language, phone when
+ * given, consent lines) and no second record or second welcome is
+ * created. A person who also has a separate enquiry lead keeps it:
+ * different purpose, the platform's standing convention.
+ */
+async function handleUpdatesSignup(
+  admin: SupabaseClient,
+  body: unknown
+): Promise<NextResponse> {
+  let input;
+  try {
+    input = validateUpdatesSignup(body);
+  } catch (e) {
+    return NextResponse.json(
+      { error: `Validation failed: ${e instanceof Error ? e.message : "invalid signup."} Nothing was saved.` },
+      { status: 400 }
+    );
+  }
+
+  const resolved = await resolvePreparer(admin, null, null);
+  if (!resolved.ok) {
+    return NextResponse.json(
+      { error: `${resolved.error} Nothing was saved.` },
+      { status: 400 }
+    );
+  }
+
+  const { data: existing } = await admin
+    .from("preparer_leads")
+    .select("id, notes")
+    .eq("preparer_id", resolved.preparerId)
+    .ilike("email", input.email)
+    .eq("lead_source", UPDATES_LEAD_SOURCE)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (existing) {
+    const row = existing as { id: string; notes: string | null };
+    const stamp = new Date().toISOString().slice(0, 10);
+    const update: Record<string, unknown> = {
+      full_name: input.fullName,
+      preferred_language: input.preferredLanguage,
+      updated_at: new Date().toISOString(),
+      notes: [
+        row.notes ?? "",
+        `Updates signup refreshed on ${stamp}. ${updatesSignupNotes(input.smsOptIn, input.phone !== null)}`,
+      ]
+        .filter((n) => n !== "")
+        .join(" "),
+    };
+    if (input.phone) update.phone = input.phone;
+    const { error: updateError } = await admin
+      .from("preparer_leads")
+      .update(update)
+      .eq("id", row.id);
+    if (updateError) {
+      return NextResponse.json(
+        {
+          error: safeDbError(
+            "Your signup could not be updated. Nothing was changed.",
+            undefined,
+            updateError
+          ),
+        },
+        { status: 500 }
+      );
+    }
+    return NextResponse.json(
+      {
+        ok: true,
+        updatesSignup: true,
+        leadId: row.id,
+        deduplicated: true,
+        firstResponse: {
+          status: "skipped_duplicate",
+          language: input.preferredLanguage,
+          detail:
+            "This email was already on the updates list — the existing lead was refreshed instead of creating a second record, and no second welcome was sent.",
+          recorded: false,
+        } satisfies LeadFirstResponseResult,
+        preparerId: resolved.preparerId,
+        routedToFounder: true,
+        pipelineStage: "new_lead",
+        note: "Already subscribed — your existing updates signup was refreshed. No second record was created.",
+      },
+      { status: 200 }
+    );
+  }
+
+  const { data: inserted, error: insertError } = await admin
+    .from("preparer_leads")
+    .insert({
+      preparer_id: resolved.preparerId,
+      full_name: input.fullName,
+      email: input.email,
+      phone: input.phone,
+      preferred_language: input.preferredLanguage,
+      lead_source: UPDATES_LEAD_SOURCE,
+      service_interested: UPDATES_SERVICE_LABEL,
+      quoted_fee_cents: null,
+      pipeline_stage: "new_lead",
+      follow_up_date: null,
+      notes: updatesSignupNotes(input.smsOptIn, input.phone !== null),
+    })
+    .select("id")
+    .single();
+  if (insertError || !inserted) {
+    return NextResponse.json(
+      {
+        error: safeDbError(
+          "Your signup could not be saved. Nothing was saved.",
+          undefined,
+          insertError ?? undefined
+        ),
+      },
+      { status: 500 }
+    );
+  }
+  const leadId = (inserted as { id: string }).id;
+
+  await writeAuditLog(admin, {
+    actorId: resolved.preparerId,
+    action: "lead_saved",
+    entityType: "preparer_leads",
+    entityId: leadId,
+    detail: { pipeline_stage: "new_lead", lead_source: UPDATES_LEAD_SOURCE },
+  });
+
+  const firstResponse = await deliverLeadFirstResponse(admin, {
+    leadId,
+    preparerId: resolved.preparerId,
+    fullName: input.fullName,
+    email: input.email,
+    preferredLanguage: input.preferredLanguage,
+    serviceRequested: "other",
+    formCode: null,
+    updatesSignup: true,
+  });
+
+  return NextResponse.json(
+    {
+      ok: true,
+      updatesSignup: true,
+      leadId,
+      deduplicated: false,
+      firstResponse,
+      preparerId: resolved.preparerId,
+      routedToFounder: true,
+      pipelineStage: "new_lead",
+      note: "Saved — you are on the updates list. No case exists and no fee is due.",
+    },
+    { status: 201 }
+  );
+}
+
 export async function POST(req: Request) {
   // Public intake route: a bot must not be able to spam lead capture.
   // 10/minute per IP, honest 429, never a fake success.
@@ -251,6 +442,14 @@ export async function POST(req: Request) {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+  }
+
+  // Updates signup (Dec 17, 2026): the homepage news & deadline
+  // alerts form posts { updatesSignup: true, ... } to this same
+  // route — one lead store, one queue, its own validation and
+  // dedupe (see handleUpdatesSignup above).
+  if ((body as Record<string, unknown> | null)?.updatesSignup === true) {
+    return handleUpdatesSignup(admin, body);
   }
 
   let input;

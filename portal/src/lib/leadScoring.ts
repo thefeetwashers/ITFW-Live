@@ -403,6 +403,80 @@ export function validateLeadCapture(body: unknown): LeadCaptureInput {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Homepage updates signup (Dec 17, 2026, founder request): a visitor
+// who only wants immigration news & deadline alerts — name + email,
+// phone OPTIONAL (with its own explicit text-updates opt-in), and a
+// language choice. This is NOT the intake funnel: no service, no
+// quote, no case. The row still lands in preparer_leads through
+// POST /api/leads (one lead store, one queue) with
+// lead_source = UPDATES_LEAD_SOURCE so the founder sees these leads
+// apart from enquiries. Validation mirrors the intake rules (a row
+// is never created with a missing name or email, and nothing is
+// invented to fill a blank) with ONE deliberate difference: the
+// phone may be left blank — preparer_leads.phone is nullable
+// (migration 0010) — and a phone given without the text opt-in is
+// stored as contact detail only, never as text consent.
+// ---------------------------------------------------------------------------
+
+/** preparer_leads.lead_source value for the updates signup. Free
+ *  text column (migration 0010) — no migration needed. */
+export const UPDATES_LEAD_SOURCE = "homepage_updates";
+
+/** service_interested label stored on updates rows — what the lead
+ *  queue shows. Not a ServiceRequested code: no fee is quoted. */
+export const UPDATES_SERVICE_LABEL = "Immigration news & updates";
+
+/** The updates form offers exactly the languages with composed
+ *  first-response copy (leadFirstResponse FIRST_RESPONSE_LANGUAGES),
+ *  so a signup is never answered with a language_pending hold. */
+export const UPDATES_SIGNUP_LANGUAGES: readonly string[] = ["en", "es", "ht"];
+
+export interface UpdatesSignupInput {
+  fullName: string;
+  email: string;
+  /** Null when the visitor left the phone blank — never invented. */
+  phone: string | null;
+  preferredLanguage: LanguageCode;
+  /** True ONLY when the visitor ticked the text-updates box. A
+   *  phone number alone is never text consent. */
+  smsOptIn: boolean;
+}
+
+/** Validate a raw updates-signup body. Returns the cleaned input or
+ *  throws with a plain-English reason. Never invents a value. */
+export function validateUpdatesSignup(body: unknown): UpdatesSignupInput {
+  const row = (body ?? {}) as Record<string, unknown>;
+  const asString = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+  const fullName = asString(row.fullName);
+  if (!fullName) throw new Error("Full name is required.");
+  if (fullName.length > 200) throw new Error("Full name is too long.");
+  const email = asString(row.email);
+  if (!email) throw new Error("Email is required.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error("Email address is not valid.");
+  }
+  const phoneRaw = asString(row.phone);
+  let phone: string | null = null;
+  if (phoneRaw) {
+    if (phoneRaw.replace(/\D/g, "").length < 7) {
+      throw new Error("Phone number has fewer than 7 digits.");
+    }
+    phone = phoneRaw.slice(0, 40);
+  }
+  const languageRaw = asString(row.preferredLanguage) || "en";
+  if (!UPDATES_SIGNUP_LANGUAGES.includes(languageRaw)) {
+    throw new Error(`Preferred language "${languageRaw}" is not recognised.`);
+  }
+  return {
+    fullName,
+    email,
+    phone,
+    preferredLanguage: languageRaw as LanguageCode,
+    smsOptIn: row.smsOptIn === true,
+  };
+}
+
 /** Default follow-up date for a new lead: 2 days from submission. The
  *  professional can change it on the Lead Sheet afterwards. */
 export function defaultFollowUpDate(todayIso?: string): string {
