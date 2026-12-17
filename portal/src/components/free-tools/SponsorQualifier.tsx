@@ -41,7 +41,9 @@ import {
   buildPersonalDocList,
   CHECKLIST_PACKET,
   countableAssetValue,
+  countHouseholdSize,
   DEC_2026_UPDATES,
+  DOMICILE_REESTABLISH_CHECKLIST,
   EXEMPTION_NAMED_DOORS,
   FOREIGN_ACCOUNTS_ANSWER,
   FOREIGN_ACCOUNTS_QUESTION,
@@ -49,10 +51,12 @@ import {
   GAP_SWEEP,
   HOME_COUNTRY_CALLOUT,
   HOME_COUNTRY_TIP,
+  HOME_EQUITY_DEF,
   HOUSEHOLD_MEMBER_DOCS,
   HOUSEHOLD_SIZE_HELP,
   I864W_NOTE,
   JOINT_DOMICILE_LINE,
+  JOINT_SPONSOR_OBLIGATION,
   loc,
   netAssetValue,
   NEVER_COUNTED_LIST,
@@ -70,19 +74,27 @@ import {
   qualifierFeeWaiver150Threshold,
   qualifierIncomeCheck,
   qualifierReducedFee400Threshold,
+  qualifierVerdict,
   qs,
+  requiredSponsorIncome,
   RELATIONSHIP_3X_LABEL,
   RELATIONSHIP_5X_LABEL,
   RETIREMENT_ESTIMATE_RATE,
   retirementEstimatePenalty,
   TRANSLATION_REVIEW_NOTE,
+  VERDICT_FLOOR_NOTE,
+  VERDICT_NOTYET_LABEL,
+  VERDICT_PAPER_LABEL,
+  VERDICT_PASS_LABEL,
   WORKED_EXAMPLES,
   FEE_WAIVER_SCOPE_NOTE,
   checkFeeWaiver,
   type AssetEntry,
   type AssetOwner,
   type AssetTypeId,
+  type DomicileStatus,
   type GapDoor,
+  type HouseholdCountParts,
   type QualifierLang,
   type RelationshipCategory,
   type SponsorRegion,
@@ -106,8 +118,29 @@ const REGIONS: { id: SponsorRegion; key: "regionContiguous" | "regionAlaska" | "
 export default function SponsorQualifier() {
   const [lang, setLang] = useState<QualifierLang>("en");
 
+  // --- Deep flow (Dec 17, 2026): domicile first, then the
+  // household count walked line by line. The count is BUILT from
+  // the answers below — there is no bare household-size box.
+  const [domicile, setDomicile] = useState<DomicileStatus | null>(null);
+  const [countParts, setCountParts] = useState<HouseholdCountParts>({
+    spouse: false,
+    childrenUnder21: 0,
+    taxDependents: 0,
+    priorI864Obligations: 0,
+    derivativesWithin6Months: 0,
+  });
+
+  // --- Household members (Form I-864A): each adds their income AND
+  // +1 to the household size; the worksheet re-runs live.
+  const [members, setMembers] = useState<{ category: string; income: string }[]>([]);
+
+  // --- The home bucket: the home the sponsor lives in, kept out of
+  // the conservative total by design (its own step, below).
+  const [homeHas, setHomeHas] = useState<boolean | null>(null);
+  const [homeGross, setHomeGross] = useState("");
+  const [homeDebt, setHomeDebt] = useState("");
+
   // --- Step 1: income ---
-  const [householdSize, setHouseholdSize] = useState("4");
   const [region, setRegion] = useState<SponsorRegion>("contiguous");
   const [military, setMilitary] = useState(false);
   const [income, setIncome] = useState("");
@@ -135,7 +168,9 @@ export default function SponsorQualifier() {
   // --- Step 4: calculator entries ---
   const [entries, setEntries] = useState<AssetEntry[]>([]);
 
-  const size = Math.max(2, Math.floor(num(householdSize)) || 2);
+  const counted = countHouseholdSize(countParts);
+  const memberIncomeTotal = members.reduce((sum, m) => sum + num(m.income), 0);
+  const size = counted.size + members.length;
   const benCounts = beneficiaryIncomeCounts({
     isSpouse: benIsSpouse,
     samePrincipalResidence: benSameResidence,
@@ -149,12 +184,49 @@ export default function SponsorQualifier() {
         householdSize: size,
         region,
         military,
-        annualHouseholdIncome: num(income),
+        annualHouseholdIncome: num(income) + memberIncomeTotal,
         relationship,
         beneficiaryIncome: num(benIncome),
         beneficiaryIncomeCounts: benCounts,
       }),
-    [size, region, military, income, relationship, benIncome, benCounts]
+    [size, region, military, income, memberIncomeTotal, relationship, benIncome, benCounts]
+  );
+
+  // The one verdict (lib): PASS is earned on the conservative total
+  // only; the home can produce PASS ON PAPER, never a clean PASS.
+  const verdict = useMemo(
+    () =>
+      qualifierVerdict({
+        householdSize: size,
+        region,
+        military,
+        sponsorIncome: num(income),
+        memberIncome: memberIncomeTotal,
+        beneficiaryIncome: num(benIncome),
+        beneficiaryIncomeCounts: benCounts,
+        relationship,
+        entries,
+        home:
+          homeHas === true
+            ? { gross: num(homeGross), debt: num(homeDebt) }
+            : null,
+        domicile,
+      }),
+    [
+      size,
+      region,
+      military,
+      income,
+      memberIncomeTotal,
+      benIncome,
+      benCounts,
+      relationship,
+      entries,
+      homeHas,
+      homeGross,
+      homeDebt,
+      domicile,
+    ]
   );
 
   const assetCheck = useMemo(
@@ -167,7 +239,7 @@ export default function SponsorQualifier() {
       checkFeeWaiver({
         householdSize: size,
         region,
-        annualHouseholdIncome: income.trim() === "" ? null : num(income),
+        annualHouseholdIncome: income.trim() === "" ? null : num(income) + memberIncomeTotal,
         hasMeansTestedBenefit: waiverBenefit,
         hasFinancialHardship: waiverHardship,
       }),
@@ -179,11 +251,6 @@ export default function SponsorQualifier() {
 
   function checkIncome() {
     setIncomeError(null);
-    const s = Math.floor(num(householdSize));
-    if (!Number.isFinite(s) || s < 1) {
-      setIncomeError("Household size must be a whole number of 1 or more.");
-      return;
-    }
     if (income.trim() === "" || !Number.isFinite(num(income)) || num(income) < 0) {
       setIncomeError("Enter your annual household income in dollars (numbers only).");
       return;
@@ -229,6 +296,7 @@ export default function SponsorQualifier() {
     foreignAccounts,
     beneficiaryIncomeCounts: benCounts,
     beneficiaryIncome: num(benIncome),
+    includeHomeProof: verdict.homeNet > 0,
   });
   const FREE_DOC_ITEMS = 6;
   const docVisible = docList.items.slice(0, FREE_DOC_ITEMS);
@@ -331,6 +399,49 @@ export default function SponsorQualifier() {
         </div>
       </section>
 
+      {/* --------------------------------- Domicile — before the math */}
+      <section aria-labelledby="sq-domicile" className="mt-8">
+        <h2 id="sq-domicile" className="text-xl font-bold text-niptei-navy">
+          {qs("secDomicile", lang)}
+        </h2>
+        <p className="mt-2 text-sm text-slate-700">{qs("domicileIntro", lang)}</p>
+        <div className="mt-3 space-y-2 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+          {(
+            [
+              { v: "us" as DomicileStatus, k: "domicileUs" as const },
+              { v: "reestablish" as DomicileStatus, k: "domicileReestablish" as const },
+              { v: "noplan" as DomicileStatus, k: "domicileNoPlan" as const },
+            ] as const
+          ).map((opt) => (
+            <label key={opt.v} className="flex items-start gap-2 text-sm">
+              <input
+                type="radio"
+                name="sq-domicile"
+                className="mt-0.5"
+                checked={domicile === opt.v}
+                onChange={() => setDomicile(opt.v)}
+              />
+              <span>{qs(opt.k, lang)}</span>
+            </label>
+          ))}
+          {(domicile === "reestablish" || domicile === "noplan") && (
+            <div className="mt-2">
+              <h3 className="text-sm font-semibold">{qs("domicileChecklistTitle", lang)}</h3>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
+                {DOMICILE_REESTABLISH_CHECKLIST.map((item, i) => (
+                  <li key={i}>{loc(item, lang)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {domicile === "noplan" && (
+            <p role="alert" className="rounded border border-red-400 bg-red-50 p-3 text-sm font-medium text-red-900">
+              {qs("domicileBlocker", lang)}
+            </p>
+          )}
+        </div>
+      </section>
+
       {/* ------------------------------------------------ Step 1: income */}
       <section aria-labelledby="sq-income" className="mt-8">
         <h2 id="sq-income" className="text-xl font-bold text-niptei-navy">
@@ -343,24 +454,92 @@ export default function SponsorQualifier() {
             checkIncome();
           }}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-sm">
-              <span className="font-medium">{qs("householdSizeLabel", lang)} *</span>
-              <input
-                type="number"
-                min={1}
-                step={1}
-                className="mt-1 w-full rounded border border-slate-300 p-2"
-                value={householdSize}
-                onChange={(e) => setHouseholdSize(e.target.value)}
-              />
-              <details className="mt-1 text-xs text-slate-600">
-                <summary className="cursor-pointer font-medium text-blue-700 underline">
-                  {qs("householdSizeHelp", lang)}
-                </summary>
-                <p className="mt-1">{loc(HOUSEHOLD_SIZE_HELP, lang)}</p>
-              </details>
-            </label>
+          {/* Household count wizard — the count is built line by
+              line, never guessed as a bare number (Dec 17, 2026). */}
+          <div className="rounded border border-slate-200 bg-slate-50 p-3">
+            <h3 className="text-sm font-semibold">{qs("secCount", lang)}</h3>
+            <p className="mt-1 text-xs text-slate-600">{qs("countIntro", lang)}</p>
+            <div className="mt-3 space-y-3 text-sm">
+              <p className="flex items-center justify-between gap-2">
+                <span>{qs("countYou", lang)}</span>
+                <strong className="font-mono">+1</strong>
+              </p>
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={countParts.spouse}
+                  onChange={(e) => setCountParts({ ...countParts, spouse: e.target.checked })}
+                />
+                <span>{qs("countSpouseQ", lang)}</span>
+              </label>
+              {(
+                [
+                  { key: "childrenUnder21", q: "countChildrenQ" },
+                  { key: "taxDependents", q: "countTaxDepsQ" },
+                  { key: "priorI864Obligations", q: "countPriorQ" },
+                  { key: "derivativesWithin6Months", q: "countDerivativesQ" },
+                ] as const
+              ).map((row) => (
+                <div key={row.key}>
+                  <label className="block">
+                    <span>{qs(row.q, lang)}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={50}
+                      step={1}
+                      inputMode="numeric"
+                      className="mt-1 w-24 rounded border border-slate-300 p-2"
+                      value={countParts[row.key]}
+                      onChange={(e) =>
+                        setCountParts({
+                          ...countParts,
+                          [row.key]: Math.max(0, Math.min(50, Math.floor(Number(e.target.value) || 0))),
+                        })
+                      }
+                    />
+                  </label>
+                  {row.key === "priorI864Obligations" && countParts.priorI864Obligations > 0 && (
+                    <p className="mt-1 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900">
+                      {qs("trapPrior", lang)}
+                    </p>
+                  )}
+                </div>
+              ))}
+              <p className="flex items-center justify-between gap-2">
+                <span>{qs("countBeneficiary", lang)}</span>
+                <strong className="font-mono">+1</strong>
+              </p>
+            </div>
+            <div className="mt-3 rounded bg-slate-900 px-3 py-2 text-white">
+              <p className="text-sm">
+                {qs("countRunningLabel", lang)}:{" "}
+                <strong className="font-mono text-lg">{size}</strong>
+                {members.length > 0 && (
+                  <span className="text-xs text-slate-300">
+                    {" "}
+                    · {members.length} × I-864A
+                  </span>
+                )}
+              </p>
+              <p className="text-sm">
+                {qs("countLineLabel", lang)}:{" "}
+                <strong className="font-mono text-lg">
+                  {dollars(requiredSponsorIncome(size, region, military))}
+                </strong>{" "}
+                ({military ? "100%" : "125%"})
+              </p>
+            </div>
+            <details className="mt-2 text-xs text-slate-600">
+              <summary className="cursor-pointer font-medium text-blue-700 underline">
+                {qs("householdSizeHelp", lang)}
+              </summary>
+              <p className="mt-1">{loc(HOUSEHOLD_SIZE_HELP, lang)}</p>
+            </details>
+          </div>
+
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="block text-sm">
               <span className="font-medium">{qs("regionLabel", lang)}</span>
               <select
@@ -444,6 +623,9 @@ export default function SponsorQualifier() {
               </label>
             </div>
             <p className="mt-2 text-xs text-slate-500">{qs("beneficiaryIncomeNotCounted", lang)}</p>
+            <p className="mt-2 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900">
+              {qs("trapBeneficiaryForeign", lang)}
+            </p>
           </fieldset>
 
           {incomeError && (
@@ -821,6 +1003,7 @@ export default function SponsorQualifier() {
               {qs("totalCountable", lang)}: <strong>{dollars(assetCheck.totalCountable)}</strong>
             </li>
           </ul>
+          <p className="mt-1 text-xs text-slate-500">{qs("calcHomeNote", lang)}</p>
           <p className="mt-2 text-base font-semibold">
             {incomeCheck.shortfall === 0
               ? qs("incomeMeets", lang)
@@ -838,6 +1021,294 @@ export default function SponsorQualifier() {
               <li key={item.en}>{loc(item, lang)}</li>
             ))}
           </ul>
+        </div>
+      </section>
+
+      {/* --------------------------- The home bucket — its own step */}
+      <section aria-labelledby="sq-home-bucket" className="mt-8">
+        <h2 id="sq-home-bucket" className="text-xl font-bold text-niptei-navy">
+          {qs("secHomeBucket", lang)}
+        </h2>
+        <div className="mt-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+          <p className="text-sm text-slate-700">{loc(HOME_EQUITY_DEF.rule, lang)}</p>
+          <p className="mt-2 text-sm font-semibold">{loc(HOME_EQUITY_DEF.question, lang)}</p>
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setHomeHas(true)}
+              aria-pressed={homeHas === true}
+              className={`rounded px-4 py-2 text-sm font-semibold ${
+                homeHas === true ? "bg-slate-900 text-white" : "bg-white text-slate-800 ring-1 ring-slate-300"
+              }`}
+            >
+              {qs("yesButton", lang)}
+            </button>
+            <button
+              type="button"
+              onClick={() => setHomeHas(false)}
+              aria-pressed={homeHas === false}
+              className={`rounded px-4 py-2 text-sm font-semibold ${
+                homeHas === false ? "bg-slate-900 text-white" : "bg-white text-slate-800 ring-1 ring-slate-300"
+              }`}
+            >
+              {qs("noButton", lang)}
+            </button>
+          </div>
+          {homeHas === true && (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm">
+                <span className="font-medium">{qs("grossLabel", lang)}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  className="mt-1 w-full rounded border border-slate-300 p-2"
+                  value={homeGross}
+                  onChange={(e) => setHomeGross(e.target.value)}
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="font-medium">{qs("debtLabel", lang)}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  className="mt-1 w-full rounded border border-slate-300 p-2"
+                  value={homeDebt}
+                  onChange={(e) => setHomeDebt(e.target.value)}
+                />
+              </label>
+              <p className="text-sm text-slate-700 sm:col-span-2">
+                {qs("netLabel", lang)}: <strong>{dollars(verdict.homeNet)}</strong> ·{" "}
+                <span className="text-xs text-amber-900">{loc(HOME_EQUITY_DEF.note, lang)}</span>
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* --------------------- Household members — Form I-864A step */}
+      <section aria-labelledby="sq-member" className="mt-8">
+        <h2 id="sq-member" className="text-xl font-bold text-niptei-navy">
+          {qs("secMember", lang)}
+        </h2>
+        <p className="mt-2 text-sm text-slate-700">{qs("memberIntro", lang)}</p>
+        <div className="mt-3 space-y-3">
+          {members.length === 0 && (
+            <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600 shadow-sm">
+              {qs("memberEmpty", lang)}
+            </p>
+          )}
+          {members.map((member, i) => {
+            const beforeSize = counted.size + i;
+            const beforeLine = requiredSponsorIncome(beforeSize, region, military);
+            const afterLine = requiredSponsorIncome(beforeSize + 1, region, military);
+            return (
+              <div key={i} className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm">
+                    <span className="font-medium">{qs("memberCategoryLabel", lang)}</span>
+                    <select
+                      className="mt-1 w-full rounded border border-slate-300 p-2"
+                      value={member.category}
+                      onChange={(e) =>
+                        setMembers(members.map((m, j) => (j === i ? { ...m, category: e.target.value } : m)))
+                      }
+                    >
+                      <option value="spouse">{qs("memberCatSpouse", lang)}</option>
+                      <option value="relativeResidence">{qs("memberCatRelative", lang)}</option>
+                      <option value="taxDependent">{qs("memberCatDependent", lang)}</option>
+                    </select>
+                  </label>
+                  <label className="block text-sm">
+                    <span className="font-medium">{qs("memberIncomeLabel", lang)}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      inputMode="numeric"
+                      className="mt-1 w-full rounded border border-slate-300 p-2"
+                      value={member.income}
+                      onChange={(e) =>
+                        setMembers(members.map((m, j) => (j === i ? { ...m, income: e.target.value } : m)))
+                      }
+                    />
+                  </label>
+                </div>
+                <p className="mt-2 text-sm text-slate-700">
+                  {qs("memberAddsLabel", lang)} <strong>{dollars(num(member.income))}</strong>{" "}
+                  {qs("memberRaisesLabel", lang)} {beforeSize} → {beforeSize + 1},{" "}
+                  {qs("memberLineMovesLabel", lang)} {dollars(beforeLine)} → {dollars(afterLine)}.
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 rounded bg-white px-3 py-1 text-sm font-semibold text-red-700 ring-1 ring-red-300"
+                  onClick={() => setMembers(members.filter((_, j) => j !== i))}
+                >
+                  {qs("memberRemove", lang)}
+                </button>
+              </div>
+            );
+          })}
+          <button
+            type="button"
+            className="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white"
+            onClick={() => setMembers([...members, { category: "relativeResidence", income: "" }])}
+          >
+            {qs("memberAdd", lang)}
+          </button>
+          {members.length > 0 && (
+            <p className="text-xs text-slate-500">{qs("memberCountedNote", lang)}</p>
+          )}
+        </div>
+      </section>
+
+      {/* ------------------------------ The verdict — full worksheet */}
+      <section aria-labelledby="sq-verdict" className="mt-8">
+        <h2 id="sq-verdict" className="text-xl font-bold text-niptei-navy">
+          {qs("secVerdict", lang)}
+        </h2>
+        <div className="mt-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
+          {verdict.domicileBlocks ? (
+            <>
+              <h3 className="text-lg font-bold text-red-800">{qs("domicileVerdictTitle", lang)}</h3>
+              <p className="mt-1 text-sm text-slate-700">{qs("domicileBlocker", lang)}</p>
+            </>
+          ) : (
+            <>
+              <h3
+                className={`text-lg font-bold ${
+                  verdict.state === "pass"
+                    ? "text-green-800"
+                    : verdict.state === "passOnPaper"
+                      ? "text-amber-800"
+                      : "text-red-800"
+                }`}
+              >
+                {loc(
+                  verdict.state === "pass"
+                    ? VERDICT_PASS_LABEL
+                    : verdict.state === "passOnPaper"
+                      ? VERDICT_PAPER_LABEL
+                      : VERDICT_NOTYET_LABEL,
+                  lang
+                )}
+              </h3>
+              <p className="mt-1 text-sm text-slate-700">
+                {verdict.state === "pass"
+                  ? qs("passBody", lang)
+                  : verdict.state === "passOnPaper"
+                    ? qs("paperBody", lang)
+                    : qs("notYetBody", lang)}
+              </p>
+            </>
+          )}
+
+          <table className="mt-4 w-full text-sm">
+            <tbody>
+              <tr className="border-b border-slate-200">
+                <td className="py-1 pr-2">{qs("requiredLabel", lang)}</td>
+                <td className="py-1 text-right font-mono font-semibold">{dollars(verdict.required)}</td>
+              </tr>
+              <tr className="border-b border-slate-200">
+                <td className="py-1 pr-2">{qs("wsSponsorIncome", lang)}</td>
+                <td className="py-1 text-right font-mono">{dollars(verdict.sponsorIncome)}</td>
+              </tr>
+              {verdict.memberIncome > 0 && (
+                <tr className="border-b border-slate-200">
+                  <td className="py-1 pr-2">{qs("wsMemberIncome", lang)}</td>
+                  <td className="py-1 text-right font-mono">{dollars(verdict.memberIncome)}</td>
+                </tr>
+              )}
+              {verdict.countedBeneficiaryIncome > 0 && (
+                <tr className="border-b border-slate-200">
+                  <td className="py-1 pr-2">{qs("wsBeneficiaryCounted", lang)}</td>
+                  <td className="py-1 text-right font-mono">{dollars(verdict.countedBeneficiaryIncome)}</td>
+                </tr>
+              )}
+              <tr className="border-b border-slate-200">
+                <td className="py-1 pr-2">{qs("wsCombined", lang)}</td>
+                <td className="py-1 text-right font-mono font-semibold">{dollars(verdict.combinedIncome)}</td>
+              </tr>
+              <tr className="border-b border-slate-200">
+                <td className="py-1 pr-2">{qs("shortfallLabel", lang)}</td>
+                <td className="py-1 text-right font-mono">{dollars(verdict.shortfall)}</td>
+              </tr>
+              <tr className="border-b border-slate-200">
+                <td className="py-1 pr-2">
+                  {qs("assetsNeededLabel", lang)} (×{verdict.multiplier} —{" "}
+                  {relationship === "spouseOrChild18Plus"
+                    ? qs("wsMultiplierWhy3", lang)
+                    : qs("wsMultiplierWhy5", lang)}
+                  )
+                </td>
+                <td className="py-1 text-right font-mono font-semibold">{dollars(verdict.assetsNeeded)}</td>
+              </tr>
+              <tr className="border-b border-slate-200">
+                <td className="py-1 pr-2">{qs("wsCleanAssets", lang)}</td>
+                <td className="py-1 text-right font-mono">{dollars(verdict.conservativeTotal)}</td>
+              </tr>
+              {verdict.homeNet > 0 && (
+                <tr className="border-b border-slate-200">
+                  <td className="py-1 pr-2">{qs("wsHomeEquityLine", lang)}</td>
+                  <td className="py-1 text-right font-mono">{dollars(verdict.homeNet)}</td>
+                </tr>
+              )}
+              {verdict.homeNet > 0 && (
+                <tr className="border-b border-slate-200">
+                  <td className="py-1 pr-2">{qs("wsLiteralAssets", lang)}</td>
+                  <td className="py-1 text-right font-mono">{dollars(verdict.literalTotal)}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+
+          {verdict.state === "notYet" && (
+            <div className="mt-4">
+              <h3 className="text-sm font-semibold">{qs("verdictRoutesTitle", lang)}</h3>
+              <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm text-slate-700">
+                <li>{qs("routeAssets", lang)}</li>
+                <li>{qs("routeMember", lang)}</li>
+                <li>{qs("routeJoint", lang)}</li>
+                <li>{qs("routeReview", lang)}</li>
+              </ol>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link
+                  href="/forms/I-864"
+                  className="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white"
+                >
+                  {qs("reviewButton", lang)}
+                </Link>
+                <Link
+                  href="/free-tools/sponsor-intake"
+                  className="rounded bg-white px-4 py-2 text-sm font-semibold text-slate-800 ring-1 ring-slate-300"
+                >
+                  {qs("sponsorHandlingTitle", lang)}
+                </Link>
+              </div>
+            </div>
+          )}
+          {verdict.state === "passOnPaper" && (
+            <div className="mt-3">
+              <Link
+                href="/forms/I-864"
+                className="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white"
+              >
+                {qs("reviewButton", lang)}
+              </Link>
+            </div>
+          )}
+
+          <p className="mt-4 text-xs text-slate-500">{loc(VERDICT_FLOOR_NOTE, lang)}</p>
+          <button
+            type="button"
+            className="mt-3 rounded bg-white px-4 py-2 text-sm font-semibold text-slate-800 ring-1 ring-slate-300 print:hidden"
+            onClick={() => window.print()}
+          >
+            {qs("printButton", lang)}
+          </button>
         </div>
       </section>
 
@@ -919,6 +1390,9 @@ export default function SponsorQualifier() {
         <p className="mt-2 text-sm text-slate-700">{qs("jointIntro", lang)}</p>
         <div className="mt-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm">
           <p className="text-sm text-slate-700">{loc(jointFaq.answer, lang)}</p>
+          <p className="mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+            {loc(JOINT_SPONSOR_OBLIGATION, lang)}
+          </p>
           <p className="mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
             {loc(JOINT_DOMICILE_LINE, lang)}
           </p>

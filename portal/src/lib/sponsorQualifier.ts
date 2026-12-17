@@ -58,6 +58,7 @@ import {
 } from "./feeWaiverChecker";
 
 export type { SponsorRegion };
+export { requiredSponsorIncome };
 export {
   checkFeeWaiver,
   FEE_WAIVER_ELIGIBLE_FORMS,
@@ -1503,6 +1504,10 @@ export function buildPersonalDocList(args: {
   foreignAccounts: boolean | null;
   beneficiaryIncomeCounts: boolean;
   beneficiaryIncome: number;
+  /** Dec 17, 2026: the visitor used the home-equity bucket — its
+   *  proof line joins the list. Absent/false = the list is exactly
+   *  what it was before the bucket existed. */
+  includeHomeProof?: boolean;
 }): PersonalDocList {
   // OFFICER_PACKET_ORDER indices: 0 I-864 (+I-864A), 1 tax return,
   // 2 W-2s/1099s, 3 pay stubs, 4 employment letter, 5 asset-evidence
@@ -1524,6 +1529,10 @@ export function buildPersonalDocList(args: {
     if (!row) continue;
     assetCount += 1;
     items.push({ kind: "asset", type: entry.type, owner: entry.owner, docs: row.docs });
+  }
+
+  if (args.includeHomeProof === true) {
+    items.push({ kind: "line", text: HOME_PROOF_DOCS });
   }
 
   const benIncomeUsed = args.beneficiaryIncomeCounts && args.beneficiaryIncome > 0;
@@ -1680,7 +1689,65 @@ export type QualifierStringKey =
   | "crossForm"
   | "crossFamily"
   | "crossConsular"
-  | "crossMoney";
+  | "crossMoney"
+  // Deep teaching flow (Dec 17, 2026): domicile step, household
+  // count walk-through, household-member step, verdict worksheet.
+  | "secDomicile"
+  | "domicileIntro"
+  | "domicileUs"
+  | "domicileReestablish"
+  | "domicileNoPlan"
+  | "domicileChecklistTitle"
+  | "domicileBlocker"
+  | "secCount"
+  | "countIntro"
+  | "countYou"
+  | "countSpouseQ"
+  | "countChildrenQ"
+  | "countTaxDepsQ"
+  | "countPriorQ"
+  | "countBeneficiary"
+  | "countDerivativesQ"
+  | "countRunningLabel"
+  | "countLineLabel"
+  | "trapPrior"
+  | "trapBeneficiaryForeign"
+  | "secMember"
+  | "memberIntro"
+  | "memberCategoryLabel"
+  | "memberCatSpouse"
+  | "memberCatRelative"
+  | "memberCatDependent"
+  | "memberIncomeLabel"
+  | "memberAdd"
+  | "memberRemove"
+  | "memberEmpty"
+  | "memberCountedNote"
+  | "memberAddsLabel"
+  | "memberRaisesLabel"
+  | "memberLineMovesLabel"
+  | "secHomeBucket"
+  | "calcHomeNote"
+  | "secVerdict"
+  | "wsSponsorIncome"
+  | "wsMemberIncome"
+  | "wsBeneficiaryCounted"
+  | "wsCombined"
+  | "wsMultiplierWhy3"
+  | "wsMultiplierWhy5"
+  | "wsCleanAssets"
+  | "wsHomeEquityLine"
+  | "wsLiteralAssets"
+  | "verdictRoutesTitle"
+  | "routeAssets"
+  | "routeMember"
+  | "routeJoint"
+  | "routeReview"
+  | "reviewButton"
+  | "paperBody"
+  | "passBody"
+  | "notYetBody"
+  | "domicileVerdictTitle";
 
 export const QUALIFIER_STRINGS: Record<QualifierStringKey, LocalizedText> = {
   pageKicker: {
@@ -2235,6 +2302,287 @@ export const QUALIFIER_STRINGS: Record<QualifierStringKey, LocalizedText> = {
     es: "Lo que el I-864 realmente lo compromete — el contrato, en lenguaje sencillo",
     ht: "Sa I-864 la reyèlman angaje ou — kontra a, nan lang senp",
   },
+  // --- Deep teaching flow (Dec 17, 2026) -------------------------------
+  secDomicile: {
+    en: "Before the math — where do you live? (domicile)",
+    es: "Antes del cálculo — ¿dónde vive usted? (domicilio)",
+    ht: "Anvan kalkil la — ki kote ou rete? (domisil)",
+  },
+  domicileIntro: {
+    en: "Every sponsor must be domiciled in the United States — your principal residence is there and you intend to keep it there. Domicile is asked BEFORE income on purpose: a sponsor who fails domicile fails the whole affidavit, no matter how much money they have. No income and no assets can cure a missing domicile.",
+    es: "Cada patrocinador debe estar domiciliado en los Estados Unidos — su residencia principal está allí y tiene la intención de mantenerla allí. El domicilio se pregunta ANTES del ingreso a propósito: un patrocinador que no cumple el domicilio no cumple toda la declaración jurada, sin importar cuánto dinero tenga. Ningún ingreso y ningún activo pueden corregir un domicilio faltante.",
+    ht: "Chak patwone dwe gen domisil li nan Etazini — rezidans prensipal ou la epi ou gen entansyon kenbe li la. Yo poze kesyon domisil la ANVAN revni a espre: yon patwone ki pa satisfè domisil la pa satisfè tout deklarasyon an, kèlkeswa konbyen lajan li genyen. Okenn revni epi okenn byen pa ka repare yon domisil ki manke.",
+  },
+  domicileUs: {
+    en: "I live in the United States (or a U.S. territory)",
+    es: "Vivo en los Estados Unidos (o un territorio de EE. UU.)",
+    ht: "Mwen rete nan Etazini (oswa yon teritwa Etazini)",
+  },
+  domicileReestablish: {
+    en: "I live abroad now, but I will re-establish my U.S. domicile on or before the day the immigrant is admitted",
+    es: "Vivo en el extranjero ahora, pero restableceré mi domicilio en EE. UU. en la fecha de admisión del inmigrante o antes",
+    ht: "Mwen rete aletranje kounye a, men mwen pral retabli domisil mwen nan Etazini nan dat yo admèt imigran an oswa anvan",
+  },
+  domicileNoPlan: {
+    en: "I live abroad and I have not started re-establishing a U.S. domicile",
+    es: "Vivo en el extranjero y no he empezado a restablecer un domicilio en EE. UU.",
+    ht: "Mwen rete aletranje epi mwen poko kòmanse retabli yon domisil nan Etazini",
+  },
+  domicileChecklistTitle: {
+    en: "How sponsors re-establish domicile — the steps USCIS looks for",
+    es: "Cómo los patrocinadores restablecen el domicilio — los pasos que USCIS busca",
+    ht: "Kijan patwone yo retabli domisil — etap USCIS ap chèche yo",
+  },
+  domicileBlocker: {
+    en: "Stop here first: without a U.S. domicile — or a real plan to re-establish it by the admission date — the affidavit cannot succeed, even with ample income and assets. Work through the checklist above, or ask an attorney or DOJ-accredited representative before you file anything.",
+    es: "Deténgase aquí primero: sin un domicilio en EE. UU. — o un plan real de restablecerlo para la fecha de admisión — la declaración jurada no puede prosperar, ni siquiera con amplios ingresos y activos. Trabaje en la lista de arriba, o pregunte a un abogado o representante acreditado por el DOJ antes de presentar nada.",
+    ht: "Kanpe isit la anvan: san yon domisil nan Etazini — oswa yon plan reyèl pou retabli li nan dat admisyon an — deklarasyon an pa ka reyisi, menm si ou gen anpil revni ak byen. Travay sou lis anwo a, oswa mande yon avoka oswa yon reprezantan DOJ akredite anvan ou depoze anyen.",
+  },
+  secCount: {
+    en: "Count your household — one question at a time",
+    es: "Cuente su hogar — una pregunta a la vez",
+    ht: "Konte kay ou — yon kesyon alafwa",
+  },
+  countIntro: {
+    en: "Do not guess this number. Undercounting your household is the #1 silent failure: the line USCIS holds you to is higher than the one you calculated. Answer each line — the count builds itself, and you see exactly who was counted.",
+    es: "No adivine este número. Contar de menos su hogar es el error silencioso #1: la línea que USCIS le exige es más alta que la que usted calculó. Responda cada línea — el conteo se construye solo, y usted ve exactamente quiénes fueron contados.",
+    ht: "Pa devine nimewo sa a. Konte kay ou twò piti se erè an silans #1: liy USCIS ap mande ou a pi wo pase sa ou te kalkile a. Reponn chak liy — konte a konstwi li menm, epi ou wè egzakteman ki moun yo te konte.",
+  },
+  countYou: {
+    en: "You, the sponsor — always counted",
+    es: "Usted, el patrocinador — siempre cuenta",
+    ht: "Ou menm, patwone a — ou toujou konte",
+  },
+  countSpouseQ: {
+    en: "Do you have a spouse who is NOT the person you are sponsoring? (The person you are sponsoring is counted on their own line below — never count anyone twice.)",
+    es: "¿Tiene un cónyuge que NO es la persona que está patrocinando? (La persona que patrocina se cuenta en su propia línea abajo — nunca cuente a nadie dos veces.)",
+    ht: "Èske ou gen yon mari ki PA moun w ap patwone a? (Moun w ap patwone a konte nan pwòp liy li anba a — pa janm konte yon moun de fwa.)",
+  },
+  countChildrenQ: {
+    en: "How many of your children are unmarried and under 21? (Count them wherever they live.)",
+    es: "¿Cuántos de sus hijos son solteros y menores de 21 años? (Cuéntelos dondequiera que vivan.)",
+    ht: "Konbyen nan pitit ou yo ki poko marye epi ki gen mwens pase 21 an? (Konte yo kèlkeswa kote yo rete.)",
+  },
+  countTaxDepsQ: {
+    en: "How many OTHER dependents did you claim on your most recent federal tax return — people not already counted on the lines above?",
+    es: "¿Cuántos OTROS dependientes reclamó en su declaración federal de impuestos más reciente — personas que aún no se contaron en las líneas de arriba?",
+    ht: "Konbyen LÒT depandan ou te reklame nan dènye deklarasyon taks federal ou a — moun yo poko konte nan liy anwo yo?",
+  },
+  countPriorQ: {
+    en: "Have you ever signed a Form I-864 (or I-864EZ) for someone else before — and how many of those people are you STILL obligated to support?",
+    es: "¿Ha firmado antes un Formulario I-864 (o I-864EZ) para otra persona — y a cuántas de esas personas AÚN está obligado a mantener?",
+    ht: "Èske ou te janm siyen yon Fòm I-864 (oswa I-864EZ) pou yon lòt moun anvan — epi konbyen nan moun sa yo ou TOUJOU gen obligasyon pou sipòte?",
+  },
+  countBeneficiary: {
+    en: "The person you are sponsoring now — always counted",
+    es: "La persona que está patrocinando ahora — siempre cuenta",
+    ht: "Moun w ap patwone kounye a — li toujou konte",
+  },
+  countDerivativesQ: {
+    en: "How many family members are immigrating WITH the person you are sponsoring, arriving within 6 months of them? (Their spouse or children who come with them.)",
+    es: "¿Cuántos familiares inmigran CON la persona que patrocina, llegando dentro de los 6 meses siguientes? (Su cónyuge o hijos que vienen con ella.)",
+    ht: "Konbyen fanmi ap imigre ANSANM ak moun w ap patwone a, k ap rive nan 6 mwa apre li? (Mari li oswa pitit li ki vini avè li.)",
+  },
+  countRunningLabel: {
+    en: "Your household count",
+    es: "Su conteo de hogar",
+    ht: "Konte kay ou",
+  },
+  countLineLabel: {
+    en: "Your required income line for this household",
+    es: "Su línea de ingreso requerido para este hogar",
+    ht: "Liy revni yo mande ou pou kay sa a",
+  },
+  trapPrior: {
+    en: "Trap: a prior I-864 obligation ends only when that person becomes a U.S. citizen, is credited with 40 qualifying quarters of work, dies, or leaves the United States for good. If none of those has happened, they still count — forgetting them is the #1 silent failure.",
+    es: "Trampa: una obligación previa del I-864 termina solo cuando esa persona se convierte en ciudadano estadounidense, se le acreditan 40 trimestres calificativos de trabajo, muere, o sale de los Estados Unidos para siempre. Si nada de eso ha pasado, aún cuenta — olvidarlos es el error silencioso #1.",
+    ht: "Pyèj: yon obligasyon I-864 anvan fini sèlman lè moun sa a vin sitwayen ameriken, yo ba li kredi pou 40 trimès travay ki kalifye, li mouri, oswa li kite Etazini pou tout tan. Si okenn nan sa yo poko pase, li toujou konte — bliye yo se erè an silans #1.",
+  },
+  trapBeneficiaryForeign: {
+    en: "Trap: income from a job in the beneficiary's home country never counts here — it is not lawful U.S. employment and it will not continue after the move. A job offer that has not started yet counts for nothing, however real the offer is.",
+    es: "Trampa: el ingreso de un trabajo en el país de origen del beneficiario nunca cuenta aquí — no es empleo legal en EE. UU. y no continuará después de la mudanza. Una oferta de trabajo que aún no ha comenzado no cuenta para nada, por real que sea la oferta.",
+    ht: "Pyèj: revni nan yon travay nan peyi orijin benefisyè a pa janm konte isit la — li pa travay legal nan Etazini epi li pa pral kontinye apre demenajman an. Yon òf travay ki poko kòmanse pa konte pou anyen, kèlkeswa jan òf la reyèl.",
+  },
+  secMember: {
+    en: "A household member can add their income — Form I-864A",
+    es: "Un miembro del hogar puede agregar su ingreso — Formulario I-864A",
+    ht: "Yon manm kay ka ajoute revni li — Fòm I-864A",
+  },
+  memberIntro: {
+    en: "A household member combines their income and assets with yours by signing Form I-864A, and becomes jointly responsible for the support obligation. The member must be 18 or older and be your spouse, a relative who shares your principal residence, or a person you claimed as a dependent on your most recent tax return. The trade is always shown honestly: each member ADDS their income — and ADDS 1 to your household size, which raises your required line.",
+    es: "Un miembro del hogar combina sus ingresos y activos con los suyos firmando el Formulario I-864A, y se hace conjuntamente responsable de la obligación de mantener. El miembro debe tener 18 años o más y ser su cónyuge, un familiar que comparte su residencia principal, o una persona que usted reclamó como dependiente en su declaración de impuestos más reciente. El intercambio siempre se muestra con honestidad: cada miembro AGREGA su ingreso — y AGREGA 1 a su tamaño de hogar, lo que sube su línea requerida.",
+    ht: "Yon manm kay konbine revni ak byen li avèk ou lè li siyen Fòm I-864A, epi li vin responsab ansanm pou obligasyon sipò a. Manm nan dwe gen 18 an oswa plis epi li dwe mari ou, yon fanmi ki rete nan menm rezidans prensipal avè ou, oswa yon moun ou te reklame kòm depandan nan dènye deklarasyon taks ou a. Yo toujou montre echanj la ak onètete: chak manm AJOUTE revni li — epi li AJOUTE 1 nan gwosè kay ou, sa ki monte liy yo mande ou a.",
+  },
+  memberCategoryLabel: {
+    en: "Who is this member to you?",
+    es: "¿Quién es este miembro para usted?",
+    ht: "Ki moun manm sa a ye pou ou?",
+  },
+  memberCatSpouse: {
+    en: "My spouse",
+    es: "Mi cónyuge",
+    ht: "Mari mwen",
+  },
+  memberCatRelative: {
+    en: "A relative who shares my principal residence (parent, adult child, sibling)",
+    es: "Un familiar que comparte mi residencia principal (padre/madre, hijo adulto, hermano)",
+    ht: "Yon fanmi ki rete nan menm rezidans prensipal avè m (paran, pitit granmoun, frè/sè)",
+  },
+  memberCatDependent: {
+    en: "A person I claimed as a dependent on my most recent tax return",
+    es: "Una persona que reclamé como dependiente en mi declaración de impuestos más reciente",
+    ht: "Yon moun mwen te reklame kòm depandan nan dènye deklarasyon taks mwen an",
+  },
+  memberIncomeLabel: {
+    en: "This member's annual income (dollars)",
+    es: "Ingreso anual de este miembro (dólares)",
+    ht: "Revni anyèl manm sa a (dola)",
+  },
+  memberAdd: {
+    en: "Add a household member",
+    es: "Agregar un miembro del hogar",
+    ht: "Ajoute yon manm kay",
+  },
+  memberRemove: {
+    en: "Remove",
+    es: "Quitar",
+    ht: "Retire",
+  },
+  memberEmpty: {
+    en: "No household member added. This door is optional — add a member only if they are willing to sign Form I-864A and share the support obligation.",
+    es: "Ningún miembro del hogar agregado. Esta puerta es opcional — agregue un miembro solo si está dispuesto a firmar el Formulario I-864A y compartir la obligación de mantener.",
+    ht: "Okenn manm kay pa ajoute. Pòt sa a opsyonèl — ajoute yon manm sèlman si li dakò siyen Fòm I-864A epi pataje obligasyon sipò a.",
+  },
+  memberCountedNote: {
+    en: "Each member is counted in your household size (+1) and signs their own Form I-864A (edition 08/24/26) — one form per member.",
+    es: "Cada miembro cuenta en su tamaño de hogar (+1) y firma su propio Formulario I-864A (edición 08/24/26) — un formulario por miembro.",
+    ht: "Chak manm konte nan gwosè kay ou (+1) epi li siyen pwòp Fòm I-864A li (edisyon 08/24/26) — yon fòm pou chak manm.",
+  },
+  memberAddsLabel: {
+    en: "This member adds income of",
+    es: "Este miembro agrega un ingreso de",
+    ht: "Manm sa a ajoute yon revni",
+  },
+  memberRaisesLabel: {
+    en: "and raises your household size",
+    es: "y sube su tamaño de hogar",
+    ht: "epi li monte gwosè kay ou",
+  },
+  memberLineMovesLabel: {
+    en: "so your required line moves",
+    es: "así que su línea requerida se mueve",
+    ht: "kidonk liy yo mande ou a deplase",
+  },
+  secHomeBucket: {
+    en: "The home you live in — its own bucket",
+    es: "La casa donde vive — su propio grupo",
+    ht: "Kay kote w ap viv la — pwòp gwoup li",
+  },
+  calcHomeNote: {
+    en: "This total never includes the home you live in — the home has its own bucket, in the verdict below.",
+    es: "Este total nunca incluye la casa donde vive — la casa tiene su propio grupo, en el resultado abajo.",
+    ht: "Total sa a pa janm mete kay kote w ap viv la — kay la gen pwòp gwoup li, nan rezilta anba a.",
+  },
+  secVerdict: {
+    en: "Your result — the full worksheet",
+    es: "Su resultado — la hoja de cálculo completa",
+    ht: "Rezilta ou — fèy kalkil konplè a",
+  },
+  wsSponsorIncome: {
+    en: "Sponsor income",
+    es: "Ingreso del patrocinador",
+    ht: "Revni patwone a",
+  },
+  wsMemberIncome: {
+    en: "Household member income (Form I-864A)",
+    es: "Ingreso del miembro del hogar (Formulario I-864A)",
+    ht: "Revni manm kay la (Fòm I-864A)",
+  },
+  wsBeneficiaryCounted: {
+    en: "Beneficiary income counted (narrow lane only)",
+    es: "Ingreso del beneficiario contado (solo el camino estrecho)",
+    ht: "Revni benefisyè a yo konte (chemen etwat la sèlman)",
+  },
+  wsCombined: {
+    en: "Income counted, total",
+    es: "Ingreso contado, total",
+    ht: "Revni yo konte, total",
+  },
+  wsMultiplierWhy3: {
+    en: "spouse or child (18+) of a U.S. citizen → 3× the shortfall",
+    es: "cónyuge o hijo (18+) de un ciudadano estadounidense → 3× el déficit",
+    ht: "mari oswa pitit (18+) yon sitwayen ameriken → 3× diferans lan",
+  },
+  wsMultiplierWhy5: {
+    en: "all other cases → 5× the shortfall",
+    es: "todos los demás casos → 5× el déficit",
+    ht: "tout lòt ka yo → 5× diferans lan",
+  },
+  wsCleanAssets: {
+    en: "Countable assets — NOT counting the home you live in (the conservative total)",
+    es: "Activos contables — SIN contar la casa donde vive (el total conservador)",
+    ht: "Byen ki konte — SAN konte kay kote w ap viv la (total konsèvatè a)",
+  },
+  wsHomeEquityLine: {
+    en: "Net equity in the home you live in — listable, high scrutiny",
+    es: "Patrimonio neto de la casa donde vive — se puede listar, alto escrutinio",
+    ht: "Ekite nèt nan kay kote w ap viv la — yo ka mete li, gwo egzamen",
+  },
+  wsLiteralAssets: {
+    en: "Assets WITH the home counted (the instruction-literal total)",
+    es: "Activos CON la casa contada (el total literal de las instrucciones)",
+    ht: "Byen AK kay la konte (total literal enstriksyon yo)",
+  },
+  verdictRoutesTitle: {
+    en: "Your lawful next routes, in order",
+    es: "Sus siguientes rutas legales, en orden",
+    ht: "Pwochen wout legal ou yo, nan lòd",
+  },
+  routeAssets: {
+    en: "Check the countable assets you may have missed — work the questionnaire and calculator above",
+    es: "Revise los activos contables que puede haber pasado por alto — trabaje el cuestionario y la calculadora de arriba",
+    ht: "Tcheke byen ki konte ou ka te rate yo — travay kesyonè a ak kalkilatè anwo a",
+  },
+  routeMember: {
+    en: "A household member adds their income on Form I-864A — the step above",
+    es: "Un miembro del hogar agrega su ingreso en el Formulario I-864A — el paso de arriba",
+    ht: "Yon manm kay ajoute revni li nan Fòm I-864A — etap anwo a",
+  },
+  routeJoint: {
+    en: "A joint sponsor files their OWN Form I-864 — the full rules are below",
+    es: "Un patrocinador conjunto presenta su PROPIO Formulario I-864 — las reglas completas están abajo",
+    ht: "Yon patwone konjwen depoze PWÒP Fòm I-864 li — règ konplè yo anba a",
+  },
+  routeReview: {
+    en: "If the facts are complicated, have a professional review the packet before anything is filed",
+    es: "Si los hechos son complicados, haga que un profesional revise el paquete antes de presentar nada",
+    ht: "Si fè yo konplike, fè yon pwofesyonèl revize pake a anvan yo depoze anyen",
+  },
+  reviewButton: {
+    en: "See Review for Form I-864 — $150",
+    es: "Ver la Revisión para el Formulario I-864 — $150",
+    ht: "Gade Revizyon pou Fòm I-864 — $150",
+  },
+  paperBody: {
+    en: "Your numbers clear the line ONLY when the home you live in is counted. The form lets you list your home's net equity — but an officer tests whether it can become cash within 12 months without considerable hardship, and selling the home you live in is the hardest asset to pass that test with. Do not file on the home alone: have the packet reviewed first, or ask an attorney, before you rely on it.",
+    es: "Sus números alcanzan la línea SOLO cuando se cuenta la casa donde vive. El formulario le permite listar el patrimonio neto de su casa — pero un oficial verifica si puede convertirse en efectivo dentro de 12 meses sin dificultad considerable, y vender la casa donde vive es el activo más difícil de pasar esa prueba. No presente basándose solo en la casa: haga revisar el paquete primero, o pregunte a un abogado, antes de depender de ella.",
+    ht: "Chif ou yo rive nan liy la SÈLMAN lè yo konte kay kote w ap viv la. Fòm lan pèmèt ou mete ekite nèt kay ou a — men yon ofisye ap verifye si li ka tounen lajan kach nan 12 mwa san gwo difikilte, epi vann kay kote w ap viv la se byen ki pi difisil pou pase tès sa a. Pa depoze sou kay la pou kont li: fè yo revize pake a anvan, oswa mande yon avoka, anvan ou konte sou li.",
+  },
+  passBody: {
+    en: "On the numbers you entered, your income — or your countable assets without the home — clears the required line. Gather the proof for every figure: the document list below is built from what you used. USCIS still decides your case; this result is a checklist check, not an approval.",
+    es: "Con los números que ingresó, su ingreso — o sus activos contables sin la casa — alcanza la línea requerida. Reúna la prueba de cada cifra: la lista de documentos abajo se construye con lo que usted usó. USCIS aún decide su caso; este resultado es una verificación de lista, no una aprobación.",
+    ht: "Ak nimewo ou te mete yo, revni ou — oswa byen ou ki konte san kay la — rive nan liy yo mande a. Rasanble prèv pou chak chif: lis dokiman anba a konstwi ak sa ou te itilize. USCIS toujou deside ka ou; rezilta sa a se yon verifikasyon lis, pa yon apwobasyon.",
+  },
+  notYetBody: {
+    en: "Your numbers do not clear the line yet. That is not a dead end — work the lawful routes below, in order. Never invent income or assets, and never pay anyone who promises to 'fix' the numbers: USCIS checks the proof, and a false figure can end the case.",
+    es: "Sus números aún no alcanzan la línea. Eso no es un callejón sin salida — trabaje las rutas legales abajo, en orden. Nunca invente ingresos o activos, y nunca pague a nadie que prometa 'arreglar' los números: USCIS verifica la prueba, y una cifra falsa puede terminar el caso.",
+    ht: "Chif ou yo poko rive nan liy la. Sa pa yon bout chemen — travay wout legal anba yo, nan lòd. Pa janm envante revni oswa byen, epi pa janm peye okenn moun ki pwomèt pou 'ranje' chif yo: USCIS verifye prèv la, epi yon fo chif ka fini ka a.",
+  },
+  domicileVerdictTitle: {
+    en: "Domicile comes first — before any of this math",
+    es: "El domicilio va primero — antes de todo este cálculo",
+    ht: "Domisil vini anvan — anvan tout kalkil sa a",
+  },
 };
 
 export function qs(key: QualifierStringKey, lang: QualifierLang): string {
@@ -2259,3 +2607,304 @@ export const HOUSEHOLD_SIZE_HELP: LocalizedText = {
 export const STICKY_CONTACT_PHONE_DISPLAY = "(772) 971-6129";
 export const STICKY_CONTACT_WHATSAPP_URL = "https://wa.me/17729716129";
 export const STICKY_CONTACT_SMS_URL = "sms:+17729716129";
+
+// ---------------------------------------------------------------------------
+// Deep teaching flow (Dec 17, 2026) — the step-by-step build the
+// founder asked for: domicile FIRST, the household count walked
+// line by line (never a bare number), the home you live in in its
+// OWN bucket with the two totals, a household-member step that
+// re-runs the worksheet live, and one verdict in the spec's exact
+// three states. Every rule here restates content already locked in
+// this file (B1/B8/B9/B10/B13 of the governing spec, the domicile
+// and joint-sponsor FAQ answers, and the home-equity Correction
+// Box); no new legal claim is introduced. All math still comes from
+// the single locked 2026 I-864P table via requiredSponsorIncome().
+// ---------------------------------------------------------------------------
+
+/** Where the sponsor stands on domicile — asked before any math. */
+export type DomicileStatus = "us" | "reestablish" | "noplan";
+
+/** The steps USCIS looks for when a sponsor living abroad
+ *  re-establishes U.S. domicile — restated from the locked
+ *  domicile FAQ answer in this file (B10). */
+export const DOMICILE_REESTABLISH_CHECKLIST: readonly LocalizedText[] = [
+  {
+    en: "A U.S. home — a lease or a home purchase in your name.",
+    es: "Una vivienda en EE. UU. — un alquiler o una compra de casa a su nombre.",
+    ht: "Yon kay nan Etazini — yon lwaye oswa yon acha kay sou non ou.",
+  },
+  {
+    en: "U.S. employment — a job, an application in progress, or a transfer letter from your employer.",
+    es: "Empleo en EE. UU. — un trabajo, una solicitud en curso, o una carta de transferencia de su empleador.",
+    ht: "Travay nan Etazini — yon djòb, yon aplikasyon k ap mache, oswa yon lèt transfè nan men anplwayè ou.",
+  },
+  {
+    en: "Children enrolled in a U.S. school, if you have school-age children.",
+    es: "Hijos inscritos en una escuela de EE. UU., si tiene hijos en edad escolar.",
+    ht: "Pitit ou enskri nan yon lekòl Etazini, si ou gen pitit ki nan laj lekòl.",
+  },
+  {
+    en: "A U.S. bank account, and your everyday ties — tax filings as a resident, voter registration, accounts — kept or moved back.",
+    es: "Una cuenta bancaria en EE. UU., y sus vínculos diarios — declaraciones de impuestos como residente, registro de votante, cuentas — mantenidos o trasladados de vuelta.",
+    ht: "Yon kont labank nan Etazini, ak lyen chak jou ou yo — deklarasyon taks kòm rezidan, enskripsyon votè, kont — ou kenbe oswa ou retounen avè yo.",
+  },
+  {
+    en: "Steps that show the move is real — resigning the foreign job, shipping household goods, ending the foreign lease.",
+    es: "Pasos que muestran que la mudanza es real — renunciar al trabajo en el extranjero, enviar los muebles del hogar, terminar el alquiler en el extranjero.",
+    ht: "Etap ki montre demenajman an reyèl — kite travay aletranje a, voye mèb kay yo, fini lwaye aletranje a.",
+  },
+  {
+    en: "A short written explanation with the evidence, filed with the Form I-864 whenever the sponsor's address is outside the U.S.",
+    es: "Una breve explicación escrita con la evidencia, presentada con el Formulario I-864 siempre que la dirección del patrocinador esté fuera de los EE. UU.",
+    ht: "Yon ti eksplikasyon alekri ak prèv yo, depoze ak Fòm I-864 la chak fwa adrès patwone a andeyò Etazini.",
+  },
+];
+
+// --- Household count, walked line by line ---------------------------------
+
+export interface HouseholdCountParts {
+  /** A spouse who is NOT the person being sponsored. */
+  spouse: boolean;
+  /** Unmarried children under 21, wherever they live. */
+  childrenUnder21: number;
+  /** Other dependents on the most recent tax return, not already
+   *  counted on another line. */
+  taxDependents: number;
+  /** People the sponsor already supports under a prior I-864 /
+   *  I-864EZ whose obligation has not terminated. */
+  priorI864Obligations: number;
+  /** Family members immigrating with the beneficiary, arriving
+   *  within 6 months of them. */
+  derivativesWithin6Months: number;
+}
+
+export type HouseholdCountLineId =
+  | "sponsor"
+  | "spouse"
+  | "children"
+  | "taxDependents"
+  | "priorObligations"
+  | "beneficiary"
+  | "derivatives";
+
+export interface HouseholdCountLine {
+  id: HouseholdCountLineId;
+  count: number;
+}
+
+function wholeCount(n: number): number {
+  const v = Math.floor(Number(n) || 0);
+  return v > 0 ? v : 0;
+}
+
+/**
+ * The household size, built from the counting questions — the
+ * sponsor and the principal beneficiary are always counted (1
+ * each), and no line can go negative. Household members who sign
+ * Form I-864A are added by the caller (+1 each): they are counted
+ * in the household size too (spec B8).
+ */
+export function countHouseholdSize(parts: HouseholdCountParts): {
+  size: number;
+  lines: HouseholdCountLine[];
+} {
+  const lines: HouseholdCountLine[] = [
+    { id: "sponsor", count: 1 },
+    { id: "spouse", count: parts.spouse ? 1 : 0 },
+    { id: "children", count: wholeCount(parts.childrenUnder21) },
+    { id: "taxDependents", count: wholeCount(parts.taxDependents) },
+    { id: "priorObligations", count: wholeCount(parts.priorI864Obligations) },
+    { id: "beneficiary", count: 1 },
+    { id: "derivatives", count: wholeCount(parts.derivativesWithin6Months) },
+  ];
+  return { size: lines.reduce((sum, l) => sum + l.count, 0), lines };
+}
+
+// --- The home you live in — its own bucket ---------------------------------
+
+/** The home bucket's teaching def — deliberately NOT one of the
+ *  ASSET_TYPES questionnaire entries: the spec's Correction Box
+ *  puts the home in its own bucket, shown with two totals. */
+export const HOME_EQUITY_DEF: {
+  label: LocalizedText;
+  question: LocalizedText;
+  rule: LocalizedText;
+  note: LocalizedText;
+} = {
+  label: {
+    en: "The home you live in — net equity",
+    es: "La casa donde vive — patrimonio neto",
+    ht: "Kay kote w ap viv la — ekite nèt",
+  },
+  question: {
+    en: "Do you own the home you live in?",
+    es: "¿Es dueño de la casa donde vive?",
+    ht: "Èske ou posede kay kote w ap viv la?",
+  },
+  rule: {
+    en: "The I-864 instructions let you list the net value of your home: its appraised value minus every mortgage, trust deed, or other lien on it. But the home sits in its own bucket. Every asset must be convertible into cash within 12 months without considerable hardship or financial loss — and selling the home you live in is the hardest asset to pass that test with, so officers scrutinise home equity hardest. It is never part of the clean total below.",
+    es: "Las instrucciones del I-864 le permiten listar el valor neto de su casa: su valor tasado menos cada hipoteca, escritura de fideicomiso u otro gravamen sobre ella. Pero la casa está en su propio grupo. Cada activo debe poder convertirse en efectivo dentro de 12 meses sin dificultad considerable ni pérdida financiera — y vender la casa donde vive es el activo más difícil de pasar esa prueba, así que los oficiales examinan el patrimonio de la casa con más rigor. Nunca forma parte del total limpio de abajo.",
+    ht: "Enstriksyon I-864 yo pèmèt ou mete valè nèt kay ou a: valè evalye li mwens chak ipotèk, ak fidikomis, oswa lòt privilèj sou li. Men kay la chita nan pwòp gwoup li. Chak byen dwe ka tounen lajan kach nan 12 mwa san gwo difikilte oswa gwo pèt finansye — epi vann kay kote w ap viv la se byen ki pi difisil pou pase tès sa a, kidonk ofisye yo egzamine ekite kay la pi plis. Li pa janm fè pati total pwòp anba a.",
+  },
+  note: {
+    en: "Listable on the form — high scrutiny.",
+    es: "Se puede listar en el formulario — alto escrutinio.",
+    ht: "Yo ka mete li nan fòm lan — gwo egzamen.",
+  },
+};
+
+/** Proof for the home bucket — joins the personal document list
+ *  when the visitor uses the bucket (spec B4: deed/ownership proof,
+ *  a recent appraisal by a licensed appraiser, every loan/lien
+ *  balance). */
+export const HOME_PROOF_DOCS: LocalizedText = {
+  en: "The home you live in: deed or other proof of ownership + a recent appraisal by a licensed appraiser + the current balance of every mortgage or lien against it.",
+  es: "La casa donde vive: escritura u otra prueba de propiedad + una tasación reciente de un tasador licenciado + el saldo actual de cada hipoteca o gravamen sobre ella.",
+  ht: "Kay kote w ap viv la: tit pwopriyete oswa lòt prèv ou posede li + yon evalyasyon resan nan men yon evalyatè ki gen lisans + balans aktyèl chak ipotèk oswa privilèj sou li.",
+};
+
+// --- The verdict ------------------------------------------------------------
+
+/** The spec's exact result states (B13) — never paraphrased in the
+ *  UI; the component renders these constants. */
+export const VERDICT_PASS_LABEL: LocalizedText = {
+  en: "PASS — on the numbers you entered",
+  es: "APROBADO — con los números que ingresó",
+  ht: "PASE — ak nimewo ou te mete yo",
+};
+
+export const VERDICT_PAPER_LABEL: LocalizedText = {
+  en: "PASS ON PAPER — OFFICER SCRUTINY RISK",
+  es: "APROBADO EN PAPEL — RIESGO DE ESCRUTINIO DEL OFICIAL",
+  ht: "PASE SOU PAPYE — RISK EGZAMEN OFISYE",
+};
+
+export const VERDICT_NOTYET_LABEL: LocalizedText = {
+  en: "NOT YET QUALIFIED — here are your lawful next routes",
+  es: "AÚN NO CALIFICA — estas son sus siguientes rutas legales",
+  ht: "POKO KALIFYE — men pwochen wout legal ou yo",
+};
+
+/** Trap 12, stated safely: passing the qualifier is the I-864
+ *  floor, not an approval. (The spec's public-charge detail stays
+ *  untaught until it is confirmed against the USCIS Policy Manual —
+ *  see spec B11.) */
+export const VERDICT_FLOOR_NOTE: LocalizedText = {
+  en: "Passing this qualifier clears the Form I-864 income floor on the numbers you entered — nothing more. USCIS reviews the whole case and makes the decision. A pass here is never an approval promise, and this tool is not legal advice.",
+  es: "Aprobar este calificador alcanza el piso de ingresos del Formulario I-864 con los números que ingresó — nada más. USCIS revisa todo el caso y toma la decisión. Un aprobado aquí nunca es una promesa de aprobación, y esta herramienta no es asesoría legal.",
+  ht: "Pase kalifikatè sa a rive nan papòt revni Fòm I-864 la ak nimewo ou te mete yo — anyen an plis. USCIS revize tout ka a epi li pran desizyon an. Yon pase isit la pa janm yon pwomès apwobasyon, epi zouti sa a pa konsèy legal.",
+};
+
+/** What a joint sponsor is actually promising — shown BEFORE anyone
+ *  asks a relative (spec B9). Restates the joint-sponsor FAQ. */
+export const JOINT_SPONSOR_OBLIGATION: LocalizedText = {
+  en: "A joint sponsor signs a legal support contract with the U.S. government — the same binding promise the petitioner makes. Their income is never combined with yours: a joint sponsor must reach 125% for their own household plus the immigrants they sponsor, entirely on their own, and files their own separate Form I-864. Show them this before you ask.",
+  es: "Un patrocinador conjunto firma un contrato legal de manutención con el gobierno de los EE. UU. — la misma promesa vinculante que hace el peticionario. Su ingreso nunca se combina con el suyo: un patrocinador conjunto debe alcanzar el 125% para su propio hogar más los inmigrantes que patrocina, totalmente por sí solo, y presenta su propio Formulario I-864 por separado. Muéstrele esto antes de pedírselo.",
+  ht: "Yon patwone konjwen siyen yon kontra legal sipò ak gouvènman Etazini — menm pwomès ki mare a petisyonè a fè. Revni li pa janm konbine ak revni ou: yon patwone konjwen dwe rive 125% pou pwòp kay li plis imigran li patwone yo, pou kont li nèt, epi li depoze pwòp Fòm I-864 li apa. Montre li sa anvan ou mande li.",
+};
+
+export interface QualifierVerdictInput {
+  householdSize: number;
+  region: SponsorRegion;
+  military: boolean;
+  /** The sponsor's own annual income (dollars). */
+  sponsorIncome: number;
+  /** Combined annual income of household members signing I-864A. */
+  memberIncome: number;
+  beneficiaryIncome?: number;
+  beneficiaryIncomeCounts?: boolean;
+  relationship: RelationshipCategory;
+  /** Confirmed assets — never includes the home (its own bucket). */
+  entries: readonly AssetEntry[];
+  /** The home bucket: value + what is owed on it, or null. */
+  home: { gross: number; debt: number } | null;
+  domicile: DomicileStatus | null;
+}
+
+export type QualifierVerdictState = "pass" | "passOnPaper" | "notYet";
+
+export interface QualifierVerdict {
+  required: number;
+  sponsorIncome: number;
+  memberIncome: number;
+  countedBeneficiaryIncome: number;
+  combinedIncome: number;
+  shortfall: number;
+  multiplier: number;
+  assetsNeeded: number;
+  /** Countable assets WITHOUT the home — the conservative total. */
+  conservativeTotal: number;
+  /** Net equity in the home the sponsor lives in (0 if none). */
+  homeNet: number;
+  /** conservativeTotal + homeNet — the instruction-literal total. */
+  literalTotal: number;
+  coversConservative: boolean;
+  coversLiteral: boolean;
+  state: QualifierVerdictState;
+  /** Still missing after the conservative total (0 when covered). */
+  gapConservative: number;
+  /** Still missing even with the home counted (0 when covered). */
+  gapLiteral: number;
+  /** True when the sponsor has no U.S. domicile and no plan to
+   *  re-establish it — the affidavit fails before any math. */
+  domicileBlocks: boolean;
+}
+
+/**
+ * The one verdict for the deep flow. A clean PASS is earned only on
+ * the conservative total (income, or countable assets WITHOUT the
+ * home). If the numbers clear the line only with the home counted,
+ * the state is "passOnPaper" — never a clean PASS. The member's
+ * income is combined with the sponsor's (Form I-864A); the
+ * beneficiary's income counts only through the narrow B7 gate.
+ */
+export function qualifierVerdict(input: QualifierVerdictInput): QualifierVerdict {
+  const incomeCheck = qualifierIncomeCheck({
+    householdSize: input.householdSize,
+    region: input.region,
+    military: input.military,
+    annualHouseholdIncome:
+      Math.max(0, input.sponsorIncome) + Math.max(0, input.memberIncome),
+    relationship: input.relationship,
+    beneficiaryIncome: input.beneficiaryIncome,
+    beneficiaryIncomeCounts: input.beneficiaryIncomeCounts,
+  });
+  const assetCheck = qualifierAssetCheck(
+    incomeCheck.shortfall,
+    incomeCheck.multiplier,
+    [...input.entries]
+  );
+  const homeNet = input.home
+    ? netAssetValue(input.home.gross, input.home.debt)
+    : 0;
+  const literalTotal = assetCheck.totalCountable + homeNet;
+  const coversLiteral = literalTotal >= incomeCheck.assetsNeeded;
+  const state: QualifierVerdictState =
+    incomeCheck.meetsIncome || assetCheck.covers
+      ? "pass"
+      : coversLiteral
+        ? "passOnPaper"
+        : "notYet";
+  return {
+    required: incomeCheck.required,
+    sponsorIncome: Math.max(0, input.sponsorIncome),
+    memberIncome: Math.max(0, input.memberIncome),
+    countedBeneficiaryIncome:
+      incomeCheck.combinedIncome -
+      Math.max(0, input.sponsorIncome) -
+      Math.max(0, input.memberIncome),
+    combinedIncome: incomeCheck.combinedIncome,
+    shortfall: incomeCheck.shortfall,
+    multiplier: incomeCheck.multiplier,
+    assetsNeeded: incomeCheck.assetsNeeded,
+    conservativeTotal: assetCheck.totalCountable,
+    homeNet,
+    literalTotal,
+    coversConservative: assetCheck.covers,
+    coversLiteral,
+    state,
+    gapConservative: assetCheck.gap,
+    gapLiteral: Math.max(0, incomeCheck.assetsNeeded - literalTotal),
+    domicileBlocks: input.domicile === "noplan",
+  };
+}
