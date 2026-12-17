@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import FloridaNotice from "@/components/FloridaNotice";
 import SiteNav from "@/components/SiteNav";
@@ -64,6 +65,11 @@ export default function RootLayout({
             <FloridaNotice />
           </div>
         </footer>
+        {/* Vercel Web Analytics (Dec 17, 2026, founder-approved):
+            visitor counting for every /app page. Renders the
+            /_vercel/insights script; counts only once Web Analytics
+            is enabled on the immigration-niptei project. */}
+        <Analytics />
       </body>
     </html>
   );
