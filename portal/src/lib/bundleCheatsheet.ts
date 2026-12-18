@@ -13,8 +13,10 @@
 //
 // SOURCES (verified Dec 3, 2026 — see portal/docs/
 // tier-bundle-clarification-2026-12-03.md §9):
-//  * TPS designated countries: El Salvador, Sudan, Ukraine ONLY — designated, decision pending;
-//    Lebanon TPS terminated effective Feb 12, 2027.
+//  * TPS designated countries: El Salvador, Ukraine ONLY — designated, decision pending;
+//    Lebanon TPS terminated effective Feb 12, 2027; Sudan TPS terminated effective
+//    Feb 16, 2027 (DHS announced Dec 17, 2026) — Sudan TPS work permits (A12/C19)
+//    stay valid through Feb 16, 2027, even if the card date has passed.
 //    Always show "check uscis.gov/TPS before filing".
 //  * Oct 16, 2026 H.R. 1 fees (91 FR 62540): I-821 initial $520
 //    statutory + $30 biometrics; initial TPS I-765 H.R. 1 fee $570;
@@ -481,7 +483,7 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
     href: "/forms/I-821+I-765",
     hrefLabel: "Open the TPS bundle",
     sequence:
-      "File I-821 and I-765 together at the same time. TPS countries: El Salvador, Sudan, Ukraine — designated, decision pending; Lebanon TPS terminated effective Feb 12, 2027 — check uscis.gov/TPS before filing; designations change and litigation is ongoing.",
+      "File I-821 and I-765 together at the same time. TPS countries: El Salvador, Ukraine — designated, decision pending; Lebanon TPS terminated effective Feb 12, 2027; Sudan TPS terminated effective Feb 16, 2027 — Sudan TPS work permits (A12/C19) stay valid through Feb 16, 2027, even if the card date has passed — check uscis.gov/TPS before filing; designations change and litigation is ongoing.",
     stages: [
       {
         title: "File together",
@@ -500,12 +502,12 @@ export const BUNDLES_CHEATSHEET: CheatsheetBundle[] = [
       "I-765 eligibility category + prior EAD (if renewing).",
       "Passport photos (2x2) for EAD.",
       "180-day EAD / TPS renewal window check — file inside the re-registration window USCIS announces.",
-      "Check uscis.gov/TPS before filing — designated countries are El Salvador, Sudan, Ukraine ONLY (designated, decision pending); Lebanon TPS terminated effective Feb 12, 2027.",
+      "Check uscis.gov/TPS before filing — designated countries are El Salvador, Ukraine ONLY (designated, decision pending); Lebanon TPS terminated effective Feb 12, 2027; Sudan TPS terminated effective Feb 16, 2027.",
     ],
     priceNote:
       "Bundle price: $750 — 3 billable forms (I-821 + I-765 + I-131) x $250, no saving. Pay in Full only.",
     proofToGather:
-      "Proof of nationality + continuous residence since the designation date; check uscis.gov/TPS first — designated countries are El Salvador, Sudan, Ukraine ONLY (designated, decision pending); Lebanon TPS terminated effective Feb 12, 2027.",
+      "Proof of nationality + continuous residence since the designation date; check uscis.gov/TPS first — designated countries are El Salvador, Ukraine ONLY (designated, decision pending); Lebanon TPS terminated effective Feb 12, 2027; Sudan TPS terminated effective Feb 16, 2027.",
   },
   {
     id: "humanitarian",

@@ -275,17 +275,21 @@ check("DS-260 / DS-160 are labelled Department of State, not USCIS", () => {
 });
 
 // ---- 9. Verified notes (Dec 11, 2026 verification pass) ------------------------
-check("TPS page states the verified designations and the Lebanon termination", () => {
+check("TPS page states the verified designations and the Lebanon and Sudan terminations", () => {
   const tps = resolveBundlePage(bundlePageDef("tps")!);
   assert.ok(!tps.sequence.includes("Lebanon"), "stale sequence must not list Lebanon as active");
   assert.ok(
-    tps.extraNotes.some((n) => n.includes("El Salvador · Sudan · Ukraine — designated")),
+    tps.extraNotes.some((n) => n.includes("El Salvador · Ukraine — designated")),
     "designated line missing"
   );
   assert.ok(tps.extraNotes.some((n) => n === "Lebanon: TPS terminates February 12, 2027."));
   assert.ok(
+    tps.extraNotes.some((n) => n.startsWith("Sudan: TPS terminates February 16, 2027")),
+    "Sudan termination line missing"
+  );
+  assert.ok(
     !tps.extraNotes.join(" ").includes("extension"),
-    "no new ES/Sudan/Ukraine extension may be claimed"
+    "no new ES/Ukraine extension may be claimed"
   );
 });
 

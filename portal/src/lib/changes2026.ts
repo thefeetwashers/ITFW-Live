@@ -396,7 +396,7 @@ export const CHANGES_2026_SCENARIOS: readonly Changes2026Scenario[] = [
     sentences: [
       "A man from an active TPS country wants to renew his status and keep his work permit.",
       "TPS needs Forms I-821 and I-765 filed together; the I-821 fee is $520 plus $30 biometrics, and the first TPS I-765 carries a $570 H.R. 1 fee in addition to the regular fee.",
-      "El Salvador, Sudan, Ukraine — designated, decision pending; Lebanon TPS terminated effective Feb 12, 2027 — check uscis.gov/TPS before filing, because designations change.",
+      "El Salvador, Ukraine — designated, decision pending; Lebanon TPS terminated effective Feb 12, 2027; Sudan TPS terminated effective Feb 16, 2027 — Sudan TPS work permits (A12/C19) stay valid through Feb 16, 2027, even if the card date has passed — check uscis.gov/TPS before filing, because designations change.",
       "Four ways to file: do it yourself (DIY $25), get clerical help from a preparer, hire a licensed attorney, or go through a DOJ-accredited nonprofit — and add Review $150 (a human check) before you mail anything.",
     ],
     buyHref: "/buy?item=form:I-821:standard",

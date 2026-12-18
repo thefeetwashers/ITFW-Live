@@ -172,15 +172,20 @@ export const BUNDLE_PAGES: BundlePageDef[] = [
     // Verified Dec 11, 2026: DHS terminated TPS for Lebanon (USCIS
     // release Dec 10, 2026; termination effective Feb 12, 2027, 60
     // days after the Federal Register notice publishes Dec 14,
-    // 2026). El Salvador, Sudan and Ukraine have NO new extension —
-    // none is claimed. The cheatsheet sequence still lists Lebanon
+    // 2026). Verified Dec 18, 2026: DHS terminated TPS for Sudan
+    // (announced Dec 17, 2026; termination effective Feb 16, 2027,
+    // 11:59 p.m.) — Sudan TPS work permits (A12/C19) stay valid
+    // through Feb 16, 2027, even if the card date has passed.
+    // El Salvador and Ukraine have NO new extension — none is
+    // claimed. The cheatsheet sequence still lists Lebanon
     // as active, so the sequence is overridden and the designations
     // are stated here instead.
     sequenceOverride:
       "File I-821 and I-765 together at the same time. Check uscis.gov/TPS before filing — designations change.",
     extraNotes: [
-      "El Salvador · Sudan · Ukraine — designated (DHS decision pending; protection and work authorization continue).",
+      "El Salvador · Ukraine — designated (DHS decision pending; protection and work authorization continue).",
       "Lebanon: TPS terminates February 12, 2027.",
+      "Sudan: TPS terminates February 16, 2027 — Sudan TPS work permits (A12/C19) stay valid through February 16, 2027, even if the card date has passed.",
     ],
   },
   {

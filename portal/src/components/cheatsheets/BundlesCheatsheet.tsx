@@ -318,10 +318,12 @@ export default function BundlesCheatsheet(props: {
         })}
       </ol>
       <p className="mt-3 text-xs text-indigo-900">
-        TPS check: El Salvador, Sudan, Ukraine — designated, decision
-        pending; Lebanon TPS terminated effective Feb 12, 2027 — check
-        uscis.gov/TPS before filing; designations change and litigation is
-        ongoing. H.R. 1 fees (Oct 16, 2026) are in addition to regular
+        TPS check: El Salvador, Ukraine — designated, decision
+        pending; Lebanon TPS terminated effective Feb 12, 2027; Sudan TPS
+        terminated effective Feb 16, 2027 — Sudan TPS work permits
+        (A12/C19) stay valid through Feb 16, 2027, even if the card date
+        has passed — check uscis.gov/TPS before filing; designations
+        change and litigation is ongoing. H.R. 1 fees (Oct 16, 2026) are in addition to regular
         fees, paid separately, non-waivable. Form G-28 alone is
         attorney / DOJ only — it is the representative&apos;s entry of
         appearance, not the client&apos;s application. Waivers, asylum and

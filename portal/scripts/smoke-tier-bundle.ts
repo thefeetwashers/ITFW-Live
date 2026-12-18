@@ -328,7 +328,7 @@ check("cheatsheet data: 16 bundles, stages, locked forms, TPS note, links resolv
       tps.sequence.includes("Lebanon") &&
       tps.sequence.includes("Sudan") &&
       tps.sequence.includes("Ukraine"),
-    "TPS bundle must name the four active countries"
+    "TPS bundle must name the four countries (El Salvador, Lebanon, Sudan, Ukraine)"
   );
   const consular = BUNDLES_CHEATSHEET.find((b) => b.id === "consular-family");
   assert.ok(consular);
