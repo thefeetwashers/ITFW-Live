@@ -27,6 +27,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getStripe } from "@/lib/stripeClient";
+import { resolveAppUrl } from "@/lib/appUrl";
 import { verifyConnectCaller } from "@/lib/stripeConnect";
 import {
   buildPayEarlyCheckoutParams,
@@ -35,8 +36,10 @@ import {
 
 export const runtime = "nodejs";
 
-const APP_URL =
-  process.env.NEXT_PUBLIC_APP_URL || "https://immigration.niptei.com/app";
+// Dec 18, 2026: canonical-pinned (lib/appUrl.ts) — the raw env
+// value was the stale pre-move vercel.app domain in production,
+// which made early-payoff checkout return URLs 404.
+const APP_URL = resolveAppUrl(process.env.NEXT_PUBLIC_APP_URL);
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

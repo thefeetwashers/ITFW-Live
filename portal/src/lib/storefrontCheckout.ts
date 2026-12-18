@@ -972,7 +972,15 @@ export async function fulfillStorefrontCheckout(args: {
         continue;
       }
       // One real case per payable item, through the shared path.
-      const created = await createIntakeOrder(admin, {
+      // Dec 18, 2026: createIntakeOrder THROWS on a failed database
+      // write; unguarded, the throw escaped the whole storefront
+      // checkout as a raw 500. A throw is now folded into the same
+      // { ok: false } shape the per-item failure handling below
+      // already records, so the client gets the plain failure +
+      // office-help message instead of an error page.
+      let created: Awaited<ReturnType<typeof createIntakeOrder>>;
+      try {
+        created = await createIntakeOrder(admin, {
         providerSlug: cart.providerSlug,
         goal: resolved.goal,
         beneficiaryLocation: resolved.beneficiaryLocation,
@@ -998,6 +1006,13 @@ export async function fulfillStorefrontCheckout(args: {
         // price was charged instead.
         ownPrices,
       });
+      } catch (e) {
+        created = {
+          ok: false,
+          status: 500,
+          error: `the case could not be created: ${e instanceof Error ? e.message : "unknown error"}.`,
+        } as Awaited<ReturnType<typeof createIntakeOrder>>;
+      }
       if (!created.ok) {
         const message = created.error ?? "the case could not be created.";
         failed.push({ index: i, form: item.form, tier: item.tier, error: message });

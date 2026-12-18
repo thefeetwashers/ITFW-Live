@@ -77,6 +77,7 @@
 // callers omit it and the service-role client is built from env.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getStripe } from "./stripeClient";
+import { resolveAppUrl } from "./appUrl";
 import { isFounderExempt } from "./founderExemption";
 import {
   checkTrialEligibility,
@@ -850,8 +851,13 @@ export async function createCheckoutSession(
           0
         ) + customItems.reduce((sum, c) => sum + c.amountCents, 0);
 
-  const appUrl =
-    (input.appUrl ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://immigration.niptei.com/app").replace(/\/$/, "");
+  // Dec 18, 2026: the base is resolved through lib/appUrl.ts —
+  // the raw NEXT_PUBLIC_APP_URL value was the stale pre-move
+  // vercel.app domain in production (see the Dec 12 Connect fix),
+  // which made every success/cancel return URL 404. An explicit
+  // appUrl from a caller still wins; the env value no longer can
+  // mint a dead return URL.
+  const appUrl = (input.appUrl ?? resolveAppUrl(process.env.NEXT_PUBLIC_APP_URL)).replace(/\/$/, "");
   const successPath = safePath(input.successPath, "/portal?checkout=success");
   const cancelPath = safePath(input.cancelPath, "/portal?checkout=cancelled");
   const successUrl =

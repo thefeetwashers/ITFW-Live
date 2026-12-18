@@ -344,7 +344,15 @@ export async function POST(req: Request) {
 
   // (f) Create the real order (client + case + invoices + plan +
   // lead + lifecycle + checklist) via the shared lib.
-  const order = await createIntakeOrder(admin, {
+  // Dec 18, 2026: createIntakeOrder THROWS on a failed database
+  // write (it does not return { ok: false } for those). Unguarded,
+  // the throw escaped this handler and the browser landed on the
+  // raw framework 500 page — the "error message" a customer
+  // reported that day. A failed order creation is now answered
+  // with the same human error page as every other failure here.
+  let order: Awaited<ReturnType<typeof createIntakeOrder>>;
+  try {
+    order = await createIntakeOrder(admin, {
     providerSlug: asString(form.get("providerSlug")),
     goal: asString(form.get("goal")) as IntakeGoal,
     beneficiaryLocation: (asString(form.get("beneficiaryLocation")) || null) as BeneficiaryLocation | null,
@@ -361,7 +369,14 @@ export async function POST(req: Request) {
         ? asString(form.get("qualifierResultId"))
         : null,
     additionalForms,
-  });
+    });
+  } catch (e) {
+    return errorResponse(
+      req,
+      `Your order could not be created: ${e instanceof Error ? e.message : "unknown error"}. Nothing was charged — please try again, or call or text ${OFFICE_PHONE} and we will take your order directly.`,
+      500
+    );
+  }
   if (!order.ok) {
     return errorResponse(req, `${order.error} Nothing was charged.`, order.status);
   }

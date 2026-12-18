@@ -79,7 +79,12 @@ export async function POST(req: Request) {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const result = await createIntakeOrder(admin, {
+  // Dec 18, 2026: createIntakeOrder THROWS on a failed database
+  // write; unguarded, the throw escaped this handler as a raw 500.
+  // It is now a plain JSON error, like every other failure here.
+  let result: Awaited<ReturnType<typeof createIntakeOrder>>;
+  try {
+    result = await createIntakeOrder(admin, {
     providerSlug: asString(body.providerSlug),
     goal: asString(body.goal) as IntakeGoal,
     beneficiaryLocation: (typeof body.beneficiaryLocation === "string" ? body.beneficiaryLocation : null) as BeneficiaryLocation | null,
@@ -97,6 +102,14 @@ export async function POST(req: Request) {
     // medical items are added to the case's document checklist.
     spouseMedicalFlag: body.spouseMedicalFlag === true,
   });
+  } catch (e) {
+    return NextResponse.json(
+      {
+        error: `Your order could not be created: ${e instanceof Error ? e.message : "unknown error"}. Nothing was created and nothing was charged — please try again, or contact the office and we will take your order directly.`,
+      },
+      { status: 500 }
+    );
+  }
 
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });

@@ -471,7 +471,12 @@ export async function POST(req: Request) {
   // (h) Create the real order under the CALLER's own account.
   // createIntakeOrder finds the client by the caller's email —
   // the caller IS that account, so no duplicate is created.
-  const order = await createIntakeOrder(admin, {
+  // Dec 18, 2026: createIntakeOrder THROWS on a failed database
+  // write; unguarded, the throw escaped this handler as a raw 500
+  // the buy page could not read. It is now a plain JSON error.
+  let order: Awaited<ReturnType<typeof createIntakeOrder>>;
+  try {
+    order = await createIntakeOrder(admin, {
     providerSlug: asString(body.providerSlug),
     goal: mapping.goal,
     beneficiaryLocation: mapping.beneficiaryLocation,
@@ -488,6 +493,14 @@ export async function POST(req: Request) {
     installmentDueDates,
     bundleSelectedForms,
   });
+  } catch (e) {
+    return NextResponse.json(
+      {
+        error: `Your order could not be created: ${e instanceof Error ? e.message : "unknown error"}. Nothing was created and nothing was charged — please try again, or contact the office and we will take your order directly.`,
+      },
+      { status: 500 }
+    );
+  }
   if (!order.ok) {
     return NextResponse.json({ error: `${order.error} Nothing was charged.` }, { status: order.status });
   }
